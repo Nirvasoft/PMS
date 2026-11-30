@@ -47,14 +47,12 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
       'စတင်', 'သုံးနည်း', 'အသုံးပြုနည်း', 'အသုံးပြုပုံ', 'ဘယ်လိုသုံး', 'အစအဆုံး', 'လုပ်ငန်းစဉ်', 'ဘယ်ကစ', 'မသိ', 'လမ်းညွှန်', 'အခြေအနေ',
     ],
     suggestedQuestionsEn: [
-      'Give me a live summary of units, leases, schedules, and overdue invoices',
-      'What is the step-by-step workflow to start billing tenants?',
-      'Why can some users not see certain menus?',
+      'Give me a live summary of my accessible modules',
+      'What is the step-by-step workflow to get started?',
     ],
     suggestedQuestionsMy: [
-      'လက်ရှိ အခန်းလွတ်၊ Lease၊ Pending Schedule နဲ့ Overdue Invoice အခြေအနေ ပြပေးပါ',
-      'စနစ်ကို အစအဆုံး ဘယ်အဆင့်ကနေ စသုံးရမလဲ?',
-      'တချို့ User တွေမှာ Menu မပေါ်တာ ဘာကြောင့်လဲ?',
+      'လက်ရှိ ကျွန်တော်ကြည့်ခွင့်ရှိတဲ့ အချက်အလက် အကျဉ်းချုပ် ပြပေးပါ',
+      'စနစ်ကို ဘယ်အဆင့်ကနေ စသုံးရမလဲ?',
     ],
   },
   {
@@ -323,7 +321,7 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
     titleMy: 'Receipts (ငွေလက်ခံ), Aging, Statements နှင့် Credits',
     route: '/admin/ar/receipts',
     routePatterns: ['/admin/ar/'],
-    permissions: ['ar-receipts.read', 'ar-aging.read', 'ar-statements.read'],
+    permissions: ['ar-receipts.read', 'ar-aging.read', 'ar-collections.read', 'ar-refunds.read', 'ar-statements.read', 'ar-credits.read'],
     summaryEn: 'Record tenant payments (Receipts) and allocate them against open invoices, track overdue balances in Aging Report & Collections, process Refunds/Credits, and generate Tenant Statements.',
     summaryMy: 'Tenant များ ပေးသွင်းသော ငွေများကို Receipt ဖွင့်၍ Invoice များနှင့် ချိတ်ဆက်ရှင်းလင်းခြင်း၊ Aging Report တွင် ကျန်ငွေစစ်ခြင်း၊ Statement နှင့် Refund/Credit များ ထုတ်ပေးနိုင်ပါသည်။',
     stepsEn: [
@@ -393,7 +391,7 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
     titleMy: 'Finance & GL (Chart of Accounts, Journal, P&L, Banking)',
     route: '/admin/gl/accounts',
     routePatterns: ['/admin/gl/', '/admin/finance/', '/admin/banking', '/admin/assets', '/admin/budgets'],
-    permissions: ['finance-coa.read', 'finance-journal.read', 'finance-pnl.read', 'finance-banking.read'],
+    permissions: ['finance-coa.read', 'finance-departments.read', 'finance-cost-centers.read', 'finance-payment-methods.read', 'finance-journal.read', 'finance-fiscal-periods.read', 'finance-trial-balance.read', 'finance-detailed-trial.read', 'finance-pnl.read', 'finance-balance-sheet.read', 'finance-cash-flow.read', 'finance-budgets.read', 'finance-assets.read', 'finance-banking.read', 'finance-gateway.read'],
     summaryEn: 'Full accounting suite including Chart of Accounts, Department & Cost Centers, Journal Entries, Fiscal Periods, Trial Balance, P&L, Balance Sheet, Cash Flow, Budgets, Fixed Assets, and Banking.',
     summaryMy: 'Chart of Accounts, Department & Cost Centers, Journal Entries, Fiscal Periods, Trial Balance, Profit & Loss, Balance Sheet, Budgets, Fixed Assets နှင့် Banking များကို စီမံခန့်ခွဲနိုင်ပါသည်။',
     stepsEn: [
@@ -455,30 +453,61 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
     ],
   },
   {
-    id: 'users-roles-permissions',
+    id: 'admin-users',
     section: 'Administration',
-    title: 'Users, Roles & Permissions',
-    titleMy: 'Users, Roles နှင့် Permissions စီမံခန့်ခွဲခြင်း',
+    title: 'Users Management',
+    titleMy: 'Users (အသုံးပြုသူများ) စီမံခန့်ခွဲခြင်း',
+    route: '/admin/users',
+    routePatterns: ['/admin/users'],
+    permissions: ['users.read'],
+    summaryEn: 'Create and manage staff accounts, assign Roles, activate/deactivate or unlock user accounts, and view user details under Administration -> Users.',
+    summaryMy: 'Administration -> Users တွင် ဝန်ထမ်းအကောင့်များ ဖန်တီးခြင်း၊ Role ချိတ်ပေးခြင်း၊ အကောင့် ဖွင့်/ပိတ်/Unlock လုပ်ခြင်းနှင့် အသုံးပြုသူ အချက်အလက်များကို စီမံနိုင်ပါသည်။',
+    stepsEn: [
+      'Go to Administration -> Users to view active, inactive, and locked staff accounts.',
+      'Click + Add User to create a new staff account and assign one or more Roles.',
+      'Open a user profile to update details, reset status, or adjust assigned roles.',
+    ],
+    stepsMy: [
+      'Administration -> Users တွင် Active, Inactive နှင့် Locked ဝန်ထမ်းအကောင့်များကို ကြည့်နိုင်ပါသည်။',
+      '+ Add User ကိုနှိပ်ပြီး ဝန်ထမ်းအကောင့်အသစ်ဖွင့်ကာ သက်ဆိုင်ရာ Role များ ချိတ်ပေးပါ။',
+      'User တစ်ဦးချင်းစီကို ဖွင့်၍ အချက်အလက်ပြင်ဆင်ခြင်း သို့မဟုတ် Role ပြောင်းလဲခြင်း လုပ်နိုင်ပါသည်။',
+    ],
+    keywords: [
+      'administration', 'admin', 'user', 'users', 'staff', 'account', 'accounts', 'user list', 'add user', 'create user', 'locked user',
+      'စီမံခန့်ခွဲရေး', 'အသုံးပြုသူ', 'ယူဆာ', 'အကောင့်', 'ဝန်ထမ်း',
+    ],
+    suggestedQuestionsEn: [
+      'How many active and locked users do we have?',
+      'How do I create a staff user account and assign a role?',
+    ],
+    suggestedQuestionsMy: [
+      'လက်ရှိ Active ဖြစ်နေတဲ့ User ဘယ်နှဦးရှိလဲ?',
+      'ဝန်ထမ်း User အကောင့်အသစ် ဘယ်လိုဖွင့်ရမလဲ?',
+    ],
+  },
+  {
+    id: 'admin-roles',
+    section: 'Administration',
+    title: 'Roles & Permissions',
+    titleMy: 'Roles နှင့် Permissions စီမံခန့်ခွဲခြင်း',
     route: '/admin/roles',
-    routePatterns: ['/admin/users', '/admin/roles', '/admin/departments', '/admin/positions'],
-    permissions: ['users.read', 'roles.read'],
+    routePatterns: ['/admin/roles'],
+    permissions: ['roles.read'],
     summaryEn: 'Control which users can see and edit each menu. Sidebar menus automatically show or hide based on each user’s assigned Role permissions, Property scope, Floor scope, and Company Feature flags.',
     summaryMy: 'User တစ်ဦးချင်းစီ ဘယ် Menu တွေ မြင်ခွင့်/ပြင်ခွင့် ရှိမလဲဆိုတာကို Roles & Permissions ဖြင့် ထိန်းချုပ်ထားပါသည်။ Sidebar menu များသည် User ၏ Role permission, Property scope, Floor scope နှင့် Company feature settings အလိုက် အလိုအလျောက် ပေါ်/ပျောက် လုပ်ဆောင်ပါသည်။',
     stepsEn: [
       'Go to Administration -> Roles & Permissions to create roles (e.g. Leasing Officer, Accountant) and assign module permissions.',
       'You can restrict a role to specific Properties or Floors.',
-      'Go to Administration -> Users to create staff accounts and assign one or more Roles.',
       'If a user cannot see a menu, check: (1) their assigned Role permissions, (2) their Property scope, and (3) Company Feature flags in Organization -> Company.',
     ],
     stepsMy: [
       'Administration -> Roles & Permissions တွင် Role များ (ဥပမာ Leasing Officer, Accountant) ဖန်တီးပြီး လိုအပ်သော module permission များ သတ်မှတ်ပေးပါ။',
       'Role တစ်ခုကို သီးသန့် Property သို့မဟုတ် Floor အလိုက်လည်း ကန့်သတ်နိုင်ပါသည်။',
-      'Administration -> Users တွင် ဝန်ထမ်းအကောင့်ဖွင့်ပြီး သက်ဆိုင်ရာ Role ကို ချိတ်ပေးပါ။',
       'User တစ်ယောက်မှာ Menu မပေါ်ပါက (၁) သူ့ Role ၏ permission၊ (၂) Property scope နှင့် (၃) Organization -> Company ရှိ Feature flags များကို စစ်ဆေးပါ။',
     ],
     keywords: [
-      'user', 'users', 'role', 'roles', 'permission', 'permissions', 'access', 'menu missing', 'cannot see menu', 'hidden menu', 'division', 'position',
-      'ယူဆာ', 'အကောင့်', 'ပါမစ်ရှင်', 'ခွင့်ပြုချက်', 'မီနူးမပေါ်', 'မမြင်ရ',
+      'administration', 'role', 'roles', 'permission', 'permissions', 'assign permission', 'access', 'menu missing', 'cannot see menu', 'hidden menu',
+      'စီမံခန့်ခွဲရေး', 'ရိုးလ်', 'ပါမစ်ရှင်', 'ခွင့်ပြုချက်', 'မီနူးမပေါ်', 'မမြင်ရ',
     ],
     suggestedQuestionsEn: [
       'Why can a user not see a menu in the sidebar?',
@@ -489,6 +518,71 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
       'User တစ်ယောက်မှာ Sidebar menu မပေါ်တာ ဘာကြောင့်လဲ?',
       'Role အသစ်ဖန်တီးပြီး Permission ဘယ်လိုပေးရမလဲ?',
       'User ကို Property သို့မဟုတ် Floor သီးသန့်ပဲ ကြည့်ခွင့် ဘယ်လိုကန့်သတ်မလဲ?',
+    ],
+  },
+  {
+    id: 'admin-departments',
+    section: 'Administration',
+    title: 'Divisions / Departments',
+    titleMy: 'Divisions (ဌာနများ) စီမံခန့်ခွဲခြင်း',
+    route: '/admin/departments',
+    routePatterns: ['/admin/departments'],
+    permissions: ['departments.read'],
+    summaryEn: 'Manage organization divisions/departments under Administration -> Divisions to group staff and structure company hierarchy.',
+    summaryMy: 'Administration -> Divisions တွင် ကုမ္ပဏီ၏ ဌာနများ (Divisions/Departments) ကို ဖန်တီးခြင်းနှင့် စီမံခန့်ခွဲခြင်း လုပ်ဆောင်နိုင်ပါသည်။',
+    stepsEn: [
+      'Go to Administration -> Divisions to view all active divisions/departments.',
+      'Click + Add Division to create a new department with name and code.',
+      'Edit or deactivate divisions as your organization structure changes.',
+    ],
+    stepsMy: [
+      'Administration -> Divisions တွင် လက်ရှိ ဌာနစာရင်းများကို ကြည့်ရှုနိုင်ပါသည်။',
+      '+ Add Division ကိုနှိပ်ပြီး ဌာနအမည်နှင့် ကုဒ်အသစ် ထည့်သွင်းနိုင်ပါသည်။',
+      'ဌာနအချက်အလက်များကို လိုအပ်သလို ပြင်ဆင်နိုင်ပါသည်။',
+    ],
+    keywords: [
+      'administration', 'division', 'divisions', 'department', 'departments',
+      'စီမံခန့်ခွဲရေး', 'ဌာန', 'ဌာနများ',
+    ],
+    suggestedQuestionsEn: [
+      'How many active divisions/departments do we have?',
+      'How do I create a new Division?',
+    ],
+    suggestedQuestionsMy: [
+      'လက်ရှိ ဌာန (Divisions) ဘယ်နှခုရှိလဲ?',
+      'Division အသစ် ဘယ်လိုထည့်ရမလဲ?',
+    ],
+  },
+  {
+    id: 'admin-positions',
+    section: 'Administration',
+    title: 'Positions',
+    titleMy: 'Positions (ရာထူးများ) စီမံခန့်ခွဲခြင်း',
+    route: '/admin/positions',
+    routePatterns: ['/admin/positions'],
+    permissions: ['positions.read'],
+    summaryEn: 'Configure staff job titles and hierarchy levels under Administration -> Positions.',
+    summaryMy: 'Administration -> Positions တွင် ဝန်ထမ်းရာထူးအမည်များနှင့် အဆင့် (Level) များကို သတ်မှတ်စီမံနိုင်ပါသည်။',
+    stepsEn: [
+      'Go to Administration -> Positions to view configured staff positions.',
+      'Click + Add Position to define a new job title and level.',
+      'Assign positions to staff accounts under Users.',
+    ],
+    stepsMy: [
+      'Administration -> Positions တွင် သတ်မှတ်ထားသော ရာထူးစာရင်းများကို ကြည့်နိုင်ပါသည်။',
+      '+ Add Position ကိုနှိပ်ပြီး ရာထူးအမည်နှင့် အဆင့်အသစ် ထည့်သွင်းနိုင်ပါသည်။',
+    ],
+    keywords: [
+      'administration', 'position', 'positions', 'job title', 'designation',
+      'စီမံခန့်ခွဲရေး', 'ရာထူး', 'ရာထူးများ',
+    ],
+    suggestedQuestionsEn: [
+      'What staff positions are currently configured?',
+      'How do I add a new Position?',
+    ],
+    suggestedQuestionsMy: [
+      'လက်ရှိ ရာထူး (Positions) ဘယ်နှခု သတ်မှတ်ထားလဲ?',
+      'Position အသစ် ဘယ်လိုထည့်ရမလဲ?',
     ],
   },
   {
@@ -531,7 +625,7 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
     titleMy: 'Maintenance Tickets, Work Orders နှင့် Preventive Maintenance',
     route: '/admin/maintenance/tickets',
     routePatterns: ['/admin/maintenance', '/admin/pm'],
-    permissions: ['maintenance-tickets.read', 'pm-schedules.read'],
+    permissions: ['maintenance-dashboard.read', 'maintenance-tickets.read', 'maintenance-technicians.read', 'maintenance-sla.read', 'maintenance-pm.read', 'maintenance-pm-calendar.read'],
     summaryEn: 'Log tenant or staff repair requests as Tickets, assign Technicians via Work Orders, monitor SLA deadlines, and schedule recurring Preventive Maintenance.',
     summaryMy: 'ပြုပြင်ထိန်းသိမ်းရေး တောင်းဆိုချက်များကို Tickets အဖြစ်ဖွင့်ခြင်း၊ Technician များထံ Work Order ချပေးခြင်း၊ SLA စောင့်ကြည့်ခြင်းနှင့် ပုံမှန်စစ်ဆေးမှု Preventive Maintenance များ စီမံနိုင်ပါသည်။',
     stepsEn: [
@@ -564,7 +658,7 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
     titleMy: 'CRM (Lead Pipeline) နှင့် Parking စီမံခန့်ခွဲမှု',
     route: '/admin/crm/leads',
     routePatterns: ['/admin/crm', '/admin/parking'],
-    permissions: ['crm-leads.read', 'parking-overview.read'],
+    permissions: ['crm-leads.read', 'crm-campaigns.read', 'parking-overview.read', 'parking-allocations.read', 'parking-visitors.read', 'parking-gate-logs.read', 'parking-vehicles.read'],
     summaryEn: 'Track prospective tenant inquiries in CRM Lead Pipeline & Campaigns, and manage Parking Zones, Slots, Tenant Allocations, Vehicle Registry, Visitor Passes, and Gate Logs.',
     summaryMy: 'အခန်းစုံစမ်းသူများကို CRM Lead Pipeline တွင် မှတ်တမ်းတင်ခြင်းနှင့် ကားပါကင် Zone/Slot နေရာချထားခြင်း၊ ယာဉ်မှတ်ပုံတင်နှင့် ဧည့်သည်ကားဝင်ထွက်မှုများ စီမံနိုင်ပါသည်။',
     stepsEn: [
@@ -597,7 +691,7 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
     titleMy: 'Facility Assets, Inventory နှင့် Housekeeping',
     route: '/admin/facility/assets',
     routePatterns: ['/admin/facility', '/admin/inventory', '/admin/housekeeping'],
-    permissions: ['facility-assets.read', 'inventory.read', 'housekeeping.read'],
+    permissions: ['facility-assets.read', 'facility-cam.read', 'facility-schedule.read', 'inventory-dashboard.read', 'inventory-items.read', 'inventory-stock.read', 'inventory-stores.read', 'inventory-movements.read', 'inventory-purchase-req.read', 'housekeeping-dashboard.read', 'housekeeping-tasks.read', 'housekeeping-schedules.read', 'housekeeping-zones.read', 'housekeeping-inspections.read'],
     summaryEn: 'Manage building equipment/facility assets, CAM/utility logs, spare parts Inventory stock, and daily Housekeeping tasks.',
     summaryMy: 'အဆောက်အဦ စက်ပစ္စည်းများ (Facility Assets)၊ အပိုပစ္စည်းစတော့ (Inventory) နှင့် သန့်ရှင်းရေးတာဝန်များ (Housekeeping) ကို စီမံခန့်ခွဲနိုင်ပါသည်။',
     stepsEn: [
@@ -628,7 +722,7 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
     titleMy: 'Documents, Workflows, Notifications နှင့် Integrations',
     route: '/documents',
     routePatterns: ['/documents', '/workflows', '/notifications', '/admin/developer'],
-    permissions: ['documents.read', 'workflows.read', 'developer-integrations.read'],
+    permissions: ['documents.read', 'workflows-tasks.read', 'workflows-engine.read', 'developer-integrations.read', 'developer-webhooks.read', 'developer-api-keys.read', 'developer-bms.read', 'developer-cron-jobs.read'],
     summaryEn: 'Store contracts/KYC files in Documents, automate approvals in Workflows, manage Notification Templates, and configure V6 ERP, Webhooks, API Keys, and Cron Jobs under Developer.',
     summaryMy: 'စာချုပ်နှင့် KYC ဖိုင်များ (Documents)၊ Approval Workflows၊ Notification Templates နှင့် Developer အောက်ရှိ V6 ERP Integration, Webhooks, API Keys, Cron Jobs များကို စီမံနိုင်ပါသည်။',
     stepsEn: [
@@ -693,10 +787,22 @@ export function findCurrentTopic(pathname?: string): PmsGuideEntry | undefined {
   );
 }
 
+const GUIDE_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was',
+  'one', 'our', 'out', 'has', 'have', 'how', 'many', 'much', 'what', 'where', 'when',
+  'who', 'why', 'which', 'with', 'this', 'that', 'from', 'they', 'will', 'would',
+  'there', 'their', 'about', 'into', 'your', 'does', 'did', 'use', 'using', 'get',
+  'see', 'show', 'give', 'tell', 'list', 'check', 'please', 'need', 'want', 'know',
+  'we', 'do', 'to', 'of', 'in', 'is', 'it', 'on', 'or', 'as', 'at', 'by', 'be',
+  'me', 'my', 'no', 'so', 'up', 'if', 'am', 'an', 'us', 'hi', 'hey',
+]);
+
 export function findMatchingGuides(query: string, limit = 4): PmsGuideEntry[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const tokens = q.split(/[\s,?.!/\-_]+/).filter((t) => t.length >= 2);
+  const tokens = q
+    .split(/[\s,?.!/\-_]+/)
+    .filter((t) => t.length >= 2 && !GUIDE_STOP_WORDS.has(t));
 
   const scored = PMS_KNOWLEDGE_BASE.map((entry) => {
     let score = 0;
@@ -713,17 +819,25 @@ export function findMatchingGuides(query: string, limit = 4): PmsGuideEntry[] {
 
     for (const kw of entry.keywords) {
       const kwLower = kw.toLowerCase();
+      const isAscii = /^[a-z0-9\s\-]+$/.test(kwLower);
       const isShortAscii = /^[a-z0-9]{1,3}$/.test(kwLower);
       if (isShortAscii) {
         if (new RegExp(`\\b${kwLower}\\b`, 'i').test(q)) score += 6;
+      } else if (isAscii) {
+        if (new RegExp(`\\b${kwLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(q)) {
+          score += 6;
+        } else if (tokens.some((t) => t.length >= 4 && (kwLower === t || kwLower.startsWith(t) || t.startsWith(kwLower)))) {
+          score += 3;
+        }
       } else if (q.includes(kwLower)) {
         score += 6;
-      } else if (tokens.some((t) => kwLower.includes(t) || t.includes(kwLower))) {
+      } else if (tokens.some((t) => t.length >= 3 && (kwLower.includes(t) || t.includes(kwLower)))) {
         score += 2;
       }
     }
 
     for (const token of tokens) {
+      if (token.length < 3 && /^[a-z0-9]+$/.test(token)) continue;
       if (entry.title.toLowerCase().includes(token) || entry.titleMy.toLowerCase().includes(token)) {
         score += 4;
       } else if (haystack.includes(token)) {
@@ -735,7 +849,7 @@ export function findMatchingGuides(query: string, limit = 4): PmsGuideEntry[] {
   });
 
   return scored
-    .filter((s) => s.score >= 4)
+    .filter((s) => s.score >= 5)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((s) => s.entry);

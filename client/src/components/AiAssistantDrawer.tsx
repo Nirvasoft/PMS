@@ -89,11 +89,16 @@ export default function AiAssistantButton() {
   const navigate = useNavigate();
   const { lang } = useLanguage();
   const selectedProperty = useSelectedPropertyFilter();
+  const userId = useAppSelector((s) => s.auth.user?.id ?? '');
   const userRoles = useAppSelector((s) => s.auth.user?.roles ?? []);
   const userPermissions = useAppSelector((s) => s.auth.user?.permissions ?? []);
   const canUseAi = isSuperAdminRole(userRoles) || userPermissions.includes('ai-assistant.use');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setMessages([]);
+  }, [userId]);
 
   const { data: contextRes } = useGetAiContextQuery(
     {

@@ -4,6 +4,8 @@ import {
   ALL_LIVE_DOMAINS,
   buildNullablePropertyWhere,
   buildTenantPropertyScopeWhere,
+  hasDomainPermission,
+  LIVE_DOMAIN_LABELS,
   type LiveDomain,
   type ResolvedScope,
 } from './aiLiveData.service';
@@ -362,6 +364,55 @@ export const GEMINI_TOOL_DECLARATIONS = [
   },
 ];
 
+const TOOL_REQUIRED_PERMISSIONS: Record<string, string[]> = {
+  lookup_unit: ['unit.read', 'properties.read'],
+  lookup_tenant: ['tenants.read'],
+  lookup_lease: ['leases.read'],
+  lookup_invoice: ['billing-invoices.read'],
+  lookup_meter_records: ['meter.read', 'reports-meter-records.read'],
+  lookup_receipt: ['ar-receipts.read'],
+  lookup_maintenance_ticket: ['maintenance-tickets.read'],
+  lookup_ap_invoice: ['ap-invoices.read'],
+  get_finance_summary: ['ar-aging.read', 'ar-receipts.read', 'ap-invoices.read', 'ap-expenses.read', 'finance-journal.read'],
+};
+
+/**
+ * Returns only the Gemini function declarations that this user has permission to invoke,
+ * and narrows `get_pms_summary` to only list domains the user is authorized to view.
+ */
+export function getAllowedToolDeclarations(userPermissions: string[], userRoles: string[]) {
+  const allowedDomains = ALL_LIVE_DOMAINS.filter((d) =>
+    hasDomainPermission(d, userPermissions, userRoles),
+  );
+
+  return GEMINI_TOOL_DECLARATIONS.flatMap((decl) => {
+    if (decl.name === 'get_pms_summary') {
+      if (allowedDomains.length === 0) return [];
+      const domainList = allowedDomains.join(', ');
+      return [{
+        ...decl,
+        description: `Get live aggregate counts, totals, and lists for the organization and active property across your permitted domains ONLY: ${domainList}.`,
+        parameters: {
+          ...decl.parameters,
+          properties: {
+            domains: {
+              type: 'ARRAY',
+              description: `List of permitted domains to query (ONLY from: ${domainList}). Leave empty for a summary of your accessible operational domains.`,
+              items: { type: 'STRING' },
+            },
+          },
+        },
+      }];
+    }
+
+    const req = TOOL_REQUIRED_PERMISSIONS[decl.name];
+    if (req && !hasUserPermission(userPermissions, userRoles, req)) {
+      return [];
+    }
+    return [decl];
+  });
+}
+
 export class AiToolsService {
   async executeTool(
     toolName: string,
@@ -394,12 +445,48 @@ export class AiToolsService {
     }
   }
 
-  private async handlePmsSummary({ args, ctx }: ToolExecutionEnv): Promise<AiToolResult> {
+  private async handlePmsSummary({ args, ctx, scope }: ToolExecutionEnv): Promise<AiToolResult> {
     const rawDomains = Array.isArray(args.domains) ? (args.domains as string[]) : [];
     const requested = rawDomains.filter((d): d is LiveDomain => VALID_LIVE_DOMAINS.has(d as LiveDomain));
+
+    const deniedRequested = requested.filter(
+      (d) => !hasDomainPermission(d, ctx.permissions, ctx.user.roles),
+    );
+    const allowedRequested = requested.filter((d) =>
+      hasDomainPermission(d, ctx.permissions, ctx.user.roles),
+    );
+
+    if (requested.length > 0 && allowedRequested.length === 0) {
+      const deniedNames = deniedRequested.map((d) => LIVE_DOMAIN_LABELS[d].en);
+      return {
+        result: {
+          error: 'ACCESS_DENIED',
+          deniedDomains: deniedRequested,
+          deniedSections: deniedNames,
+          message: `You do not have menu permission to access: ${deniedNames.join(', ')}.`,
+        },
+        usedLiveData: false,
+        scopeLabel: scope.scopeLabel,
+      };
+    }
+
+    const defaultAllowed = (['units', 'leases', 'schedules', 'invoices'] as LiveDomain[]).filter((d) =>
+      hasDomainPermission(d, ctx.permissions, ctx.user.roles),
+    );
     const targetDomains: LiveDomain[] = requested.length > 0
-      ? requested
-      : ['units', 'leases', 'schedules', 'invoices'];
+      ? allowedRequested
+      : defaultAllowed;
+
+    if (targetDomains.length === 0) {
+      return {
+        result: {
+          error: 'ACCESS_DENIED',
+          message: 'Your role does not have permission to view operational summary data.',
+        },
+        usedLiveData: false,
+        scopeLabel: scope.scopeLabel,
+      };
+    }
 
     const snap = await aiLiveDataService.getLiveSnapshot(ctx.user, ctx.permissions, {
       message: `summary ${targetDomains.join(' ')}`,
@@ -412,10 +499,11 @@ export class AiToolsService {
     for (const dom of snap.domainsQueried) {
       const meta = SUMMARY_DOMAIN_ACTIONS[dom];
       if (!meta) continue;
+      if (!hasPerm(ctx, [meta.perm])) continue;
       suggestedActions.push({
         label: ctx.isMy ? meta.labelMy : meta.label,
         path: meta.path,
-        allowed: hasPerm(ctx, [meta.perm]),
+        allowed: true,
         section: meta.section,
       });
     }
@@ -424,6 +512,12 @@ export class AiToolsService {
       result: {
         scope: snap.scopeLabel,
         summary: snap.promptBlock || 'No accessible summary domains for your permissions.',
+        ...(deniedRequested.length > 0
+          ? {
+              deniedDomains: deniedRequested,
+              accessDeniedNote: `ACCESS_DENIED for: ${deniedRequested.map((d) => LIVE_DOMAIN_LABELS[d].en).join(', ')}. Do NOT answer or guess anything about those restricted sections.`,
+            }
+          : {}),
       },
       usedLiveData: snap.usedLiveData,
       scopeLabel: snap.scopeLabel,
@@ -1031,13 +1125,14 @@ export class AiToolsService {
       result: { scope: scope.scopeLabel, count: formatted.length, meterRecords: formatted },
       usedLiveData: true,
       scopeLabel: scope.scopeLabel,
-      suggestedActions: [{
-        label: ctx.isMy ? 'Meter Record Report ကြည့်ရန်' : 'Open Meter Record Report',
-        path: '/reports/meter-records',
-        allowed: hasPerm(ctx, ['reports-meter-records.read']),
-        section: 'Reports',
-        permissionHint: 'reports-meter-records.read',
-      }],
+      suggestedActions: hasPerm(ctx, ['reports-meter-records.read'])
+        ? [{
+            label: ctx.isMy ? 'Meter Record Report ကြည့်ရန်' : 'Open Meter Record Report',
+            path: '/reports/meter-records',
+            allowed: true,
+            section: 'Reports',
+          }]
+        : [],
     };
   }
 
@@ -1299,7 +1394,7 @@ export class AiToolsService {
   }
 
   private async handleFinanceSummary({ ctx, scope, propWhere }: ToolExecutionEnv): Promise<AiToolResult> {
-    const canArAging = hasPerm(ctx, ['ar-aging.read', 'billing-invoices.read']);
+    const canArAging = hasPerm(ctx, ['ar-aging.read']);
     const canArReceipts = hasPerm(ctx, ['ar-receipts.read']);
     const canApInvoices = hasPerm(ctx, ['ap-invoices.read']);
     const canApExpenses = hasPerm(ctx, ['ap-expenses.read']);
@@ -1307,7 +1402,7 @@ export class AiToolsService {
 
     if (!canArAging && !canArReceipts && !canApInvoices && !canApExpenses && !canGl) {
       return deniedResult(
-        'ar-aging.read or billing-invoices.read or ap-invoices.read or finance-journal.read',
+        'ar-aging.read or ar-receipts.read or ap-invoices.read or ap-expenses.read or finance-journal.read',
         scope.scopeLabel,
       );
     }
@@ -1367,9 +1462,8 @@ export class AiToolsService {
       actions.push({
         label: ctx.isMy ? 'AR Aging Report' : 'Open AR Aging Report',
         path: '/admin/ar/aging',
-        allowed: hasPerm(ctx, ['ar-aging.read']),
+        allowed: true,
         section: 'Accounts Receivable',
-        permissionHint: 'ar-aging.read',
       });
     }
 

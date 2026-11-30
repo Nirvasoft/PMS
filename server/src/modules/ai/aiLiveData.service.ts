@@ -37,10 +37,55 @@ export const ALL_LIVE_DOMAINS: ReadonlyArray<LiveDomain> = [
   'meters',
 ];
 
+export const LIVE_DOMAIN_PERMISSIONS: Record<LiveDomain, string[]> = {
+  units: ['unit.read', 'properties.read'],
+  tenants: ['tenants.read'],
+  leases: ['leases.read'],
+  schedules: ['billing-schedules.read'],
+  invoices: ['billing-invoices.read'],
+  receipts: ['ar-receipts.read'],
+  maintenance: ['maintenance-tickets.read'],
+  roles: ['roles.read'],
+  users: ['users.read'],
+  departments: ['departments.read'],
+  positions: ['positions.read'],
+  properties: ['properties.read'],
+  branches: ['company.read', 'company.manage'],
+  charge_types: ['billing-charge-types.read', 'charge-category.read'],
+  meters: ['meter.read'],
+};
+
+export const LIVE_DOMAIN_LABELS: Record<LiveDomain, { en: string; my: string; section: string }> = {
+  units: { en: 'P-Units', my: 'P-Units (အခန်းများ)', section: 'Organization' },
+  tenants: { en: 'Tenants', my: 'Tenants (ငှားရမ်းသူများ)', section: 'Organization' },
+  leases: { en: 'Leases', my: 'Leases (စာချုပ်များ)', section: 'Organization' },
+  schedules: { en: 'Billing Schedules', my: 'Billing Schedules', section: 'Billing' },
+  invoices: { en: 'Invoices', my: 'Invoices (ငွေတောင်းခံလွှာ)', section: 'Billing' },
+  receipts: { en: 'AR Receipts', my: 'AR Receipts (ငွေလက်ခံ)', section: 'Accounts Receivable' },
+  maintenance: { en: 'Maintenance Tickets', my: 'Maintenance Tickets', section: 'Maintenance' },
+  roles: { en: 'Administration -> Roles & Permissions', my: 'Administration -> Roles & Permissions', section: 'Administration' },
+  users: { en: 'Administration -> Users', my: 'Administration -> Users (အသုံးပြုသူများ)', section: 'Administration' },
+  departments: { en: 'Administration -> Divisions', my: 'Administration -> Divisions (ဌာနများ)', section: 'Administration' },
+  positions: { en: 'Administration -> Positions', my: 'Administration -> Positions (ရာထူးများ)', section: 'Administration' },
+  properties: { en: 'Properties', my: 'Properties (အဆောက်အဦများ)', section: 'Organization' },
+  branches: { en: 'Company & Branches', my: 'Company & Branches', section: 'Organization' },
+  charge_types: { en: 'Charge Types', my: 'Charge Types', section: 'Billing' },
+  meters: { en: 'Meter Setup', my: 'Meter Setup (မီတာ)', section: 'Billing' },
+};
+
+export function hasDomainPermission(
+  domain: LiveDomain,
+  userPermissions: string[],
+  userRoles: string[],
+): boolean {
+  return hasUserPermission(userPermissions, userRoles, LIVE_DOMAIN_PERMISSIONS[domain]);
+}
+
 export interface LiveDataSnapshot {
   scopeLabel: string;
   usedLiveData: boolean;
   domainsQueried: LiveDomain[];
+  deniedDomains: LiveDomain[];
   promptBlock: string;
   fallbackSummaryEn: string;
   fallbackSummaryMy: string;
@@ -100,17 +145,10 @@ function formatCurrencyTotals(totals: Record<string, number>): string {
 }
 
 /**
- * Detects whether the user's message asks for live counts/figures/status, and which domains apply.
+ * Detects domains explicitly named in the user's message (without falling back to default summary domains).
  */
-function detectRequestedLiveDomains(message: string, currentPath?: string): LiveDomain[] {
+export function detectExplicitLiveDomains(message: string): LiveDomain[] {
   const q = message.trim().toLowerCase();
-
-  const wantsData =
-    /how many|count|total|summary|overview|status|stats|stat|rate|occupancy|vacant|available|overdue|unpaid|pending|expir|today|this month|revenue|collected|open ticket|urgent|list|check|report|balance|outstanding|what are the|which/i.test(q) ||
-    /ဘယ်နှ|စုစုပေါင်း|ကျန်|လွတ်|အခြေအနေ|ရက်ကျော်|ကြွေးကျန်|ဝင်ငွေ|ဘယ်လောက်|အရေအတွက်|စာရင်း|ဒီလ|ဒီနေ့|ဘာတွေရှိ/i.test(q);
-
-  if (!wantsData) return [];
-
   const domains = new Set<LiveDomain>();
 
   if (/unit|p-unit|punit|room|floor|vacant|available|occupied|occupancy|reserved|အခန်း|အထပ်|ယူနစ်|အခန်းလွတ်/i.test(q)) {
@@ -158,6 +196,23 @@ function detectRequestedLiveDomains(message: string, currentPath?: string): Live
   if (/\bmeter(s)?\b|မီတာ/i.test(q)) {
     domains.add('meters');
   }
+
+  return Array.from(domains);
+}
+
+/**
+ * Detects whether the user's message asks for live counts/figures/status, and which domains apply.
+ */
+function detectRequestedLiveDomains(message: string, currentPath?: string): LiveDomain[] {
+  const q = message.trim().toLowerCase();
+
+  const wantsData =
+    /how many|count|total|summary|overview|status|stats|stat|rate|occupancy|vacant|available|overdue|unpaid|pending|expir|today|this month|revenue|collected|open ticket|urgent|list|check|report|balance|outstanding|what are the|which/i.test(q) ||
+    /ဘယ်နှ|စုစုပေါင်း|ကျန်|လွတ်|အခြေအနေ|ရက်ကျော်|ကြွေးကျန်|ဝင်ငွေ|ဘယ်လောက်|အရေအတွက်|စာရင်း|ဒီလ|ဒီနေ့|ဘာတွေရှိ/i.test(q);
+
+  if (!wantsData) return [];
+
+  const domains = new Set<LiveDomain>(detectExplicitLiveDomains(message));
 
   // If the user asked for a general summary ("overview", "status", "summary", "ဒီနေ့အခြေအနေ")
   // without specifying a single module, return core operational metrics (or current page's domain).
@@ -269,11 +324,14 @@ export class AiLiveDataService {
         scopeLabel: scope.scopeLabel,
         usedLiveData: false,
         domainsQueried: [],
+        deniedDomains: [],
         promptBlock: '',
         fallbackSummaryEn: '',
         fallbackSummaryMy: '',
       };
     }
+
+    const deniedDomains = requestedDomains.filter((d) => !hasDomainPermission(d, userPermissions, user.roles));
 
     const propWhere = scope.propertyIds
       ? (scope.propertyIds.length === 1 ? { propertyId: scope.propertyIds[0] } : { propertyId: { in: scope.propertyIds } })
@@ -712,6 +770,7 @@ export class AiLiveDataService {
         scopeLabel: scope.scopeLabel,
         usedLiveData: false,
         domainsQueried: [],
+        deniedDomains,
         promptBlock: '',
         fallbackSummaryEn: '',
         fallbackSummaryMy: '',
@@ -722,6 +781,7 @@ export class AiLiveDataService {
       scopeLabel: scope.scopeLabel,
       usedLiveData: true,
       domainsQueried,
+      deniedDomains,
       promptBlock: [
         `=== LIVE PMS DATA SNAPSHOT (Scope: ${scope.scopeLabel}, Date: ${today.toISOString().split('T')[0]}) ===`,
         ...promptLines,

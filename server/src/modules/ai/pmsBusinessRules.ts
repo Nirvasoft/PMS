@@ -1,6 +1,9 @@
+import { hasUserPermission } from './pmsKnowledgeBase';
+
 export interface PmsBusinessRuleTopic {
   id: string;
   title: string;
+  permissions: string[];
   keywords: string[];
   content: string;
 }
@@ -13,6 +16,7 @@ export const PMS_BUSINESS_RULES: PmsBusinessRuleTopic[] = [
   {
     id: 'billing-flow-and-troubleshooting',
     title: 'Billing Schedule, Review & Confirm, Run Billing & Proration Rules',
+    permissions: ['billing-schedules.read', 'billing-invoices.read'],
     keywords: [
       'run billing', 'not generating', 'no invoice', 'prorate', 'prorated', 'already invoiced',
       'billing cycle', 'billing day', 'confirm', 'unconfirm', 'review', 'next billing date', 'temporary',
@@ -30,6 +34,7 @@ export const PMS_BUSINESS_RULES: PmsBusinessRuleTopic[] = [
   {
     id: 'currency-and-exchange-rate',
     title: 'Base Currency, Exchange Rates & Conversion Rules',
+    permissions: ['currency-rate.read', 'company.read', 'billing-schedules.read', 'billing-invoices.read'],
     keywords: [
       'currency', 'base currency', 'exchange', 'rate', 'multiply', 'divide', 'mmk', 'usd', 'base amount',
       'ငွေကြေး', 'ငွေလဲနှုန်း', 'အခြေခံငွေကြေး',
@@ -44,6 +49,7 @@ export const PMS_BUSINESS_RULES: PmsBusinessRuleTopic[] = [
   {
     id: 'meter-setup-and-records',
     title: 'Meter Setup, Meter Records Import & Billing Integration',
+    permissions: ['meter.read', 'reports-meter-records.read'],
     keywords: [
       'meter', 'mepe', 'sub meter', 'ct meter', 'water meter', 'factor', 'unit lost', 'horse power',
       'meter record', 'template', 'excel', 'reading', 'detail', 'summary',
@@ -58,6 +64,7 @@ export const PMS_BUSINESS_RULES: PmsBusinessRuleTopic[] = [
   {
     id: 'unit-status-and-lease-lifecycle',
     title: 'P-Unit Status Lifecycle & Lease Activation / Termination',
+    permissions: ['unit.read', 'properties.read', 'leases.read'],
     keywords: [
       'unit status', 'available', 'occupied', 'reserved', 'maintenance', 'not for rent', 'bulk status',
       'activate', 'terminate', 'renew', 'handover', 'deposit', 'occupancy',
@@ -74,6 +81,7 @@ export const PMS_BUSINESS_RULES: PmsBusinessRuleTopic[] = [
   {
     id: 'v6-erp-and-accounting',
     title: 'V6 ERP Accounting Integration & Troubleshooting',
+    permissions: ['developer-integrations.read', 'billing-invoices.read', 'finance-journal.read'],
     keywords: [
       'v6', 'erp', 'push', 'accounting', 'gl account', 'department', 'cost center', 'sent', 'failed',
       'integration', 'journal', 'sync',
@@ -88,6 +96,7 @@ export const PMS_BUSINESS_RULES: PmsBusinessRuleTopic[] = [
   {
     id: 'permissions-scope-and-visibility',
     title: 'Permissions, Property Scope, Floor Scope & Feature Flags Troubleshooting',
+    permissions: ['users.read', 'roles.read', 'departments.read', 'positions.read'],
     keywords: [
       'permission', 'role', 'menu missing', 'cannot see', 'hidden', 'access denied', '403',
       'property scope', 'floor scope', 'feature flag', 'module hidden', 'admin',
@@ -105,6 +114,11 @@ export const PMS_BUSINESS_RULES: PmsBusinessRuleTopic[] = [
   {
     id: 'mall-condo-portal',
     title: 'Shopping Mall, Condo & Tenant Portal Modules',
+    permissions: [
+      'mall-dashboard.read', 'mall-shops.read', 'mall-gto.read', 'mall-cam.read',
+      'condo-meters.read', 'condo-funds.read', 'condo-meetings.read', 'condo-bylaws.read',
+      'portal.read',
+    ],
     keywords: [
       'mall', 'shopping mall', 'shop', 'brand', 'footfall', 'gtr', 'condo', 'smart meter', 'agm',
       'portal', 'tenant portal', 'resident', 'community', 'announcement', 'visitor', 'access card',
@@ -118,16 +132,23 @@ export const PMS_BUSINESS_RULES: PmsBusinessRuleTopic[] = [
   },
 ];
 
-export function matchBusinessRules(query: string, limit = 3): PmsBusinessRuleTopic[] {
+export function matchBusinessRules(
+  query: string,
+  userPermissions: string[],
+  userRoles: string[],
+  limit = 3,
+): PmsBusinessRuleTopic[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const scored = PMS_BUSINESS_RULES.map((topic) => {
-    let score = 0;
-    for (const kw of topic.keywords) {
-      if (q.includes(kw.toLowerCase())) score += 4;
-    }
-    return { topic, score };
-  })
+  const scored = PMS_BUSINESS_RULES
+    .filter((topic) => hasUserPermission(userPermissions, userRoles, topic.permissions))
+    .map((topic) => {
+      let score = 0;
+      for (const kw of topic.keywords) {
+        if (q.includes(kw.toLowerCase())) score += 4;
+      }
+      return { topic, score };
+    })
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
