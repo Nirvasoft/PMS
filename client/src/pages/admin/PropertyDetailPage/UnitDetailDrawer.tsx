@@ -147,12 +147,22 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
   const unitTypes = typesData?.data || [];
 
   const { data: meterSetupsData } = useGetMeterSetupsQuery({ propertyId });
+  const isUnmeteredLightingSerial = (meterType: string, serial?: string | null) =>
+    meterType === 'lighting' && (!serial?.trim() || serial.startsWith('LIGHTING-'));
+
   const floorMeterOptions = (meterSetupsData?.data || []).filter(
     (m) => m.category === meterForm.meterType && m.floor?.floorNumber === unit?.floorNumber
   );
+  const floorMeteredOptions = floorMeterOptions.filter((m) => m.meterNo.trim() !== '');
+  const hasFloorLightingSetup = floorMeterOptions.some((m) => m.meterType === 'lighting');
+  const isAddUnmeteredLighting = meterForm.meterType === 'lighting' && floorMeteredOptions.length === 0;
+
   const floorMeterEditOptions = (meterSetupsData?.data || []).filter(
     (m) => m.category === meterEditForm.meterCategory && m.floor?.floorNumber === unit?.floorNumber
   );
+  const floorMeteredEditOptions = floorMeterEditOptions.filter((m) => m.meterNo.trim() !== '');
+  const hasFloorEditLightingSetup = floorMeterEditOptions.some((m) => m.meterType === 'lighting');
+  const isEditUnmeteredLighting = meterEditForm.meterCategory === 'lighting' && floorMeteredEditOptions.length === 0;
 
   const { data: floorSetupsData } = useGetFloorSetupsQuery({ propertyId });
   const floorSetups = [...(floorSetupsData?.data || [])].sort((a, b) => a.floorNumber - b.floorNumber);
@@ -334,8 +344,9 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
   const handleAddMeter = async () => {
     // Validate required fields (Provider and Location are optional)
     const errs: Record<string, string> = {};
+    const skipSerial = isAddUnmeteredLighting || meterForm.meterSerialNo === '__lighting__';
     if (!meterForm.meterType)      errs.meterType     = 'Category is required';
-    if (!meterForm.meterSerialNo)  errs.meterSerialNo = 'Meter No is required';
+    if (!skipSerial && !meterForm.meterSerialNo) errs.meterSerialNo = 'Meter No is required';
     if (!meterForm.installedAt)    errs.installedAt   = 'Install Date is required';
     if (meterForm.isSmartMeter && !meterForm.smartMeterId) errs.smartMeterId = 'Smart Meter ID is required';
 
@@ -348,6 +359,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
     try {
       await addMeter({ propertyId, unitId, data: {
         ...meterForm,
+        meterSerialNo: skipSerial ? '' : meterForm.meterSerialNo,
         location: meterForm.location || undefined,
         installedAt: meterForm.installedAt ? new Date(meterForm.installedAt).toISOString() : undefined,
         smartMeterId: meterForm.smartMeterId || undefined,
@@ -368,7 +380,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
     setMeterEditFormErrors({});
     setMeterEditForm({
       meterCategory: m.meterType,
-      meterSerialNo: m.meterSerialNo,
+      meterSerialNo: isUnmeteredLightingSerial(m.meterType, m.meterSerialNo) ? '__lighting__' : m.meterSerialNo,
       meterProvider: m.meterProvider || '',
       location: m.location || '',
       isSmartMeter: m.isSmartMeter,
@@ -379,15 +391,16 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
   const handleMeterEditSave = async () => {
     if (!editingMeterId) return;
     const errs: Record<string, string> = {};
+    const skipSerial = isEditUnmeteredLighting || meterEditForm.meterSerialNo === '__lighting__';
     if (!meterEditForm.meterCategory) errs.meterCategory = 'Category is required';
-    if (!meterEditForm.meterSerialNo) errs.meterSerialNo = 'Meter No is required';
+    if (!skipSerial && !meterEditForm.meterSerialNo) errs.meterSerialNo = 'Meter No is required';
     if (meterEditForm.isSmartMeter && !meterEditForm.smartMeterId) errs.smartMeterId = 'Smart Meter ID is required';
     if (Object.keys(errs).length > 0) { setMeterEditFormErrors(errs); return; }
     setMeterEditFormErrors({});
     try {
       await updateMeter({ propertyId, unitId, meterId: editingMeterId, data: {
         meterType: meterEditForm.meterCategory,
-        meterSerialNo: meterEditForm.meterSerialNo,
+        meterSerialNo: skipSerial ? '' : meterEditForm.meterSerialNo,
         meterProvider: meterEditForm.meterProvider || null,
         location: meterEditForm.location || null,
         isSmartMeter: meterEditForm.isSmartMeter,
@@ -1126,27 +1139,44 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                     {meterFormErrors.meterType && <span className="field-warn">{meterFormErrors.meterType}</span>}
                   </div>
                   <div className="ef-field">
-                    <label>Meter No <span className="req-star">*</span></label>
-                    <select value={meterForm.meterSerialNo} disabled={!meterForm.meterType}
+                    <label>Meter No {!isAddUnmeteredLighting && <span className="req-star">*</span>}</label>
+                    <select
+                      value={isAddUnmeteredLighting ? '' : meterForm.meterSerialNo}
+                      disabled={!meterForm.meterType || isAddUnmeteredLighting}
                       className={meterFormErrors.meterSerialNo ? 'input-error' : ''}
                       onChange={(e) => { setMeterForm({ ...meterForm, meterSerialNo: e.target.value }); setMeterFormErrors((p) => ({ ...p, meterSerialNo: '' })); }}>
                       <option value="">
-                        {!meterForm.meterType ? 'Select category first' : floorMeterOptions.length === 0 ? 'No meters set up for this floor' : 'Select meter no…'}
+                        {!meterForm.meterType
+                          ? 'Select category first'
+                          : isAddUnmeteredLighting
+                            ? 'Not required for Lighting'
+                            : floorMeteredOptions.length === 0 && !hasFloorLightingSetup
+                              ? 'No meters set up for this floor'
+                              : 'Select meter no…'}
                       </option>
-                      {floorMeterOptions.map((m) => (
+                      {hasFloorLightingSetup && floorMeteredOptions.length > 0 && (
+                        <option value="__lighting__">Lighting (No Meter No)</option>
+                      )}
+                      {floorMeteredOptions.map((m) => (
                         <option key={m.id} value={m.meterNo}>{m.meterNo}</option>
                       ))}
                     </select>
                     {meterFormErrors.meterSerialNo && <span className="field-warn">{meterFormErrors.meterSerialNo}</span>}
                   </div>
                   {(() => {
-                    const sel = floorMeterOptions.find((m) => m.meterNo === meterForm.meterSerialNo);
-                    const label = sel ? (METER_TYPES.find((t) => t.value === sel.meterType)?.label || sel.meterType.replace(/_/g, ' ')) : '';
+                    const isLightingChoice = isAddUnmeteredLighting || meterForm.meterSerialNo === '__lighting__';
+                    const sel = !isLightingChoice ? floorMeteredOptions.find((m) => m.meterNo === meterForm.meterSerialNo) : undefined;
+                    const label = isLightingChoice
+                      ? 'Lighting'
+                      : sel
+                        ? (METER_TYPES.find((t) => t.value === sel.meterType)?.label || sel.meterType.replace(/_/g, ' '))
+                        : '';
                     return (
                       <div className="ef-field">
                         <label>Meter Type</label>
                         <input
                           readOnly
+                          disabled={isLightingChoice}
                           value={label}
                           placeholder="— auto-filled —"
                           style={{ background: 'var(--bg-tertiary)', color: label ? 'var(--text-primary)' : 'var(--text-muted)', cursor: 'not-allowed', textTransform: 'capitalize' }}
@@ -1205,26 +1235,42 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                             {meterEditFormErrors.meterCategory && <span className="field-warn">{meterEditFormErrors.meterCategory}</span>}
                           </div>
                           <div className="ef-field">
-                            <label>Meter No <span className="req-star">*</span></label>
-                            <select value={meterEditForm.meterSerialNo} disabled={!meterEditForm.meterCategory}
+                            <label>Meter No {!isEditUnmeteredLighting && <span className="req-star">*</span>}</label>
+                            <select
+                              value={isEditUnmeteredLighting ? '' : meterEditForm.meterSerialNo}
+                              disabled={!meterEditForm.meterCategory || isEditUnmeteredLighting}
                               className={meterEditFormErrors.meterSerialNo ? 'input-error' : ''}
                               onChange={(e) => { setMeterEditForm({ ...meterEditForm, meterSerialNo: e.target.value }); setMeterEditFormErrors((p) => ({ ...p, meterSerialNo: '' })); }}>
                               <option value="">
-                                {!meterEditForm.meterCategory ? 'Select category first' : floorMeterEditOptions.length === 0 ? 'No meters set up for this floor' : 'Select meter no…'}
+                                {!meterEditForm.meterCategory
+                                  ? 'Select category first'
+                                  : isEditUnmeteredLighting
+                                    ? 'Not required for Lighting'
+                                    : floorMeteredEditOptions.length === 0 && !hasFloorEditLightingSetup
+                                      ? 'No meters set up for this floor'
+                                      : 'Select meter no…'}
                               </option>
-                              {floorMeterEditOptions.map((opt) => (
+                              {hasFloorEditLightingSetup && floorMeteredEditOptions.length > 0 && (
+                                <option value="__lighting__">Lighting (No Meter No)</option>
+                              )}
+                              {floorMeteredEditOptions.map((opt) => (
                                 <option key={opt.id} value={opt.meterNo}>{opt.meterNo}</option>
                               ))}
                             </select>
                             {meterEditFormErrors.meterSerialNo && <span className="field-warn">{meterEditFormErrors.meterSerialNo}</span>}
                           </div>
                           {(() => {
-                            const setup = floorMeterEditOptions.find((s) => s.meterNo === meterEditForm.meterSerialNo);
-                            const typeLabel = setup ? (METER_TYPES.find((t) => t.value === setup.meterType)?.label || setup.meterType.replace(/_/g, ' ')) : '';
+                            const isLightingChoice = isEditUnmeteredLighting || meterEditForm.meterSerialNo === '__lighting__';
+                            const setup = !isLightingChoice ? floorMeteredEditOptions.find((s) => s.meterNo === meterEditForm.meterSerialNo) : undefined;
+                            const typeLabel = isLightingChoice
+                              ? 'Lighting'
+                              : setup
+                                ? (METER_TYPES.find((t) => t.value === setup.meterType)?.label || setup.meterType.replace(/_/g, ' '))
+                                : '';
                             return (
                               <div className="ef-field">
                                 <label>Meter Type</label>
-                                <input readOnly value={typeLabel} placeholder="— auto-filled —"
+                                <input readOnly disabled={isLightingChoice} value={typeLabel} placeholder="— auto-filled —"
                                   style={{ background: 'var(--bg-tertiary)', color: typeLabel ? 'var(--text-primary)' : 'var(--text-muted)', cursor: 'not-allowed' }} />
                               </div>
                             );
@@ -1259,7 +1305,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                         <div className="meter-edit-inline">
                           <div className="meter-reading-header">
                             {METER_ICONS[m.meterType] || <Activity size={14} />}
-                            <span>Record Reading — {m.meterSerialNo}</span>
+                            <span>Record Reading — {isUnmeteredLightingSerial(m.meterType, m.meterSerialNo) ? 'Lighting' : m.meterSerialNo}</span>
                           </div>
                           <div className="ef-field full-width">
                             <label>Reading Value <span className="req-star">*</span></label>
@@ -1299,11 +1345,20 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                               </div>
                               <div className="meter-detail-col">
                                 <span className="meter-detail-label">Meter No</span>
-                                <span className="meter-detail-value">{m.meterSerialNo}</span>
+                                <span className="meter-detail-value">
+                                  {isUnmeteredLightingSerial(m.meterType, m.meterSerialNo) ? '—' : m.meterSerialNo}
+                                </span>
                               </div>
                               {(() => {
-                                const setup = (meterSetupsData?.data || []).find((s) => s.meterNo === m.meterSerialNo);
-                                const typeLabel = setup ? (METER_TYPES.find((t) => t.value === setup.meterType)?.label || setup.meterType.replace(/_/g, ' ')) : '';
+                                const isLightingCard = isUnmeteredLightingSerial(m.meterType, m.meterSerialNo);
+                                const setup = !isLightingCard
+                                  ? (meterSetupsData?.data || []).find((s) => s.meterNo && s.meterNo === m.meterSerialNo)
+                                  : undefined;
+                                const typeLabel = isLightingCard
+                                  ? 'Lighting'
+                                  : setup
+                                    ? (METER_TYPES.find((t) => t.value === setup.meterType)?.label || setup.meterType.replace(/_/g, ' '))
+                                    : '';
                                 return typeLabel ? (
                                   <div className="meter-detail-col">
                                     <span className="meter-detail-label">Meter Type</span>

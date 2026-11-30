@@ -33,6 +33,7 @@ const METER_TYPE_LABELS: Record<string, string> = {
   sub_meter: 'Sub Meter',
   ct_meter: 'CT Meter',
   water_meter: 'Water Meter',
+  lighting: 'Lighting',
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -307,10 +308,12 @@ class MeterRecordsService {
       const trimmedMeterNo = m.meterNo.trim();
       // A meter's assigned unit is looked up the same way meterSetup.service.ts's delete
       // guard does — by matching meterNo/meterSerialNo within the same property.
-      const utilityMeter = await prisma.utilityMeter.findFirst({
-        where: { meterSerialNo: { equals: trimmedMeterNo, mode: 'insensitive' }, propertyId },
-        select: { unitId: true, lastReading: true },
-      });
+      const utilityMeter = trimmedMeterNo
+        ? await prisma.utilityMeter.findFirst({
+            where: { meterSerialNo: { equals: trimmedMeterNo, mode: 'insensitive' }, propertyId },
+            select: { unitId: true, lastReading: true },
+          })
+        : null;
 
       let unitCode = '';
       let tenant = '';
@@ -339,26 +342,27 @@ class MeterRecordsService {
 
       // Populate Start Unit from the latest previous record's End Unit for this meter
       // (falling back to any latest record for the meter, then utilityMeter.lastReading, then 0).
-      const prevRecord =
-        (await prisma.meterRecordList.findFirst({
-          where: {
-            propertyId,
-            companyId,
-            meterNo: { equals: trimmedMeterNo, mode: 'insensitive' },
-            billDate: { lte: targetBillDate },
-          },
-          orderBy: [{ endDate: 'desc' }, { billDate: 'desc' }, { createdAt: 'desc' }],
-          select: { endUnit: true },
-        })) ??
-        (await prisma.meterRecordList.findFirst({
-          where: {
-            propertyId,
-            companyId,
-            meterNo: { equals: trimmedMeterNo, mode: 'insensitive' },
-          },
-          orderBy: [{ endDate: 'desc' }, { billDate: 'desc' }, { createdAt: 'desc' }],
-          select: { endUnit: true },
-        }));
+      const prevRecord = trimmedMeterNo
+        ? ((await prisma.meterRecordList.findFirst({
+            where: {
+              propertyId,
+              companyId,
+              meterNo: { equals: trimmedMeterNo, mode: 'insensitive' },
+              billDate: { lte: targetBillDate },
+            },
+            orderBy: [{ endDate: 'desc' }, { billDate: 'desc' }, { createdAt: 'desc' }],
+            select: { endUnit: true },
+          })) ??
+          (await prisma.meterRecordList.findFirst({
+            where: {
+              propertyId,
+              companyId,
+              meterNo: { equals: trimmedMeterNo, mode: 'insensitive' },
+            },
+            orderBy: [{ endDate: 'desc' }, { billDate: 'desc' }, { createdAt: 'desc' }],
+            select: { endUnit: true },
+          })))
+        : null;
 
       const startUnit = prevRecord
         ? prevRecord.endUnit.toNumber()

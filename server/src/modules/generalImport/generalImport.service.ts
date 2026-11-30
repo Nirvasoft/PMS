@@ -411,7 +411,7 @@ function resolveFloor<T extends { floorLabel: string; floorNumber: number }>(flo
 const meterKey = (meterNo: string, floorId: string | null, category: string) =>
   `${meterNo.toLowerCase()}|${floorId ?? ''}|${category.toLowerCase()}`;
 
-const METER_TYPES = ['mepe', 'sub_meter', 'ct_meter', 'water_meter'];
+const METER_TYPES = ['mepe', 'sub_meter', 'ct_meter', 'water_meter', 'lighting'];
 const METER_CATEGORIES = ['lighting', 'water', 'aircon', 'aircon_lighting', 'lighting_telenor'];
 const USAGE_TYPES = ['tenant_used', 'common_used', 'office_used'];
 const CALC_TYPES = ['per_unit', 'fixed'];
@@ -431,7 +431,7 @@ const COLUMNS: Record<ImportType, ColumnDef[]> = {
     { header: 'Property Code', key: 'propertyCode', samples: ['PRP-001', 'PRP-001'] },
     { header: 'Floor', key: 'floor', samples: ['1F', '2F'] },
     { header: 'Meter Type', key: 'meterType', required: true, samples: ['mepe', 'sub_meter'] },
-    { header: 'Meter No', key: 'meterNo', required: true, samples: ['MTR-001', 'MTR-002'] },
+    { header: 'Meter No', key: 'meterNo', samples: ['MTR-001', 'MTR-002'] },
     { header: 'Main Meter', key: 'mainMeter', samples: ['', 'MTR-001'] },
     { header: 'Category', key: 'category', required: true, samples: ['lighting', 'aircon'] },
     { header: 'Maintenance Fee', key: 'maintenanceFee', samples: [0, 10] },
@@ -853,9 +853,9 @@ async function validateRows(
       prisma.unit.findMany({ where: { propertyId, deletedAt: null }, select: { unitNumber: true } }),
     ]);
     const unitSet = new Set(units.map((u) => u.unitNumber.toLowerCase()));
-    const knownNos = new Set(existing.map((m) => m.meterNo.toLowerCase()));
-    const knownKeys = new Set(existing.map((m) => meterKey(m.meterNo, m.floorId, m.category)));
-    const fileNos = new Set(rows.map((r) => r.data.meterNo.toLowerCase()));
+    const knownNos = new Set(existing.map((m) => m.meterNo.toLowerCase()).filter(Boolean));
+    const knownKeys = new Set(existing.filter((m) => m.meterNo).map((m) => meterKey(m.meterNo, m.floorId, m.category)));
+    const fileNos = new Set(rows.map((r) => r.data.meterNo.toLowerCase()).filter(Boolean));
     const seenKeys = new Set<string>();
     for (const r of rows) {
       const d = r.data;
@@ -865,6 +865,14 @@ async function validateRows(
       d.category = norm(d.category);
       if (d.usageType) d.usageType = norm(d.usageType);
       if (d.calculationType) d.calculationType = norm(d.calculationType);
+      const isLighting = d.meterType === 'lighting';
+      if (isLighting) {
+        d.meterNo = '';
+        d.usageType = 'tenant_used';
+        d.calculationType = 'per_unit';
+      } else if (!d.meterNo) {
+        errors.push('Meter No is required');
+      }
       if (d.propertyCode && property?.code && d.propertyCode.toLowerCase() !== property.code.toLowerCase()) {
         errors.push(`Property Code "${d.propertyCode}" does not match the selected property (${property.code})`);
       }
@@ -872,7 +880,7 @@ async function validateRows(
       if (d.category && !METER_CATEGORIES.includes(d.category)) errors.push(`Category must be one of: ${METER_CATEGORIES.join(', ')}`);
       if (d.usageType && !USAGE_TYPES.includes(d.usageType)) errors.push(`Usage Type must be one of: ${USAGE_TYPES.join(', ')}`);
       if (d.calculationType && !CALC_TYPES.includes(d.calculationType)) errors.push(`Calculation Type must be one of: ${CALC_TYPES.join(', ')}`);
-      errors.push(...checkNumbers(d, ['maintenanceFee', 'rate'], { maintenanceFee: 'Maintenance Fee', rate: 'Rate' }));
+      errors.push(...checkNumbers(d, ['maintenanceFee', 'rate'], { maintenanceFee: isLighting ? 'Total Watt' : 'Maintenance Fee', rate: 'Rate' }));
       const floor = d.floor ? resolveFloor(floors, d.floor) : null;
       if (d.floor && !floor) errors.push(`Floor "${d.floor}" not found in Floor Setup`);
       if (d.meterType === 'sub_meter') {
@@ -1511,8 +1519,8 @@ export const generalImportService = {
     if (normType === 'meter') {
       const floors = await prisma.floorSetup.findMany({ where: { propertyId }, select: { id: true, floorLabel: true, floorNumber: true } });
       const existing = await prisma.meterSetup.findMany({ where: { propertyId }, select: { id: true, meterNo: true, floorId: true, category: true } });
-      const idByNo = new Map(existing.map((m) => [m.meterNo.toLowerCase(), m.id]));
-      const keys = new Set(existing.map((m) => meterKey(m.meterNo, m.floorId, m.category)));
+      const idByNo = new Map(existing.filter((m) => m.meterNo).map((m) => [m.meterNo.toLowerCase(), m.id]));
+      const keys = new Set(existing.filter((m) => m.meterNo).map((m) => meterKey(m.meterNo, m.floorId, m.category)));
       const unitIdByNo = new Map(
         (await prisma.unit.findMany({ where: { propertyId, deletedAt: null }, select: { id: true, unitNumber: true } }))
           .map((u) => [u.unitNumber.toLowerCase(), u.id]),
@@ -1521,10 +1529,12 @@ export const generalImportService = {
       const ordered = [...valid].sort((a, b) => Number(a.data.meterType === 'sub_meter') - Number(b.data.meterType === 'sub_meter'));
       for (const r of ordered) {
         const d = r.data;
+        const isLighting = d.meterType === 'lighting';
+        const meterNo = isLighting ? '' : d.meterNo;
         const fId = resolveFloor(floors, d.floor)?.id ?? null;
-        const key = meterKey(d.meterNo, fId, d.category);
+        const key = meterNo ? meterKey(meterNo, fId, d.category) : null;
         try {
-          if (keys.has(key)) {
+          if (key && keys.has(key)) {
             skipped++; // same Meter No + Floor + Category already in meter_setups
           } else {
             const created = await prisma.meterSetup.create({
@@ -1532,17 +1542,17 @@ export const generalImportService = {
                 companyId, propertyId,
                 floorId: fId,
                 meterType: d.meterType,
-                meterNo: d.meterNo,
+                meterNo,
                 mainMeterId: d.meterType === 'sub_meter' ? idByNo.get(d.mainMeter.toLowerCase()) ?? null : null,
                 category: d.category,
                 maintenanceFee: optNum(d.maintenanceFee),
-                usageType: d.usageType || null,
+                usageType: isLighting ? 'tenant_used' : (d.usageType || null),
                 rate: optNum(d.rate),
-                calculationType: d.calculationType || 'per_unit',
+                calculationType: isLighting ? 'per_unit' : (d.calculationType || 'per_unit'),
               },
             });
-            keys.add(key);
-            idByNo.set(d.meterNo.toLowerCase(), created.id);
+            if (key) keys.add(key);
+            if (meterNo) idByNo.set(meterNo.toLowerCase(), created.id);
             imported++;
           }
         } catch (e) {
@@ -1560,8 +1570,10 @@ export const generalImportService = {
           }
           try {
             await metersService.create(uId, propertyId, companyId, {
-              meterType: d.category === 'water' || d.meterType === 'water_meter' ? 'water' : 'electricity',
-              meterSerialNo: d.meterNo,
+              meterType: isLighting
+                ? 'lighting'
+                : (d.category === 'water' || d.meterType === 'water_meter' ? 'water' : 'electricity'),
+              meterSerialNo: meterNo,
               ratePerUnit: optNum(d.rate),
             });
             linked++;

@@ -41,12 +41,14 @@ export const createChargeTypeSchema = z.object({
 
 // ── Meter Setup ───────────────────────────────
 
+const METER_TYPE_VALUES = ['mepe', 'sub_meter', 'ct_meter', 'water_meter', 'lighting'] as const;
+
 export const createMeterSetupSchema = z.object({
   body: z.object({
     propertyId: z.string().uuid(),
     floorId: z.string().uuid().optional(),
-    meterType: z.enum(['mepe', 'sub_meter', 'ct_meter', 'water_meter']),
-    meterNo: z.string().min(1).max(50),
+    meterType: z.enum(METER_TYPE_VALUES),
+    meterNo: z.string().max(50).optional().default(''),
     mainMeterId: z.string().uuid().optional(),
     horsePower: z.number().optional(),
     unitLostPct: z.number().min(0).max(100).optional(),
@@ -57,10 +59,15 @@ export const createMeterSetupSchema = z.object({
     usageType: z.enum(['tenant_used', 'common_used', 'office_used']).optional(),
     rate: z.number().optional(),
     calculationType: z.enum(['per_unit', 'fixed']).optional(),
-  }).refine((data) => data.meterType !== 'sub_meter' || !!data.mainMeterId, {
-    message: 'Main meter is required for sub meters',
-    path: ['mainMeterId'],
-  }),
+  })
+    .refine((data) => data.meterType !== 'sub_meter' || !!data.mainMeterId, {
+      message: 'Main meter is required for sub meters',
+      path: ['mainMeterId'],
+    })
+    .refine((data) => data.meterType === 'lighting' || data.meterNo.trim().length > 0, {
+      message: 'Meter number is required',
+      path: ['meterNo'],
+    }),
 });
 
 
@@ -68,8 +75,8 @@ export const updateMeterSetupSchema = z.object({
   body: z.object({
     propertyId: z.string().uuid().optional(),
     floorId: z.string().uuid().nullable().optional(),
-    meterType: z.enum(['mepe', 'sub_meter', 'ct_meter', 'water_meter']).optional(),
-    meterNo: z.string().min(1).max(50).optional(),
+    meterType: z.enum(METER_TYPE_VALUES).optional(),
+    meterNo: z.string().max(50).optional(),
     mainMeterId: z.string().uuid().nullable().optional(),
     horsePower: z.number().optional(),
     unitLostPct: z.number().min(0).max(100).optional(),
@@ -81,10 +88,18 @@ export const updateMeterSetupSchema = z.object({
     rate: z.number().nullable().optional(),
     calculationType: z.enum(['per_unit', 'fixed']).optional(),
     isActive: z.boolean().optional(),
-  }).refine((data) => data.meterType !== 'sub_meter' || !!data.mainMeterId, {
-    message: 'Main meter is required for sub meters',
-    path: ['mainMeterId'],
-  }),
+  })
+    .refine((data) => data.meterType !== 'sub_meter' || !!data.mainMeterId, {
+      message: 'Main meter is required for sub meters',
+      path: ['mainMeterId'],
+    })
+    .refine(
+      (data) => !data.meterType || data.meterType === 'lighting' || data.meterNo === undefined || data.meterNo.trim().length > 0,
+      {
+        message: 'Meter number is required',
+        path: ['meterNo'],
+      },
+    ),
 });
 
 export const updateChargeTypeSchema = z.object({

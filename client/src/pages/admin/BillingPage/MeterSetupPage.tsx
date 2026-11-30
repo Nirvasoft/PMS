@@ -7,7 +7,7 @@ import {
 } from '../../../store/api/billingApi';
 import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
-import { Gauge, Plus, X, Pencil, Trash2, Search, Zap, Layers, Droplets, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
+import { Gauge, Plus, X, Pencil, Trash2, Search, Zap, Layers, Droplets, Lightbulb, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -19,6 +19,7 @@ export const METER_TYPES = [
   { value: 'sub_meter', label: 'Sub Meter' },
   { value: 'ct_meter', label: 'CT Meter' },
   { value: 'water_meter', label: 'Water Meter' },
+  { value: 'lighting', label: 'Lighting' },
 ] as const;
 
 export const CATEGORIES = [
@@ -127,6 +128,7 @@ export default function MeterSetupPage() {
   const subMeterCount = scopedMeters.filter((m) => m.meterType === 'sub_meter').length;
   const ctMeterCount = scopedMeters.filter((m) => m.meterType === 'ct_meter').length;
   const waterMeterCount = scopedMeters.filter((m) => m.meterType === 'water_meter').length;
+  const lightingCount = scopedMeters.filter((m) => m.meterType === 'lighting').length;
 
   const selectedFloorLabel = searchFloors.find((f) => f.id === searchFloorId)?.floorLabel;
 
@@ -157,7 +159,12 @@ export default function MeterSetupPage() {
   }, [defaultPropertyId, showForm, editing]);
 
   const mainMeterOptions = meters.filter(
-    (m) => m.propertyId === effectiveFormPropertyId && m.meterType !== 'sub_meter' && m.id !== editing?.id
+    (m) =>
+      m.propertyId === effectiveFormPropertyId &&
+      m.meterType !== 'sub_meter' &&
+      m.meterType !== 'lighting' &&
+      Boolean(m.meterNo?.trim()) &&
+      m.id !== editing?.id
   );
 
   const openCreate = () => {
@@ -169,11 +176,12 @@ export default function MeterSetupPage() {
   const openEdit = (m: MeterSetup) => {
     setHasAttemptedSubmit(false);
     setEditing(m);
+    const isEditLighting = m.meterType === 'lighting';
     setForm({
       propertyId: m.propertyId,
       floorId: m.floorId ?? '',
       meterType: m.meterType,
-      meterNo: m.meterNo,
+      meterNo: isEditLighting ? '' : m.meterNo,
       mainMeterId: m.mainMeterId ?? '',
       horsePower: m.horsePower ?? '',
       unitLostPct: m.unitLostPct ?? '',
@@ -181,21 +189,33 @@ export default function MeterSetupPage() {
       chargeTypeId: m.chargeTypeId ?? '',
       factor: m.factor ?? '',
       maintenanceFee: m.maintenanceFee ?? '',
-      usageType: m.usageType ?? '',
+      usageType: isEditLighting ? 'tenant_used' : (m.usageType ?? ''),
       rate: m.rate ?? '',
-      calculationType: m.calculationType ?? 'per_unit',
+      calculationType: isEditLighting ? 'per_unit' : (m.calculationType ?? 'per_unit'),
     });
     setShowForm(true);
   };
   const closeForm = () => { setHasAttemptedSubmit(false); setShowForm(false); setEditing(null); setForm(emptyForm); };
 
   const handleMeterTypeChange = (meterType: string) => {
+    if (meterType === 'lighting') {
+      setForm({
+        ...form,
+        meterType,
+        meterNo: '',
+        mainMeterId: '',
+        usageType: 'tenant_used',
+        calculationType: 'per_unit',
+      });
+      return;
+    }
     setForm({ ...form, meterType, mainMeterId: meterType === 'sub_meter' ? form.mainMeterId : '' });
   };
 
+  const isLighting = form.meterType === 'lighting';
   const isMeterTypeMissing = hasAttemptedSubmit && !form.meterType;
   const isMainMeterMissing = hasAttemptedSubmit && form.meterType === 'sub_meter' && !form.mainMeterId;
-  const isMeterNoMissing = hasAttemptedSubmit && !form.meterNo.trim();
+  const isMeterNoMissing = hasAttemptedSubmit && !isLighting && !form.meterNo.trim();
   const isCategoryMissing = hasAttemptedSubmit && !form.category;
   const isChargeTypeMissing = hasAttemptedSubmit && !form.chargeTypeId;
   const isRateMissing = hasAttemptedSubmit && (form.rate === '' || form.rate == null || isNaN(Number(form.rate)) || Number(form.rate) < 0);
@@ -209,7 +229,7 @@ export default function MeterSetupPage() {
       !resolvedPropertyId ||
       !form.meterType ||
       (form.meterType === 'sub_meter' && !form.mainMeterId) ||
-      !form.meterNo.trim() ||
+      (!isLighting && !form.meterNo.trim()) ||
       !form.category ||
       !form.chargeTypeId ||
       form.rate === '' || form.rate == null || isNaN(Number(form.rate)) || Number(form.rate) < 0 ||
@@ -222,7 +242,7 @@ export default function MeterSetupPage() {
       propertyId: resolvedPropertyId,
       floorId: form.floorId || undefined,
       meterType: form.meterType,
-      meterNo: form.meterNo,
+      meterNo: isLighting ? '' : form.meterNo.trim(),
       mainMeterId: form.meterType === 'sub_meter' ? form.mainMeterId : undefined,
       horsePower: form.horsePower ? Number(form.horsePower) : undefined,
       unitLostPct: form.unitLostPct ? Number(form.unitLostPct) : undefined,
@@ -230,9 +250,9 @@ export default function MeterSetupPage() {
       chargeTypeId: form.chargeTypeId,
       factor: form.factor ? Number(form.factor) : undefined,
       maintenanceFee: form.maintenanceFee ? Number(form.maintenanceFee) : undefined,
-      usageType: form.usageType || undefined,
+      usageType: isLighting ? 'tenant_used' : (form.usageType || undefined),
       rate: form.rate ? Number(form.rate) : undefined,
-      calculationType: form.calculationType || 'per_unit',
+      calculationType: isLighting ? 'per_unit' : (form.calculationType || 'per_unit'),
     };
     try {
       if (editing) {
@@ -247,7 +267,8 @@ export default function MeterSetupPage() {
   };
 
   const handleDelete = async (m: MeterSetup) => {
-    if (!(await confirmDialog(`Delete meter "${m.meterNo}"?`, { danger: true, confirmText: 'Delete' }))) return;
+    const label = m.meterNo ? `meter "${m.meterNo}"` : `${labelFor(METER_TYPES, m.meterType)} setup`;
+    if (!(await confirmDialog(`Delete ${label}?`, { danger: true, confirmText: 'Delete' }))) return;
     try {
       await deleteMeterSetup(m.id).unwrap();
     } catch (e: any) {
@@ -279,7 +300,7 @@ export default function MeterSetupPage() {
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="billing-summary-cards" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 20 }}>
+      <div className="billing-summary-cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', marginBottom: 20 }}>
         <div className="billing-stat-card">
           <div className="bsc-icon" style={{ background: 'rgba(59, 130, 246, 0.12)', color: '#3b82f6' }}>
             <Gauge size={17} />
@@ -323,6 +344,17 @@ export default function MeterSetupPage() {
             <span className="bsc-label">CT & Water</span>
             <span className="bsc-value">{ctMeterCount + waterMeterCount}</span>
             <span className="bsc-sub">{ctMeterCount} CT · {waterMeterCount} Water</span>
+          </div>
+        </div>
+
+        <div className="billing-stat-card">
+          <div className="bsc-icon" style={{ background: 'rgba(245, 158, 11, 0.12)', color: '#f59e0b' }}>
+            <Lightbulb size={17} />
+          </div>
+          <div className="bsc-info">
+            <span className="bsc-label">Lighting</span>
+            <span className="bsc-value">{lightingCount}</span>
+            <span className="bsc-sub">Watt-based lighting</span>
           </div>
         </div>
       </div>
@@ -438,7 +470,7 @@ export default function MeterSetupPage() {
               <th>Category</th>
               <th>Charge Type</th>
               <th className="text-right">Rate</th>
-              <th className="text-right">Maintenance Fee</th>
+              <th className="text-right">Maintenance Fee / Total Watt</th>
               <th>Usage Type</th>
               <th className="text-center"></th>
             </tr>
@@ -454,11 +486,17 @@ export default function MeterSetupPage() {
               <tr key={m.id}>
                 <td>{m.floor?.floorLabel ?? '—'}</td>
                 <td>{labelFor(METER_TYPES, m.meterType)}</td>
-                <td><span className="cell-mono">{m.meterNo}</span></td>
+                <td>{m.meterNo ? <span className="cell-mono">{m.meterNo}</span> : '—'}</td>
                 <td>{labelFor(CATEGORIES, m.category)}</td>
                 <td>{m.chargeType?.name ?? '—'}</td>
                 <td className="text-right">{m.rate != null && m.rate !== '' ? Number(m.rate).toFixed(2) : '—'}</td>
-                <td className="text-right">{m.maintenanceFee != null && m.maintenanceFee !== '' ? Number(m.maintenanceFee).toFixed(2) : '—'}</td>
+                <td className="text-right">
+                  {m.maintenanceFee != null && m.maintenanceFee !== ''
+                    ? m.meterType === 'lighting'
+                      ? `${Number(m.maintenanceFee).toLocaleString(undefined, { maximumFractionDigits: 2 })} W`
+                      : Number(m.maintenanceFee).toFixed(2)
+                    : '—'}
+                </td>
                 <td>{m.usageType ? labelFor(USAGE_TYPES, m.usageType) : '—'}</td>
                 <td className="text-center">
                   <PermissionGuard permission="meter.update">
@@ -576,11 +614,12 @@ export default function MeterSetupPage() {
                     </div>
                   )}
                   <div className="inv-field">
-                    <label>Meter No <span className="req">*</span></label>
+                    <label>Meter No {!isLighting && <span className="req">*</span>}</label>
                     <input
                       className={isMeterNoMissing ? 'inv-input-error' : ''}
-                      placeholder="e.g. MT-00123"
-                      value={form.meterNo}
+                      placeholder={isLighting ? 'Not required for Lighting' : 'e.g. MT-00123'}
+                      value={isLighting ? '' : form.meterNo}
+                      disabled={isLighting}
                       onChange={(e) => setForm({ ...form, meterNo: e.target.value })}
                     />
                     {isMeterNoMissing && <span className="inv-error-text">Meter number is required</span>}
@@ -625,9 +664,15 @@ export default function MeterSetupPage() {
                       onChange={(e) => setForm({ ...form, factor: e.target.value })} />
                   </div>
                   <div className="inv-field">
-                    <label>Maintenance Fee</label>
-                    <input type="number" className="no-spinner" step="0.01" placeholder="e.g. 25.00" value={form.maintenanceFee}
-                      onChange={(e) => setForm({ ...form, maintenanceFee: e.target.value })} />
+                    <label>{isLighting ? 'Total Watt' : 'Maintenance Fee'}</label>
+                    <input
+                      type="number"
+                      className="no-spinner"
+                      step="0.01"
+                      placeholder={isLighting ? 'e.g. 500' : 'e.g. 25.00'}
+                      value={form.maintenanceFee}
+                      onChange={(e) => setForm({ ...form, maintenanceFee: e.target.value })}
+                    />
                   </div>
                   <div className="inv-field">
                     <label>Rate <span className="req">*</span></label>
@@ -646,7 +691,8 @@ export default function MeterSetupPage() {
                     <label>Calculation <span className="req">*</span></label>
                     <select
                       className={isCalculationMissing ? 'inv-input-error' : ''}
-                      value={form.calculationType}
+                      value={isLighting ? 'per_unit' : form.calculationType}
+                      disabled={isLighting}
                       onChange={(e) => setForm({ ...form, calculationType: e.target.value })}
                     >
                       {CALCULATION_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
@@ -655,7 +701,11 @@ export default function MeterSetupPage() {
                   </div>
                   <div className="inv-field">
                     <label>Meter Usage Type</label>
-                    <select value={form.usageType} onChange={(e) => setForm({ ...form, usageType: e.target.value })}>
+                    <select
+                      value={isLighting ? 'tenant_used' : form.usageType}
+                      disabled={isLighting}
+                      onChange={(e) => setForm({ ...form, usageType: e.target.value })}
+                    >
                       <option value="">— Select —</option>
                       {USAGE_TYPES.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
                     </select>

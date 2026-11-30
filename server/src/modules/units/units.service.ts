@@ -972,32 +972,45 @@ export class MetersService {
 
   async create(unitId: string, propertyId: string, companyId: string, dtoRaw: Record<string, unknown>) {
     const dto = this.normalizeMeterDto(dtoRaw);
+    const rawSerial = String(dto.meterSerialNo ?? '').trim();
+    const isUnmeteredLighting = dto.meterType === 'lighting' && !rawSerial;
+    const resolvedSerial = isUnmeteredLighting
+      ? `LIGHTING-${unitId.slice(0, 8).toUpperCase()}`
+      : rawSerial;
+    dto.meterSerialNo = resolvedSerial;
+
     // Same Meter No on the SAME unit is never allowed (regardless of category)
     const sameUnitSerial = await prisma.utilityMeter.findFirst({
-      where: { unitId, meterSerialNo: dto.meterSerialNo as string, isActive: true },
+      where: { unitId, meterSerialNo: resolvedSerial, isActive: true },
     });
     if (sameUnitSerial) {
-      throw new AppError(409, 'METER_SERIAL_EXISTS', `Meter No. "${dto.meterSerialNo}" is already assigned to this unit`);
+      throw new AppError(
+        409,
+        'METER_SERIAL_EXISTS',
+        isUnmeteredLighting
+          ? 'Lighting is already assigned to this unit'
+          : `Meter No. "${resolvedSerial}" is already assigned to this unit`,
+      );
     }
 
     // Check for an ACTIVE duplicate serial on a DIFFERENT, non-deleted unit in this property
     const duplicateSerial = await prisma.utilityMeter.findFirst({
       where: {
-        propertyId, meterSerialNo: dto.meterSerialNo as string, isActive: true,
+        propertyId, meterSerialNo: resolvedSerial, isActive: true,
         unit: { deletedAt: null },
       },
       include: { unit: { select: { unitNumber: true } } },
     });
     if (duplicateSerial) {
       const unitNo = duplicateSerial.unit?.unitNumber ?? 'another unit';
-      throw new AppError(409, 'METER_SERIAL_EXISTS', `Meter No. "${dto.meterSerialNo}" is already assigned to Unit ${unitNo}`);
+      throw new AppError(409, 'METER_SERIAL_EXISTS', `Meter No. "${resolvedSerial}" is already assigned to Unit ${unitNo}`);
     }
 
     // Any other existing row for this serial+property — either soft-deleted, or left
     // orphaned (still isActive) on a unit that has since been deleted — reassign it to
     // this unit instead of inserting, since (meterSerialNo, propertyId) is unique.
     const existing = await prisma.utilityMeter.findFirst({
-      where: { propertyId, meterSerialNo: dto.meterSerialNo as string },
+      where: { propertyId, meterSerialNo: resolvedSerial },
     });
     if (existing) {
       // This is a fresh install on this unit — clear out any reading history left
@@ -1018,6 +1031,11 @@ export class MetersService {
     const dto = this.normalizeMeterDto(dtoRaw);
     const meter = await prisma.utilityMeter.findFirst({ where: { id: meterId, unitId } });
     if (!meter) throw AppError.notFound('Meter');
+
+    const nextType = (dto.meterType as string) ?? meter.meterType;
+    if (nextType === 'lighting' && dto.meterSerialNo !== undefined && !String(dto.meterSerialNo ?? '').trim()) {
+      dto.meterSerialNo = `LIGHTING-${unitId.slice(0, 8).toUpperCase()}`;
+    }
 
     if ('lastReading' in dto) {
       const [updated] = await prisma.$transaction([
