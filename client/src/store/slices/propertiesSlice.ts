@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { clearAuth } from './authSlice';
 
 interface PropertiesState {
   selectedPropertyId: string | null;
@@ -38,8 +39,19 @@ export const propertiesSlice = createSlice({
     resetFilters: (state) => {
       state.listFilters = initialState.listFilters;
     },
+    resetPropertiesState: () => initialState,
+  },
+  extraReducers: (builder) => {
+    builder.addCase(clearAuth, () => initialState);
   },
 });
 
-export const { setSelectedProperty, setActiveTab, setListView, setListFilter, resetFilters } = propertiesSlice.actions;
+export const {
+  setSelectedProperty,
+  setActiveTab,
+  setListView,
+  setListFilter,
+  resetFilters,
+  resetPropertiesState,
+} = propertiesSlice.actions;
 export default propertiesSlice.reducer;

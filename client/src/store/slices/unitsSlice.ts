@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { clearAuth } from './authSlice';
 
 type ViewMode = 'floor_plan' | 'list' | 'grid';
 
@@ -81,13 +82,17 @@ export const unitsSlice = createSlice({
     setTowerModalOpen: (state, action: PayloadAction<boolean>) => {
       state.towerModalOpen = action.payload;
     },
+    resetUnitsState: () => initialState,
+  },
+  extraReducers: (builder) => {
+    builder.addCase(clearAuth, () => initialState);
   },
 });
 
 export const {
   selectUnit, closeDrawer, setViewMode, selectTower, setFloorFilter,
   toggleStatusFilter, clearStatusFilter, setUnitTypeFilter, setSearchQuery, setZoomLevel,
-  clearFilters, setBulkCreateOpen, setTowerModalOpen,
+  clearFilters, setBulkCreateOpen, setTowerModalOpen, resetUnitsState,
 } = unitsSlice.actions;
 
 export default unitsSlice.reducer;

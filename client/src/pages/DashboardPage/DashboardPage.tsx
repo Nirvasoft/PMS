@@ -27,7 +27,7 @@ import { LanguageSwitcher } from '../../i18n/LanguageProvider';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import ExpiringDocumentsWidget from '../../components/widgets/ExpiringDocumentsWidget';
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
-import { useState, useCallback, type ReactNode, Component, lazy, Suspense } from 'react';
+import { useState, useCallback, useEffect, type ReactNode, Component, lazy, Suspense } from 'react';
 
 const SIDEBAR_COLLAPSED_WIDTH = 64;
 
@@ -146,8 +146,27 @@ export default function DashboardLayout() {
   const sidebarDisplayName = profileFullName || user?.email?.split('@')[0] || 'User';
   const sidebarAvatarUrl = currentUserData?.data?.avatarUrl || null;
   const selectedPropertyId = useAppSelector((s) => s.properties.selectedPropertyId);
-  const { data: propertiesRes } = useGetMyPropertyScopeQuery();
+  const { data: propertiesRes } = useGetMyPropertyScopeQuery(undefined, { skip: !user?.id });
   const properties = propertiesRes?.data || [];
+
+  // Self-heal stale or out-of-scope selectedPropertyId (e.g. after switching accounts,
+  // re-logging in, or having role property scope updated) so the sidebar never shows "Property".
+  useEffect(() => {
+    if (properties.length === 0) return;
+    const isSingleProperty = properties.length === 1;
+    const isStaleId =
+      selectedPropertyId !== null &&
+      selectedPropertyId !== ALL_PROPERTIES &&
+      !properties.some((p: any) => p.id === selectedPropertyId);
+    if (
+      selectedPropertyId === null ||
+      (selectedPropertyId === ALL_PROPERTIES && isSingleProperty) ||
+      isStaleId
+    ) {
+      dispatch(setSelectedProperty(properties[0].id));
+    }
+  }, [selectedPropertyId, properties, dispatch]);
+
   const location = useLocation();
   // The Property Detail page always shows one specific property, so "All Properties"
   // isn't a meaningful choice there — hide it from the switcher while it's open.
@@ -216,12 +235,22 @@ export default function DashboardLayout() {
         {/* Property Selector */}
         {properties.length > 0 && (() => {
           const hasMultipleProperties = properties.length > 1;
+          const validSelectedId =
+            selectedPropertyId &&
+            selectedPropertyId !== ALL_PROPERTIES &&
+            properties.some((p: any) => p.id === selectedPropertyId)
+              ? selectedPropertyId
+              : null;
+          const validUrlPropertyId =
+            urlPropertyId && properties.some((p: any) => p.id === urlPropertyId)
+              ? urlPropertyId
+              : null;
           const currentPropertyValue = selectedPropertyId === ALL_PROPERTIES && hasMultipleProperties && !hideAllPropertiesOption
             ? ALL_PROPERTIES
-            : (selectedPropertyId && selectedPropertyId !== ALL_PROPERTIES ? selectedPropertyId : urlPropertyId || properties[0]?.id || '');
+            : (validSelectedId || validUrlPropertyId || properties[0]?.id || '');
           const currentPropertyLabel = currentPropertyValue === ALL_PROPERTIES
             ? 'All Properties'
-            : properties.find((p: any) => p.id === currentPropertyValue)?.name || 'Property';
+            : properties.find((p: any) => p.id === currentPropertyValue)?.name || properties[0]?.name || 'Property';
           return (
             <div className={`sidebar-property-selector${isCollapsed ? ' sidebar-property-selector--collapsed' : ''}`}>
               {!isCollapsed && <label htmlFor="sidebar-prop-select">Active Property</label>}

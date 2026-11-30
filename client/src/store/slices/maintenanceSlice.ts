@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { clearAuth } from './authSlice';
 
 // ── Types ────────────────────────────────────
 
@@ -71,6 +72,10 @@ export const maintenanceSlice = createSlice({
     resetSlaReportFilters: (state) => {
       state.slaReportFilters = initialState.slaReportFilters;
     },
+    resetMaintenanceState: () => initialState,
+  },
+  extraReducers: (builder) => {
+    builder.addCase(clearAuth, () => initialState);
   },
 });
 
@@ -81,6 +86,7 @@ export const {
   setDashboardPropertyId,
   setSlaReportFilters,
   resetSlaReportFilters,
+  resetMaintenanceState,
 } = maintenanceSlice.actions;
 
 export default maintenanceSlice.reducer;

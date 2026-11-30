@@ -2,12 +2,12 @@ import { configureStore, type Middleware } from '@reduxjs/toolkit';
 import { setupListeners } from '@reduxjs/toolkit/query';
 import { useDispatch, useSelector } from 'react-redux';
 import type { TypedUseSelectorHook } from 'react-redux';
-import authReducer, { clearAuth } from './slices/authSlice';
+import authReducer, { clearAuth, setCredentials } from './slices/authSlice';
 import themeReducer from './slices/themeSlice';
 import dashboardReducer from './slices/dashboardSlice';
-import propertiesReducer from './slices/propertiesSlice';
-import unitsReducer from './slices/unitsSlice';
-import maintenanceReducer from './slices/maintenanceSlice';
+import propertiesReducer, { resetPropertiesState } from './slices/propertiesSlice';
+import unitsReducer, { resetUnitsState } from './slices/unitsSlice';
+import maintenanceReducer, { resetMaintenanceState } from './slices/maintenanceSlice';
 import { authApi } from './api/authApi';
 import { usersApi } from './api/usersApi';
 import { organizationApi } from './api/organizationApi';
@@ -59,9 +59,19 @@ export const apiSlices = [
 ];
 
 const resetApiCachesOnLogout: Middleware = (storeApi) => (next) => (action) => {
+  const prevUserId = (storeApi.getState() as { auth?: { user?: { id?: string } | null } })
+    .auth?.user?.id ?? null;
   const result = next(action);
   if (clearAuth.match(action)) {
     for (const api of apiSlices) storeApi.dispatch(api.util.resetApiState());
+  } else if (setCredentials.match(action)) {
+    const nextUserId = action.payload.user?.id ?? null;
+    if (prevUserId && nextUserId && prevUserId !== nextUserId) {
+      storeApi.dispatch(resetPropertiesState());
+      storeApi.dispatch(resetUnitsState());
+      storeApi.dispatch(resetMaintenanceState());
+      for (const api of apiSlices) storeApi.dispatch(api.util.resetApiState());
+    }
   }
   return result;
 };

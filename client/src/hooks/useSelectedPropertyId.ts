@@ -20,21 +20,33 @@ export const ALL_PROPERTIES = '__all__';
  */
 export function useSelectedPropertyId(): string {
   const dispatch = useAppDispatch();
+  const userId = useAppSelector((s) => s.auth.user?.id ?? null);
   const rawSelected = useAppSelector((s) => s.properties.selectedPropertyId);
   const selectedPropertyId = rawSelected === ALL_PROPERTIES ? null : rawSelected;
-  const { data: propertiesRes } = useGetMyPropertyScopeQuery();
+  const { data: propertiesRes } = useGetMyPropertyScopeQuery(undefined, { skip: !userId });
   const properties = propertiesRes?.data || [];
+  const hasValidSelected = Boolean(
+    selectedPropertyId && properties.some((p) => p.id === selectedPropertyId),
+  );
 
   useEffect(() => {
-    // Only auto-select when nothing has ever been chosen — an explicit "All Properties"
-    // choice (rawSelected === ALL_PROPERTIES) must not be silently overwritten back to
-    // a specific property.
-    if (rawSelected === null && properties.length > 0) {
+    if (properties.length === 0) return;
+    // Auto-select the first accessible property when nothing is chosen yet, when a single-property
+    // user still holds ALL_PROPERTIES, or when the stored ID is no longer in the user's scope
+    // (e.g. after switching accounts or having a property removed/revoked).
+    if (
+      rawSelected === null ||
+      (rawSelected === ALL_PROPERTIES && properties.length === 1) ||
+      (rawSelected !== ALL_PROPERTIES && !hasValidSelected)
+    ) {
       dispatch(setSelectedProperty(properties[0].id));
     }
-  }, [rawSelected, properties, dispatch]);
+  }, [rawSelected, hasValidSelected, properties, dispatch]);
 
-  return selectedPropertyId || properties[0]?.id || '';
+  if (properties.length > 0) {
+    return hasValidSelected ? selectedPropertyId! : properties[0].id;
+  }
+  return selectedPropertyId || '';
 }
 
 /**
