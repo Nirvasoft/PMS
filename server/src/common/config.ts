@@ -76,4 +76,11 @@ export const config = {
     webhookSecret: optionalEnv('STRIPE_WEBHOOK_SECRET', ''),
     apiVersion: optionalEnv('STRIPE_API_VERSION', '2024-06-20'),
   },
+
+  ai: {
+    geminiApiKey: optionalEnv('GEMINI_API_KEY', ''),
+    geminiModel: optionalEnv('GEMINI_MODEL', 'gemini-flash-lite-latest'),
+    rateLimitWindowSec: intEnv('AI_RATE_LIMIT_TTL', 60),
+    rateLimitMax: intEnv('AI_RATE_LIMIT_MAX', 20),
+  },
 } as const;

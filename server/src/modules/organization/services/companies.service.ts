@@ -1,6 +1,19 @@
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
 
+function sanitizeCompanySettings<T extends { settings?: unknown }>(company: T): T {
+  if (!company.settings || typeof company.settings !== 'object') return company;
+  const settingsObj = { ...(company.settings as Record<string, unknown>) };
+  if (settingsObj.aiConfig && typeof settingsObj.aiConfig === 'object') {
+    const aiCfg = { ...(settingsObj.aiConfig as Record<string, unknown>) };
+    const hasKey = Boolean(aiCfg.geminiApiKeyEncrypted);
+    delete aiCfg.geminiApiKeyEncrypted;
+    aiCfg.hasDbApiKey = hasKey;
+    settingsObj.aiConfig = aiCfg;
+  }
+  return { ...company, settings: settingsObj };
+}
+
 export class CompaniesService {
   /** Get company by ID with subsidiary tree */
   async findById(companyId: string) {
@@ -23,14 +36,21 @@ export class CompaniesService {
       },
     });
     if (!company) throw AppError.notFound('Company');
-    return company;
+    return sanitizeCompanySettings(company);
   }
 
   /** Update company details */
   async update(companyId: string, dto: Record<string, unknown>) {
     // Prevent updating sensitive fields directly
-    const { id, code, createdAt, deletedAt, ...data } = dto as Record<string, unknown> & { id?: string; code?: string; createdAt?: string; deletedAt?: string };
-    return prisma.company.update({ where: { id: companyId }, data });
+    const { id, code, createdAt, deletedAt, settings: _settings, ...data } = dto as Record<string, unknown> & {
+      id?: string;
+      code?: string;
+      createdAt?: string;
+      deletedAt?: string;
+      settings?: unknown;
+    };
+    const updated = await prisma.company.update({ where: { id: companyId }, data });
+    return sanitizeCompanySettings(updated);
   }
 
   /**
@@ -66,11 +86,14 @@ export class CompaniesService {
     const company = await prisma.company.findUnique({ where: { id: companyId }, select: { settings: true } });
     if (!company) throw AppError.notFound('Company');
 
-    const merged = { ...(company.settings as Record<string, unknown>), ...settings };
-    return prisma.company.update({
+    // Protect aiConfig from being overwritten through generic feature flag updates
+    const { aiConfig: _ignoredAiConfig, ...safeIncoming } = settings;
+    const merged = { ...(company.settings as Record<string, unknown>), ...safeIncoming };
+    const updated = await prisma.company.update({
       where: { id: companyId },
       data: { settings: merged as unknown as Record<string, string | number | boolean> },
     });
+    return sanitizeCompanySettings(updated);
   }
 
   /** Get company hierarchy (parent + children) */

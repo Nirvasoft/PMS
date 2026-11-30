@@ -16,7 +16,7 @@ import toast from 'react-hot-toast';
 const MODULE_ORDER = [
   'dashboard',
   'users', 'roles', 'departments', 'positions',
-  'company', 'currency-rate', 'prefix-setup', 'properties', 'unit', 'floor', 'tenants', 'leases', 'general-import',
+  'company', 'ai-assistant', 'currency-rate', 'prefix-setup', 'properties', 'unit', 'floor', 'tenants', 'leases', 'general-import',
   'crm-leads', 'crm-campaigns',
   'parking-overview', 'parking-allocations', 'parking-visitors', 'parking-gate-logs', 'parking-vehicles',
   'billing-dashboard', 'billing-schedules', 'billing-invoices', 'charge-category', 'billing-charge-types', 'meter', 'billing-settings',
@@ -57,7 +57,7 @@ function sortByMenuOrder(modules: string[]): string[] {
 // standalone, same as in the side menu.
 const MODULE_SECTIONS: Record<string, string> = {
   users: 'Administration', roles: 'Administration', departments: 'Administration', positions: 'Administration',
-  company: 'Organization', 'currency-rate': 'Organization', 'prefix-setup': 'Organization', properties: 'Organization', floor: 'Organization', unit: 'Organization', tenants: 'Organization', leases: 'Organization', 'general-import': 'Organization',
+  company: 'Organization', 'ai-assistant': 'Organization', 'currency-rate': 'Organization', 'prefix-setup': 'Organization', properties: 'Organization', floor: 'Organization', unit: 'Organization', tenants: 'Organization', leases: 'Organization', 'general-import': 'Organization',
   'crm-leads': 'CRM', 'crm-campaigns': 'CRM',
   'parking-overview': 'Parking', 'parking-allocations': 'Parking', 'parking-visitors': 'Parking', 'parking-gate-logs': 'Parking', 'parking-vehicles': 'Parking',
   'billing-dashboard': 'Billing', 'billing-schedules': 'Billing', 'billing-invoices': 'Billing', 'charge-category': 'Billing', 'billing-charge-types': 'Billing', meter: 'Billing', 'billing-settings': 'Billing',
@@ -103,6 +103,7 @@ const MODULE_LABELS: Record<string, string> = {
   departments: 'Divisions',
   positions: 'Positions',
   company: 'Company',
+  'ai-assistant': 'AI Assistant',
   'currency-rate': 'Currency Setup',
   'prefix-setup': 'Prefix Setup',
   properties: 'Properties',

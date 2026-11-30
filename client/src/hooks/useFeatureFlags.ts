@@ -1,26 +1,43 @@
 import { useGetCompanyQuery } from '../store/api/organizationApi';
+import { isSuperAdminRole } from '../utils/permissions';
 
 /**
  * All feature flags in the system.
  * Keys are stored in company.settings JSON field.
+ * `permissionPrefixes` maps each flag to the module permissions required to view/manage it
+ * (Super Admin always has access to all flags).
  */
 export const FEATURE_FLAGS = {
-  maintenanceEnabled:  { label: 'Maintenance Management',        desc: 'Enable tickets, PM schedules, SLA, and technician management', module: 'maintenance' },
-  facilityEnabled:     { label: 'Facility Management',           desc: 'Enable asset registry, QR scanning, CAM costs, and utilities', module: 'facility' },
-  inventoryEnabled:    { label: 'Inventory Management',          desc: 'Enable item catalog, stock levels, movements, and purchase requisitions', module: 'inventory' },
-  housekeepingEnabled: { label: 'Housekeeping',                  desc: 'Enable zones, schedules, tasks, and inspections',             module: 'housekeeping' },
-  securityEnabled:     { label: 'Security Management',           desc: 'Enable incidents, patrol management, and access control',     module: 'security' },
-  crmEnabled:          { label: 'CRM & Lead Management',       desc: 'Enable lead pipeline, campaigns, and sales tracking',   module: 'crm' },
-  parkingEnabled:      { label: 'Parking Management',           desc: 'Enable parking zones, slots, allocations and visitor passes', module: 'parking' },
-  workflowEnabled:     { label: 'Workflow Engine',              desc: 'Enable approval workflows, task inbox, and visual designer',  module: 'workflow' },
-  documentVaultEnabled:{ label: 'Document Vault',               desc: 'Enable centralized document storage and management',         module: 'documents' },
-  notificationsAdminEnabled: { label: 'Notification Admin',     desc: 'Enable notification logs, templates, and admin tools',       module: 'notifications_admin' },
-  leasingEnabled:      { label: 'Lease Management',             desc: 'Enable lease creation, tracking, and renewal workflows',     module: 'leases' },
-  mallModuleEnabled:   { label: 'Shopping Mall Module',          desc: 'Enable shop directory, GTO, CAM, events, and footfall',      module: 'mall' },
-  condoModuleEnabled:  { label: 'Condo Module',                  desc: 'Enable smart meters, funds, meetings/AGM, and by-laws',     module: 'condo' },
+  maintenanceEnabled:        { label: 'Maintenance Management',  desc: 'Enable tickets, PM schedules, SLA, and technician management',          module: 'maintenance',         permissionPrefixes: ['maintenance-'] },
+  facilityEnabled:           { label: 'Facility Management',     desc: 'Enable asset registry, QR scanning, CAM costs, and utilities',          module: 'facility',            permissionPrefixes: ['facility-'] },
+  inventoryEnabled:          { label: 'Inventory Management',    desc: 'Enable item catalog, stock levels, movements, and purchase requisitions', module: 'inventory',         permissionPrefixes: ['inventory-'] },
+  housekeepingEnabled:       { label: 'Housekeeping',            desc: 'Enable zones, schedules, tasks, and inspections',                       module: 'housekeeping',        permissionPrefixes: ['housekeeping-'] },
+  securityEnabled:           { label: 'Security Management',     desc: 'Enable incidents, patrol management, and access control',               module: 'security',            permissionPrefixes: ['security-'] },
+  crmEnabled:                { label: 'CRM & Lead Management',   desc: 'Enable lead pipeline, campaigns, and sales tracking',                   module: 'crm',                 permissionPrefixes: ['crm-'] },
+  parkingEnabled:            { label: 'Parking Management',      desc: 'Enable parking zones, slots, allocations and visitor passes',           module: 'parking',             permissionPrefixes: ['parking-'] },
+  workflowEnabled:           { label: 'Workflow Engine',         desc: 'Enable approval workflows, task inbox, and visual designer',            module: 'workflow',            permissionPrefixes: ['workflows-'] },
+  documentVaultEnabled:      { label: 'Document Vault',          desc: 'Enable centralized document storage and management',                    module: 'documents',           permissionPrefixes: ['documents.'] },
+  notificationsAdminEnabled: { label: 'Notification Admin',      desc: 'Enable notification logs, templates, and admin tools',                  module: 'notifications_admin', permissionPrefixes: ['notifications.'] },
+  leasingEnabled:            { label: 'Lease Management',        desc: 'Enable lease creation, tracking, and renewal workflows',                module: 'leases',              permissionPrefixes: ['leases.'] },
+  mallModuleEnabled:         { label: 'Shopping Mall Module',    desc: 'Enable shop directory, GTO, CAM, events, and footfall',                 module: 'mall',                permissionPrefixes: ['mall-'] },
+  condoModuleEnabled:        { label: 'Condo Module',            desc: 'Enable smart meters, funds, meetings/AGM, and by-laws',                 module: 'condo',               permissionPrefixes: ['condo-'] },
 } as const;
 
 export type FeatureFlagKey = keyof typeof FEATURE_FLAGS;
+
+/**
+ * Super Admin sees/manages all feature flags.
+ * Other roles only see feature flags for modules they hold at least one permission in.
+ */
+export function canAccessFeatureFlag(
+  flag: FeatureFlagKey,
+  userRoles: string[],
+  userPermissions: string[],
+): boolean {
+  if (isSuperAdminRole(userRoles)) return true;
+  const prefixes = FEATURE_FLAGS[flag].permissionPrefixes;
+  return userPermissions.some((perm) => prefixes.some((prefix) => perm.startsWith(prefix)));
+}
 
 /**
  * Hook to check if a feature flag is enabled.

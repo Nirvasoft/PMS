@@ -39,6 +39,7 @@ const SIDEBAR_ALIGNED_PERMISSIONS: ReadonlyArray<{
   { code: 'reports-meter-records.read', name: 'View Meter Record Report', module: 'reports-meter-records', action: 'read', legacyCodes: ['reports-list.read', 'meter.read', 'reports-invoices.read'] },
   { code: 'developer-cron-jobs.read', name: 'View Cron Jobs', module: 'developer-cron-jobs', action: 'read', legacyCodes: ['developer-integrations.read'] },
   { code: 'developer-cron-jobs.write', name: 'Manage Cron Jobs', module: 'developer-cron-jobs', action: 'write', legacyCodes: ['developer-integrations.write'] },
+  { code: 'ai-assistant.use', name: 'Use AI Assistant', module: 'ai-assistant', action: 'use', legacyCodes: [] },
 ];
 
 const DEPRECATED_PERMISSION_CODES = ['reports-list.read', 'reports-list.write', 'reports-invoices.write', 'reports-leases.write', 'reports-tenants.write', 'reports-units.write'] as const;

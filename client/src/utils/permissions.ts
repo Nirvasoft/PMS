@@ -9,3 +9,10 @@ export function isAdminRole(roles: string[]): boolean {
     return normalized === 'admin' || normalized === 'super_admin';
   });
 }
+
+/**
+ * True only if any of the user's role names is Super Admin ("Super Admin" / "super_admin").
+ */
+export function isSuperAdminRole(roles: string[]): boolean {
+  return roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin');
+}

@@ -1,5 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import { asyncHandler } from '../../middleware';
+import { AppError } from '../../common/errors';
+import { requirePermission } from '../auth/guards/roleGuard';
+import { permissionResolver } from '../users/helpers/permission-resolver';
 import { companiesService } from './services/companies.service';
 import { branchesService } from './services/branches.service';
 import { regionsService } from './services/regions.service';
@@ -7,7 +10,11 @@ import { businessUnitsService } from './services/business-units.service';
 import { propertiesService } from './services/properties.service';
 import { logoUpload, saveUploadedFileToSpaces } from '../../common/upload';
 import { prisma } from '../../common/database';
-import { invalidateFeatureFlagCache } from '../../common/featureFlags';
+import {
+  FEATURE_FLAG_PERMISSION_PREFIXES,
+  canUserManageFeatureFlag,
+  invalidateFeatureFlagCache,
+} from '../../common/featureFlags';
 
 const param = (req: Request, name: string): string => req.params[name] as string;
 
@@ -20,7 +27,7 @@ companyRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data });
 }));
 
-companyRouter.put('/', asyncHandler(async (req: Request, res: Response) => {
+companyRouter.put('/', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
   const data = await companiesService.update(req.user!.companyId, req.body);
   res.json({ success: true, data });
 }));
@@ -30,8 +37,20 @@ companyRouter.get('/hierarchy', asyncHandler(async (req: Request, res: Response)
   res.json({ success: true, data });
 }));
 
-companyRouter.put('/settings', asyncHandler(async (req: Request, res: Response) => {
-  const data = await companiesService.updateSettings(req.user!.companyId, req.body);
+companyRouter.put('/settings', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const flagKeys = Object.keys(body).filter((k) => k in FEATURE_FLAG_PERMISSION_PREFIXES);
+  if (flagKeys.length > 0) {
+    const effectivePerms = await permissionResolver.getEffectivePermissions(req.user!.sub);
+    const userRoles = req.user!.roles || [];
+    for (const key of flagKeys) {
+      if (!canUserManageFeatureFlag(key, userRoles, effectivePerms)) {
+        throw AppError.forbidden(`You do not have permission to update the "${key}" feature flag.`);
+      }
+    }
+  }
+
+  const data = await companiesService.updateSettings(req.user!.companyId, body);
   // Invalidate feature flag cache when settings change
   invalidateFeatureFlagCache(req.user!.companyId);
   res.json({ success: true, data });

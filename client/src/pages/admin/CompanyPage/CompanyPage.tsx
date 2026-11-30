@@ -1,5 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   useGetCompanyQuery, useUpdateCompanyMutation, useUpdateCompanySettingsMutation,
   useUploadLogoMutation,
@@ -10,11 +10,23 @@ import {
   useGetPropertiesQuery,
 } from '../../../store/api/organizationApi';
 import { useGetUsersQuery } from '../../../store/api/usersApi';
+import {
+  useGetAiConfigQuery,
+  useUpdateAiConfigMutation,
+  useTestAiConfigMutation,
+  type TestAiConfigResponse,
+} from '../../../store/api/aiApi';
 import toast from 'react-hot-toast';
-import { FEATURE_FLAGS } from '../../../hooks/useFeatureFlags';
+import { FEATURE_FLAGS, canAccessFeatureFlag, type FeatureFlagKey } from '../../../hooks/useFeatureFlags';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
-import { Building2, MapPin, Globe, Briefcase, SlidersHorizontal, UploadCloud, Camera, Loader2, Phone, Mail, Home, User, Pencil, Trash2 } from 'lucide-react';
+import { useAppSelector } from '../../../store';
+import { isSuperAdminRole } from '../../../utils/permissions';
+import {
+  Building2, MapPin, Globe, Briefcase, SlidersHorizontal, UploadCloud, Camera, Loader2,
+  Phone, Mail, Home, User, Pencil, Trash2, Sparkles, Eye, EyeOff, KeyRound, CheckCircle2,
+  XCircle, Zap, ShieldCheck,
+} from 'lucide-react';
 
 type Tab = 'general' | 'branches' | 'regions' | 'business-units' | 'features';
 
@@ -664,6 +676,12 @@ function BusinessUnitsTab() {
 function FeaturesTab() {
   const { data } = useGetCompanyQuery();
   const [updateSettings, { isLoading }] = useUpdateCompanySettingsMutation();
+  const userRoles = useAppSelector((s) => s.auth.user?.roles ?? []);
+  const userPermissions = useAppSelector((s) => s.auth.user?.permissions ?? []);
+  const canSeeAiFeature = isSuperAdminRole(userRoles) || userPermissions.includes('ai-assistant.use');
+  const visibleFlags = (
+    Object.entries(FEATURE_FLAGS) as Array<[FeatureFlagKey, (typeof FEATURE_FLAGS)[FeatureFlagKey]]>
+  ).filter(([key]) => canAccessFeatureFlag(key, userRoles, userPermissions));
   const settings = (data?.data?.settings ?? {}) as Record<string, unknown>;
 
   const toggle = async (key: string) => {
@@ -672,45 +690,416 @@ function FeaturesTab() {
     try {
       await updateSettings({ [key]: !currentValue }).unwrap();
       toast.success(`${!currentValue ? 'Enabled' : 'Disabled'} successfully`);
-    } catch { toast.error('Failed to update'); }
+    } catch (err: any) {
+      const msg = err?.data?.errors?.[0]?.message || err?.data?.message || 'Failed to update';
+      toast.error(msg);
+    }
   };
 
   return (
-    <div className="org-detail-card" style={{ maxWidth: 600 }}>
-      <h3>Feature Flags</h3>
-      <p className="text-secondary text-small" style={{ marginBottom: 16 }}>
-        Enable or disable modules for your organization. Changes take effect immediately — disabled modules are hidden from the sidebar.
-      </p>
-      <div className="feature-flags-list">
-        {Object.entries(FEATURE_FLAGS).map(([key, meta]) => {
-          const isOn = settings[key] === undefined || settings[key] === null ? true : Boolean(settings[key]);
-          return (
-            <div key={key} className="feature-flag-item">
-              <div className="feature-flag-info">
-                <span className="feature-flag-label">{meta.label}</span>
-                <span className="text-muted text-small">{meta.desc}</span>
-              </div>
-              <PermissionGuard permission="company.manage">
-                <button
-                  className={`toggle-switch ${isOn ? 'on' : ''}`}
-                  onClick={() => toggle(key)}
-                  disabled={isLoading}
-                >
-                  <span className="toggle-knob" />
-                </button>
-              </PermissionGuard>
-            </div>
-          );
-        })}
-      </div>
+    <div
+      style={
+        canSeeAiFeature
+          ? {
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+              gap: 20,
+              alignItems: 'start',
+              maxWidth: 1120,
+            }
+          : { maxWidth: 600 }
+      }
+    >
+      <div className="org-detail-card">
+        <h3>Feature Flags</h3>
+        <p className="text-secondary text-small" style={{ marginBottom: 16 }}>
+          Enable or disable modules for your organization. Changes take effect immediately — disabled modules are hidden from the sidebar.
+        </p>
+        <div className="feature-flags-list">
+          {visibleFlags.length === 0 ? (
+            <p className="text-muted text-small" style={{ margin: '8px 0' }}>
+              No module feature flags are available for your current role permissions.
+            </p>
+          ) : (
+            visibleFlags.map(([key, meta]) => {
+              const isOn = settings[key] === undefined || settings[key] === null ? true : Boolean(settings[key]);
+              return (
+                <div key={key} className="feature-flag-item">
+                  <div className="feature-flag-info">
+                    <span className="feature-flag-label">{meta.label}</span>
+                    <span className="text-muted text-small">{meta.desc}</span>
+                  </div>
+                  <PermissionGuard permission="company.manage">
+                    <button
+                      className={`toggle-switch ${isOn ? 'on' : ''}`}
+                      onClick={() => toggle(key)}
+                      disabled={isLoading}
+                    >
+                      <span className="toggle-knob" />
+                    </button>
+                  </PermissionGuard>
+                </div>
+              );
+            })
+          )}
+        </div>
 
-      <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-subtle)' }}>
-        <h4>Subscription</h4>
-        <div className="org-info-list" style={{ marginTop: 8 }}>
-          <InfoRow label="Plan" value={String(settings.subscriptionPlan || 'Free')} badge />
-          <InfoRow label="Max Properties" value={String(settings.maxProperties || 'Unlimited')} />
+        <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-subtle)' }}>
+          <h4>Subscription</h4>
+          <div className="org-info-list" style={{ marginTop: 8 }}>
+            <InfoRow label="Plan" value={String(settings.subscriptionPlan || 'Free')} badge />
+            <InfoRow label="Max Properties" value={String(settings.maxProperties || 'Unlimited')} />
+          </div>
         </div>
       </div>
+
+      {canSeeAiFeature && <AiAssistantConfigCard />}
+    </div>
+  );
+}
+
+const FALLBACK_GEMINI_MODELS = [
+  { value: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite (Fast & Recommended)' },
+  { value: 'gemini-flash-latest', label: 'Gemini Flash (Balanced)' },
+  { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+] as const;
+
+function getAiStatusBadge(
+  loading: boolean,
+  aiConfig?: { isUsable: boolean; enabled: boolean; effectiveSource: 'company' | 'env' | 'none' },
+) {
+  if (loading || !aiConfig) {
+    return { label: 'Loading...', bg: 'rgba(148,163,184,0.16)', color: 'var(--text-secondary)' };
+  }
+  if (aiConfig.isUsable) {
+    const srcLabel = aiConfig.effectiveSource === 'company' ? 'Company Key' : 'Server .env Key';
+    return { label: `Active · ${srcLabel}`, bg: 'rgba(16,185,129,0.15)', color: '#10b981' };
+  }
+  if (aiConfig.enabled) {
+    return { label: 'Enabled · Missing API Key', bg: 'rgba(245,158,11,0.16)', color: '#d97706' };
+  }
+  return { label: 'Disabled', bg: 'rgba(148,163,184,0.16)', color: 'var(--text-secondary)' };
+}
+
+function AiAssistantConfigCard() {
+  const canManage = usePermission('company.manage');
+  const confirm = useConfirm();
+  const { data: configRes, isLoading: loadingConfig } = useGetAiConfigQuery();
+  const [updateAiConfig, { isLoading: saving }] = useUpdateAiConfigMutation();
+  const [testAiConfig, { isLoading: testing }] = useTestAiConfigMutation();
+
+  const aiConfig = configRes?.data;
+
+  const [enabled, setEnabled] = useState(false);
+  const [model, setModel] = useState('gemini-flash-lite-latest');
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [showKey, setShowKey] = useState(false);
+  const [testResult, setTestResult] = useState<TestAiConfigResponse | null>(null);
+
+  useEffect(() => {
+    if (!aiConfig) return;
+    setEnabled(aiConfig.enabled);
+    setModel(aiConfig.model || 'gemini-flash-lite-latest');
+  }, [aiConfig]);
+
+  const hasAnyKey = Boolean(aiConfig?.hasDbApiKey || aiConfig?.hasEnvFallback || apiKeyInput.trim());
+  const hasUnsavedChanges = Boolean(
+    aiConfig && (
+      enabled !== aiConfig.enabled
+      || model !== aiConfig.model
+      || apiKeyInput.trim().length > 0
+    ),
+  );
+
+  const handleToggleEnabled = async () => {
+    if (!canManage || saving) return;
+    const nextEnabled = !enabled;
+    setEnabled(nextEnabled);
+    setTestResult(null);
+
+    // If no unsaved API key/model edits are pending, save toggle immediately like Feature Flags
+    if (!apiKeyInput.trim() && (!aiConfig || model === aiConfig.model)) {
+      try {
+        const res = await updateAiConfig({ enabled: nextEnabled }).unwrap();
+        if (nextEnabled && !res.data.isUsable) {
+          toast('AI Assistant turned ON — configure a Gemini API key below to show Ask AI in the top bar.', { icon: 'ℹ️' });
+        } else {
+          toast.success(nextEnabled ? 'AI Assistant enabled' : 'AI Assistant disabled');
+        }
+      } catch (err: any) {
+        setEnabled(!nextEnabled);
+        toast.error(err?.data?.errors?.[0]?.message || 'Failed to update AI Assistant status');
+      }
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage) return;
+    try {
+      const payload: { enabled: boolean; model: string; geminiApiKey?: string } = {
+        enabled,
+        model,
+      };
+      if (apiKeyInput.trim()) {
+        payload.geminiApiKey = apiKeyInput.trim();
+      }
+      const res = await updateAiConfig(payload).unwrap();
+      setApiKeyInput('');
+      setShowKey(false);
+      if (res.data.isUsable) {
+        toast.success('AI Assistant settings saved and active');
+      } else if (res.data.enabled && !res.data.isUsable) {
+        toast('Settings saved. Add a Gemini API key to activate Ask AI in the top bar.', { icon: '⚠️' });
+      } else {
+        toast.success('AI Assistant settings saved (currently OFF)');
+      }
+    } catch (err: any) {
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to save AI settings');
+    }
+  };
+
+  const handleClearKey = async () => {
+    if (!canManage || !aiConfig?.hasDbApiKey) return;
+    const ok = await confirm({
+      title: 'Remove Saved Gemini API Key',
+      message: aiConfig.hasEnvFallback
+        ? 'Remove the company-specific Gemini API key? The system will fall back to the server environment key if available.'
+        : 'Remove the saved Gemini API key? Ask AI will be hidden from the top bar until a new key is configured.',
+      variant: 'danger',
+      confirmLabel: 'Remove Key',
+    });
+    if (!ok) return;
+    try {
+      await updateAiConfig({ clearApiKey: true }).unwrap();
+      setApiKeyInput('');
+      setTestResult(null);
+      toast.success('Saved Gemini API key removed');
+    } catch (err: any) {
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to remove API key');
+    }
+  };
+
+  const handleTestConnection = async () => {
+    if (!canManage) return;
+    setTestResult(null);
+    try {
+      const res = await testAiConfig({
+        geminiApiKey: apiKeyInput.trim() || undefined,
+        model,
+      }).unwrap();
+      setTestResult(res.data);
+      if (res.data.ok) {
+        toast.success(`Gemini connected (${res.data.latencyMs}ms)`);
+      } else {
+        toast.error(res.data.message);
+      }
+    } catch (err: any) {
+      const msg = err?.data?.errors?.[0]?.message || 'Failed to test Gemini connection';
+      setTestResult({ ok: false, model, latencyMs: 0, source: 'none', message: msg });
+      toast.error(msg);
+    }
+  };
+
+  const statusBadge = getAiStatusBadge(loadingConfig, aiConfig);
+  const modelOptions = aiConfig?.availableModels?.length ? aiConfig.availableModels : FALLBACK_GEMINI_MODELS;
+
+  return (
+    <div className="org-detail-card">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Sparkles size={18} style={{ color: 'var(--accent)' }} />
+          <h3 style={{ margin: 0 }}>AI Assistant (Gemini AI)</h3>
+        </div>
+        <span
+          style={{
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            padding: '4px 10px',
+            borderRadius: 999,
+            background: statusBadge.bg,
+            color: statusBadge.color,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {statusBadge.label}
+        </span>
+      </div>
+
+      <p className="text-secondary text-small" style={{ marginBottom: 16 }}>
+        Configure the in-app <strong>Ask AI</strong> assistant for your organization. By default it is turned off — it appears in the top bar only when enabled <strong>and</strong> a valid Gemini API key is configured.
+      </p>
+
+      <div className="feature-flag-item" style={{ marginBottom: 18 }}>
+        <div className="feature-flag-info">
+          <span className="feature-flag-label">Enable AI Assistant</span>
+          <span className="text-muted text-small">
+            Turn on for this organization. Control which roles see <strong>Ask AI</strong> under <strong>Roles &amp; Permissions → Organization → AI Assistant</strong>.
+          </span>
+        </div>
+        <PermissionGuard permission="company.manage">
+          <button
+            type="button"
+            className={`toggle-switch ${enabled ? 'on' : ''}`}
+            onClick={handleToggleEnabled}
+            disabled={saving || loadingConfig}
+          >
+            <span className="toggle-knob" />
+          </button>
+        </PermissionGuard>
+      </div>
+
+      <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <KeyRound size={14} />
+              Gemini API Key
+            </span>
+            {canManage && aiConfig?.hasDbApiKey && (
+              <button
+                type="button"
+                onClick={handleClearKey}
+                disabled={saving}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#ef4444',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                Remove Saved Key
+              </button>
+            )}
+          </label>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <input
+              type={showKey ? 'text' : 'password'}
+              className="input-full"
+              style={{ paddingRight: 38 }}
+              placeholder={
+                aiConfig?.hasDbApiKey
+                  ? `Saved (${aiConfig.maskedDbApiKey}) — enter new key to replace`
+                  : aiConfig?.hasEnvFallback
+                    ? `Using server .env fallback (${aiConfig.maskedEnvApiKey}) — enter key to override`
+                    : 'Enter Gemini API key (e.g. AIza... or AQ...)'
+              }
+              value={apiKeyInput}
+              onChange={(e) => {
+                setApiKeyInput(e.target.value);
+                setTestResult(null);
+              }}
+              disabled={!canManage || saving}
+              autoComplete="new-password"
+            />
+            <button
+              type="button"
+              onClick={() => setShowKey((v) => !v)}
+              title={showKey ? 'Hide key' : 'Show key'}
+              style={{
+                position: 'absolute',
+                right: 8,
+                background: 'none',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: 4,
+              }}
+            >
+              {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          </div>
+          <div className="text-muted text-small" style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <ShieldCheck size={13} style={{ flexShrink: 0, color: '#10b981' }} />
+            <span>
+              {aiConfig?.hasDbApiKey
+                ? `Encrypted with AES-256-GCM in database (${aiConfig.maskedDbApiKey}). Priority over server .env.`
+                : aiConfig?.hasEnvFallback
+                  ? `No company key saved — server .env fallback is available (${aiConfig.maskedEnvApiKey}).`
+                  : 'Stored with AES-256-GCM encryption. Never exposed back to browsers.'}
+            </span>
+          </div>
+        </div>
+
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label>Gemini Model</label>
+          <select
+            className="input-full"
+            value={model}
+            onChange={(e) => {
+              setModel(e.target.value);
+              setTestResult(null);
+            }}
+            disabled={!canManage || saving}
+          >
+            {modelOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {testResult && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 8,
+              padding: '10px 12px',
+              borderRadius: 8,
+              fontSize: '0.82rem',
+              background: testResult.ok ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)',
+              border: `1px solid ${testResult.ok ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.35)'}`,
+              color: testResult.ok ? '#059669' : '#dc2626',
+            }}
+          >
+            {testResult.ok ? (
+              <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            ) : (
+              <XCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            )}
+            <div>
+              <div style={{ fontWeight: 600 }}>
+                {testResult.ok
+                  ? `Connection Successful (${testResult.latencyMs} ms)`
+                  : 'Connection Failed'}
+              </div>
+              <div style={{ opacity: 0.9 }}>{testResult.message}</div>
+            </div>
+          </div>
+        )}
+
+        <PermissionGuard permission="company.manage">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 4, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleTestConnection}
+              disabled={testing || saving || !hasAnyKey}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              {testing ? <Loader2 size={14} className="spin" /> : <Zap size={14} />}
+              {testing ? 'Testing...' : 'Test Connection'}
+            </button>
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={saving || loadingConfig || (!hasUnsavedChanges && Boolean(aiConfig))}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              {saving && <Loader2 size={14} className="spin" />}
+              {saving ? 'Saving...' : 'Save AI Settings'}
+            </button>
+          </div>
+        </PermissionGuard>
+      </form>
     </div>
   );
 }

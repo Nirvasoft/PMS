@@ -87,6 +87,7 @@ import { biRouter } from './modules/bi/bi.routes';
 import { integrationsRouter, developerRouter } from './modules/integrations/integrations.routes';
 import { bmsRouter } from './modules/integrations/bms.routes';
 import { cronJobsRouter } from './modules/system/cronJobs.routes';
+import { aiRouter } from './modules/ai/ai.routes';
 import { cronManager } from './common/cronManager.service';
 
 async function bootstrap() {
@@ -212,6 +213,7 @@ async function bootstrap() {
   // Routes
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/ai', aiRouter);
 
   // Module 1.2 — User & Role Management
   app.use('/api/v1/users', usersRouter);

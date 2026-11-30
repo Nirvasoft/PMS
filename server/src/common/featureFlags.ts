@@ -3,18 +3,53 @@ import { prisma } from './database';
 
 /**
  * Map of feature flag keys to their settings key in Company.settings JSON.
- * Used by the requireFeature middleware to check if a module is enabled.
+ * Used by the requireFeature middleware and PUT /company/settings permission checks.
  */
-type FeatureFlagKey =
+export type FeatureFlagKey =
+  | 'maintenanceEnabled'
+  | 'facilityEnabled'
+  | 'inventoryEnabled'
+  | 'housekeepingEnabled'
+  | 'securityEnabled'
   | 'crmEnabled'
   | 'parkingEnabled'
   | 'workflowEnabled'
   | 'documentVaultEnabled'
   | 'notificationsAdminEnabled'
   | 'leasingEnabled'
-  | 'maintenanceEnabled'
   | 'mallModuleEnabled'
   | 'condoModuleEnabled';
+
+export const FEATURE_FLAG_PERMISSION_PREFIXES: Record<FeatureFlagKey, readonly string[]> = {
+  maintenanceEnabled: ['maintenance-'],
+  facilityEnabled: ['facility-'],
+  inventoryEnabled: ['inventory-'],
+  housekeepingEnabled: ['housekeeping-'],
+  securityEnabled: ['security-'],
+  crmEnabled: ['crm-'],
+  parkingEnabled: ['parking-'],
+  workflowEnabled: ['workflows-'],
+  documentVaultEnabled: ['documents.'],
+  notificationsAdminEnabled: ['notifications.'],
+  leasingEnabled: ['leases.'],
+  mallModuleEnabled: ['mall-'],
+  condoModuleEnabled: ['condo-'],
+};
+
+function isSuperAdminRole(roles: string[]): boolean {
+  return roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin');
+}
+
+export function canUserManageFeatureFlag(
+  flagKey: string,
+  userRoles: string[],
+  userPermissions: string[],
+): boolean {
+  if (isSuperAdminRole(userRoles)) return true;
+  const prefixes = FEATURE_FLAG_PERMISSION_PREFIXES[flagKey as FeatureFlagKey];
+  if (!prefixes) return true;
+  return userPermissions.some((perm) => prefixes.some((prefix) => perm.startsWith(prefix)));
+}
 
 // Simple in-memory cache to avoid hitting the DB on every request
 const flagCache = new Map<string, { settings: Record<string, unknown>; expiresAt: number }>();
