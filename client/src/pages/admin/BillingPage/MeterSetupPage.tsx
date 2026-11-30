@@ -2,14 +2,14 @@ import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { useState, useEffect } from 'react';
 import {
   useGetMeterSetupsQuery, useCreateMeterSetupMutation, useUpdateMeterSetupMutation, useDeleteMeterSetupMutation,
-  useGetChargeTypesQuery,
+  useGetChargeTypesQuery, useGetCurrencyRatesQuery,
   type MeterSetup,
 } from '../../../store/api/billingApi';
 import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
-import { Gauge, Plus, X, Pencil, Trash2, Search, Zap, Layers, Droplets, Lightbulb, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
+import { Gauge, Plus, X, Trash2, Search, Zap, Layers, Droplets, Lightbulb, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
-import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 import './BillingPage.css';
@@ -58,6 +58,7 @@ export default function MeterSetupPage() {
   const [deleteMeterSetup] = useDeleteMeterSetupMutation();
   const alertDialog = useAlertDialog();
   const confirmDialog = useConfirm();
+  const canEditMeter = usePermission('meter.update');
 
   const meters = metersData?.data || [];
   const properties = propertiesData?.data || [];
@@ -75,6 +76,16 @@ export default function MeterSetupPage() {
     defaultPropertyId ? { propertyId: defaultPropertyId } : undefined,
   );
   const chargeTypes = chargeTypesData?.data || [];
+
+  const { data: currencyRatesData } = useGetCurrencyRatesQuery();
+  const baseCurrencyByProperty = new Map<string, string>();
+  for (const cr of currencyRatesData?.data || []) {
+    if (cr.isBaseCurrency) {
+      baseCurrencyByProperty.set(cr.propertyId, cr.currency);
+    } else if (!baseCurrencyByProperty.has(cr.propertyId) && cr.baseCurrency) {
+      baseCurrencyByProperty.set(cr.propertyId, cr.baseCurrency);
+    }
+  }
 
   const { data: searchFloorsData } = useGetFloorSetupsQuery(
     defaultPropertyId ? { propertyId: defaultPropertyId } : undefined,
@@ -464,9 +475,9 @@ export default function MeterSetupPage() {
           <table className="billing-table">
           <thead>
             <tr>
-              <th>Floor Label</th>
-              <th>Meter Type</th>
               <th>Meter No</th>
+              <th>Meter Type</th>
+              <th>Floor Label</th>
               <th>Category</th>
               <th>Charge Type</th>
               <th className="text-right">Rate</th>
@@ -484,9 +495,29 @@ export default function MeterSetupPage() {
               <tr><td colSpan={9} className="billing-empty">No meters match your search</td></tr>
             ) : paginatedMeters.map((m) => (
               <tr key={m.id}>
-                <td>{m.floor?.floorLabel ?? '—'}</td>
+                <td>
+                  {canEditMeter ? (
+                    <span
+                      className={m.meterNo ? 'user-name-link cell-mono' : 'user-name-link'}
+                      onClick={() => openEdit(m)}
+                      role="button"
+                      tabIndex={0}
+                      title="Edit meter"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openEdit(m);
+                        }
+                      }}
+                    >
+                      {m.meterNo || '—'}
+                    </span>
+                  ) : (
+                    m.meterNo ? <span className="cell-mono">{m.meterNo}</span> : '—'
+                  )}
+                </td>
                 <td>{labelFor(METER_TYPES, m.meterType)}</td>
-                <td>{m.meterNo ? <span className="cell-mono">{m.meterNo}</span> : '—'}</td>
+                <td>{m.floor?.floorLabel ?? '—'}</td>
                 <td>{labelFor(CATEGORIES, m.category)}</td>
                 <td>{m.chargeType?.name ?? '—'}</td>
                 <td className="text-right">{m.rate != null && m.rate !== '' ? Number(m.rate).toFixed(2) : '—'}</td>
@@ -494,16 +525,11 @@ export default function MeterSetupPage() {
                   {m.maintenanceFee != null && m.maintenanceFee !== ''
                     ? m.meterType === 'lighting'
                       ? `${Number(m.maintenanceFee).toLocaleString(undefined, { maximumFractionDigits: 2 })} W`
-                      : Number(m.maintenanceFee).toFixed(2)
+                      : `${Number(m.maintenanceFee).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${baseCurrencyByProperty.get(m.propertyId) ? ` ${baseCurrencyByProperty.get(m.propertyId)}` : ''}`
                     : '—'}
                 </td>
                 <td>{m.usageType ? labelFor(USAGE_TYPES, m.usageType) : '—'}</td>
                 <td className="text-center">
-                  <PermissionGuard permission="meter.update">
-                    <button className="btn-icon" title="Edit" onClick={() => openEdit(m)}>
-                      <Pencil size={14} />
-                    </button>
-                  </PermissionGuard>
                   <PermissionGuard permission="meter.delete">
                     <button className="btn-icon" title="Delete" onClick={() => handleDelete(m)}
                       style={{ color: 'var(--text-muted)' }}
@@ -664,7 +690,11 @@ export default function MeterSetupPage() {
                       onChange={(e) => setForm({ ...form, factor: e.target.value })} />
                   </div>
                   <div className="inv-field">
-                    <label>{isLighting ? 'Total Watt' : 'Maintenance Fee'}</label>
+                    <label>
+                      {isLighting
+                        ? 'Total Watt (W)'
+                        : `Maintenance Fee${effectiveFormPropertyId && baseCurrencyByProperty.get(effectiveFormPropertyId) ? ` (${baseCurrencyByProperty.get(effectiveFormPropertyId)})` : ''}`}
+                    </label>
                     <input
                       type="number"
                       className="no-spinner"

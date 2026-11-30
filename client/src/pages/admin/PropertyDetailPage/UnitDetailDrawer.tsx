@@ -1351,20 +1351,40 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                               </div>
                               {(() => {
                                 const isLightingCard = isUnmeteredLightingSerial(m.meterType, m.meterSerialNo);
-                                const setup = !isLightingCard
-                                  ? (meterSetupsData?.data || []).find((s) => s.meterNo && s.meterNo === m.meterSerialNo)
-                                  : undefined;
+                                const setup = isLightingCard
+                                  ? (meterSetupsData?.data || []).find(
+                                      (s) => s.meterType === 'lighting' && s.floor?.floorNumber === unit?.floorNumber,
+                                    )
+                                  : (meterSetupsData?.data || []).find((s) => s.meterNo && s.meterNo === m.meterSerialNo);
                                 const typeLabel = isLightingCard
                                   ? 'Lighting'
                                   : setup
                                     ? (METER_TYPES.find((t) => t.value === setup.meterType)?.label || setup.meterType.replace(/_/g, ' '))
                                     : '';
-                                return typeLabel ? (
-                                  <div className="meter-detail-col">
-                                    <span className="meter-detail-label">Meter Type</span>
-                                    <span className="meter-detail-value">{typeLabel}</span>
-                                  </div>
-                                ) : null;
+                                const hasMaintOrWatt = setup?.maintenanceFee != null && setup.maintenanceFee !== '';
+                                const isLightingSetup = isLightingCard || setup?.meterType === 'lighting';
+                                const baseCur = currencyOptions.find((cr) => cr.isBaseCurrency)?.currency || currencyOptions[0]?.baseCurrency || '';
+                                const maintOrWattValue = hasMaintOrWatt
+                                  ? isLightingSetup
+                                    ? `${Number(setup!.maintenanceFee).toLocaleString(undefined, { maximumFractionDigits: 2 })} W`
+                                    : `${Number(setup!.maintenanceFee).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${baseCur ? ` ${baseCur}` : ''}`
+                                  : '';
+                                return (
+                                  <>
+                                    {typeLabel && (
+                                      <div className="meter-detail-col">
+                                        <span className="meter-detail-label">Meter Type</span>
+                                        <span className="meter-detail-value">{typeLabel}</span>
+                                      </div>
+                                    )}
+                                    {hasMaintOrWatt && (
+                                      <div className="meter-detail-col">
+                                        <span className="meter-detail-label">{isLightingSetup ? 'Total Watt' : 'Maintenance Fee'}</span>
+                                        <span className="meter-detail-value">{maintOrWattValue}</span>
+                                      </div>
+                                    )}
+                                  </>
+                                );
                               })()}
                             </div>
                             {(m.meterProvider || m.location || m.installedAt) && (
