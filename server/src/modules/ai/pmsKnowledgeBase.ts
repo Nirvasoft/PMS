@@ -283,20 +283,20 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
     title: 'Charge Categories, Charge Types & Meter Setup',
     titleMy: 'Charge Categories, Charge Types နှင့် Meter Setup',
     route: '/admin/billing/charge-types',
-    routePatterns: ['/admin/billing/charge-categories', '/admin/billing/charge-types', '/admin/billing/meter-setup', '/admin/billing/settings'],
+    routePatterns: ['/admin/billing/charge-categories', '/admin/billing/charge-types', '/admin/billing/meter-setup', '/admin/billing/meter-records', '/admin/billing/settings'],
     permissions: ['billing-charge-types.read', 'charge-category.read', 'meter.read'],
     summaryEn: 'Configure Charge Categories, Charge Types (taxable, GL account, Dept/Cost Center, filterable by Floor Level), Meter Setup (electric/water sub-meters), and Penalty/Tax settings.',
     summaryMy: 'Charge Categories၊ Charge Types (GL Account, Tax ပါ/မပါ, Floor Level filter)၊ Meter Setup (မီး/ရေ မီတာများ) နှင့် Penalty/Tax settings များကို ဤနေရာများတွင် သတ်မှတ်ရပါသည်။',
     stepsEn: [
       'Create categories in Billing -> Charge Categories first.',
       'Add specific billing items in Billing -> Charge Types (map GL Account / Dept / Cost Center if accounting integration is enabled).',
-      'Set up utility meters in Billing -> Meter Setup, and record monthly readings inside Property Detail -> Meter Records.',
+      'Set up utility meters in Billing -> Meter Setup, and record monthly readings in Billing -> Meter Records.',
       'Configure late payment penalties and tax rules in Billing -> Settings.',
     ],
     stepsMy: [
       'Billing -> Charge Categories တွင် အုပ်စုများ (ဥပမာ Rent, Utilities) အရင်ဖန်တီးပါ။',
       'Billing -> Charge Types တွင် ငွေကောက်ခံမည့် ခေါင်းစဉ်များ ထည့်ပါ (Accounting integration ဖွင့်ထားပါက GL Account / Dept / Cost Center ချိတ်ပါ)။',
-      'မီး/ရေ မီတာများကို Billing -> Meter Setup တွင် ထည့်ပြီး လစဉ်မီတာဖတ်ချက်များကို Property Detail -> Meter Records တွင် ထည့်သွင်းပါ။',
+      'မီး/ရေ မီတာများကို Billing -> Meter Setup တွင် ထည့်ပြီး လစဉ်မီတာဖတ်ချက်များကို Billing -> Meter Records တွင် ထည့်သွင်းပါ။',
       'နောက်ကျကြေး (Penalty) နှင့် Tax စည်းမျဉ်းများကို Billing -> Settings တွင် ပြင်ဆင်နိုင်ပါသည်။',
     ],
     keywords: [

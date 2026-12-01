@@ -58,7 +58,7 @@ export const PMS_BUSINESS_RULES: PmsBusinessRuleTopic[] = [
     content: [
       '- **Meter Types**: `MEPE Meter`, `Sub Meter` (requires selecting a `Main Meter`), `CT Meter`, and `Water Meter`. Categories: `lighting`, `water`, `aircon`, `aircon_lighting`, `lighting_telenor`.',
       '- **Calculation**: Usage = `End Unit - Start Unit` (End Unit must be greater than Start Unit). Each Meter Setup links to a `Charge Type`, `Rate`, optional `Factor`, `Unit Lost %`, and `Maintenance Fee`.',
-      '- **Monthly Workflow**: (1) Configure meters in **Billing -> Meter Setup**. (2) In **Property Detail -> Meter Records**, click **Export Template** for the target Bill Date to download pre-filled Excel rows. (3) Fill in Start/End Units & Dates and **Import Excel** — importing creates Meter Records and syncs billing schedules automatically. (4) View **Reports -> Meter Record Report** in **Detail** (per reading) or **Summary** (grouped totals) mode.',
+      '- **Monthly Workflow**: (1) Configure meters in **Billing -> Meter Setup**. (2) In **Billing -> Meter Records**, click **Export Template** for the target Bill Date to download pre-filled Excel rows. (3) Fill in Start/End Units & Dates and **Import Excel** — importing creates Meter Records and syncs billing schedules automatically. (4) View **Reports -> Meter Record Report** in **Detail** (per reading) or **Summary** (grouped totals) mode.',
     ].join('\n'),
   },
   {

@@ -141,6 +141,7 @@ const ChargeCategoriesPage = lazy(() => import('./pages/admin/BillingPage/Charge
 const ChargeTypesPage = lazy(() => import('./pages/admin/BillingPage/ChargeTypesPage'));
 const CurrencyRatesPage = lazy(() => import('./pages/admin/BillingPage/CurrencyRatesPage'));
 const MeterSetupPage = lazy(() => import('./pages/admin/BillingPage/MeterSetupPage'));
+const MeterRecordsPage = lazy(() => import('./pages/admin/BillingPage/MeterRecordsPage'));
 const PenaltyConfigPage = lazy(() => import('./pages/admin/BillingPage/PenaltyConfigPage'));
 const TaxConfigPage = lazy(() => import('./pages/admin/BillingPage/TaxConfigPage'));
 const BillingSettingsPage = lazy(() => import('./pages/admin/BillingPage/BillingSettingsPage'));
@@ -409,6 +410,7 @@ function AppRoutes() {
             <Route path="/admin/billing/charge-types" element={<ChargeTypesPage />} />
             <Route path="/admin/billing/currency-rates" element={<CurrencyRatesPage />} />
             <Route path="/admin/billing/meter-setup" element={<MeterSetupPage />} />
+            <Route path="/admin/billing/meter-records" element={<MeterRecordsPage />} />
             <Route path="/admin/billing/penalty-configs" element={<PenaltyConfigPage />} />
             <Route path="/admin/billing/tax-configs" element={<TaxConfigPage />} />
             <Route path="/admin/billing/settings" element={<BillingSettingsPage />} />

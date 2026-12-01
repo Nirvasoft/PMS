@@ -1,0 +1,309 @@
+import { useState, useEffect, useRef } from 'react';
+import { Gauge, Upload, Download, X } from 'lucide-react';
+import toast from 'react-hot-toast';
+import {
+  usePreviewMeterRecordsMutation,
+  useImportMeterRecordsMutation,
+  type MeterRecordPreviewRow,
+} from '../../../store/api/meterRecordsApi';
+import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
+import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
+import { useAppSelector } from '../../../store';
+import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { TableScrollWrapper } from './components/TableScrollWrapper';
+import './BillingPage.css';
+
+export default function MeterRecordsPage() {
+  const propertyId = useSelectedPropertyId();
+  const { data: scopeData } = useGetMyPropertyScopeQuery();
+  const activeProperty = (scopeData?.data || []).find((p) => p.id === propertyId);
+
+  const [previewRecords, { isLoading: previewing }] = usePreviewMeterRecordsMutation();
+  const [importRecords, { isLoading: importing }] = useImportMeterRecordsMutation();
+  const [exporting, setExporting] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [billingDate, setBillingDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [previewRows, setPreviewRows] = useState<MeterRecordPreviewRow[] | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const accessToken = useAppSelector((s) => s.auth.accessToken);
+
+  // Reset staged import preview whenever the sidebar's Active Property changes.
+  useEffect(() => {
+    setPreviewRows(null);
+    setPendingFile(null);
+    setShowExportModal(false);
+  }, [propertyId]);
+
+  const doExport = async (occupiedOnly: boolean) => {
+    setShowExportModal(false);
+    if (!propertyId) { toast.error('Select a property first'); return; }
+    if (!billingDate) { toast.error('Pick a billing date first'); return; }
+    setExporting(true);
+    try {
+      const url = `/api/v1/properties/${propertyId}/meter-records/export?billDate=${billingDate}&occupiedOnly=${occupiedOnly}`;
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (!res.ok) throw new Error('Export failed');
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = res.headers.get('Content-Disposition')?.split('filename=')[1]?.replace(/"/g, '') || 'meter-records.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      toast.error('Failed to export meter records');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleExportClick = () => {
+    if (!propertyId) { toast.error('Select a property first'); return; }
+    if (!billingDate) { toast.error('Pick a billing date first'); return; }
+    setShowExportModal(true);
+  };
+
+  const handleImportClick = () => {
+    if (!propertyId) { toast.error('Select a property first'); return; }
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file
+    if (!file || !propertyId) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const result = await previewRecords({ propertyId, formData }).unwrap();
+      setPreviewRows(result.data);
+      setPendingFile(file);
+    } catch (err: any) {
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to read the Excel file');
+    }
+  };
+
+  const handleCancelPreview = () => {
+    setPreviewRows(null);
+    setPendingFile(null);
+  };
+
+  const handleConfirmImport = async () => {
+    if (!pendingFile || !propertyId) return;
+    const formData = new FormData();
+    formData.append('file', pendingFile);
+    try {
+      const result = await importRecords({ propertyId, formData }).unwrap();
+      const { imported, billingSchedulesCreated, billingSchedulesUpdated = 0, skipped, duplicatesSkipped } = result.data;
+
+      if (imported === 0 && billingSchedulesCreated === 0 && billingSchedulesUpdated === 0 && duplicatesSkipped > 0) {
+        toast.error(`All ${duplicatesSkipped} row${duplicatesSkipped === 1 ? '' : 's'} already exist (same Meter No, Start Date & End Date) — nothing updated`);
+      } else {
+        const parts: string[] = [];
+        if (imported > 0) parts.push(`Imported ${imported} meter record${imported === 1 ? '' : 's'}`);
+        if (billingSchedulesCreated > 0) parts.push(`created ${billingSchedulesCreated} schedule${billingSchedulesCreated === 1 ? '' : 's'}`);
+        if (billingSchedulesUpdated > 0) parts.push(`updated ${billingSchedulesUpdated} schedule${billingSchedulesUpdated === 1 ? '' : 's'}`);
+        let msg = parts.length > 0 ? parts.join(', ') : 'Meter records processed';
+        const notes: string[] = [];
+        if (skipped > 0) notes.push(`${skipped} skipped — no active tenant`);
+        if (duplicatesSkipped > 0) notes.push(`${duplicatesSkipped} existing history row${duplicatesSkipped === 1 ? '' : 's'} unchanged`);
+        if (notes.length > 0) msg += ` (${notes.join(', ')})`;
+        toast.success(msg);
+      }
+      setPreviewRows(null);
+      setPendingFile(null);
+    } catch (err: any) {
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to import meter records');
+    }
+  };
+
+  return (
+    <div className="billing-page">
+      {/* Header */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+            <Gauge size={22} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Meter Records</h1>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+              {activeProperty?.name
+                ? `${activeProperty.name} · Export billing sheet and import monthly meter readings`
+                : 'Export billing sheet and import monthly meter readings'}
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <input ref={fileInputRef} type="file" accept=".xlsx" onChange={handleFileChange} style={{ display: 'none' }} />
+            <input
+              type="date"
+              title="Bill Date"
+              aria-label="Bill Date"
+              value={billingDate}
+              onChange={(e) => setBillingDate(e.target.value)}
+              style={{
+                height: 36,
+                padding: '0 10px',
+                borderRadius: 10,
+                border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
+                background: 'var(--card-bg, rgba(255,255,255,0.04))',
+                color: 'var(--text-primary)',
+                fontSize: 13,
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleExportClick}
+              disabled={exporting || !propertyId}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Upload size={14} /> {exporting ? 'Exporting…' : 'Export'}
+            </button>
+            <PermissionGuard permission="meter.create">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleImportClick}
+                disabled={previewing || importing || !propertyId}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Download size={14} /> {previewing ? 'Reading…' : 'Import'}
+              </button>
+            </PermissionGuard>
+          </div>
+        </div>
+      </div>
+
+      {/* Export-options modal */}
+      {showExportModal && (
+        <div className="modal-overlay" onClick={() => setShowExportModal(false)}>
+          <div className="modal-content" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2><Gauge size={18} /> Export Meter Records</h2>
+              <button type="button" className="modal-close" onClick={() => setShowExportModal(false)}><X size={18} /></button>
+            </div>
+            <div className="modal-body">
+              <p style={{ margin: '0 0 16px', color: 'var(--text-secondary)', fontSize: 14 }}>
+                Which rooms would you like to include in the exported sheet?
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={() => doExport(true)}
+                >
+                  Occupied Rooms Only
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={() => doExport(false)}
+                >
+                  All Rooms
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Preview table or empty instructions */}
+      {previewRows ? (
+        <>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              marginBottom: 14,
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>
+              Preview — {previewRows.length} row{previewRows.length === 1 ? '' : 's'} from "{pendingFile?.name}"
+            </h3>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-secondary" onClick={handleCancelPreview} disabled={importing}>
+                Cancel
+              </button>
+              <PermissionGuard permission="meter.create">
+                <button type="button" className="btn btn-primary" onClick={handleConfirmImport} disabled={importing}>
+                  {importing ? 'Importing…' : 'Confirm Import'}
+                </button>
+              </PermissionGuard>
+            </div>
+          </div>
+
+          <div className="billing-table-wrap">
+            <TableScrollWrapper>
+              <table className="billing-table">
+                <thead>
+                  <tr>
+                    <th style={{ whiteSpace: 'nowrap' }}>Tenant</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>P Unit</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Meter Type</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Meter No</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Category</th>
+                    <th className="text-right" style={{ whiteSpace: 'nowrap' }}>Rate</th>
+                    <th className="text-right" style={{ whiteSpace: 'nowrap' }}>Start Unit</th>
+                    <th className="text-right" style={{ whiteSpace: 'nowrap' }}>End Unit</th>
+                    <th className="text-right" style={{ whiteSpace: 'nowrap' }}>Total Unit</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Start Date</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>End Date</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Bill Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewRows.map((r, i) => (
+                    <tr key={i}>
+                      <td>{r.tenant || '—'}</td>
+                      <td>{r.unitCode}</td>
+                      <td>{r.meterType}</td>
+                      <td><span className="cell-mono">{r.meterNo}</span></td>
+                      <td style={{ textTransform: 'capitalize' }}>{r.category}</td>
+                      <td className="text-right">{r.rate.toLocaleString()}</td>
+                      <td className="text-right">{r.startUnit.toLocaleString()}</td>
+                      <td className="text-right">{r.endUnit.toLocaleString()}</td>
+                      <td className="text-right">{r.quantity.toLocaleString()}</td>
+                      <td>{r.startDate}</td>
+                      <td>{r.endDate}</td>
+                      <td>{r.billDate}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScrollWrapper>
+          </div>
+        </>
+      ) : (
+        <div
+          className="billing-table-wrap"
+          style={{
+            padding: '56px 24px',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            gap: 10,
+            color: 'var(--text-muted)',
+          }}
+        >
+          <Gauge size={34} style={{ opacity: 0.7 }} />
+          <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-secondary)' }}>
+            Export a billing sheet for the meters on this property, fill in the readings, then Import it back.
+          </p>
+          <p style={{ margin: 0, fontSize: '0.8rem', opacity: 0.75 }}>
+            You'll see a preview of the parsed rows before anything is saved.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

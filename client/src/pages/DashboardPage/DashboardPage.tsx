@@ -17,7 +17,7 @@ import {
   Store, TrendingUp, DollarSign, Coins, Tag,
   Zap, Gavel, CreditCard, Palette,
   Plug, Webhook, Server, DoorOpen, QrCode, ShoppingCart,
-  PanelLeftClose, PanelLeftOpen, FileUp,
+  PanelLeftClose, PanelLeftOpen, FileUp, Gauge,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import NotificationBell from '../../components/notifications/NotificationBell';
@@ -468,6 +468,12 @@ export default function DashboardLayout() {
                 <NavLink to="/admin/billing/meter-setup" className="nav-item" title="Meter Setup">
                   <SquareKanban size={18} />
                   <span>Meter Setup</span>
+                </NavLink>
+              </PermissionGuard>
+              <PermissionGuard hideWhenDenied permission="meter.read">
+                <NavLink to="/admin/billing/meter-records" className="nav-item" title="Meter Records">
+                  <Gauge size={18} />
+                  <span>Meter Records</span>
                 </NavLink>
               </PermissionGuard>
               <PermissionGuard hideWhenDenied permission="billing-settings.read">
