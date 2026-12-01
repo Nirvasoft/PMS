@@ -480,18 +480,51 @@ export const unitsApi = createApi({
     addMeter: builder.mutation<ApiResponse<UtilityMeter>, { propertyId: string; unitId: string; data: Record<string, unknown> }>({
       query: ({ propertyId, unitId, data }) => ({ url: `/properties/${propertyId}/units/${unitId}/meters`, method: 'POST', body: data }),
       invalidatesTags: (_, __, { unitId }) => [{ type: 'Meters', id: unitId }, { type: 'Units', id: unitId }],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          const [{ leasesApi }, { billingApi }] = await Promise.all([
+            import('./leasesApi'),
+            import('./billingApi'),
+          ]);
+          dispatch(leasesApi.util.invalidateTags(['Leases']));
+          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+        } catch { /* mutation failed — nothing to invalidate */ }
+      },
     }),
     updateMeter: builder.mutation<ApiResponse<UtilityMeter>, { propertyId: string; unitId: string; meterId: string; data: Record<string, unknown> }>({
       query: ({ propertyId, unitId, meterId, data }) => ({
         url: `/properties/${propertyId}/units/${unitId}/meters/${meterId}`, method: 'PUT', body: data,
       }),
       invalidatesTags: (_, __, { unitId }) => [{ type: 'Meters', id: unitId }, { type: 'Units', id: unitId }],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          const [{ leasesApi }, { billingApi }] = await Promise.all([
+            import('./leasesApi'),
+            import('./billingApi'),
+          ]);
+          dispatch(leasesApi.util.invalidateTags(['Leases']));
+          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+        } catch { /* mutation failed — nothing to invalidate */ }
+      },
     }),
     deleteMeter: builder.mutation<void, { propertyId: string; unitId: string; meterId: string }>({
       query: ({ propertyId, unitId, meterId }) => ({
         url: `/properties/${propertyId}/units/${unitId}/meters/${meterId}`, method: 'DELETE',
       }),
       invalidatesTags: (_, __, { unitId }) => [{ type: 'Meters', id: unitId }, { type: 'Units', id: unitId }],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          const [{ leasesApi }, { billingApi }] = await Promise.all([
+            import('./leasesApi'),
+            import('./billingApi'),
+          ]);
+          dispatch(leasesApi.util.invalidateTags(['Leases']));
+          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+        } catch { /* mutation failed — nothing to invalidate */ }
+      },
     }),
 
     // Unit Charges

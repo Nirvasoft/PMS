@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { Info, X } from 'lucide-react';
 import { skipToken } from '@reduxjs/toolkit/query';
-import { useGetUnitQuery, useGetUnitChargesQuery } from '../../../../../../store/api/unitsApi';
-import { useGetChargeTypesQuery, useGetCurrencyRatesQuery } from '../../../../../../store/api/billingApi';
+import { useGetUnitQuery, useGetUnitChargesQuery, useGetMetersQuery } from '../../../../../../store/api/unitsApi';
+import { useGetChargeTypesQuery, useGetCurrencyRatesQuery, useGetMeterSetupsQuery } from '../../../../../../store/api/billingApi';
 import { useGetPropertyQuery } from '../../../../../../store/api/propertiesApi';
 import { calcPartialBreakdown, type FormState } from '../../types';
 
@@ -92,7 +92,17 @@ export function FinancialsStep({ form, set }: { form: FormState; set: Function }
       ? { propertyId: form.propertyId, unitId: form.unitId }
       : skipToken,
   );
+  const { data: metersData } = useGetMetersQuery(
+    form.propertyId && form.unitId
+      ? { propertyId: form.propertyId, unitId: form.unitId }
+      : skipToken,
+  );
+  const { data: meterSetupsData } = useGetMeterSetupsQuery(
+    form.propertyId ? { propertyId: form.propertyId } : skipToken,
+  );
   const unitCharges = unitChargesData?.data || [];
+  const unitMeters = metersData?.data || [];
+  const meterSetups = meterSetupsData?.data || [];
   const unitAreaSqft = Number(unitData?.data?.areaSqft || 0);
   const { data: chargeTypesData } = useGetChargeTypesQuery(
     form.propertyId ? { propertyId: form.propertyId } : undefined,
@@ -101,31 +111,63 @@ export function FinancialsStep({ form, set }: { form: FormState; set: Function }
   const chargeTypeName = (id: string) =>
     unitCharges.find((c) => c.chargeType.id === id)?.chargeType.name
     || chargeTypes.find((t) => t.id === id)?.name
+    || meterSetups.find((s) => s.chargeType?.id === id)?.chargeType?.name
     || 'Unknown charge';
 
-  // Re-seed leaseCharges from the unit's own charges once its data has actually
-  // loaded (not before — else we'd lock in an empty seed on the first render).
+  // Re-seed leaseCharges from the unit's own charges + active Lighting Meter once data has loaded
+  // (not before — else we'd lock in an empty seed on the first render).
   const seededForUnit = useRef<string | null>(null);
   useEffect(() => {
-    if (!form.unitId || !unitChargesData) { return; }
+    if (!form.unitId || !unitChargesData || !metersData || !meterSetupsData || !unitData) { return; }
     if (seededForUnit.current === form.unitId) return;
     seededForUnit.current = form.unitId;
-    set(
-      'leaseCharges',
-      unitCharges
-        .filter((c) => {
-          const code = (c.chargeType?.code || '').trim().toUpperCase();
-          const cat = (c.chargeType?.category || '').trim().toLowerCase();
-          return code !== 'RENT' && cat !== 'rent';
-        })
-        .map((c) => ({
-          chargeTypeId: c.chargeType.id,
-          amount: Number(c.amount).toFixed(2),
-          calculationType: c.calculationType || 'fixed',
-          rate: c.rate != null ? String(Number(c.rate)) : null,
-        })),
-    );
-  }, [form.unitId, unitChargesData]);
+    const seeded = unitCharges
+      .filter((c) => {
+        const code = (c.chargeType?.code || '').trim().toUpperCase();
+        const cat = (c.chargeType?.category || '').trim().toLowerCase();
+        return code !== 'RENT' && cat !== 'rent';
+      })
+      .map((c) => ({
+        chargeTypeId: c.chargeType.id,
+        amount: Number(c.amount).toFixed(2),
+        calculationType: c.calculationType || 'fixed',
+        rate: c.rate != null ? String(Number(c.rate)) : null,
+      }));
+
+    // Also include active Lighting Meter charge (Total Watt × Rate) into Lease Charges
+    const unitFloorNumber = unitData.data?.floorNumber ?? null;
+    const activeLightingSetups = meterSetups.filter((s) => s.isActive && s.meterType === 'lighting');
+    for (const meter of unitMeters) {
+      if (!meter.isActive || meter.meterType !== 'lighting') continue;
+      const cleanSerial = String(meter.meterSerialNo || '').trim();
+      const isUnmetered = !cleanSerial || cleanSerial.startsWith('LIGHTING-');
+      let setup = !isUnmetered && cleanSerial
+        ? activeLightingSetups.find((s) => s.meterNo === cleanSerial)
+        : undefined;
+      if (!setup && isUnmetered) {
+        if (unitFloorNumber != null) {
+          setup = activeLightingSetups.find((s) => s.floor?.floorNumber === unitFloorNumber);
+        }
+        if (!setup) {
+          setup = activeLightingSetups.find((s) => s.floorId === null);
+        }
+      }
+      if (!setup?.chargeTypeId) continue;
+      const code = (setup.chargeType?.code || '').trim().toUpperCase();
+      const cat = (setup.chargeType?.category || '').trim().toLowerCase();
+      if (code === 'RENT' || cat === 'rent') continue;
+      if (seeded.some((c) => c.chargeTypeId === setup!.chargeTypeId)) continue;
+      const computedAmount = (Math.round(Number(setup.maintenanceFee || 0) * Number(setup.rate || 0) * 100) / 100).toFixed(2);
+      seeded.push({
+        chargeTypeId: setup.chargeTypeId,
+        amount: computedAmount,
+        calculationType: 'fixed',
+        rate: null,
+      });
+    }
+
+    set('leaseCharges', seeded);
+  }, [form.unitId, unitChargesData, metersData, meterSetupsData, unitData]);
   useEffect(() => {
     if (!form.unitId) seededForUnit.current = null;
   }, [form.unitId]);

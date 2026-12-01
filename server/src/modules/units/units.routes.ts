@@ -221,7 +221,7 @@ unitsRouter.get('/:unitId/meters', requirePermission('unit.read'), asyncHandler(
 
 /** POST /properties/:propertyId/units/:unitId/meters */
 unitsRouter.post('/:unitId/meters', requirePermission('unit.update'), asyncHandler(async (req, res) => {
-  const data = await metersService.create(p(req, 'unitId'), p(req, 'propertyId'), req.user!.companyId, req.body);
+  const data = await metersService.create(p(req, 'unitId'), p(req, 'propertyId'), req.user!.companyId, req.body, req.user!.sub);
   res.status(201).json({ success: true, data });
 }));
 

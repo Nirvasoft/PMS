@@ -1167,7 +1167,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                     const isLightingChoice = isAddUnmeteredLighting || meterForm.meterSerialNo === '__lighting__';
                     const sel = !isLightingChoice ? floorMeteredOptions.find((m) => m.meterNo === meterForm.meterSerialNo) : undefined;
                     const label = isLightingChoice
-                      ? 'Lighting'
+                      ? 'Lighting Meter'
                       : sel
                         ? (METER_TYPES.find((t) => t.value === sel.meterType)?.label || sel.meterType.replace(/_/g, ' '))
                         : '';
@@ -1263,7 +1263,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                             const isLightingChoice = isEditUnmeteredLighting || meterEditForm.meterSerialNo === '__lighting__';
                             const setup = !isLightingChoice ? floorMeteredEditOptions.find((s) => s.meterNo === meterEditForm.meterSerialNo) : undefined;
                             const typeLabel = isLightingChoice
-                              ? 'Lighting'
+                              ? 'Lighting Meter'
                               : setup
                                 ? (METER_TYPES.find((t) => t.value === setup.meterType)?.label || setup.meterType.replace(/_/g, ' '))
                                 : '';
@@ -1357,7 +1357,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                                     )
                                   : (meterSetupsData?.data || []).find((s) => s.meterNo && s.meterNo === m.meterSerialNo);
                                 const typeLabel = isLightingCard
-                                  ? 'Lighting'
+                                  ? 'Lighting Meter'
                                   : setup
                                     ? (METER_TYPES.find((t) => t.value === setup.meterType)?.label || setup.meterType.replace(/_/g, ' '))
                                     : '';

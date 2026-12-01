@@ -3,7 +3,7 @@ import { AppError } from '../../../common/errors';
 import { sequenceService } from '../../../common/sequence.service';
 import { calcLeaseTermMonths, daysUntilExpiry } from './helpers';
 import { webhookLeaseCreated } from '../../../common/webhookHooks';
-import { unitsService } from '../../units/units.service';
+import { unitsService, metersService } from '../../units/units.service';
 
 export class LeasesService {
   // Looks up the Currency Setup rate matching `currency` as of right now — used to
@@ -339,9 +339,37 @@ export class LeasesService {
       // Column doesn't exist yet (migration pending) — safe to ignore
     }
 
+    // Resolve any active Lighting Meter on this unit so its charge is automatically
+    // included in Lease's Charges (as a 'draft' BillingSchedule tagged 'Lighting Meter').
+    const lightingMeters = await prisma.utilityMeter.findMany({
+      where: { unitId, isActive: true, meterType: 'lighting' },
+      select: { meterType: true, meterSerialNo: true },
+    });
+    const resolvedLightingCharges: Array<{
+      chargeTypeId: string;
+      amount: number;
+      departmentCenterId: string | null;
+      costCenterId: string | null;
+    }> = [];
+    const seenLightingCtIds = new Set<string>();
+    for (const m of lightingMeters) {
+      const lc = await metersService.resolveLightingMeterCharge(
+        unitId,
+        propertyId,
+        companyId,
+        m.meterType,
+        m.meterSerialNo,
+      );
+      if (lc && !seenLightingCtIds.has(lc.chargeTypeId)) {
+        seenLightingCtIds.add(lc.chargeTypeId);
+        resolvedLightingCharges.push(lc);
+      }
+    }
+
     // Create BillingSchedule records for each charge as 'draft'.
     // They stay hidden from the Billing Schedules list until the lease is activated,
     // at which point updateChargeSchedulesFromLease promotes them to 'active'.
+    const createdChargeTypeIds = new Set<string>();
     if (Array.isArray(leaseCharges) && leaseCharges.length > 0) {
       const ctIds = leaseCharges.map((c: { chargeTypeId: string }) => c.chargeTypeId);
       const cts = await prisma.chargeType.findMany({
@@ -370,6 +398,7 @@ export class LeasesService {
         const centersByCtId = await this.resolveChargeTypeCenters(companyId, propertyId, cts);
         await prisma.billingSchedule.createMany({
           data: validLeaseCharges.map((c: { chargeTypeId: string; amount: number }) => {
+            createdChargeTypeIds.add(c.chargeTypeId);
             const centers = centersByCtId.get(c.chargeTypeId);
             return {
               companyId,
@@ -388,12 +417,40 @@ export class LeasesService {
               paymentDueDays: rest.paymentDueDays || 7,
               startDate: start,
               endDate: end,
+              ...(seenLightingCtIds.has(c.chargeTypeId) ? { description: 'Lighting Meter' } : {}),
               createdBy,
               status: 'draft',   // hidden until lease activates
             };
           }),
         });
       }
+    }
+
+    const missingLightingCharges = resolvedLightingCharges.filter((lc) => !createdChargeTypeIds.has(lc.chargeTypeId));
+    if (missingLightingCharges.length > 0) {
+      await prisma.billingSchedule.createMany({
+        data: missingLightingCharges.map((lc) => ({
+          companyId,
+          propertyId,
+          unitId,
+          tenantId,
+          leaseId: lease.id,
+          departmentCenterId: lc.departmentCenterId,
+          costCenterId: lc.costCenterId,
+          chargeTypeId: lc.chargeTypeId,
+          amount: lc.amount,
+          quantity: 1,
+          currency: rest.currency || 'USD',
+          billingCycle: rest.billingCycle || 'monthly',
+          billingDay: rest.billingDay || 1,
+          paymentDueDays: rest.paymentDueDays || 7,
+          startDate: start,
+          endDate: end,
+          description: 'Lighting Meter',
+          createdBy,
+          status: 'draft',
+        })),
+      });
     }
 
     // A lease reserves its unit as soon as it exists (draft), and stays
@@ -479,6 +536,21 @@ export class LeasesService {
         );
         const validLeaseCharges = leaseCharges.filter((c: { chargeTypeId: string }) => !rentCtIds.has(c.chargeTypeId));
         if (validLeaseCharges.length > 0) {
+          const lightingMeters = await prisma.utilityMeter.findMany({
+            where: { unitId: lease.unitId, isActive: true, meterType: 'lighting' },
+            select: { meterType: true, meterSerialNo: true },
+          });
+          const lightingCtIds = new Set<string>();
+          for (const m of lightingMeters) {
+            const lc = await metersService.resolveLightingMeterCharge(
+              lease.unitId,
+              lease.propertyId,
+              companyId,
+              m.meterType,
+              m.meterSerialNo,
+            );
+            if (lc) lightingCtIds.add(lc.chargeTypeId);
+          }
           const centersByCtId = await this.resolveChargeTypeCenters(companyId, lease.propertyId, cts);
           await prisma.billingSchedule.createMany({
             data: validLeaseCharges.map((c: { chargeTypeId: string; amount: number }) => {
@@ -500,6 +572,7 @@ export class LeasesService {
                 paymentDueDays: lease.paymentDueDays,
                 startDate: start,
                 endDate: end,
+                ...(lightingCtIds.has(c.chargeTypeId) ? { description: 'Lighting Meter' } : {}),
                 status: 'draft',   // hidden until lease activates
               };
             }),

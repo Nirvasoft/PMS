@@ -19,7 +19,7 @@ export const METER_TYPES = [
   { value: 'sub_meter', label: 'Sub Meter' },
   { value: 'ct_meter', label: 'CT Meter' },
   { value: 'water_meter', label: 'Water Meter' },
-  { value: 'lighting', label: 'Lighting' },
+  { value: 'lighting', label: 'Lighting Meter' },
 ] as const;
 
 export const CATEGORIES = [
@@ -363,7 +363,7 @@ export default function MeterSetupPage() {
             <Lightbulb size={17} />
           </div>
           <div className="bsc-info">
-            <span className="bsc-label">Lighting</span>
+            <span className="bsc-label">Lighting Meter</span>
             <span className="bsc-value">{lightingCount}</span>
             <span className="bsc-sub">Watt-based lighting</span>
           </div>
@@ -643,7 +643,7 @@ export default function MeterSetupPage() {
                     <label>Meter No {!isLighting && <span className="req">*</span>}</label>
                     <input
                       className={isMeterNoMissing ? 'inv-input-error' : ''}
-                      placeholder={isLighting ? 'Not required for Lighting' : 'e.g. MT-00123'}
+                      placeholder={isLighting ? 'Not required for Lighting Meter' : 'e.g. MT-00123'}
                       value={isLighting ? '' : form.meterNo}
                       disabled={isLighting}
                       onChange={(e) => setForm({ ...form, meterNo: e.target.value })}
