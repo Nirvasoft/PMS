@@ -1053,9 +1053,67 @@ class IntegrationsService {
   }
 
   /**
+   * Fetch all Charges from V6 ERP (`POST {webRoot}/charge/searchChargeListByRoleAllowed`)
+   * indexed by uppercase Charge Code (`t1`, e.g. `RENT`) so invoice lines can bind
+   * the Charge's configured GL Account Syskey (`n1` -> invoice detail `n33` & `n24`).
+   */
+  private async fetchV6ChargesByCode(
+    webRoot: string,
+    oid: string,
+  ): Promise<Map<string, { syskey: string; code: string; desc: string; accSyskey: string }>> {
+    const map = new Map<string, { syskey: string; code: string; desc: string; accSyskey: string }>();
+    const hdrs = {
+      'Content-Type': 'application/json',
+      'Content-Over': oid,
+      'APP-CALLER': '1',
+    };
+    const pageSize = 100;
+
+    try {
+      for (let currentPage = 1; currentPage <= 20; currentPage++) {
+        const resp = await fetch(`${webRoot}/charge/searchChargeListByRoleAllowed`, {
+          method: 'POST',
+          headers: hdrs,
+          body: JSON.stringify({ code: '', description: '', currentPage, pageSize }),
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!resp.ok) break;
+
+        const json = (await resp.json().catch(() => null)) as any;
+        const list: any[] = Array.isArray(json?.chargelistdata) ? json.chargelistdata : [];
+        for (const item of list) {
+          const code = String(item?.t1 || '').trim();
+          const accSyskey = String(item?.n1 || '').trim();
+          if (!code) continue;
+          const key = code.toUpperCase();
+          if (!map.has(key)) {
+            map.set(key, {
+              syskey: String(item?.syskey || '0').trim(),
+              code,
+              desc: String(item?.t2 || '').trim(),
+              accSyskey,
+            });
+          }
+        }
+
+        const totalCount = Number(json?.totalCount || 0);
+        if (list.length === 0 || (totalCount > 0 && currentPage * pageSize >= totalCount) || list.length < pageSize) {
+          break;
+        }
+      }
+    } catch (err: any) {
+      logger.warn(`V6 ERP fetchV6ChargesByCode warning: ${err?.message || err}`);
+    }
+
+    return map;
+  }
+
+  /**
    * Persist PMS Charge Type Code (`dtls[].stockCode`) into V6 ERP AR Invoice / Debit Note
-   * detail `t2` field via `saleInvoice/readBySyskey(SI|DN)ByRoleAllowed` + `saleInvoice/saveInvoice`,
-   * because `mDisRepository/integrationAPI/postARInvoice` leaves `t2` empty when `lineType === 2`.
+   * detail `t2` field AND bind the matching V6 ERP Charge's GL Account Syskey (`n1`) into
+   * detail `n33` & `n24` via `saleInvoice/readBySyskey(SI|DN)ByRoleAllowed` + `saleInvoice/saveInvoice`,
+   * because `mDisRepository/integrationAPI/postARInvoice` leaves `t2` empty and defaults `n33`/`n24`
+   * to Freight & Delivery Charges (`7-9014`) when `lineType === 2`.
    */
   private async syncV6InvoiceDetailCodes(
     repoRoot: string,
@@ -1063,20 +1121,27 @@ class IntegrationsService {
     invoiceSyskey: string,
     subType: number,
     dtls: Array<{ stockCode?: string; stockDesc?: string }>,
-  ): Promise<void> {
+    chargesCache?: Map<string, { syskey: string; code: string; desc: string; accSyskey: string }> | null,
+  ): Promise<Map<string, { syskey: string; code: string; desc: string; accSyskey: string }> | null> {
     const sk = String(invoiceSyskey || '').trim();
-    if (!sk || sk === '0' || !Array.isArray(dtls) || dtls.length === 0) return;
-    if (!dtls.some((d) => String(d?.stockCode || '').trim().length > 0)) return;
+    if (!sk || sk === '0' || !Array.isArray(dtls) || dtls.length === 0) return chargesCache ?? null;
+    if (!dtls.some((d) => String(d?.stockCode || '').trim().length > 0)) return chargesCache ?? null;
+
+    let chargesByCode = chargesCache ?? null;
 
     try {
       const webAuth = await this.getV6WebToken(repoRoot, domain);
-      if (!webAuth) return;
+      if (!webAuth) return chargesByCode;
 
       const hdrs = {
         'Content-Type': 'application/json',
         'Content-Over': webAuth.oid,
         'APP-CALLER': '1',
       };
+
+      if (!chargesByCode) {
+        chargesByCode = await this.fetchV6ChargesByCode(webAuth.webRoot, webAuth.oid);
+      }
 
       const readEndpoint =
         subType === 1
@@ -1088,11 +1153,11 @@ class IntegrationsService {
         headers: hdrs,
         signal: AbortSignal.timeout(12000),
       });
-      if (!readResp.ok) return;
+      if (!readResp.ok) return chargesByCode;
 
       const si = (await readResp.json().catch(() => null)) as any;
       if (!si || !si.syskey || si.syskey === '0' || !Array.isArray(si.transDetailsData)) {
-        return;
+        return chargesByCode;
       }
 
       let changed = false;
@@ -1102,21 +1167,43 @@ class IntegrationsService {
           si.transDetailsData[i].t2 = targetCode;
           changed = true;
         }
+
+        const matchedCharge = targetCode ? chargesByCode.get(targetCode.toUpperCase()) : undefined;
+        const targetAccSyskey = matchedCharge?.accSyskey;
+        if (targetAccSyskey && targetAccSyskey !== '0') {
+          if (String(si.transDetailsData[i].n33 || '').trim() !== targetAccSyskey) {
+            si.transDetailsData[i].n33 = targetAccSyskey;
+            changed = true;
+          }
+          if (String(si.transDetailsData[i].n24 || '').trim() !== targetAccSyskey) {
+            si.transDetailsData[i].n24 = targetAccSyskey;
+            changed = true;
+          }
+          logger.info(
+            `V6 ERP: Matched Charge "${matchedCharge.code}" -> account syskey=${targetAccSyskey} on invoice ${sk} line ${i + 1}`,
+          );
+        }
       }
 
-      if (!changed) return;
+      if (!changed) return chargesByCode;
 
       si.deletedTransDetails = Array.isArray(si.deletedTransDetails) ? si.deletedTransDetails : [];
 
-      await fetch(`${webAuth.webRoot}/saleInvoice/saveInvoice`, {
+      const saveResp = await fetch(`${webAuth.webRoot}/saleInvoice/saveInvoice`, {
         method: 'POST',
         headers: hdrs,
         body: JSON.stringify(si),
         signal: AbortSignal.timeout(15000),
       });
+      if (!saveResp.ok) {
+        const errBody = await saveResp.text().catch(() => '');
+        logger.warn(`V6 ERP syncV6InvoiceDetailCodes saveInvoice HTTP ${saveResp.status} (${sk}): ${errBody.slice(0, 200)}`);
+      }
     } catch (err: any) {
       logger.warn(`V6 ERP syncV6InvoiceDetailCodes warning (${sk}): ${err?.message || err}`);
     }
+
+    return chargesByCode;
   }
 
   /**
@@ -1459,6 +1546,10 @@ class IntegrationsService {
     const auth = await this.getV6CodexToken(config);
     const endpoint = `${auth.repoRoot}/integrationAPI/postARInvoice`;
     const syncedTenantIds = new Set<string>();
+    let v6ChargesCache: Map<
+      string,
+      { syskey: string; code: string; desc: string; accSyskey: string }
+    > | null = null;
 
     const existingMaps = await prisma.integrationEntityMap.findMany({
       where: {
@@ -1655,12 +1746,13 @@ class IntegrationsService {
           const effectiveV6Sk =
             savedV6Syskey && savedV6Syskey !== '0' ? savedV6Syskey : existingSyskeyStr;
           if (effectiveV6Sk && effectiveV6Sk !== '0') {
-            await this.syncV6InvoiceDetailCodes(
+            v6ChargesCache = await this.syncV6InvoiceDetailCodes(
               auth.repoRoot,
               auth.domain,
               effectiveV6Sk,
               subType,
               dtls,
+              v6ChargesCache,
             );
           }
 
