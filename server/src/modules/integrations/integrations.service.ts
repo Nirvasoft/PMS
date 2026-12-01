@@ -1647,10 +1647,10 @@ class IntegrationsService {
         const subType = inv.invoiceType === 'debit_note' ? 1 : 0;
 
         const dtls = (inv.lines || []).map((line: any, idx: number) => {
-          const qty = Number(line.quantity) || 1;
+          const lineQty = Number(line.quantity) || 1;
           const unitPrice = Math.round((Number(line.unitPrice) || 0) * 100) / 100;
           const b4TaxAmt =
-            Math.round((Number(line.amount) || qty * unitPrice) * 100) / 100;
+            Math.round((Number(line.amount) || lineQty * unitPrice) * 100) / 100;
           const lineTax = Math.round((Number(line.taxAmount) || 0) * 100) / 100;
           const totAmount = Math.round((b4TaxAmt + lineTax) * 100) / 100;
 
@@ -1663,9 +1663,9 @@ class IntegrationsService {
             ).trim(),
             locationCode: '',
             uomCode: '',
-            lvlQty: qty,
+            lvlQty: 1,
             unitRatio: 1,
-            qty,
+            qty: 1,
             unitPrice,
             unitDiscAmt: 0.0,
             lineDiscAmt: 0.0,
