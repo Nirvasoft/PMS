@@ -152,24 +152,8 @@ developerRouter.post('/api-keys/:id/revoke', asyncHandler(async (req, res) => {
 }));
 
 // ═══════════════════════════════════════
-// V6 ERP PUSH & COA SYNC ROUTES
+// V6 ERP PUSH ROUTES
 // ═══════════════════════════════════════
-
-/**
- * POST /api/v1/developer/v6erp/sync-coa
- *
- * Pulls General Ledger -> Chart of Accounts from V6 ERP (/mDisRepository/integrationAPI/getCOA)
- * for the currently active property when V6 ERP flag is ON.
- */
-developerRouter.post('/v6erp/sync-coa', asyncHandler(async (req, res) => {
-  const { propertyId } = (req.body || {}) as { propertyId?: string };
-  const data = await integrationsService.syncV6ChartOfAccounts(
-    getCompanyId(req),
-    propertyId,
-    getUserId(req),
-  );
-  res.json({ success: true, data });
-}));
 
 /**
  * POST /api/v1/developer/v6erp/push-invoices

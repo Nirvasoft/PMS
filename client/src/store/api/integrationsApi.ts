@@ -147,7 +147,7 @@ export const integrationsApi = createApi({
       invalidatesTags: ['ApiKeys'],
     }),
 
-    // ── V6 ERP Push, COA & Customer Sync ──
+    // ── V6 ERP Push & Customer Sync ──
     pushInvoicesToV6Erp: builder.mutation<any, { invoiceIds?: string[]; propertyId?: string } | void>({
       query: (body) => ({
         url: '/developer/v6erp/push-invoices',
@@ -165,20 +165,6 @@ export const integrationsApi = createApi({
             }
           }
           dispatch(billingApi.util.invalidateTags(tags));
-        } catch { /* ignore */ }
-      },
-    }),
-    syncV6Coa: builder.mutation<any, { propertyId?: string } | void>({
-      query: (body) => ({
-        url: '/developer/v6erp/sync-coa',
-        method: 'POST',
-        body: body ?? {},
-      }),
-      invalidatesTags: ['Integrations', 'SyncLogs', 'EntityMap'],
-      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
-        try {
-          await queryFulfilled;
-          dispatch(glApi.util.invalidateTags(['GlAccounts', 'DepartmentCenters', 'CostCenters']));
         } catch { /* ignore */ }
       },
     }),
@@ -292,7 +278,6 @@ export const {
   useRevokeApiKeyMutation,
   // V6 ERP
   usePushInvoicesToV6ErpMutation,
-  useSyncV6CoaMutation,
   usePushReceiptsToV6ErpMutation,
   usePushCustomerToV6ErpMutation,
   // BMS
