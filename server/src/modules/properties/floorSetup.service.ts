@@ -57,6 +57,40 @@ export class FloorSetupService {
     const floorNumber = dto.floorNumber !== undefined ? Number(dto.floorNumber) : floor.floorNumber;
     const floorLabel = dto.floorLabel !== undefined ? (dto.floorLabel as string).trim() : floor.floorLabel;
 
+    if (!floorNumber || floorNumber < 1) {
+      throw new AppError(400, 'FLOOR_NUMBER_REQUIRED', 'Floor number is required');
+    }
+    if (!floorLabel) {
+      throw new AppError(400, 'FLOOR_LABEL_REQUIRED', 'Floor label is required');
+    }
+
+    const property = await prisma.property.findFirst({ where: { id: propertyId, companyId } });
+    if (!property) throw AppError.notFound('Property');
+    if (property.totalFloors && floorNumber > property.totalFloors) {
+      throw new AppError(400, 'FLOOR_NUMBER_OUT_OF_RANGE', `Floor number cannot exceed the property's total floors (${property.totalFloors})`);
+    }
+
+    const floorNumberChanged = floorNumber !== floor.floorNumber;
+    const floorLabelChanged = floorLabel !== floor.floorLabel;
+
+    // Block changing floorNumber if units are already assigned to this floor
+    if (floorNumberChanged) {
+      const unitCount = await prisma.unit.count({
+        where: {
+          propertyId: floor.propertyId,
+          floorNumber: floor.floorNumber,
+          deletedAt: null,
+        },
+      });
+      if (unitCount > 0) {
+        throw new AppError(
+          409,
+          'FLOOR_IN_USE',
+          `Cannot change floor number for "${floor.floorLabel}" — it has ${unitCount} unit${unitCount > 1 ? 's' : ''} assigned. Move or remove the units first.`,
+        );
+      }
+    }
+
     if (dto.propertyId !== undefined || dto.floorNumber !== undefined) {
       const duplicateNumber = await prisma.floorSetup.findFirst({
         where: { propertyId, floorNumber, isActive: true, id: { not: id } },
@@ -78,10 +112,26 @@ export class FloorSetupService {
     if (dto.prefix !== undefined) updateData.prefix = (dto.prefix != null) ? (dto.prefix as string).trim() || null : null;
     if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
 
-    return prisma.floorSetup.update({
-      where: { id },
-      data: updateData,
-      include: { property: { select: { id: true, name: true, code: true } } },
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.floorSetup.update({
+        where: { id },
+        data: updateData,
+        include: { property: { select: { id: true, name: true, code: true } } },
+      });
+
+      // Keep existing units' floorLabel in sync when the floor label is renamed
+      if (floorLabelChanged && propertyId === floor.propertyId) {
+        await tx.unit.updateMany({
+          where: {
+            propertyId: floor.propertyId,
+            floorNumber: floor.floorNumber,
+            deletedAt: null,
+          },
+          data: { floorLabel },
+        });
+      }
+
+      return updated;
     });
   }
 
@@ -102,6 +152,22 @@ export class FloorSetupService {
         409,
         'FLOOR_IN_USE',
         `Cannot delete floor "${floor.floorLabel}" — it has ${unitCount} unit${unitCount > 1 ? 's' : ''} assigned. Remove the units first.`,
+      );
+    }
+
+    // Block delete if active meter setups are assigned to this floor
+    const meterSetupCount = await prisma.meterSetup.count({
+      where: {
+        companyId,
+        floorId: floor.id,
+        isActive: true,
+      },
+    });
+    if (meterSetupCount > 0) {
+      throw new AppError(
+        409,
+        'FLOOR_IN_USE',
+        `Cannot delete floor "${floor.floorLabel}" — it has ${meterSetupCount} meter setup${meterSetupCount > 1 ? 's' : ''} assigned. Reassign or remove them first.`,
       );
     }
 

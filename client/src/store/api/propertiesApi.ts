@@ -348,6 +348,17 @@ export const propertiesApi = createApi({
     updateFloorSetup: builder.mutation<ApiResponse<FloorSetup>, { id: string; data: Record<string, unknown> }>({
       query: ({ id, data }) => ({ url: `/floor-setup/${id}`, method: 'PUT', body: data }),
       invalidatesTags: ['FloorSetups'],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          const [{ unitsApi }, { billingApi }] = await Promise.all([
+            import('./unitsApi'),
+            import('./billingApi'),
+          ]);
+          dispatch(unitsApi.util.invalidateTags(['Units', 'FloorPlan']));
+          dispatch(billingApi.util.invalidateTags(['MeterSetups']));
+        } catch { /* mutation failed — nothing to invalidate */ }
+      },
     }),
     deleteFloorSetup: builder.mutation<void, string>({
       query: (id) => ({ url: `/floor-setup/${id}`, method: 'DELETE' }),

@@ -152,7 +152,7 @@ export default function FloorSetupTab({ propertyId, property }: FloorSetupTabPro
     try {
       await deleteFloorSetup(f.id).unwrap();
     } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Failed to delete floor');
+      alertDialog(e?.data?.errors?.[0]?.message || e?.data?.message || 'Failed to delete floor');
     }
   };
 
