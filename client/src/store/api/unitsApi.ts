@@ -130,6 +130,7 @@ export interface UnitListItem {
   zone: string | null;
   floorNumber: number | null;
   floorLabel: string | null;
+  unitLevel?: string | null;
   areaSqft: number | null;
   areaSqm: number | null;
   bedroomCount: number;
@@ -239,6 +240,7 @@ export interface CreateUnitDto {
   sectionId?: string;
   floorNumber?: number;
   floorLabel?: string;
+  unitLevel?: string | null;
   areaSqft?: number;
   areaSqm?: number;
   bedroomCount?: number;
@@ -265,6 +267,7 @@ export interface BulkCreateDto {
     to: number;
     unitsPerFloor: number;
     unitTypeId: string;
+    unitLevel?: string | null;
     areaSqft?: number;
     areaSqm?: number;
     prefix?: string;

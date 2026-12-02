@@ -39,14 +39,22 @@ export function FinancialsStep({ form, set }: { form: FormState; set: Function }
       : skipToken,
   );
 
-  // Auto-fill Base Rent from unit rate when unit is selected and rent is empty
-  useEffect(() => {
-    if (unitData?.data?.rate != null && !form.rentAmount) {
-      set('rentAmount', String(unitData.data.rate));
-    }
-  }, [unitData]);
+  const rawUnitRate = unitData?.data?.rate != null ? Number(unitData.data.rate) : null;
+  const unitAreaSqft = unitData?.data?.areaSqft != null ? Number(unitData.data.areaSqft) : 0;
+  const isPerSqftUnit = unitData?.data?.calculationOn === 'per_sqft';
+  const unitRate = rawUnitRate != null
+    ? (isPerSqftUnit && unitAreaSqft > 0
+        ? Math.round(rawUnitRate * unitAreaSqft * 100) / 100
+        : rawUnitRate)
+    : null;
 
-  const unitRate = unitData?.data?.rate ?? null;
+  // Auto-fill Base Rent from unit rate (Fixed or Rate × Area SqFt for Per SqFt) when unit is selected and rent is empty
+  useEffect(() => {
+    if (unitRate != null && !form.rentAmount) {
+      set('rentAmount', String(unitRate));
+    }
+  }, [unitRate]);
+
   const prefilledFromUnit = unitRate != null && form.rentAmount === String(unitRate);
 
   // Base Amount is read-only here — it's Base Rent multiplied (or divided, per the
@@ -103,7 +111,6 @@ export function FinancialsStep({ form, set }: { form: FormState; set: Function }
   const unitCharges = unitChargesData?.data || [];
   const unitMeters = metersData?.data || [];
   const meterSetups = meterSetupsData?.data || [];
-  const unitAreaSqft = Number(unitData?.data?.areaSqft || 0);
   const { data: chargeTypesData } = useGetChargeTypesQuery(
     form.propertyId ? { propertyId: form.propertyId } : undefined,
   );

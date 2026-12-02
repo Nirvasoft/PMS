@@ -8,11 +8,12 @@ import {
   useGetUnitChargesQuery, useAddUnitChargeMutation, useUpdateUnitChargeMutation, useDeleteUnitChargeMutation,
 } from '../../../store/api/unitsApi';
 import { useGetMeterSetupsQuery, useGetChargeTypesQuery, useGetBillingSchedulesQuery, useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
-import { useGetFloorSetupsQuery, useGetPropertyQuery } from '../../../store/api/propertiesApi';
+import { useGetFloorSetupsQuery, useGetPropertyQuery, useGetRentalRateSetupsQuery } from '../../../store/api/propertiesApi';
 import { useGetLeaseQuery } from '../../../store/api/leasesApi';
 import { mallApi } from '../../../store/api/mallApi';
 import { CATEGORIES as METER_CATEGORIES, METER_TYPES } from '../BillingPage/MeterSetupPage';
 import { ZONE_OPTIONS } from './zoneOptions';
+import { UNIT_LEVEL_OPTIONS, formatUnitLevel, formatCMethod } from './unitLevelOptions';
 import {
   X, Zap, Droplets, Wind,
   Activity, Thermometer, Plus, Trash2, Pencil, Check,
@@ -145,6 +146,8 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
   const [deleteFloorPlan, { isLoading: deletingPhoto }] = useDeleteFloorPlanMutation();
   const { data: typesData } = useGetUnitTypesQuery();
   const unitTypes = typesData?.data || [];
+  const { data: rentalRatesData } = useGetRentalRateSetupsQuery({ propertyId });
+  const rentalRates = rentalRatesData?.data || [];
 
   const { data: meterSetupsData } = useGetMeterSetupsQuery({ propertyId });
   const isUnmeteredLightingSerial = (meterType: string, serial?: string | null) =>
@@ -221,6 +224,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       shopName: effectiveShopName,
       floorNumber: unit.floorNumber ?? '',
       floorLabel: unit.floorLabel ?? '',
+      unitLevel: unit.unitLevel ?? '',
       areaSqft: unit.areaSqft ?? '',
       areaSqm: unit.areaSqm ?? '',
       direction: unit.direction ?? '',
@@ -271,6 +275,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       if (trimmedShopName !== effectiveShopName) payload.shopName = trimmedShopName;
       if (editForm.floorNumber !== '' && Number(editForm.floorNumber) !== unit!.floorNumber) payload.floorNumber = Number(editForm.floorNumber);
       if (editForm.floorLabel !== (unit!.floorLabel ?? '')) payload.floorLabel = editForm.floorLabel || null;
+      if ((editForm.unitLevel ?? '') !== (unit!.unitLevel ?? '')) payload.unitLevel = editForm.unitLevel || null;
       if (editForm.areaSqft !== '' && Number(editForm.areaSqft) !== unit!.areaSqft) payload.areaSqft = Number(editForm.areaSqft);
       if (editForm.areaSqm !== '' && Number(editForm.areaSqm) !== unit!.areaSqm) payload.areaSqm = Number(editForm.areaSqm);
       if (editForm.direction !== (unit!.direction ?? '')) payload.direction = editForm.direction || null;
@@ -306,6 +311,23 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       setEditing(false);
     } catch (e: any) {
       toast.error(e?.data?.errors?.[0]?.message || 'Failed to update');
+    }
+  };
+
+  const applyMatchingRateToEdit = (nextFloorNumber: unknown, nextUnitType: unknown, nextUnitLevel: unknown) => {
+    const fn = Number(nextFloorNumber);
+    const ut = String(nextUnitType || '').trim();
+    const lvl = String(nextUnitLevel || '').trim() || null;
+    if (!fn || !ut) return;
+    const matched = rentalRates.find(
+      (r) => r.floorNumber === fn && r.unitType === ut && (r.unitLevel || null) === lvl,
+    );
+    if (matched) {
+      setEditForm((f) => ({
+        ...f,
+        calculationOn: matched.cMethod === 'per_sqft' ? 'per_sqft' : 'fixed',
+        rate: Number(matched.rate),
+      }));
     }
   };
 
@@ -803,6 +825,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                           const selected = floorSetups.find((f) => f.floorNumber === Number(e.target.value));
                           ef('floorNumber', e.target.value);
                           ef('floorLabel', selected ? selected.floorLabel : '');
+                          applyMatchingRateToEdit(e.target.value, editForm.unitType, editForm.unitLevel);
                         }}
                       >
                         <option value="">— Select —</option>
@@ -892,7 +915,10 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                       <select
                         value={editForm.unitType}
                         className={isEditUnitTypeMissing ? 'input-error' : ''}
-                        onChange={(e) => ef('unitType', e.target.value)}
+                        onChange={(e) => {
+                          ef('unitType', e.target.value);
+                          applyMatchingRateToEdit(editForm.floorNumber, e.target.value, editForm.unitLevel);
+                        }}
                       >
                         {unitTypes.length > 0
                           ? ['residential', 'commercial', 'storage', 'parking'].map((cat) => (
@@ -924,6 +950,19 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                         ))}
                       </select>
                       {isEditCurrencyMissing && <span className="field-warn">Currency is required</span>}
+                    </div>
+                    <div className="ef-field">
+                      <label>Unit-Level</label>
+                      <select
+                        value={editForm.unitLevel ?? ''}
+                        onChange={(e) => {
+                          ef('unitLevel', e.target.value);
+                          applyMatchingRateToEdit(editForm.floorNumber, editForm.unitType, e.target.value);
+                        }}
+                      >
+                        <option value="">-</option>
+                        {UNIT_LEVEL_OPTIONS.map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
+                      </select>
                     </div>
                     <div className="ef-field">
                       <label>Category</label>
@@ -995,7 +1034,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                       <label>Calculation on</label>
                       <select value={editForm.calculationOn} onChange={(e) => ef('calculationOn', e.target.value)}>
                         <option value="fixed">Fixed</option>
-                        <option value="per_sqft">PerSqFt</option>
+                        <option value="per_sqft">Per SqFt</option>
                       </select>
                     </div>
                     <EditField label="Rate" type="number" value={editForm.rate} onChange={(v) => ef('rate', v)} />
@@ -1051,6 +1090,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                       <InfoItem label="Floor Label"  value={unit.floorLabel || '—'} />
                       <InfoItem label="Unit Number" value={unit.unitNumber} />
                       <InfoItem label="Unit Type"   value={unit.unitType.replace(/_/g, ' ')} />
+                      <InfoItem label="Unit-Level"  value={formatUnitLevel(unit.unitLevel)} />
                       <InfoItem label="Currency"    value={unit.currency || '—'} />
                       <InfoItem label="Category"    value={unit.zone || '—'} />
                       <InfoItem label="Shop Name"   value={effectiveShopName || '—'} />
@@ -1069,7 +1109,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                   <div className="info-section">
                     <div className="info-grid">
                       <InfoItem label="Rental Period"   value={unit.rentalPeriod ? `${unit.rentalPeriod} ${unit.rentalPeriodUnit || 'month'}${unit.rentalPeriod === 1 ? '' : 's'}` : '—'} />
-                      <InfoItem label="Calculation on"  value={unit.calculationOn === 'per_sqft' ? 'PerSqFt' : 'Fixed'} />
+                      <InfoItem label="Calculation on"  value={formatCMethod(unit.calculationOn)} />
                       <InfoItem label="Rate"            value={unit.rate ? fmtChargeMoney(unit.rate) : '—'} />
                     </div>
                   </div>

@@ -139,6 +139,24 @@ export interface FloorSetup {
   property: { id: string; name: string; code: string | null };
 }
 
+export interface RentalRateSetup {
+  id: string;
+  propertyId: string;
+  rateCode: string;
+  unitType: string;
+  unitTypeName?: string;
+  floorNumber: number;
+  floorLabel: string | null;
+  unitLevel: string | null;
+  cMethod: 'fixed' | 'per_sqft' | string;
+  rate: number;
+  isActive: boolean;
+  matchingUnitCount?: number;
+  updatedUnitsCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CreatePropertyDto {
   name: string;
   code?: string;
@@ -185,7 +203,7 @@ export const propertiesApi = createApi({
   reducerPath: 'propertiesApi',
   baseQuery: baseQueryWithReauth,
   keepUnusedDataFor: 300,
-  tagTypes: ['Properties', 'PropertyPhotos', 'PropertyFacilities', 'PropertyContacts', 'PropertyStatus', 'PropertyStats', 'FacilityTypes', 'FloorSetups'],
+  tagTypes: ['Properties', 'PropertyPhotos', 'PropertyFacilities', 'PropertyContacts', 'PropertyStatus', 'PropertyStats', 'FacilityTypes', 'FloorSetups', 'RentalRateSetups'],
   endpoints: (builder) => ({
     // Catalog
     getPropertyTypes: builder.query<ApiResponse<PropertyType[]>, void>({
@@ -364,6 +382,27 @@ export const propertiesApi = createApi({
       query: (id) => ({ url: `/floor-setup/${id}`, method: 'DELETE' }),
       invalidatesTags: ['FloorSetups'],
     }),
+
+    // ── Rental Rate Setup ──
+    getRentalRateSetups: builder.query<ApiResponse<RentalRateSetup[]>, { propertyId?: string } | void>({
+      query: (params) => ({ url: '/rental-rate-setup', params: params || {} }),
+      providesTags: ['RentalRateSetups'],
+    }),
+    getMatchingUnitsCount: builder.query<ApiResponse<{ count: number }>, { propertyId: string; floorNumber: number; unitType: string; unitLevel?: string }>({
+      query: (params) => ({ url: '/rental-rate-setup/matching-units-count', params }),
+    }),
+    createRentalRateSetup: builder.mutation<ApiResponse<RentalRateSetup>, Record<string, unknown>>({
+      query: (body) => ({ url: '/rental-rate-setup', method: 'POST', body }),
+      invalidatesTags: ['RentalRateSetups'],
+    }),
+    updateRentalRateSetup: builder.mutation<ApiResponse<RentalRateSetup>, { id: string; data: Record<string, unknown> }>({
+      query: ({ id, data }) => ({ url: `/rental-rate-setup/${id}`, method: 'PUT', body: data }),
+      invalidatesTags: ['RentalRateSetups'],
+    }),
+    deleteRentalRateSetup: builder.mutation<void, string>({
+      query: (id) => ({ url: `/rental-rate-setup/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['RentalRateSetups'],
+    }),
   }),
 });
 
@@ -398,4 +437,9 @@ export const {
   useCreateFloorSetupMutation,
   useUpdateFloorSetupMutation,
   useDeleteFloorSetupMutation,
+  useGetRentalRateSetupsQuery,
+  useLazyGetMatchingUnitsCountQuery,
+  useCreateRentalRateSetupMutation,
+  useUpdateRentalRateSetupMutation,
+  useDeleteRentalRateSetupMutation,
 } = propertiesApi;

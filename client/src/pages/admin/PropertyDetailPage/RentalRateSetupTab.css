@@ -1,0 +1,275 @@
+/* ═══════════════════════════════════════════════
+   Rental Rate Setup Tab
+   ═══════════════════════════════════════════════ */
+
+.rrs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.rrs-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rrs-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.rrs-search-box svg {
+  position: absolute;
+  left: 11px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.rrs-search-box input {
+  height: 36px;
+  padding: 0 12px 0 32px;
+  min-width: 210px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+  color: var(--text-primary);
+  font-size: 0.84rem;
+}
+
+.rrs-search-box input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.rrs-filter-select {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+  color: var(--text-primary);
+  font-size: 0.84rem;
+}
+
+.rrs-filter-select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.rrs-table-wrap {
+  background: var(--surface, rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  border-radius: 14px;
+  overflow-x: auto;
+}
+
+.rrs-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 720px;
+}
+
+.rrs-table thead th {
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  white-space: nowrap;
+}
+
+.rrs-table thead th.text-right,
+.rrs-table tbody td.text-right {
+  text-align: right;
+}
+
+.rrs-table thead th.text-center,
+.rrs-table tbody td.text-center {
+  text-align: center;
+}
+
+.rrs-table tbody td {
+  padding: 12px 14px;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
+  vertical-align: middle;
+}
+
+.rrs-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.rrs-table tbody tr:hover {
+  background: rgba(16, 185, 129, 0.04);
+}
+
+.rrs-code-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent, #10b981);
+}
+
+.rrs-method-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: rgba(59, 130, 246, 0.12);
+  color: #60a5fa;
+}
+
+.rrs-method-pill.fixed {
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+}
+
+.rrs-rate-val {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rrs-rate-cur {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-left: 4px;
+}
+
+.rrs-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rrs-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.rrs-action-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+}
+
+.rrs-action-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+}
+
+.rrs-modal {
+  max-width: 540px;
+  width: 94%;
+}
+
+.rrs-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.rrs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rrs-field label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.rrs-field input,
+.rrs-field select {
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  background: var(--surface-elevated, rgba(255, 255, 255, 0.04));
+  color: var(--text-primary);
+  font-size: 0.86rem;
+}
+
+.rrs-field input:focus,
+.rrs-field select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.rrs-field input.input-error,
+.rrs-field select.input-error {
+  border-color: #ef4444;
+}
+
+.rrs-field-error {
+  font-size: 0.74rem;
+  color: #f87171;
+}
+
+.rrs-hint-note {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.22);
+  font-size: 0.79rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+/* Light mode adjustments */
+[data-theme="light"] .rrs-table thead th {
+  background: #f8fafc;
+}
+
+[data-theme="light"] .rrs-table tbody tr:hover {
+  background: rgba(16, 185, 129, 0.05);
+}
+
+[data-theme="light"] .rrs-method-pill {
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+}
+
+[data-theme="light"] .rrs-method-pill.fixed {
+  background: rgba(5, 150, 105, 0.1);
+  color: #059669;
+}
+
+[data-theme="light"] .rrs-action-btn:hover {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+@media (max-width: 600px) {
+  .rrs-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

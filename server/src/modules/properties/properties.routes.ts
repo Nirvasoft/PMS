@@ -3,6 +3,7 @@ import { asyncHandler, propertyAccessGuard, getUserPropertyScope } from '../../m
 import { requirePermission } from '../auth/guards/roleGuard';
 import { propertiesService } from './properties.service';
 import { floorSetupService } from './floorSetup.service';
+import { rentalRateSetupService } from './rentalRateSetup.service';
 import { memoryUpload } from '../../common/upload';
 
 const p = (req: Request, key: string) => req.params[key] as string;
@@ -232,5 +233,42 @@ floorSetupRouter.put('/:id', requirePermission('floor.update'), asyncHandler(asy
 
 floorSetupRouter.delete('/:id', requirePermission('floor.delete'), asyncHandler(async (req: Request, res: Response) => {
   await floorSetupService.delete(p(req, 'id'), req.user!.companyId);
+  res.json({ success: true });
+}));
+
+// ═══════════════════════════════════════════════════
+// RENTAL RATE SETUP — /api/v1/rental-rate-setup
+// ═══════════════════════════════════════════════════
+export const rentalRateSetupRouter = Router();
+
+rentalRateSetupRouter.get('/', requirePermission('properties.read', 'unit.read'), asyncHandler(async (req: Request, res: Response) => {
+  const data = await rentalRateSetupService.findAll(req.user!.companyId, {
+    propertyId: req.query.propertyId as string,
+  });
+  res.json({ success: true, data });
+}));
+
+rentalRateSetupRouter.get('/matching-units-count', requirePermission('properties.read', 'unit.read'), asyncHandler(async (req: Request, res: Response) => {
+  const data = await rentalRateSetupService.countMatchingUnits(req.user!.companyId, {
+    propertyId: String(req.query.propertyId || ''),
+    floorNumber: Number(req.query.floorNumber),
+    unitType: String(req.query.unitType || ''),
+    unitLevel: (req.query.unitLevel as string | undefined) ?? null,
+  });
+  res.json({ success: true, data });
+}));
+
+rentalRateSetupRouter.post('/', requirePermission('properties.update', 'unit.update'), asyncHandler(async (req: Request, res: Response) => {
+  const data = await rentalRateSetupService.create(req.user!.companyId, req.body);
+  res.status(201).json({ success: true, data });
+}));
+
+rentalRateSetupRouter.put('/:id', requirePermission('properties.update', 'unit.update'), asyncHandler(async (req: Request, res: Response) => {
+  const data = await rentalRateSetupService.update(p(req, 'id'), req.user!.companyId, req.body);
+  res.json({ success: true, data });
+}));
+
+rentalRateSetupRouter.delete('/:id', requirePermission('properties.update', 'unit.update'), asyncHandler(async (req: Request, res: Response) => {
+  await rentalRateSetupService.delete(p(req, 'id'), req.user!.companyId);
   res.json({ success: true });
 }));

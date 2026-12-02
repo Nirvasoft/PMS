@@ -13,7 +13,7 @@ import {
   useGetUnitStatsQuery, useDeleteUnitMutation, useCreateUnitMutation, useGetUnitTypesQuery,
   useBulkUpdateUnitStatusMutation, useLazyGetUnitIdsQuery,
 } from '../../../store/api/unitsApi';
-import { useGetFloorSetupsQuery, useGetPropertyQuery } from '../../../store/api/propertiesApi';
+import { useGetFloorSetupsQuery, useGetPropertyQuery, useGetRentalRateSetupsQuery } from '../../../store/api/propertiesApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { mallApi } from '../../../store/api/mallApi';
 import type { UnitListItem, Tower, FloorPlanMatrix } from '../../../store/api/unitsApi';
@@ -34,6 +34,7 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { ZONE_OPTIONS } from './zoneOptions';
+import { UNIT_LEVEL_OPTIONS } from './unitLevelOptions';
 import { preloadUnitPhotosBatch } from '../../../utils/unitPhotoCache';
 import { UNIT_STATUSES, UNIT_STATUS_COLOR } from '../../../utils/unitStatus';
 import './UnitsTab.css';
@@ -988,6 +989,8 @@ function CreateUnitModal({
   const { data: floorsData } = useGetFloorSetupsQuery({ propertyId });
   const { data: propertyData } = useGetPropertyQuery(propertyId);
   const { data: currencyRatesData } = useGetCurrencyRatesQuery({ propertyId });
+  const { data: rentalRatesData } = useGetRentalRateSetupsQuery({ propertyId });
+  const rentalRates = rentalRatesData?.data || [];
 
   const floors = floorsData?.data || [];
 
@@ -1001,6 +1004,7 @@ function CreateUnitModal({
     unitNumber: '', unitType: '', zone: '', shopName: '', towerId: selectedTowerId, sectionId: '',
     floorNumber: defaultFloorNumber != null ? String(defaultFloorNumber) : '',
     floorLabel: defaultFloorLabel,
+    unitLevel: '',
     areaSqft: '', areaSqm: '',
     direction: '', furnishing: 'unfurnished', ownershipType: 'company',
     rentalPeriod: '', rentalPeriodUnit: 'month', calculationOn: 'fixed', rate: '', currency: '',
@@ -1019,6 +1023,25 @@ function CreateUnitModal({
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [createUnit, { isLoading }] = useCreateUnitMutation();
   const unitTypes = typesData?.data || [];
+
+  const matchedRentalRate = useMemo(() => {
+    if (!form.floorNumber || !form.unitType) return null;
+    const fn = Number(form.floorNumber);
+    const lvl = form.unitLevel.trim() || null;
+    return rentalRates.find(
+      (r) => r.floorNumber === fn && r.unitType === form.unitType && (r.unitLevel || null) === lvl,
+    ) || null;
+  }, [rentalRates, form.floorNumber, form.unitType, form.unitLevel]);
+
+  // Auto-fill Calculation & Rate from matching Rental Rate Setup (user can still override)
+  useEffect(() => {
+    if (!matchedRentalRate) return;
+    setForm((f) => ({
+      ...f,
+      calculationOn: matchedRentalRate.cMethod === 'per_sqft' ? 'per_sqft' : 'fixed',
+      rate: String(Number(matchedRentalRate.rate)),
+    }));
+  }, [matchedRentalRate]);
   const currencyOptions = currencyRatesData?.data || [];
 
   const totalFloors = propertyData?.data?.totalFloors ?? 0;
@@ -1068,6 +1091,7 @@ function CreateUnitModal({
           sectionId:     form.sectionId       || undefined,
           floorNumber:   form.floorNumber ? Number(form.floorNumber) : undefined,
           floorLabel:    form.floorLabel  || undefined,
+          unitLevel:     form.unitLevel   || null,
           areaSqft:      form.areaSqft    ? Number(form.areaSqft)    : undefined,
           areaSqm:       form.areaSqm     ? Number(form.areaSqm)     : undefined,
           direction:     form.direction   || undefined,
@@ -1259,8 +1283,15 @@ function CreateUnitModal({
             </div>
           </div>
 
-          {/* Row 4: Currency + Category */}
+          {/* Row 4: Unit-Level + Currency + Category */}
           <div className="cu-grid">
+            <div className="cu-field">
+              <label>Unit-Level</label>
+              <select value={form.unitLevel} onChange={(e) => set('unitLevel', e.target.value)}>
+                <option value="">-</option>
+                {UNIT_LEVEL_OPTIONS.map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
+              </select>
+            </div>
             <div className="cu-field">
               <label>Currency *</label>
               <select
@@ -1277,6 +1308,8 @@ function CreateUnitModal({
               </select>
               {isCurrencyMissing && <span className="cu-error-text">Currency is required</span>}
             </div>
+          </div>
+          <div className="cu-grid">
             <div className="cu-field">
               <label>Category <span className="cu-opt">(optional)</span></label>
               <select value={form.zone} onChange={(e) => set('zone', e.target.value)}>
@@ -1284,17 +1317,16 @@ function CreateUnitModal({
                 {ZONE_OPTIONS.map((z) => <option key={z} value={z}>{z}</option>)}
               </select>
             </div>
+            <div className="cu-field">
+              <label>Shop Name <span className="cu-opt">(optional)</span></label>
+              <input
+                placeholder="e.g. Nike, Starbucks"
+                value={form.shopName}
+                onChange={(e) => set('shopName', e.target.value)}
+              />
+            </div>
           </div>
 
-          {/* Row 4b: Shop Name (optional) */}
-          <div className="cu-field">
-            <label>Shop Name <span className="cu-opt">(optional)</span></label>
-            <input
-              placeholder="e.g. Nike, Starbucks"
-              value={form.shopName}
-              onChange={(e) => set('shopName', e.target.value)}
-            />
-          </div>
 
           {/* Row 5: Area (sqft) + Area (sqm) */}
           <div className="cu-grid">
@@ -1350,6 +1382,11 @@ function CreateUnitModal({
               <input type="number" min={0} placeholder="e.g. 3500" value={form.rate} onChange={(e) => set('rate', e.target.value)} />
             </div>
           </div>
+          {matchedRentalRate && (
+            <div style={{ fontSize: '0.76rem', color: 'var(--accent, #10b981)', marginTop: -6 }}>
+              Auto-filled from Rental Rate Setup <strong>{matchedRentalRate.rateCode}</strong> (you can override manually)
+            </div>
+          )}
 
           {/* Row 7: Furnishing + Ownership */}
           <div className="cu-grid">

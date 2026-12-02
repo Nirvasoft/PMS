@@ -11,6 +11,7 @@ import { webhookLeaseTerminated } from '../../common/webhookHooks';
 import { clearShopIdentityOp, shouldClearShopIdentity } from '../mall/shopProfileReset';
 import { invalidateMallPublicCache } from '../mall/publicCache';
 import { saveUnitPhotoBlob, deleteUnitPhotoBlob } from '../../common/unitPhotoStore';
+import { rentalRateSetupService, normalizeUnitLevel } from '../properties/rentalRateSetup.service';
 
 // ══════════════════════════════════════════════
 // SEED
@@ -359,6 +360,25 @@ export class UnitsService {
     if (!unitData.currency) throw new AppError(400, 'CURRENCY_REQUIRED', 'Currency is required');
     if (!unitData.areaSqft || Number(unitData.areaSqft) <= 0) throw new AppError(400, 'AREA_REQUIRED', 'Area is required');
 
+    // Normalize unitLevel ('-' or '' -> null)
+    const normalizedUnitLevel = normalizeUnitLevel(unitData.unitLevel);
+    unitData.unitLevel = normalizedUnitLevel;
+
+    // Auto-apply matching Rental Rate Setup when rate is not explicitly provided
+    const rateUnset = unitData.rate === undefined || unitData.rate === null || unitData.rate === '';
+    if (rateUnset && unitData.floorNumber != null && unitData.unitType) {
+      const matchedRate = await rentalRateSetupService.findMatchingRate(
+        propertyId,
+        Number(unitData.floorNumber),
+        String(unitData.unitType),
+        normalizedUnitLevel,
+      );
+      if (matchedRate) {
+        unitData.calculationOn = matchedRate.cMethod;
+        unitData.rate = Number(matchedRate.rate);
+      }
+    }
+
     // Check unique (case-insensitive)
     const existing = await prisma.unit.findFirst({ where: { unitNumber: { equals: unitData.unitNumber as string, mode: 'insensitive' }, propertyId, deletedAt: null } });
     if (existing) throw new AppError(409, 'UNIT_NUMBER_TAKEN', `Unit number "${unitData.unitNumber}" already exists`);
@@ -418,13 +438,14 @@ export class UnitsService {
   // ── Bulk create ────────────────────────────
   async bulkCreate(propertyId: string, companyId: string, dto: {
     towerId?: string;
-    floorRange?: { from: number; to: number; unitsPerFloor: number; unitTypeId: string; areaSqft?: number; areaSqm?: number; prefix?: string; useFloorLabelPrefix?: boolean; currency?: string };
+    floorRange?: { from: number; to: number; unitsPerFloor: number; unitTypeId: string; unitLevel?: string | null; areaSqft?: number; areaSqm?: number; prefix?: string; useFloorLabelPrefix?: boolean; currency?: string };
     floors?: Array<{ floorNumber: number; units: Array<Record<string, unknown>> }>;
   }, userId: string, floorScope?: number[] | null) {
     const units: Array<Record<string, unknown>> = [];
 
     if (dto.floorRange) {
-      const { from, to, unitsPerFloor, unitTypeId, areaSqft, areaSqm, prefix, useFloorLabelPrefix = true, currency } = dto.floorRange;
+      const { from, to, unitsPerFloor, unitTypeId, unitLevel, areaSqft, areaSqm, prefix, useFloorLabelPrefix = true, currency } = dto.floorRange;
+      const normalizedUnitLevel = normalizeUnitLevel(unitLevel);
       if (floorScope) {
         for (let floor = from; floor <= to; floor++) this.assertFloorAllowed(floorScope, floor);
       }
@@ -432,10 +453,22 @@ export class UnitsService {
       const areaSqmCalc = areaSqm ?? (areaSqft ? Math.round((areaSqft / SQM_TO_SQFT) * 100) / 100 : undefined);
       const areaSqftCalc = areaSqft ?? (areaSqm ? Math.round(areaSqm * SQM_TO_SQFT * 100) / 100 : undefined);
 
-      const floorSetups = await prisma.floorSetup.findMany({
-        where: { propertyId, isActive: true, floorNumber: { gte: from, lte: to } },
-        select: { floorNumber: true, floorLabel: true, prefix: true },
-      });
+      const [floorSetups, matchingRates] = await Promise.all([
+        prisma.floorSetup.findMany({
+          where: { propertyId, isActive: true, floorNumber: { gte: from, lte: to } },
+          select: { floorNumber: true, floorLabel: true, prefix: true },
+        }),
+        prisma.rentalRateSetup.findMany({
+          where: {
+            propertyId,
+            isActive: true,
+            floorNumber: { gte: from, lte: to },
+            unitType: unitType.code,
+            unitLevel: normalizedUnitLevel,
+          },
+        }),
+      ]);
+      const rateByFloorMap = new Map(matchingRates.map((r) => [r.floorNumber, r]));
       const floorLabelMap = new Map(floorSetups.map((f) => [f.floorNumber, f.floorLabel]));
       const floorPrefixMap = new Map<number, string>();
       for (const f of floorSetups) {
@@ -446,6 +479,7 @@ export class UnitsService {
         const floorLabel = floorLabelMap.get(floor) ?? String(floor);
         const floorPrefix = floorPrefixMap.get(floor) ?? String(floor);
         const numberPrefix = useFloorLabelPrefix ? floorPrefix : String(floor);
+        const matchedRate = rateByFloorMap.get(floor);
         for (let u = 1; u <= unitsPerFloor; u++) {
           const unitNum = u.toString().padStart(2, '0');
           const unitNumber = `${numberPrefix}${prefix ?? ''}${unitNum}`;
@@ -457,6 +491,8 @@ export class UnitsService {
             unitTypeId,
             floorNumber: floor,
             floorLabel,
+            unitLevel: normalizedUnitLevel,
+            ...(matchedRate ? { calculationOn: matchedRate.cMethod, rate: Number(matchedRate.rate) } : {}),
             areaSqft: areaSqftCalc,
             areaSqm: areaSqmCalc,
             currency: currency ? currency.trim().toUpperCase().slice(0, 3) : null,
@@ -549,6 +585,9 @@ export class UnitsService {
     const { amenities, shopName, ...unitData } = dto;
     this.assertFloorAllowed(floorScope, unitData.floorNumber);
     autoConvertArea(unitData);
+    if (unitData.unitLevel !== undefined) {
+      unitData.unitLevel = normalizeUnitLevel(unitData.unitLevel);
+    }
 
     // Currency is chosen once (at creation, or on the first save after) and then locked —
     // the client disables the field once set, this is the server-side backstop.

@@ -58,7 +58,8 @@ model Company {
   regions       Region[]
   businessUnits BusinessUnit[]
   properties    Property[]
-  floorSetups   FloorSetup[]
+  floorSetups      FloorSetup[]
+  rentalRateSetups RentalRateSetup[]
   currencyRates         CurrencyRate[]
   currencyRateHistories CurrencyRateHistory[]
 
@@ -983,7 +984,8 @@ model Property {
   towers        Tower[]
   units         Unit[]
   utilityMeters UtilityMeter[]
-  floorSetups   FloorSetup[]
+  floorSetups      FloorSetup[]
+  rentalRateSetups RentalRateSetup[]
   roleProperties RoleProperty[]
   currencyRates         CurrencyRate[]
   currencyRateHistories CurrencyRateHistory[]
@@ -1285,6 +1287,7 @@ model Unit {
   zone                String?   @db.VarChar(80)
   floorNumber         Int?      @map("floor_number") @db.SmallInt
   floorLabel          String?   @map("floor_label") @db.VarChar(50)
+  unitLevel           String?   @map("unit_level") @db.VarChar(30)
   areaSqft            Decimal?  @map("area_sqft") @db.Decimal(10, 2)
   areaSqm             Decimal?  @map("area_sqm") @db.Decimal(10, 2)
   bedroomCount        Int       @default(0) @map("bedroom_count") @db.SmallInt
@@ -1376,6 +1379,7 @@ model Unit {
   @@index([towerId])
   @@index([status])
   @@index([unitType])
+  @@index([propertyId, floorNumber, unitType, unitLevel], map: "idx_units_property_floor_type_level")
   @@map("units")
 }
 
@@ -2980,6 +2984,29 @@ model FloorSetup {
   @@index([propertyId])
   @@index([companyId])
   @@map("floor_setups")
+}
+
+model RentalRateSetup {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  propertyId  String   @map("property_id") @db.Uuid
+  rateCode    String   @map("rate_code") @db.VarChar(50)
+  unitType    String   @map("unit_type") @db.VarChar(50)
+  floorNumber Int      @map("floor_number") @db.SmallInt
+  floorLabel  String?  @map("floor_label") @db.VarChar(50)
+  unitLevel   String?  @map("unit_level") @db.VarChar(30)
+  cMethod     String   @default("fixed") @map("c_method") @db.VarChar(20)
+  rate        Decimal  @db.Decimal(15, 2)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@index([companyId])
+  @@map("rental_rate_setups")
 }
 
 model CurrencyRate {

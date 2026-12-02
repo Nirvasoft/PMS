@@ -19,7 +19,7 @@ import { usersRouter, rolesRouter, roleTemplatesRouter, permissionsRouter, depar
 import { invitationsRouter } from './modules/users/invitations.routes';
 import { companyRouter, branchesRouter, regionsRouter, businessUnitsRouter } from './modules/organization/organization.routes';
 import { sequenceRouter } from './modules/organization/sequence.routes';
-import { propertiesRouter, facilityTypesRouter, floorSetupRouter } from './modules/properties/properties.routes';
+import { propertiesRouter, facilityTypesRouter, floorSetupRouter, rentalRateSetupRouter } from './modules/properties/properties.routes';
 import { seedPropertyTypes } from './modules/properties/properties.service';
 import { towersRouter, unitsRouter, unitTypesRouter } from './modules/units/units.routes';
 import { meterRecordsRouter, meterRecordsReportRouter } from './modules/meterRecords/meterRecords.routes';
@@ -235,6 +235,7 @@ async function bootstrap() {
   app.use('/api/v1/properties', propertiesRouter);
   app.use('/api/v1/facility-types', facilityTypesRouter);
   app.use('/api/v1/floor-setup', floorSetupRouter);
+  app.use('/api/v1/rental-rate-setup', rentalRateSetupRouter);
 
   // Module 2.2 — Tower, Block & Unit Management (Phase 2)
   app.use('/api/v1/properties/:propertyId/towers', towersRouter);

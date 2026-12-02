@@ -2,11 +2,12 @@ import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useAppDispatch } from '../../../store';
 import { setBulkCreateOpen } from '../../../store/slices/unitsSlice';
 import { useBulkCreateUnitsMutation, useGetUnitTypesQuery, useCheckBulkConflictsMutation } from '../../../store/api/unitsApi';
-import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
+import { useGetFloorSetupsQuery, useGetRentalRateSetupsQuery } from '../../../store/api/propertiesApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import type { Tower } from '../../../store/api/unitsApi';
 import { X, AlertCircle, CheckCircle, Layers, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { UNIT_LEVEL_OPTIONS, formatCMethod } from './unitLevelOptions';
 import './BulkCreateModal.css';
 
 interface Props {
@@ -19,6 +20,7 @@ export function BulkCreateModal({ propertyId, towers }: Props) {
   const { data: typesData } = useGetUnitTypesQuery();
   const { data: floorSetupsData } = useGetFloorSetupsQuery({ propertyId });
   const { data: currencyRatesData } = useGetCurrencyRatesQuery({ propertyId });
+  const { data: rentalRatesData } = useGetRentalRateSetupsQuery({ propertyId });
   const [bulkCreate, { isLoading }] = useBulkCreateUnitsMutation();
   const [checkConflicts] = useCheckBulkConflictsMutation();
 
@@ -28,6 +30,7 @@ export function BulkCreateModal({ propertyId, towers }: Props) {
     toFloor: 1,
     unitsPerFloor: 4,
     unitTypeId: '',
+    unitLevel: '',
     areaSqft: '' as number | '',
     currency: '',
     useFloorLabelPrefix: true,
@@ -48,6 +51,18 @@ export function BulkCreateModal({ propertyId, towers }: Props) {
   const UNIT_NUMBER_SEPARATOR = '-';
 
   const unitTypes = typesData?.data || [];
+  const selectedUnitTypeCode = unitTypes.find((t) => t.id === form.unitTypeId)?.code || '';
+  const matchedBulkRates = useMemo(() => {
+    if (!selectedUnitTypeCode || form.toFloor < form.fromFloor) return [];
+    const lvl = form.unitLevel.trim() || null;
+    return (rentalRatesData?.data || []).filter(
+      (r) =>
+        r.unitType === selectedUnitTypeCode &&
+        (r.unitLevel || null) === lvl &&
+        r.floorNumber >= form.fromFloor &&
+        r.floorNumber <= form.toFloor,
+    );
+  }, [rentalRatesData, selectedUnitTypeCode, form.unitLevel, form.fromFloor, form.toFloor]);
   const invalidFloorRange = form.toFloor < form.fromFloor;
 
   // ── Floor labels and prefixes (from Floor Setup) ─────────
@@ -182,6 +197,7 @@ export function BulkCreateModal({ propertyId, towers }: Props) {
             to: form.toFloor,
             unitsPerFloor: form.unitsPerFloor,
             unitTypeId: form.unitTypeId,
+            unitLevel: form.unitLevel || null,
             areaSqft: form.areaSqft ? Number(form.areaSqft) : undefined,
             prefix: UNIT_NUMBER_SEPARATOR,
             useFloorLabelPrefix: form.useFloorLabelPrefix,
@@ -230,6 +246,17 @@ export function BulkCreateModal({ propertyId, towers }: Props) {
                       <option key={t.id} value={t.id}>{t.name}</option>
                     ))}
                   </optgroup>
+                ))}
+              </select>
+            </div>
+
+            {/* Unit-Level */}
+            <div className="form-field">
+              <label>Unit-Level</label>
+              <select value={form.unitLevel} onChange={(e) => setForm({ ...form, unitLevel: e.target.value })}>
+                <option value="">-</option>
+                {UNIT_LEVEL_OPTIONS.map((lvl) => (
+                  <option key={lvl} value={lvl}>{lvl}</option>
                 ))}
               </select>
             </div>
@@ -288,6 +315,13 @@ export function BulkCreateModal({ propertyId, towers }: Props) {
                   onChange={(e) => setForm({ ...form, areaSqft: e.target.value ? parseFloat(e.target.value) : '' })} />
               </div>
             </div>
+
+            {matchedBulkRates.length > 0 && (
+              <div style={{ fontSize: '0.78rem', color: 'var(--accent, #10b981)', padding: '8px 10px', borderRadius: 8, background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.2)' }}>
+                Auto-applying Rental Rate{matchedBulkRates.length > 1 ? 's' : ''}:{' '}
+                {matchedBulkRates.map((r) => `${r.rateCode} (${r.floorLabel || `F${r.floorNumber}`}: ${formatCMethod(r.cMethod)} ${Number(r.rate).toLocaleString()})`).join(', ')}
+              </div>
+            )}
 
             {/* Total summary */}
             <div className={`total-summary ${totalUnits > 500 ? 'over-limit' : ''}`}>
