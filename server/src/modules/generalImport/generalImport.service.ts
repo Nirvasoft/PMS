@@ -55,10 +55,21 @@ async function findInvoicesByNumbers(companyId: string, invoiceNumbers: string[]
   return out;
 }
 
-async function findTenantsByCodes(companyId: string, tenantCodes: string[]) {
+/**
+ * Orders tenants so those homed on `propertyId` come LAST. Callers build code -> tenant Maps
+ * where the last entry wins, so a same-property tenant takes precedence over a same-code
+ * tenant that belongs to another property of the company (Tenant codes are unique per property).
+ */
+function preferPropertyTenants<T extends { propertyId?: string | null }>(list: T[], propertyId?: string | null): T[] {
+  if (!propertyId) return list;
+  return [...list].sort((a, b) => Number(a.propertyId === propertyId) - Number(b.propertyId === propertyId));
+}
+
+async function findTenantsByCodes(companyId: string, tenantCodes: string[], propertyId?: string | null) {
   if (tenantCodes.length === 0) return [];
   const out: {
     id: string;
+    propertyId: string | null;
     code: string | null;
     firstName: string | null;
     lastName: string | null;
@@ -72,11 +83,11 @@ async function findTenantsByCodes(companyId: string, tenantCodes: string[]) {
         deletedAt: null,
         code: { in: chunk, mode: 'insensitive' },
       },
-      select: { id: true, code: true, firstName: true, lastName: true, companyName: true, isBlacklisted: true },
+      select: { id: true, propertyId: true, code: true, firstName: true, lastName: true, companyName: true, isBlacklisted: true },
     });
     out.push(...batch);
   }
-  return out;
+  return preferPropertyTenants(out, propertyId);
 }
 
 async function findUnitsByNumbers(unitCandidates: string[]) {
@@ -115,7 +126,7 @@ async function findActiveLeasesByUnitIds(companyId: string, unitIds: string[]) {
 
 interface LeaseImportContext {
   units: { id: string; unitNumber: string; floorNumber: number | null; floorLabel: string | null; propertyId: string; status: string }[];
-  tenants: { id: string; code: string | null; firstName: string | null; lastName: string | null; companyName: string | null; isBlacklisted: boolean }[];
+  tenants: { id: string; propertyId: string | null; code: string | null; firstName: string | null; lastName: string | null; companyName: string | null; isBlacklisted: boolean }[];
   properties: { id: string; code: string | null; name: string }[];
   existingLeases: { leaseNumber: string; tenantId: string }[];
   chargeTypes: { id: string; code: string; name: string; category: string }[];
@@ -130,15 +141,15 @@ interface LeaseImportContext {
   chargeTypeByCode: Map<string, LeaseImportContext['chargeTypes'][number]>;
 }
 
-async function loadLeaseImportContext(companyId: string, includeFloors: boolean): Promise<LeaseImportContext> {
-  const [units, tenants, properties, existingLeases, chargeTypes, floorSetups] = await Promise.all([
+async function loadLeaseImportContext(companyId: string, includeFloors: boolean, preferredPropertyId?: string | null): Promise<LeaseImportContext> {
+  const [units, rawTenants, properties, existingLeases, chargeTypes, floorSetups] = await Promise.all([
     prisma.unit.findMany({
       where: { property: { companyId }, deletedAt: null },
       select: { id: true, unitNumber: true, floorNumber: true, floorLabel: true, propertyId: true, status: true },
     }),
     prisma.tenant.findMany({
       where: { companyId, deletedAt: null },
-      select: { id: true, code: true, firstName: true, lastName: true, companyName: true, isBlacklisted: true },
+      select: { id: true, propertyId: true, code: true, firstName: true, lastName: true, companyName: true, isBlacklisted: true },
     }),
     prisma.property.findMany({ where: { companyId }, select: { id: true, code: true, name: true } }),
     prisma.lease.findMany({
@@ -157,6 +168,8 @@ async function loadLeaseImportContext(companyId: string, includeFloors: boolean)
       : Promise.resolve([]),
   ]);
 
+  // Same-code tenants may exist in several properties — put the import's property last so it wins in the code/name Maps.
+  const tenants = preferPropertyTenants(rawTenants, preferredPropertyId);
   const tenantById = new Map(tenants.map((t) => [t.id, t]));
   const knownLeaseNumbers = new Set<string>();
   const knownLeaseTenant = new Set<string>();
@@ -942,7 +955,8 @@ async function validateRows(
   if (type === 'tenant') {
     const [property, existing] = await Promise.all([
       prisma.property.findUnique({ where: { id: propertyId }, select: { code: true } }),
-      prisma.tenant.findMany({ where: { companyId, deletedAt: null }, select: { code: true, firstName: true } }),
+      // Tenant Codes are unique per property (same rule as creating a tenant manually) — not company-wide.
+      prisma.tenant.findMany({ where: { companyId, propertyId, deletedAt: null }, select: { code: true, firstName: true } }),
     ]);
     const known = new Set<string>();
     existing.forEach((t) => {
@@ -1046,7 +1060,7 @@ async function validateRows(
 
     const [existingInvoices, tenants] = await Promise.all([
       findInvoicesByNumbers(companyId, fileInvNumbers),
-      findTenantsByCodes(companyId, fileTenantCodes),
+      findTenantsByCodes(companyId, fileTenantCodes, propertyId),
     ]);
 
     const knownInvoices = new Set<string>();
@@ -1289,7 +1303,7 @@ async function validateRows(
   }
 
   // lease
-  const leaseCtx = preloadedLeaseCtx ?? await loadLeaseImportContext(companyId, false);
+  const leaseCtx = preloadedLeaseCtx ?? await loadLeaseImportContext(companyId, false, propertyId);
   const {
     knownLeaseNumbers,
     knownLeaseTenant,
@@ -1497,7 +1511,7 @@ export const generalImportService = {
     assertType(normType);
     const parsedRows = await parseWorkbook(normType, buffer);
     const totalRowCount = parsedRows.length;
-    const preloadedLeaseCtx = normType === 'lease' ? await loadLeaseImportContext(companyId, true) : undefined;
+    const preloadedLeaseCtx = normType === 'lease' ? await loadLeaseImportContext(companyId, true, propertyId) : undefined;
     const rows = await validateRows(normType, propertyId, companyId, parsedRows, preloadedLeaseCtx);
     parsedRows.length = 0;
     const failed: { rowNo: number; errors: string[] }[] = rows
@@ -1608,7 +1622,7 @@ export const generalImportService = {
       }
     } else if (normType === 'tenant') {
       const existing = await prisma.tenant.findMany({
-        where: { companyId, deletedAt: null },
+        where: { companyId, propertyId, deletedAt: null },
         select: { code: true, firstName: true },
       });
       const known = new Set<string>();
@@ -1652,7 +1666,7 @@ export const generalImportService = {
         }),
         prisma.tenant.findMany({
           where: { companyId, deletedAt: null },
-          select: { id: true, code: true, firstName: true },
+          select: { id: true, propertyId: true, code: true, firstName: true },
         }),
         prisma.property.findMany({
           where: { companyId },
@@ -1661,7 +1675,7 @@ export const generalImportService = {
       ]);
       const known = new Set(existingLeads.map((l) => l.leadNumber!.trim().toLowerCase()));
       const tenantMap = new Map<string, string>();
-      tenants.forEach((t) => {
+      preferPropertyTenants(tenants, propertyId).forEach((t) => {
         if (t.code) tenantMap.set(t.code.trim().toLowerCase(), t.id);
         if (t.firstName) tenantMap.set(t.firstName.trim().toLowerCase(), t.id);
       });
@@ -1749,7 +1763,7 @@ export const generalImportService = {
         prisma.property.findMany({ where: { companyId }, select: { id: true, code: true, name: true } }),
         prisma.tenant.findMany({
           where: { companyId, deletedAt: null },
-          select: { id: true, code: true, firstName: true, lastName: true, companyName: true },
+          select: { id: true, propertyId: true, code: true, firstName: true, lastName: true, companyName: true },
         }),
         prisma.chargeType.findMany({
           where: { OR: [{ companyId }, { companyId: null }] },
@@ -1811,7 +1825,7 @@ export const generalImportService = {
       const propByName = new Map(properties.map((p) => [p.name.toLowerCase(), p.id]));
 
       const tenantMap = new Map<string, typeof tenants[0]>();
-      tenants.forEach((t) => {
+      preferPropertyTenants(tenants, propertyId).forEach((t) => {
         if (t.code) tenantMap.set(t.code.trim().toLowerCase(), t);
         if (t.companyName) tenantMap.set(t.companyName.trim().toLowerCase(), t);
         const fullName = `${t.firstName || ''} ${t.lastName || ''}`.trim().toLowerCase();
@@ -2257,7 +2271,7 @@ export const generalImportService = {
         await flushInvoiceBatch(pendingBatch);
       }
     } else if (normType === 'lease') {
-      const leaseCtx = preloadedLeaseCtx ?? await loadLeaseImportContext(companyId, true);
+      const leaseCtx = preloadedLeaseCtx ?? await loadLeaseImportContext(companyId, true, propertyId);
       const {
         chargeTypes,
         floorSetups,
