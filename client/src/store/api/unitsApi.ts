@@ -532,9 +532,20 @@ export const unitsApi = createApi({
       query: ({ propertyId, unitId }) => `/properties/${propertyId}/units/${unitId}/charges`,
       providesTags: (_, __, { unitId }) => [{ type: 'UnitCharges', id: unitId }],
     }),
-    addUnitCharge: builder.mutation<ApiResponse<UnitCharge>, { propertyId: string; unitId: string; data: { chargeTypeId: string; calculationType?: 'fixed' | 'per_sqft'; rate?: number | null; amount: number } }>({
+    addUnitCharge: builder.mutation<ApiResponse<UnitCharge>, { propertyId: string; unitId: string; data: { chargeTypeId: string; calculationType?: 'fixed' | 'per_sqft'; rate?: number | null; amount: number; startDate?: string } }>({
       query: ({ propertyId, unitId, data }) => ({ url: `/properties/${propertyId}/units/${unitId}/charges`, method: 'POST', body: data }),
       invalidatesTags: (_, __, { unitId }) => [{ type: 'UnitCharges', id: unitId }, { type: 'Units', id: unitId }],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          const [{ leasesApi }, { billingApi }] = await Promise.all([
+            import('./leasesApi'),
+            import('./billingApi'),
+          ]);
+          dispatch(leasesApi.util.invalidateTags(['Leases']));
+          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+        } catch { /* mutation failed — nothing to invalidate */ }
+      },
     }),
     updateUnitCharge: builder.mutation<ApiResponse<UnitCharge>, { propertyId: string; unitId: string; chargeId: string; data: { chargeTypeId?: string; calculationType?: 'fixed' | 'per_sqft'; rate?: number | null; amount?: number; syncSchedules?: boolean } }>({
       query: ({ propertyId, unitId, chargeId, data }) => ({ url: `/properties/${propertyId}/units/${unitId}/charges/${chargeId}`, method: 'PUT', body: data }),
