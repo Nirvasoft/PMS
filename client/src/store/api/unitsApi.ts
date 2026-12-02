@@ -553,12 +553,34 @@ export const unitsApi = createApi({
     updateUnitCharge: builder.mutation<ApiResponse<UnitCharge>, { propertyId: string; unitId: string; chargeId: string; data: { chargeTypeId?: string; calculationType?: 'fixed' | 'per_sqft'; rate?: number | null; amount?: number; syncSchedules?: boolean } }>({
       query: ({ propertyId, unitId, chargeId, data }) => ({ url: `/properties/${propertyId}/units/${unitId}/charges/${chargeId}`, method: 'PUT', body: data }),
       invalidatesTags: (_, __, { unitId }) => [{ type: 'UnitCharges', id: unitId }, { type: 'Units', id: unitId }],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          const [{ leasesApi }, { billingApi }] = await Promise.all([
+            import('./leasesApi'),
+            import('./billingApi'),
+          ]);
+          dispatch(leasesApi.util.invalidateTags(['Leases']));
+          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+        } catch { /* mutation failed — nothing to invalidate */ }
+      },
     }),
     deleteUnitCharge: builder.mutation<void, { propertyId: string; unitId: string; chargeId: string }>({
       query: ({ propertyId, unitId, chargeId }) => ({
         url: `/properties/${propertyId}/units/${unitId}/charges/${chargeId}`, method: 'DELETE',
       }),
-      invalidatesTags: (_, __, { unitId }) => [{ type: 'UnitCharges', id: unitId }],
+      invalidatesTags: (_, __, { unitId }) => [{ type: 'UnitCharges', id: unitId }, { type: 'Units', id: unitId }],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          const [{ leasesApi }, { billingApi }] = await Promise.all([
+            import('./leasesApi'),
+            import('./billingApi'),
+          ]);
+          dispatch(leasesApi.util.invalidateTags(['Leases']));
+          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+        } catch { /* mutation failed — nothing to invalidate */ }
+      },
     }),
   }),
 });

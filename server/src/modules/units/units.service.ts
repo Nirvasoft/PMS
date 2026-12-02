@@ -640,14 +640,33 @@ export class UnitsService {
       const perSqftCharges = await prisma.unitCharge.findMany({
         where: { unitId, calculationType: 'per_sqft' },
       });
+      const draftLeases = perSqftCharges.length > 0
+        ? await prisma.lease.findMany({
+            where: { unitId, companyId: unit.companyId, status: 'draft', deletedAt: null },
+            select: { id: true },
+          })
+        : [];
+      const draftLeaseIds = draftLeases.map((l) => l.id);
+
       await Promise.all(
-        perSqftCharges.map((uc) => {
+        perSqftCharges.map(async (uc) => {
           const rateVal = uc.rate != null ? Number(uc.rate) : Number(uc.amount);
           const newAmount = Math.round(rateVal * newArea * 100) / 100;
-          return prisma.unitCharge.update({
+          await prisma.unitCharge.update({
             where: { id: uc.id },
             data: { amount: newAmount },
           });
+          if (draftLeaseIds.length > 0) {
+            await prisma.billingSchedule.updateMany({
+              where: {
+                leaseId: { in: draftLeaseIds },
+                unitId,
+                chargeTypeId: uc.chargeTypeId,
+                status: 'draft',
+              },
+              data: { amount: newAmount },
+            });
+          }
         })
       );
     }
@@ -1494,6 +1513,178 @@ export const metersService = new MetersService();
 // UNIT CHARGES SERVICE
 // ═══════════════════════════════════════════════════
 export class UnitChargesService {
+  private isRentChargeType(ct: { code?: string | null; category?: string | null }): boolean {
+    const code = (ct.code || '').trim().toUpperCase();
+    const cat = (ct.category || '').trim().toLowerCase();
+    return code === 'RENT' || cat === 'rent';
+  }
+
+  private async resolveChargeTypeCenters(
+    companyId: string,
+    propertyId: string,
+    chargeType: { glAccountCode?: string | null; departmentCenterId?: string | null; costCenterId?: string | null },
+  ): Promise<{ departmentCenterId: string | null; costCenterId: string | null }> {
+    let departmentCenterId = chargeType.departmentCenterId ?? null;
+    let costCenterId = chargeType.costCenterId ?? null;
+    if ((!departmentCenterId || !costCenterId) && chargeType.glAccountCode) {
+      const glAcc = await prisma.glAccount.findFirst({
+        where: {
+          companyId,
+          propertyId,
+          code: chargeType.glAccountCode,
+          isActive: true,
+        },
+        select: { departmentCenterId: true, costCenterId: true },
+      });
+      if (glAcc) {
+        departmentCenterId = departmentCenterId ?? glAcc.departmentCenterId ?? null;
+        costCenterId = costCenterId ?? glAcc.costCenterId ?? null;
+      }
+    }
+    return { departmentCenterId, costCenterId };
+  }
+
+  private async syncChargeToDraftLeases(
+    tx: Prisma.TransactionClient,
+    params: {
+      companyId: string;
+      propertyId: string;
+      unitId: string;
+      chargeType: { id: string; code?: string | null; category?: string | null };
+      amount: number;
+      departmentCenterId: string | null;
+      costCenterId: string | null;
+      userId: string;
+      previousChargeTypeId?: string | null;
+    },
+  ): Promise<void> {
+    const {
+      companyId,
+      propertyId,
+      unitId,
+      chargeType,
+      amount,
+      departmentCenterId,
+      costCenterId,
+      userId,
+      previousChargeTypeId,
+    } = params;
+
+    const draftLeases = await tx.lease.findMany({
+      where: {
+        unitId,
+        companyId,
+        status: 'draft',
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        currency: true,
+        billingCycle: true,
+        billingDay: true,
+        paymentDueDays: true,
+        startDate: true,
+        endDate: true,
+      },
+    });
+    if (draftLeases.length === 0) return;
+
+    const isRent = this.isRentChargeType(chargeType);
+    const changedChargeType = Boolean(previousChargeTypeId && previousChargeTypeId !== chargeType.id);
+
+    for (const draftLease of draftLeases) {
+      if (isRent) {
+        // Rent is stored as Lease base rent, not as a non-rent draft billingSchedule
+        if (changedChargeType && previousChargeTypeId) {
+          await tx.billingSchedule.deleteMany({
+            where: {
+              leaseId: draftLease.id,
+              unitId,
+              chargeTypeId: previousChargeTypeId,
+              status: 'draft',
+            },
+          });
+        }
+        continue;
+      }
+
+      const existingTarget = await tx.billingSchedule.findFirst({
+        where: {
+          leaseId: draftLease.id,
+          chargeTypeId: chargeType.id,
+          status: 'draft',
+        },
+        select: { id: true },
+      });
+
+      if (changedChargeType && previousChargeTypeId) {
+        const existingPrev = await tx.billingSchedule.findFirst({
+          where: {
+            leaseId: draftLease.id,
+            chargeTypeId: previousChargeTypeId,
+            status: 'draft',
+          },
+          select: { id: true },
+        });
+
+        if (existingTarget) {
+          await tx.billingSchedule.update({
+            where: { id: existingTarget.id },
+            data: { amount, departmentCenterId, costCenterId },
+          });
+          if (existingPrev) {
+            await tx.billingSchedule.delete({ where: { id: existingPrev.id } });
+          }
+          continue;
+        }
+
+        if (existingPrev) {
+          await tx.billingSchedule.update({
+            where: { id: existingPrev.id },
+            data: {
+              chargeTypeId: chargeType.id,
+              amount,
+              departmentCenterId,
+              costCenterId,
+            },
+          });
+          continue;
+        }
+      }
+
+      if (existingTarget) {
+        await tx.billingSchedule.update({
+          where: { id: existingTarget.id },
+          data: { amount, departmentCenterId, costCenterId },
+        });
+      } else {
+        await tx.billingSchedule.create({
+          data: {
+            companyId,
+            propertyId,
+            unitId,
+            tenantId: draftLease.tenantId,
+            leaseId: draftLease.id,
+            departmentCenterId,
+            costCenterId,
+            chargeTypeId: chargeType.id,
+            amount,
+            quantity: 1,
+            currency: draftLease.currency || 'USD',
+            billingCycle: draftLease.billingCycle || 'monthly',
+            billingDay: draftLease.billingDay || 1,
+            paymentDueDays: draftLease.paymentDueDays || 7,
+            startDate: draftLease.startDate,
+            endDate: draftLease.endDate,
+            createdBy: userId,
+            status: 'draft',
+          },
+        });
+      }
+    }
+  }
+
   async findAll(unitId: string) {
     return prisma.unitCharge.findMany({
       where: { unitId },
@@ -1600,23 +1791,11 @@ export class UnitChargesService {
 
       scheduleStartDate = parsedDate;
       scheduleBillingDay = Math.min(Math.max(parsedDate.getUTCDate(), 1), 28);
-
-      if ((!departmentCenterId || !costCenterId) && chargeType.glAccountCode) {
-        const glAcc = await prisma.glAccount.findFirst({
-          where: {
-            companyId: unit.companyId,
-            propertyId: unit.propertyId,
-            code: chargeType.glAccountCode,
-            isActive: true,
-          },
-          select: { departmentCenterId: true, costCenterId: true },
-        });
-        if (glAcc) {
-          departmentCenterId = departmentCenterId ?? glAcc.departmentCenterId ?? null;
-          costCenterId = costCenterId ?? glAcc.costCenterId ?? null;
-        }
-      }
     }
+
+    const resolvedCenters = await this.resolveChargeTypeCenters(unit.companyId, unit.propertyId, chargeType);
+    departmentCenterId = resolvedCenters.departmentCenterId;
+    costCenterId = resolvedCenters.costCenterId;
 
     return prisma.$transaction(async (tx) => {
       const charge = await tx.unitCharge.create({
@@ -1693,6 +1872,18 @@ export class UnitChargesService {
         }
       }
 
+      // Auto-sync to any draft leases on this unit (uses draft lease startDate/endDate/billingDay)
+      await this.syncChargeToDraftLeases(tx, {
+        companyId: unit.companyId,
+        propertyId: unit.propertyId,
+        unitId,
+        chargeType,
+        amount: computedAmount,
+        departmentCenterId,
+        costCenterId,
+        userId,
+      });
+
       return charge;
     });
   }
@@ -1705,15 +1896,29 @@ export class UnitChargesService {
   ) {
     const charge = await prisma.unitCharge.findFirst({ where: { id: chargeId, unitId } });
     if (!charge) throw new AppError(404, 'NOT_FOUND', 'Unit charge not found');
-    if (dto.chargeTypeId) {
-      const ct = await prisma.chargeType.findUnique({ where: { id: dto.chargeTypeId } });
-      if (!ct) throw new AppError(404, 'NOT_FOUND', 'Charge type not found');
-    }
-
-    const unit = await prisma.unit.findUnique({ where: { id: unitId }, select: { id: true, areaSqft: true } });
-    const areaSqft = Number(unit?.areaSqft || 0);
 
     const effectiveChargeTypeId = dto.chargeTypeId ?? charge.chargeTypeId;
+    const chargeType = await prisma.chargeType.findUnique({
+      where: { id: effectiveChargeTypeId },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        category: true,
+        glAccountCode: true,
+        departmentCenterId: true,
+        costCenterId: true,
+      },
+    });
+    if (!chargeType) throw new AppError(404, 'NOT_FOUND', 'Charge type not found');
+
+    const unit = await prisma.unit.findUnique({
+      where: { id: unitId },
+      select: { id: true, companyId: true, propertyId: true, areaSqft: true },
+    });
+    if (!unit) throw new AppError(404, 'NOT_FOUND', 'Unit not found');
+    const areaSqft = Number(unit.areaSqft || 0);
+
     const effectiveCalcType = (dto.calculationType ?? charge.calculationType ?? 'fixed') === 'per_sqft' ? 'per_sqft' : 'fixed';
 
     let effectiveRate: number | null = null;
@@ -1732,51 +1937,110 @@ export class UnitChargesService {
       }
     }
 
-    const updated = await prisma.unitCharge.update({
-      where: { id: chargeId },
-      data: {
-        ...(dto.chargeTypeId && { chargeTypeId: dto.chargeTypeId }),
-        calculationType: effectiveCalcType,
-        rate: effectiveRate,
-        amount: effectiveAmount,
-      },
-      include: { chargeType: { select: { id: true, code: true, name: true, category: true } } },
-    });
+    const { departmentCenterId, costCenterId } = await this.resolveChargeTypeCenters(
+      unit.companyId,
+      unit.propertyId,
+      chargeType,
+    );
 
-    // Write audit history for modification
-    await prisma.unitChargeHistory.create({
-      data: {
-        unitId,
-        chargeId,
-        action: 'modified',
-        chargeTypeId: effectiveChargeTypeId,
-        amount: effectiveAmount,
-        oldChargeTypeId: charge.chargeTypeId,
-        oldAmount: charge.amount,
-        changedBy: userId,
-      },
-    });
-
-    // Sync active billing schedules for this unit + charge type if requested
-    if (dto.syncSchedules) {
-      await prisma.billingSchedule.updateMany({
-        where: {
-          unitId,
-          chargeTypeId: effectiveChargeTypeId,
-          status: { in: ['active', 'confirmed'] },
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.unitCharge.update({
+        where: { id: chargeId },
+        data: {
+          ...(dto.chargeTypeId && { chargeTypeId: dto.chargeTypeId }),
+          calculationType: effectiveCalcType,
+          rate: effectiveRate,
+          amount: effectiveAmount,
         },
-        // Amount changed: confirmed schedules go back to Active for re-review
-        data: { amount: effectiveAmount, status: 'active' },
+        include: { chargeType: { select: { id: true, code: true, name: true, category: true } } },
       });
-    }
 
-    return updated;
+      // Write audit history for modification
+      await tx.unitChargeHistory.create({
+        data: {
+          unitId,
+          chargeId,
+          action: 'modified',
+          chargeTypeId: effectiveChargeTypeId,
+          amount: effectiveAmount,
+          oldChargeTypeId: charge.chargeTypeId,
+          oldAmount: charge.amount,
+          changedBy: userId,
+        },
+      });
+
+      // Sync active billing schedules for this unit + charge type if requested
+      if (dto.syncSchedules) {
+        await tx.billingSchedule.updateMany({
+          where: {
+            unitId,
+            chargeTypeId: effectiveChargeTypeId,
+            status: { in: ['active', 'confirmed'] },
+          },
+          // Amount changed: confirmed schedules go back to Active for re-review
+          data: { amount: effectiveAmount, status: 'active' },
+        });
+      }
+
+      // Always auto-sync changes to any draft leases on this unit
+      await this.syncChargeToDraftLeases(tx, {
+        companyId: unit.companyId,
+        propertyId: unit.propertyId,
+        unitId,
+        chargeType,
+        amount: effectiveAmount,
+        departmentCenterId,
+        costCenterId,
+        userId,
+        previousChargeTypeId: charge.chargeTypeId,
+      });
+
+      return updated;
+    });
   }
 
   async delete(unitId: string, chargeId: string) {
     const charge = await prisma.unitCharge.findFirst({ where: { id: chargeId, unitId } });
     if (!charge) throw new AppError(404, 'NOT_FOUND', 'Unit charge not found');
-    await prisma.unitCharge.delete({ where: { id: chargeId } });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.unitCharge.delete({ where: { id: chargeId } });
+
+      // Auto-sync removal to any draft leases on this unit
+      const draftLeases = await tx.lease.findMany({
+        where: { unitId, status: 'draft', deletedAt: null },
+        select: { id: true },
+      });
+      if (draftLeases.length === 0) return;
+
+      const draftLeaseIds = draftLeases.map((l) => l.id);
+      const remainingSameType = await tx.unitCharge.findFirst({
+        where: { unitId, chargeTypeId: charge.chargeTypeId },
+        orderBy: { createdAt: 'desc' },
+        select: { amount: true },
+      });
+
+      if (remainingSameType) {
+        await tx.billingSchedule.updateMany({
+          where: {
+            leaseId: { in: draftLeaseIds },
+            unitId,
+            chargeTypeId: charge.chargeTypeId,
+            status: 'draft',
+          },
+          data: { amount: Number(remainingSameType.amount) },
+        });
+      } else {
+        await tx.billingSchedule.deleteMany({
+          where: {
+            leaseId: { in: draftLeaseIds },
+            unitId,
+            chargeTypeId: charge.chargeTypeId,
+            status: 'draft',
+          },
+        });
+      }
+    });
   }
 }
 
