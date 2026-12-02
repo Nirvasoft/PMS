@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Property Management System - Backend API",
   "main": "dist/index.js",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
@@ -51,7 +54,7 @@
     "@types/express": "^5.0.2",
     "@types/jsonwebtoken": "^9.0.9",
     "@types/multer": "^2.1.0",
-    "@types/node": "^22.15.3",
+    "@types/node": "^24.12.3",
     "@types/node-cron": "^3.0.11",
     "@types/qrcode": "^1.5.5",
     "@types/ua-parser-js": "^0.7.39",
