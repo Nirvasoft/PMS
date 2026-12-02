@@ -415,6 +415,14 @@ const METER_TYPES = ['mepe', 'sub_meter', 'ct_meter', 'water_meter', 'lighting']
 const METER_CATEGORIES = ['lighting', 'water', 'aircon', 'aircon_lighting', 'lighting_telenor'];
 const USAGE_TYPES = ['tenant_used', 'common_used', 'office_used'];
 const CALC_TYPES = ['per_unit', 'fixed'];
+const TENANT_KYC_STATUSES = ['pending', 'in_review', 'verified', 'rejected', 'expired'] as const;
+
+function normalizeTenantKycStatus(raw: string): string {
+  const s = norm(raw);
+  if (s === 'inreview' || s === 'review' || s === 'submitted') return 'in_review';
+  if (s === 'approved' || s === 'complete' || s === 'completed') return 'verified';
+  return s;
+}
 
 const COLUMNS: Record<ImportType, ColumnDef[]> = {
   tenant: [
@@ -426,6 +434,9 @@ const COLUMNS: Record<ImportType, ColumnDef[]> = {
     { header: 'Gender', key: 'gender', samples: ['male', 'female'] },
     { header: 'Mobile', key: 'mobile', samples: ['09123456789', '09987654321'] },
     { header: 'Address', key: 'address', samples: ['No. 1, Main Street', 'No. 2, Park Road'] },
+    { header: 'Currency', key: 'currency', samples: ['MMK', 'USD'] },
+    { header: 'NRC', key: 'nrc', samples: ['12/BaHaNa(N)123456', ''] },
+    { header: 'KYC Status', key: 'kycStatus', samples: ['verified', 'pending'] },
   ],
   meter: [
     { header: 'Property Code', key: 'propertyCode', samples: ['PRP-001', 'PRP-001'] },
@@ -791,6 +802,9 @@ async function parseWorkbook(type: ImportType, buffer: Buffer): Promise<ParsedRo
       if (c.key === 'chargesCode' && ['chargescode', 'chargecode', 'chgcode', 'charges_code', 'charge_code'].includes(nh)) return true;
       if (c.key === 'chargesName' && ['chargesname', 'chargename', 'chgname', 'charges_name', 'charge_name', 'chargestitle'].includes(nh)) return true;
       if (c.key === 'chargesAmount' && ['chargesamount', 'chargeamount', 'chgamount', 'charges_amount', 'charge_amount', 'chargesamt'].includes(nh)) return true;
+      if (c.key === 'currency' && ['currency', 'currencycode', 'curr'].includes(nh)) return true;
+      if (c.key === 'nrc' && ['nrc', 'nric', 'nrcno', 'nrcnumber', 'idnumber', 'idno'].includes(nh)) return true;
+      if (c.key === 'kycStatus' && ['kycstatus', 'kyc', 'verificationstatus'].includes(nh)) return true;
       return false;
     });
     if (def) colIndex[def.key] = idx;
@@ -940,16 +954,38 @@ async function validateRows(
   }
 
   if (type === 'tenant') {
-    const [property, existing] = await Promise.all([
+    const [property, existing, currencyRates] = await Promise.all([
       prisma.property.findUnique({ where: { id: propertyId }, select: { code: true } }),
-      prisma.tenant.findMany({ where: { companyId, deletedAt: null }, select: { code: true, firstName: true } }),
+      prisma.tenant.findMany({
+        where: { companyId, deletedAt: null },
+        select: { id: true, code: true, firstName: true, propertyId: true, idNumber: true, currency: true, kycStatus: true },
+      }),
+      prisma.currencyRate.findMany({
+        where: { companyId, propertyId, isActive: true },
+        select: { currency: true },
+      }),
     ]);
-    const known = new Set<string>();
+
+    const existingByCode = new Map<string, (typeof existing)[number]>();
+    const existingNrcOwner = new Map<string, string>();
     existing.forEach((t) => {
-      if (t.code) known.add(t.code.trim().toLowerCase());
-      if (t.firstName) known.add(t.firstName.trim().toLowerCase()); // individual Code was historically stored here
+      if (t.code) existingByCode.set(t.code.trim().toLowerCase(), t);
+      if (t.firstName) {
+        const fnKey = t.firstName.trim().toLowerCase();
+        if (!existingByCode.has(fnKey)) existingByCode.set(fnKey, t); // individual Code was historically stored here
+      }
+      if (t.idNumber && (!t.propertyId || t.propertyId === propertyId)) {
+        existingNrcOwner.set(t.idNumber.trim().toLowerCase(), t.id);
+      }
     });
+
+    const allowedCurrencies = new Set(
+      currencyRates.map((c) => c.currency.trim().toUpperCase()).filter(Boolean),
+    );
+
     const seen = new Set<string>();
+    const seenNrc = new Map<string, number>();
+
     for (const r of rows) {
       const d = r.data;
       const errors = checkRequired(type, d);
@@ -967,13 +1003,85 @@ async function validateRows(
         d.gender = g === 'm' ? 'male' : g === 'f' ? 'female' : g;
         if (!['male', 'female', 'other'].includes(d.gender)) errors.push('Gender must be male, female or other');
       }
+
+      const codeKey = d.code ? d.code.trim().toLowerCase() : '';
+      const existingTenant = codeKey ? existingByCode.get(codeKey) : undefined;
+
+      // Currency: optional, defaults to MMK; validated against Property Currency Rate Setup
+      const rawCurrency = (d.currency || '').trim().toUpperCase();
+      if (rawCurrency) {
+        d.currency = rawCurrency;
+        if (!/^[A-Z]{3}$/.test(rawCurrency)) {
+          errors.push('Currency must be a 3-letter ISO code (e.g. MMK, USD)');
+        } else if (allowedCurrencies.size === 0) {
+          errors.push('No active currencies found in Currency Rate Setup for this property');
+        } else if (!allowedCurrencies.has(rawCurrency)) {
+          errors.push(
+            `Currency "${rawCurrency}" does not exist in Currency Rate Setup (available: ${[...allowedCurrencies].sort().join(', ')})`,
+          );
+        }
+      } else if (!existingTenant || !existingTenant.currency) {
+        d.currency = 'MMK';
+        if (allowedCurrencies.size > 0 && !allowedCurrencies.has('MMK')) {
+          errors.push(
+            `Default currency "MMK" does not exist in Currency Rate Setup (available: ${[...allowedCurrencies].sort().join(', ')})`,
+          );
+        }
+      } else {
+        d.currency = '';
+      }
+
+      // NRC: optional; saved to idNumber with idType='nric'; duplicate NRC is blocked
+      const nrc = (d.nrc || '').trim();
+      d.nrc = nrc;
+      if (nrc) {
+        if (nrc.length > 100) {
+          errors.push('NRC cannot exceed 100 characters');
+        } else {
+          const nrcKey = nrc.toLowerCase();
+          const ownerId = existingNrcOwner.get(nrcKey);
+          if (ownerId && (!existingTenant || ownerId !== existingTenant.id)) {
+            errors.push(`NRC "${nrc}" already exists for another tenant`);
+          } else if (seenNrc.has(nrcKey)) {
+            errors.push(`Duplicate NRC "${nrc}" in file (already at row #${seenNrc.get(nrcKey)})`);
+          }
+        }
+      }
+
+      // KYC Status: optional; defaults to 'pending' for new tenants
+      const rawKyc = (d.kycStatus || '').trim();
+      if (rawKyc) {
+        const normalizedKyc = normalizeTenantKycStatus(rawKyc);
+        d.kycStatus = normalizedKyc;
+        if (!(TENANT_KYC_STATUSES as readonly string[]).includes(normalizedKyc)) {
+          errors.push(`KYC Status must be one of: ${TENANT_KYC_STATUSES.join(', ')}`);
+        }
+      } else {
+        d.kycStatus = existingTenant ? '' : 'pending';
+      }
+
       let status: PreviewRow['status'] = errors.length ? 'error' : 'valid';
       const notes: string[] = [];
       if (status === 'valid') {
-        const k = d.code.trim().toLowerCase();
-        if (known.has(k)) { status = 'skip'; notes.push('Code already exists - insert will be skipped'); }
-        else if (seen.has(k)) { status = 'skip'; notes.push('Code duplicated in file - insert will be skipped'); }
-        seen.add(k);
+        if (seen.has(codeKey)) {
+          status = 'skip';
+          notes.push('Code duplicated in file - row will be skipped');
+        } else if (existingTenant) {
+          const fieldsToUpdate: string[] = [];
+          if (rawCurrency || !existingTenant.currency) fieldsToUpdate.push('Currency');
+          if (nrc) fieldsToUpdate.push('NRC');
+          if (rawKyc) fieldsToUpdate.push('KYC Status');
+          if (fieldsToUpdate.length > 0) {
+            notes.push(`Code already exists - will update ${fieldsToUpdate.join(', ')}`);
+            if (nrc) seenNrc.set(nrc.toLowerCase(), r.rowNo);
+          } else {
+            status = 'skip';
+            notes.push('Code already exists and no Currency, NRC, or KYC Status provided - skipped');
+          }
+        } else {
+          if (nrc) seenNrc.set(nrc.toLowerCase(), r.rowNo);
+        }
+        seen.add(codeKey);
       }
       out.push({ rowNo: r.rowNo, data: d, status, errors: status === 'error' ? errors : notes });
     }
@@ -1507,6 +1615,7 @@ export const generalImportService = {
     const valid = rows.filter((r) => r.status !== 'error');
     rows.length = 0;
     let imported = 0;
+    let updated = 0;
     let skipped = 0;
     let linked = 0;
     let linkSkipped = 0;
@@ -1609,21 +1718,69 @@ export const generalImportService = {
     } else if (normType === 'tenant') {
       const existing = await prisma.tenant.findMany({
         where: { companyId, deletedAt: null },
-        select: { code: true, firstName: true },
+        select: { id: true, code: true, firstName: true, idNumber: true, currency: true, kycStatus: true },
       });
-      const known = new Set<string>();
+      const existingByCode = new Map<string, (typeof existing)[number]>();
       existing.forEach((t) => {
-        if (t.code) known.add(t.code.trim().toLowerCase());
-        if (t.firstName) known.add(t.firstName.trim().toLowerCase());
+        if (t.code) existingByCode.set(t.code.trim().toLowerCase(), t);
+        if (t.firstName) {
+          const fnKey = t.firstName.trim().toLowerCase();
+          if (!existingByCode.has(fnKey)) existingByCode.set(fnKey, t);
+        }
       });
+      const seenCodes = new Set<string>();
+
       for (const r of valid) {
+        if (r.status === 'skip') { skipped++; continue; }
         const d = r.data;
         const code = d.code.trim();
         const k = code.toLowerCase();
-        if (known.has(k)) { skipped++; continue; }
+        if (seenCodes.has(k)) { skipped++; continue; }
+
+        const existingTenant = existingByCode.get(k);
+        if (existingTenant) {
+          const updateData: Record<string, unknown> = {};
+          if (d.currency) {
+            updateData.currency = d.currency.trim().toUpperCase();
+          }
+          if (d.nrc) {
+            updateData.idType = 'nric';
+            updateData.idNumber = d.nrc.trim();
+          }
+          if (d.kycStatus) {
+            updateData.kycStatus = d.kycStatus;
+            if (d.kycStatus === 'verified') {
+              updateData.kycVerifiedAt = new Date();
+              updateData.kycVerifiedBy = userId;
+            } else if (existingTenant.kycStatus === 'verified') {
+              updateData.kycVerifiedAt = null;
+              updateData.kycVerifiedBy = null;
+            }
+          }
+          if (Object.keys(updateData).length === 0) {
+            seenCodes.add(k);
+            skipped++;
+            continue;
+          }
+          try {
+            await prisma.tenant.update({
+              where: { id: existingTenant.id },
+              data: updateData,
+            });
+            seenCodes.add(k);
+            updated++;
+          } catch (e) {
+            failed.push({ rowNo: r.rowNo, errors: [(e as Error).message] });
+          }
+          continue;
+        }
+
         const isCompany = d.tenantType === 'company';
+        const currency = (d.currency || 'MMK').trim().toUpperCase();
+        const nrc = (d.nrc || '').trim();
+        const kycStatus = d.kycStatus || 'pending';
         try {
-          await prisma.tenant.create({
+          const created = await prisma.tenant.create({
             data: {
               companyId,
               propertyId,
@@ -1636,9 +1793,23 @@ export const generalImportService = {
               gender: d.gender || null,
               mobile: d.mobile || null,
               addressLine1: d.address || null,
+              currency,
+              idType: nrc ? 'nric' : null,
+              idNumber: nrc || null,
+              kycStatus,
+              kycVerifiedAt: kycStatus === 'verified' ? new Date() : null,
+              kycVerifiedBy: kycStatus === 'verified' ? userId : null,
             },
           });
-          known.add(k);
+          existingByCode.set(k, {
+            id: created.id,
+            code,
+            firstName: created.firstName,
+            idNumber: created.idNumber,
+            currency: created.currency,
+            kycStatus: created.kycStatus,
+          });
+          seenCodes.add(k);
           imported++;
         } catch (e) {
           failed.push({ rowNo: r.rowNo, errors: [(e as Error).message] });
@@ -3498,6 +3669,7 @@ export const generalImportService = {
       type: normType,
       total: totalRowCount,
       imported,
+      updated,
       skipped,
       linked,
       linkSkipped,
