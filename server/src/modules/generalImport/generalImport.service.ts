@@ -969,16 +969,27 @@ async function validateRows(
   if (type === 'tenant') {
     const [property, existing, currencyRates] = await Promise.all([
       prisma.property.findUnique({ where: { id: propertyId }, select: { code: true } }),
-      prisma.tenant.findMany({ where: { companyId, deletedAt: null }, select: { code: true, firstName: true } }),
+      // Tenant Codes are unique per property (same rule as creating a tenant manually) — not company-wide.
+      // Legacy tenants with no home property are still loaded so the NRC duplicate check can see them.
+      prisma.tenant.findMany({
+        where: { companyId, deletedAt: null, OR: [{ propertyId }, { propertyId: null }] },
+        select: { id: true, code: true, firstName: true, propertyId: true, idNumber: true, currency: true, kycStatus: true },
+      }),
+      prisma.currencyRate.findMany({
+        where: { companyId, propertyId, isActive: true },
+        select: { currency: true },
+      }),
     ]);
 
     const existingByCode = new Map<string, (typeof existing)[number]>();
     const existingNrcOwner = new Map<string, string>();
     existing.forEach((t) => {
-      if (t.code) existingByCode.set(t.code.trim().toLowerCase(), t);
-      if (t.firstName) {
-        const fnKey = t.firstName.trim().toLowerCase();
-        if (!existingByCode.has(fnKey)) existingByCode.set(fnKey, t); // individual Code was historically stored here
+      if (t.propertyId === propertyId) {
+        if (t.code) existingByCode.set(t.code.trim().toLowerCase(), t);
+        if (t.firstName) {
+          const fnKey = t.firstName.trim().toLowerCase();
+          if (!existingByCode.has(fnKey)) existingByCode.set(fnKey, t); // individual Code was historically stored here
+        }
       }
       if (t.idNumber && (!t.propertyId || t.propertyId === propertyId)) {
         existingNrcOwner.set(t.idNumber.trim().toLowerCase(), t.id);
@@ -1723,8 +1734,8 @@ export const generalImportService = {
       }
     } else if (normType === 'tenant') {
       const existing = await prisma.tenant.findMany({
-        where: { companyId, deletedAt: null },
-        select: { code: true, firstName: true },
+        where: { companyId, propertyId, deletedAt: null },
+        select: { id: true, code: true, firstName: true, idNumber: true, currency: true, kycStatus: true },
       });
       const existingByCode = new Map<string, (typeof existing)[number]>();
       existing.forEach((t) => {
