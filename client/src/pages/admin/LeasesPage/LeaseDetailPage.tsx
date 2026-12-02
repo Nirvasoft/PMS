@@ -52,7 +52,7 @@ export default function LeaseDetailPage() {
   const [showEditDraft,      setShowEditDraft]        = useState(false);
   const [showPreviewModal,   setShowPreviewModal]     = useState(false);
 
-  const { data, isLoading } = useGetLeaseQuery(id!);
+  const { data, isLoading, refetch } = useGetLeaseQuery(id!);
   const lease = data?.data;
   const { data: usersData } = useGetUsersQuery({ limit: '200' });
   const { data: leadsData } = useGetLeadsQuery({ limit: 100 });
@@ -72,16 +72,25 @@ export default function LeaseDetailPage() {
 
   const handleSubmit = async () => {
     try { await submit(id!).unwrap(); toast.success('Submitted for approval'); }
-    catch (e: any) { toast.error(e?.data?.errors?.[0]?.message || 'Submit failed'); }
+    catch (e: any) {
+      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Submit failed');
+      if (e?.status === 409) refetch();
+    }
   };
   const handleActivate = async () => {
     try { await activate(id!).unwrap(); toast.success('Lease activated'); }
-    catch (e: any) { toast.error(e?.data?.errors?.[0]?.message || 'Activation failed'); }
+    catch (e: any) {
+      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Activation failed');
+      if (e?.status === 409) refetch();
+    }
   };
   const handleCancel = async () => {
     if (!(await confirmDialog('Cancel this lease?', { danger: true, confirmText: 'Cancel Lease' }))) return;
     try { await cancel({ id: id! }).unwrap(); toast.success('Lease cancelled'); }
-    catch (e: any) { toast.error(e?.data?.errors?.[0]?.message || 'Cancel failed'); }
+    catch (e: any) {
+      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Cancel failed');
+      if (e?.status === 409) refetch();
+    }
   };
 
   return (

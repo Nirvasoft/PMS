@@ -24,8 +24,11 @@ const clearedIdentityData = {
  * Returned un-awaited so it can be added to an existing `prisma.$transaction([...])`.
  * The profile row itself (shop number, zone, POS ids…) is kept for the next tenant.
  */
-export function clearShopIdentityOp(unitIds: string[]) {
-  return prisma.shopProfile.updateMany({
+export function clearShopIdentityOp(
+  unitIds: string[],
+  client: Pick<typeof prisma, 'shopProfile'> = prisma,
+) {
+  return client.shopProfile.updateMany({
     where: { unitId: { in: unitIds } },
     data: clearedIdentityData,
   });

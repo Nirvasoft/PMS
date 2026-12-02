@@ -18,6 +18,32 @@ import { unitsService } from '../../units/units.service';
 import { clearShopIdentityOp } from '../../mall/shopProfileReset';
 
 export class LeasesLifecycleService {
+  /**
+   * Computes the proper unit status from any remaining active/pending/draft leases on the unit,
+   * so cancelling or terminating one lease never downgrades a unit still held by another lease.
+   */
+  private async resolveUnitStatusFromRemainingLeases(
+    tx: Pick<typeof prisma, 'lease'>,
+    unitId: string,
+  ): Promise<'occupied' | 'reserved' | 'available'> {
+    const remaining = await tx.lease.findMany({
+      where: {
+        unitId,
+        deletedAt: null,
+        status: { in: ['active', 'approved', 'pending_approval', 'draft'] },
+      },
+      select: { status: true, handoverDate: true, startDate: true },
+    });
+    if (remaining.length === 0) return 'available';
+    const now = new Date();
+    const hasOccupiedActive = remaining.some((l) => {
+      if (l.status !== 'active') return false;
+      const effectiveHandover = l.handoverDate ? new Date(l.handoverDate) : new Date(l.startDate);
+      return effectiveHandover <= now;
+    });
+    return hasOccupiedActive ? 'occupied' : 'reserved';
+  }
+
   // ── Submit for approval ───────────────────
   async submit(id: string, companyId: string, submittedBy: string) {
     const lease = await prisma.lease.findFirst({ where: { id, companyId, deletedAt: null } });
@@ -124,12 +150,60 @@ export class LeasesLifecycleService {
 
 
     const handoverDate = lease.handoverDate ? new Date(lease.handoverDate) : new Date(lease.startDate);
-    const unitStatus   = handoverDate <= new Date() ? 'occupied' : 'reserved';
+    const now = new Date();
+    const desiredUnitStatus = handoverDate <= now ? 'occupied' : 'reserved';
 
-    await prisma.$transaction([
-      prisma.lease.update({ where: { id }, data: { status: 'active', activatedAt: new Date(), approvedBy: activatedBy, approvedAt: new Date() } }),
-      prisma.unit.update({ where: { id: lease.unitId }, data: { status: unitStatus } }),
-    ]);
+    // Serialize concurrent activations (e.g. 2 browser tabs) on the same unit with FOR UPDATE
+    const unitStatus = await prisma.$transaction(async (tx) => {
+      const lockedUnits = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+        SELECT "id", "status" FROM "units" WHERE "id" = ${lease.unitId}::uuid FOR UPDATE
+      `;
+      const lockedUnit = lockedUnits[0];
+
+      // Block activation if another active lease already overlaps these dates on the same unit
+      const conflictingActive = await tx.lease.findFirst({
+        where: {
+          unitId: lease.unitId,
+          id: { not: id },
+          deletedAt: null,
+          status: 'active',
+          startDate: { lt: lease.endDate },
+          endDate:   { gt: lease.startDate },
+        },
+        select: { id: true, leaseNumber: true },
+      });
+      if (conflictingActive) {
+        throw new AppError(
+          409,
+          'LEASE_OVERLAP',
+          `Cannot activate — unit already has an active lease (${conflictingActive.leaseNumber}) overlapping these dates`,
+          { conflictingLeaseId: conflictingActive.id, conflictingLeaseNumber: conflictingActive.leaseNumber },
+        );
+      }
+
+      // Atomic status transition prevents duplicate invoices/schedules when 2 tabs click Activate simultaneously
+      const transitioned = await tx.lease.updateMany({
+        where: {
+          id,
+          companyId,
+          deletedAt: null,
+          status: { in: ['approved', 'pending_approval', 'draft'] },
+        },
+        data: { status: 'active', activatedAt: now, approvedBy: activatedBy, approvedAt: now },
+      });
+      if (transitioned.count === 0) {
+        throw new AppError(
+          409,
+          'ALREADY_ACTIVATED',
+          'This lease has already been activated or its status has changed. Please refresh the page.',
+        );
+      }
+
+      // Never downgrade an already-occupied unit to 'reserved' when activating a future non-overlapping lease
+      const nextUnitStatus = lockedUnit?.status === 'occupied' ? 'occupied' : desiredUnitStatus;
+      await tx.unit.update({ where: { id: lease.unitId }, data: { status: nextUnitStatus } });
+      return nextUnitStatus;
+    });
     await unitsService.invalidateStatsCache(lease.propertyId);
 
     await escalationService.generateEscalationSchedule(id);
@@ -182,15 +256,37 @@ export class LeasesLifecycleService {
     if (!lease) throw AppError.notFound('Lease');
     if (!['draft', 'pending_approval'].includes(lease.status)) throw new AppError(400, 'INVALID_STATUS', 'Only draft or pending leases can be cancelled');
 
-    await prisma.$transaction([
-      prisma.lease.update({ where: { id }, data: { status: 'cancelled', terminationReason: reason ?? null } }),
-      prisma.unit.update({ where: { id: lease.unitId }, data: { status: 'available' } }),
-      clearShopIdentityOp([lease.unitId]),
-      prisma.billingSchedule.updateMany({
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "units" WHERE "id" = ${lease.unitId}::uuid FOR UPDATE`;
+
+      const cancelled = await tx.lease.updateMany({
+        where: {
+          id,
+          companyId,
+          deletedAt: null,
+          status: { in: ['draft', 'pending_approval'] },
+        },
+        data: { status: 'cancelled', terminationReason: reason ?? null },
+      });
+      if (cancelled.count === 0) {
+        throw new AppError(
+          409,
+          'INVALID_STATUS',
+          'This lease has already been updated or cancelled. Please refresh the page.',
+        );
+      }
+
+      await tx.billingSchedule.updateMany({
         where: { leaseId: id, status: { in: ['draft', 'active', 'confirmed', 'paused'] } },
         data: { status: 'cancelled', nextBillingDate: null },
-      }),
-    ]);
+      });
+
+      const nextUnitStatus = await this.resolveUnitStatusFromRemainingLeases(tx, lease.unitId);
+      await tx.unit.update({ where: { id: lease.unitId }, data: { status: nextUnitStatus } });
+      if (nextUnitStatus === 'available') {
+        await clearShopIdentityOp([lease.unitId], tx);
+      }
+    });
     await unitsService.invalidateStatsCache(lease.propertyId);
     return { leaseId: id, status: 'cancelled' };
   }
@@ -245,17 +341,40 @@ export class LeasesLifecycleService {
       reasonText = `${dto.reason} | Penalty ${dto.waivePenalty ? 'waived' : `changed to ${penalty}`} (calculated ${original}): ${dto.penaltyAdjustReason.trim()}`;
     }
 
-    await prisma.$transaction([
-      prisma.lease.update({ where: { id }, data: { status: 'terminated', terminationDate: termDate, terminationReason: reasonText, terminationType: isEarly ? 'early' : 'normal', earlyTerminationPenalty: penalty } }),
-      prisma.unit.update({ where: { id: lease.unitId }, data: { status: 'available' } }),
-      clearShopIdentityOp([lease.unitId]),
-      ...(dto.terminateSchedules !== false
-        ? [prisma.billingSchedule.updateMany({
-            where: { leaseId: id, status: { in: ['active', 'confirmed', 'paused', 'draft'] } },
-            data: { status: 'cancelled', endDate: termDate, nextBillingDate: null },
-          })]
-        : []),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "units" WHERE "id" = ${lease.unitId}::uuid FOR UPDATE`;
+
+      const terminated = await tx.lease.updateMany({
+        where: { id, companyId, deletedAt: null, status: 'active' },
+        data: {
+          status: 'terminated',
+          terminationDate: termDate,
+          terminationReason: reasonText,
+          terminationType: isEarly ? 'early' : 'normal',
+          earlyTerminationPenalty: penalty,
+        },
+      });
+      if (terminated.count === 0) {
+        throw new AppError(
+          409,
+          'NOT_ACTIVE',
+          'This lease has already been terminated or is no longer active. Please refresh the page.',
+        );
+      }
+
+      if (dto.terminateSchedules !== false) {
+        await tx.billingSchedule.updateMany({
+          where: { leaseId: id, status: { in: ['active', 'confirmed', 'paused', 'draft'] } },
+          data: { status: 'cancelled', endDate: termDate, nextBillingDate: null },
+        });
+      }
+
+      const nextUnitStatus = await this.resolveUnitStatusFromRemainingLeases(tx, lease.unitId);
+      await tx.unit.update({ where: { id: lease.unitId }, data: { status: nextUnitStatus } });
+      if (nextUnitStatus === 'available') {
+        await clearShopIdentityOp([lease.unitId], tx);
+      }
+    });
     await unitsService.invalidateStatsCache(lease.propertyId);
 
     const result = { leaseId: id, status: 'terminated', terminationDate: dto.terminationDate, terminationType: isEarly ? 'early' : 'normal', earlyTerminationPenalty: penalty, penaltyBreakdown };

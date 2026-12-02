@@ -238,109 +238,23 @@ export class LeasesService {
   async create(companyId: string, dto: Record<string, unknown>, createdBy: string) {
     const { propertyId, unitId, tenantId, startDate, endDate, templateId, leaseCharges, rentalAgreement, handoverDate, paymentType, partialAmount, ...rest } = dto as any;
 
-    // Validations
-    const unit   = await prisma.unit.findFirst({ where: { id: unitId, propertyId } });
-    if (!unit) throw new AppError(400, 'INVALID_UNIT', 'Unit not found in property');
-    if (!['available', 'reserved'].includes(unit.status)) throw new AppError(409, 'UNIT_NOT_AVAILABLE', `Unit status is '${unit.status}' — must be available or reserved`);
-
-    // Currency is bound to the P-Unit's own Currency, not chosen per-lease — the client
-    // disables the field and pre-fills it from the unit, this is the server-side backstop.
-    if (unit.currency) rest.currency = unit.currency;
+    const start = new Date(startDate);
+    const end   = new Date(endDate);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+      throw new AppError(400, 'INVALID_DATES', 'End date must be after start date');
+    }
 
     const tenant = await prisma.tenant.findFirst({ where: { id: tenantId, companyId } });
     if (!tenant) throw new AppError(400, 'INVALID_TENANT', 'Tenant not found');
     if (tenant.isBlacklisted) throw new AppError(403, 'TENANT_BLACKLISTED', 'Cannot create lease for blacklisted tenant');
 
-    // Overlap check: ensure the [start, end] range doesn't intersect an existing active lease on the unit
-    const overlap = await prisma.lease.findFirst({
-      where: {
-        unitId,
-        deletedAt: null,
-        status: { in: ['active', 'approved', 'pending_approval'] },
-        startDate: { lt: new Date(endDate as string) },
-        endDate:   { gt: new Date(startDate as string) },
-      },
-    });
-    if (overlap) throw new AppError(409, 'LEASE_OVERLAP', 'Unit already has an active or approved lease overlapping these dates', { conflictingLeaseId: overlap.id });
-
-    const start = new Date(startDate);
-    const end   = new Date(endDate);
-    if (end <= start) throw new AppError(400, 'INVALID_DATES', 'End date must be after start date');
-
-    // Load template clauses if provided
+    // Pre-load read-only data before acquiring the unit row lock so the lock stays short
     let templateClauses: unknown[] = [];
     if (templateId) {
       const tmpl = await prisma.leaseTemplate.findFirst({ where: { id: templateId, companyId } });
       if (tmpl) templateClauses = tmpl.clauses as unknown[];
     }
 
-    const currencyRate = rest.currency ? await this.latestCurrencyRate(companyId, propertyId, rest.currency) : null;
-    const leaseNumber = await sequenceService.next(companyId, 'lease', { propertyId });
-
-    const lease = await prisma.lease.create({
-      data: {
-        companyId, propertyId, unitId, tenantId,
-        templateId: templateId || null,
-        leaseNumber,
-        startDate: start, endDate: end,
-        leaseTermMonths: calcLeaseTermMonths(start, end),
-        createdBy,
-        clauses: rest.clauses ?? templateClauses,
-        currencyRate,
-        // Convert handoverDate string → Date so Prisma doesn't reject it
-        ...(handoverDate ? { handoverDate: new Date(handoverDate) } : {}),
-        ...rest,
-      },
-    });
-
-    // Rental agreement lives in a JSONB column written via raw SQL so it does
-    // not depend on the generated Prisma client knowing the field.
-    if (rentalAgreement) {
-      await prisma.$executeRaw`UPDATE "leases" SET "rental_agreement" = ${JSON.stringify(rentalAgreement)}::jsonb WHERE "id" = ${lease.id}::uuid`;
-    }
-
-    // Sync Shop Name from rentalAgreement (or converted lead) to P-Unit's shopProfile
-    let resolvedLeaseShopName = typeof rentalAgreement?.shopName === 'string' ? rentalAgreement.shopName.trim() : '';
-    if (!resolvedLeaseShopName && tenantId) {
-      const convertedLead = await prisma.lead.findFirst({
-        where: { companyId, convertedTenantId: tenantId, deletedAt: null },
-        select: { companyName: true, loiDetails: true },
-        orderBy: { updatedAt: 'desc' },
-      });
-      resolvedLeaseShopName = ((convertedLead?.loiDetails as any)?.shopName || convertedLead?.companyName || '').trim();
-    }
-    if (resolvedLeaseShopName) {
-      await prisma.shopProfile.upsert({
-        where: { unitId },
-        create: {
-          unitId,
-          companyId,
-          propertyId,
-          brandName: resolvedLeaseShopName,
-          shopNumber: unit.unitNumber,
-          tradeCategory: unit.zone || 'Other',
-        },
-        update: {
-          brandName: resolvedLeaseShopName,
-          ...(unit.zone ? { tradeCategory: unit.zone } : {}),
-        },
-      });
-    }
-
-    // paymentType / partialAmount — written via raw SQL so they work even if
-    // the Prisma client was generated before the migration ran.
-    const pt = paymentType || 'fully';
-    const pa = partialAmount != null ? Number(partialAmount) : null;
-    try {
-      await prisma.$executeRaw`UPDATE "leases" SET "payment_type" = ${pt}, "partial_amount" = ${pa} WHERE "id" = ${lease.id}::uuid`;
-      (lease as any).paymentType = pt;
-      (lease as any).partialAmount = pa;
-    } catch (_e) {
-      // Column doesn't exist yet (migration pending) — safe to ignore
-    }
-
-    // Resolve any active Lighting Meter on this unit so its charge is automatically
-    // included in Lease's Charges (as a 'draft' BillingSchedule tagged 'Lighting Meter').
     const lightingMeters = await prisma.utilityMeter.findMany({
       where: { unitId, isActive: true, meterType: 'lighting' },
       select: { meterType: true, meterSerialNo: true },
@@ -366,10 +280,8 @@ export class LeasesService {
       }
     }
 
-    // Create BillingSchedule records for each charge as 'draft'.
-    // They stay hidden from the Billing Schedules list until the lease is activated,
-    // at which point updateChargeSchedulesFromLease promotes them to 'active'.
-    const createdChargeTypeIds = new Set<string>();
+    let validLeaseCharges: Array<{ chargeTypeId: string; amount: number }> = [];
+    let centersByCtId = new Map<string, { departmentCenterId: string | null; costCenterId: string | null }>();
     if (Array.isArray(leaseCharges) && leaseCharges.length > 0) {
       const ctIds = leaseCharges.map((c: { chargeTypeId: string }) => c.chargeTypeId);
       const cts = await prisma.chargeType.findMany({
@@ -393,11 +305,126 @@ export class LeasesService {
           })
           .map((ct) => ct.id),
       );
-      const validLeaseCharges = leaseCharges.filter((c: { chargeTypeId: string }) => !rentCtIds.has(c.chargeTypeId));
+      validLeaseCharges = leaseCharges.filter((c: { chargeTypeId: string }) => !rentCtIds.has(c.chargeTypeId));
       if (validLeaseCharges.length > 0) {
-        const centersByCtId = await this.resolveChargeTypeCenters(companyId, propertyId, cts);
-        await prisma.billingSchedule.createMany({
-          data: validLeaseCharges.map((c: { chargeTypeId: string; amount: number }) => {
+        centersByCtId = await this.resolveChargeTypeCenters(companyId, propertyId, cts);
+      }
+    }
+
+    let resolvedLeaseShopName = typeof rentalAgreement?.shopName === 'string' ? rentalAgreement.shopName.trim() : '';
+    if (!resolvedLeaseShopName && tenantId) {
+      const convertedLead = await prisma.lead.findFirst({
+        where: { companyId, convertedTenantId: tenantId, deletedAt: null },
+        select: { companyName: true, loiDetails: true },
+        orderBy: { updatedAt: 'desc' },
+      });
+      resolvedLeaseShopName = ((convertedLead?.loiDetails as any)?.shopName || convertedLead?.companyName || '').trim();
+    }
+
+    // Serialize concurrent requests on the same unit (e.g. 2 browser tabs) with SELECT ... FOR UPDATE
+    const { lease, unitStatusChanged } = await prisma.$transaction(async (tx) => {
+      const lockedUnits = await tx.$queryRaw<Array<{
+        id: string;
+        status: string;
+        currency: string | null;
+        unit_number: string;
+        zone: string | null;
+      }>>`
+        SELECT "id", "status", "currency", "unit_number", "zone"
+        FROM "units"
+        WHERE "id" = ${unitId}::uuid AND "property_id" = ${propertyId}::uuid AND "deleted_at" IS NULL
+        FOR UPDATE
+      `;
+      const unit = lockedUnits[0];
+      if (!unit) throw new AppError(400, 'INVALID_UNIT', 'Unit not found in property');
+      if (!['available', 'reserved'].includes(unit.status)) {
+        throw new AppError(409, 'UNIT_NOT_AVAILABLE', `Unit status is '${unit.status}' — must be available or reserved`);
+      }
+
+      // Overlap check includes 'draft' so two tabs cannot create overlapping drafts on the same unit
+      const overlap = await tx.lease.findFirst({
+        where: {
+          unitId,
+          deletedAt: null,
+          status: { in: ['draft', 'pending_approval', 'approved', 'active'] },
+          startDate: { lt: end },
+          endDate:   { gt: start },
+        },
+        select: { id: true, leaseNumber: true, status: true },
+      });
+      if (overlap) {
+        const statusLabel = overlap.status.replace(/_/g, ' ');
+        throw new AppError(
+          409,
+          'LEASE_OVERLAP',
+          `Unit already has a ${statusLabel} lease (${overlap.leaseNumber}) overlapping these dates`,
+          { conflictingLeaseId: overlap.id, conflictingLeaseNumber: overlap.leaseNumber },
+        );
+      }
+
+      // Currency is bound to the P-Unit's own Currency, not chosen per-lease
+      const effectiveCurrency = unit.currency || rest.currency || 'USD';
+      rest.currency = effectiveCurrency;
+
+      const currencyRate = effectiveCurrency ? await this.latestCurrencyRate(companyId, propertyId, effectiveCurrency) : null;
+      const leaseNumber = await sequenceService.next(companyId, 'lease', { propertyId });
+
+      const createdLease = await tx.lease.create({
+        data: {
+          companyId, propertyId, unitId, tenantId,
+          templateId: templateId || null,
+          leaseNumber,
+          startDate: start, endDate: end,
+          leaseTermMonths: calcLeaseTermMonths(start, end),
+          createdBy,
+          clauses: rest.clauses ?? templateClauses,
+          currencyRate,
+          // Convert handoverDate string → Date so Prisma doesn't reject it
+          ...(handoverDate ? { handoverDate: new Date(handoverDate) } : {}),
+          ...rest,
+        },
+      });
+
+      // Rental agreement lives in a JSONB column written via raw SQL
+      if (rentalAgreement) {
+        await tx.$executeRaw`UPDATE "leases" SET "rental_agreement" = ${JSON.stringify(rentalAgreement)}::jsonb WHERE "id" = ${createdLease.id}::uuid`;
+      }
+
+      // Sync Shop Name from rentalAgreement (or converted lead) to P-Unit's shopProfile
+      if (resolvedLeaseShopName) {
+        await tx.shopProfile.upsert({
+          where: { unitId },
+          create: {
+            unitId,
+            companyId,
+            propertyId,
+            brandName: resolvedLeaseShopName,
+            shopNumber: unit.unit_number,
+            tradeCategory: unit.zone || 'Other',
+          },
+          update: {
+            brandName: resolvedLeaseShopName,
+            ...(unit.zone ? { tradeCategory: unit.zone } : {}),
+          },
+        });
+      }
+
+      // paymentType / partialAmount — written via raw SQL
+      const pt = paymentType || 'fully';
+      const pa = partialAmount != null ? Number(partialAmount) : null;
+      try {
+        await tx.$executeRaw`UPDATE "leases" SET "payment_type" = ${pt}, "partial_amount" = ${pa} WHERE "id" = ${createdLease.id}::uuid`;
+        (createdLease as any).paymentType = pt;
+        (createdLease as any).partialAmount = pa;
+      } catch (_e) {
+        // Column doesn't exist yet (migration pending) — safe to ignore
+      }
+
+      // Create BillingSchedule records for each charge as 'draft'
+      const createdChargeTypeIds = new Set<string>();
+      if (validLeaseCharges.length > 0) {
+        await tx.billingSchedule.createMany({
+          data: validLeaseCharges.map((c) => {
             createdChargeTypeIds.add(c.chargeTypeId);
             const centers = centersByCtId.get(c.chargeTypeId);
             return {
@@ -405,13 +432,13 @@ export class LeasesService {
               propertyId,
               unitId,
               tenantId,
-              leaseId: lease.id,
+              leaseId: createdLease.id,
               departmentCenterId: centers?.departmentCenterId ?? null,
               costCenterId: centers?.costCenterId ?? null,
               chargeTypeId: c.chargeTypeId,
               amount: c.amount,
               quantity: 1,
-              currency: rest.currency || 'USD',
+              currency: effectiveCurrency,
               billingCycle: rest.billingCycle || 'monthly',
               billingDay: rest.billingDay || 1,
               paymentDueDays: rest.paymentDueDays || 7,
@@ -424,40 +451,45 @@ export class LeasesService {
           }),
         });
       }
-    }
 
-    const missingLightingCharges = resolvedLightingCharges.filter((lc) => !createdChargeTypeIds.has(lc.chargeTypeId));
-    if (missingLightingCharges.length > 0) {
-      await prisma.billingSchedule.createMany({
-        data: missingLightingCharges.map((lc) => ({
-          companyId,
-          propertyId,
-          unitId,
-          tenantId,
-          leaseId: lease.id,
-          departmentCenterId: lc.departmentCenterId,
-          costCenterId: lc.costCenterId,
-          chargeTypeId: lc.chargeTypeId,
-          amount: lc.amount,
-          quantity: 1,
-          currency: rest.currency || 'USD',
-          billingCycle: rest.billingCycle || 'monthly',
-          billingDay: rest.billingDay || 1,
-          paymentDueDays: rest.paymentDueDays || 7,
-          startDate: start,
-          endDate: end,
-          description: 'Lighting Meter',
-          createdBy,
-          status: 'draft',
-        })),
-      });
-    }
+      const missingLightingCharges = resolvedLightingCharges.filter((lc) => !createdChargeTypeIds.has(lc.chargeTypeId));
+      if (missingLightingCharges.length > 0) {
+        await tx.billingSchedule.createMany({
+          data: missingLightingCharges.map((lc) => ({
+            companyId,
+            propertyId,
+            unitId,
+            tenantId,
+            leaseId: createdLease.id,
+            departmentCenterId: lc.departmentCenterId,
+            costCenterId: lc.costCenterId,
+            chargeTypeId: lc.chargeTypeId,
+            amount: lc.amount,
+            quantity: 1,
+            currency: effectiveCurrency,
+            billingCycle: rest.billingCycle || 'monthly',
+            billingDay: rest.billingDay || 1,
+            paymentDueDays: rest.paymentDueDays || 7,
+            startDate: start,
+            endDate: end,
+            description: 'Lighting Meter',
+            createdBy,
+            status: 'draft',
+          })),
+        });
+      }
 
-    // A lease reserves its unit as soon as it exists (draft), and stays
-    // reserved through pending_approval/approved until activate()/terminate()
-    // move it to occupied/available.
-    if (unit.status !== 'reserved') {
-      await prisma.unit.update({ where: { id: unitId }, data: { status: 'reserved' } });
+      // Reserve the unit while it is available; never downgrade an already-occupied unit
+      let statusChanged = false;
+      if (unit.status === 'available') {
+        await tx.unit.update({ where: { id: unitId }, data: { status: 'reserved' } });
+        statusChanged = true;
+      }
+
+      return { lease: createdLease, unitStatusChanged: statusChanged };
+    });
+
+    if (unitStatusChanged) {
       await unitsService.invalidateStatsCache(propertyId);
     }
 
@@ -475,6 +507,29 @@ export class LeasesService {
     const start = startDate ? new Date(startDate) : new Date(lease.startDate);
     const end   = endDate   ? new Date(endDate)   : new Date(lease.endDate);
     if (end <= start) throw new AppError(400, 'INVALID_DATES', 'End date must be after start date');
+
+    if (startDate !== undefined || endDate !== undefined) {
+      const overlap = await prisma.lease.findFirst({
+        where: {
+          unitId: lease.unitId,
+          id: { not: id },
+          deletedAt: null,
+          status: { in: ['draft', 'pending_approval', 'approved', 'active'] },
+          startDate: { lt: end },
+          endDate:   { gt: start },
+        },
+        select: { id: true, leaseNumber: true, status: true },
+      });
+      if (overlap) {
+        const statusLabel = overlap.status.replace(/_/g, ' ');
+        throw new AppError(
+          409,
+          'LEASE_OVERLAP',
+          `Unit already has a ${statusLabel} lease (${overlap.leaseNumber}) overlapping these dates`,
+          { conflictingLeaseId: overlap.id, conflictingLeaseNumber: overlap.leaseNumber },
+        );
+      }
+    }
 
     // Currency is bound to the P-Unit's own Currency and set once at lease creation —
     // the client disables the field, this is the server-side backstop.
