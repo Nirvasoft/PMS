@@ -98,7 +98,8 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
     calculationType: 'fixed' | 'per_sqft';
     rate: string;
     amount: string;
-  }>({ chargeTypeId: '', calculationType: 'fixed', rate: '', amount: '' });
+    startDate: string;
+  }>({ chargeTypeId: '', calculationType: 'fixed', rate: '', amount: '', startDate: '' });
   const [chargeFormErrors, setChargeFormErrors] = useState<Record<string, string>>({});
   const [savingCharge, setSavingCharge] = useState(false);
   const [editingChargeId, setEditingChargeId] = useState<string | null>(null);
@@ -126,6 +127,12 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
   const unit = data?.data;
 
   // Fallback to the unit's active/latest lease's shopName (resolved from Rental Agreement or Lead)
+  const activeUnitLease = unit?.status === 'occupied'
+    ? unit.leases?.find((l) => l.status === 'active') ?? null
+    : null;
+  const activeLeaseMinDate = activeUnitLease?.startDate ? String(activeUnitLease.startDate).slice(0, 10) : '';
+  const activeLeaseMaxDate = activeUnitLease?.endDate ? String(activeUnitLease.endDate).slice(0, 10) : '';
+
   const latestUnitLease = unit?.leases?.find((l) => l.status !== 'cancelled') || unit?.leases?.[0];
   const { data: latestLeaseDetail } = useGetLeaseQuery(latestUnitLease?.id ?? '', {
     skip: !latestUnitLease?.id || !!unit?.shopProfile?.brandName,
@@ -546,6 +553,17 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
         errs.amount = 'Amount is required';
       }
     }
+    if (activeUnitLease) {
+      const picked = chargeForm.startDate.trim();
+      if (!picked) {
+        errs.startDate = 'Start / Billing Date is required';
+      } else if (
+        (activeLeaseMinDate && picked < activeLeaseMinDate) ||
+        (activeLeaseMaxDate && picked > activeLeaseMaxDate)
+      ) {
+        errs.startDate = `Date must be between ${activeLeaseMinDate} and ${activeLeaseMaxDate}`;
+      }
+    }
     if (Object.keys(errs).length > 0) {
       setChargeFormErrors(errs);
       return;
@@ -567,14 +585,15 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
           calculationType: chargeForm.calculationType,
           rate: rateNum,
           amount: amountNum,
+          ...(activeUnitLease ? { startDate: chargeForm.startDate.trim() } : {}),
         },
       }).unwrap();
-      toast.success('Charge added');
-      setChargeForm({ chargeTypeId: '', calculationType: 'fixed', rate: '', amount: '' });
+      toast.success(activeUnitLease ? 'Charge added and scheduled for active lease' : 'Charge added');
+      setChargeForm({ chargeTypeId: '', calculationType: 'fixed', rate: '', amount: '', startDate: '' });
       setChargeFormErrors({});
       setAddingCharge(false);
     } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to add charge');
+      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Failed to add charge');
     } finally { setSavingCharge(false); }
   };
 
@@ -1491,7 +1510,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                   onClick={() => {
                     setAddingCharge(!addingCharge);
                     setChargeFormErrors({});
-                    setChargeForm({ chargeTypeId: '', calculationType: 'fixed', rate: '', amount: '' });
+                    setChargeForm({ chargeTypeId: '', calculationType: 'fixed', rate: '', amount: '', startDate: '' });
                   }}
                 >
                   <Plus size={13} /> Add Charge
@@ -1574,9 +1593,32 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                       />
                     )}
                   </div>
-                  {(chargeFormErrors.chargeTypeId || chargeFormErrors.rate || chargeFormErrors.amount) && (
+                  {activeUnitLease && (
+                    <div className="charge-schedule-date-row">
+                      <label className="charge-schedule-date-label">
+                        <span>
+                          Start / Billing Date <span className="charge-req-star">*</span>
+                        </span>
+                        <span className="charge-schedule-lease-hint">
+                          {activeUnitLease.leaseNumber} ({activeLeaseMinDate} – {activeLeaseMaxDate})
+                        </span>
+                      </label>
+                      <input
+                        type="date"
+                        value={chargeForm.startDate}
+                        min={activeLeaseMinDate || undefined}
+                        max={activeLeaseMaxDate || undefined}
+                        className={`charge-date-input ${chargeFormErrors.startDate ? 'input-error' : ''}`}
+                        onChange={(e) => {
+                          setChargeFormErrors((p) => ({ ...p, startDate: '' }));
+                          setChargeForm({ ...chargeForm, startDate: e.target.value });
+                        }}
+                      />
+                    </div>
+                  )}
+                  {(chargeFormErrors.chargeTypeId || chargeFormErrors.rate || chargeFormErrors.amount || chargeFormErrors.startDate) && (
                     <span className="field-warn">
-                      {chargeFormErrors.chargeTypeId || chargeFormErrors.rate || chargeFormErrors.amount}
+                      {chargeFormErrors.chargeTypeId || chargeFormErrors.rate || chargeFormErrors.amount || chargeFormErrors.startDate}
                     </span>
                   )}
                   {chargeForm.calculationType === 'per_sqft' && (

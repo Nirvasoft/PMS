@@ -1504,13 +1504,33 @@ export class UnitChargesService {
 
   async create(
     unitId: string,
-    dto: { chargeTypeId: string; calculationType?: 'fixed' | 'per_sqft'; rate?: number | null; amount: number },
+    dto: {
+      chargeTypeId: string;
+      calculationType?: 'fixed' | 'per_sqft';
+      rate?: number | null;
+      amount: number;
+      startDate?: string | null;
+    },
     userId: string,
   ) {
-    const chargeType = await prisma.chargeType.findUnique({ where: { id: dto.chargeTypeId } });
+    const chargeType = await prisma.chargeType.findUnique({
+      where: { id: dto.chargeTypeId },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        category: true,
+        glAccountCode: true,
+        departmentCenterId: true,
+        costCenterId: true,
+      },
+    });
     if (!chargeType) throw new AppError(404, 'NOT_FOUND', 'Charge type not found');
 
-    const unit = await prisma.unit.findUnique({ where: { id: unitId }, select: { id: true, areaSqft: true } });
+    const unit = await prisma.unit.findUnique({
+      where: { id: unitId },
+      select: { id: true, companyId: true, propertyId: true, status: true, areaSqft: true },
+    });
     if (!unit) throw new AppError(404, 'NOT_FOUND', 'Unit not found');
 
     const calcType = dto.calculationType === 'per_sqft' ? 'per_sqft' : 'fixed';
@@ -1520,30 +1540,161 @@ export class UnitChargesService {
       ? Math.round(rateVal * areaSqft * 100) / 100
       : Number(dto.amount);
 
-    const charge = await prisma.unitCharge.create({
-      data: {
-        unitId,
-        chargeTypeId: dto.chargeTypeId,
-        calculationType: calcType,
-        rate: calcType === 'per_sqft' ? rateVal : null,
-        amount: computedAmount,
-      },
-      include: { chargeType: { select: { id: true, code: true, name: true, category: true } } },
-    });
+    // Check if the unit is occupied and has an active lease
+    const activeLease = unit.status === 'occupied'
+      ? await prisma.lease.findFirst({
+          where: {
+            unitId,
+            companyId: unit.companyId,
+            status: 'active',
+            deletedAt: null,
+          },
+          orderBy: { startDate: 'desc' },
+          select: {
+            id: true,
+            tenantId: true,
+            currency: true,
+            billingCycle: true,
+            billingDay: true,
+            paymentDueDays: true,
+            startDate: true,
+            endDate: true,
+          },
+        })
+      : null;
 
-    // Write audit history
-    await prisma.unitChargeHistory.create({
-      data: {
-        unitId,
-        chargeId: charge.id,
-        action: 'added',
-        chargeTypeId: dto.chargeTypeId,
-        amount: computedAmount,
-        changedBy: userId,
-      },
-    });
+    let scheduleStartDate: Date | null = null;
+    let scheduleBillingDay = 1;
+    let departmentCenterId = chargeType.departmentCenterId ?? null;
+    let costCenterId = chargeType.costCenterId ?? null;
 
-    return charge;
+    if (activeLease) {
+      const rawDate = typeof dto.startDate === 'string' ? dto.startDate.trim() : '';
+      if (!rawDate) {
+        throw new AppError(
+          400,
+          'START_DATE_REQUIRED',
+          'Start / Billing Date is required when adding a charge to an occupied unit with an active lease',
+        );
+      }
+      const dateStr = rawDate.slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        throw new AppError(400, 'INVALID_START_DATE', 'Invalid Start / Billing Date format (expected YYYY-MM-DD)');
+      }
+      const parsedDate = new Date(`${dateStr}T00:00:00.000Z`);
+      if (Number.isNaN(parsedDate.getTime())) {
+        throw new AppError(400, 'INVALID_START_DATE', 'Invalid Start / Billing Date');
+      }
+
+      const leaseStartStr = new Date(activeLease.startDate).toISOString().slice(0, 10);
+      const leaseEndStr = new Date(activeLease.endDate).toISOString().slice(0, 10);
+      const leaseStartUtc = new Date(`${leaseStartStr}T00:00:00.000Z`);
+      const leaseEndUtc = new Date(`${leaseEndStr}T00:00:00.000Z`);
+      if (parsedDate < leaseStartUtc || parsedDate > leaseEndUtc) {
+        throw new AppError(
+          400,
+          'DATE_OUT_OF_LEASE_RANGE',
+          `Start / Billing Date must be between ${leaseStartStr} and ${leaseEndStr}`,
+        );
+      }
+
+      scheduleStartDate = parsedDate;
+      scheduleBillingDay = Math.min(Math.max(parsedDate.getUTCDate(), 1), 28);
+
+      if ((!departmentCenterId || !costCenterId) && chargeType.glAccountCode) {
+        const glAcc = await prisma.glAccount.findFirst({
+          where: {
+            companyId: unit.companyId,
+            propertyId: unit.propertyId,
+            code: chargeType.glAccountCode,
+            isActive: true,
+          },
+          select: { departmentCenterId: true, costCenterId: true },
+        });
+        if (glAcc) {
+          departmentCenterId = departmentCenterId ?? glAcc.departmentCenterId ?? null;
+          costCenterId = costCenterId ?? glAcc.costCenterId ?? null;
+        }
+      }
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const charge = await tx.unitCharge.create({
+        data: {
+          unitId,
+          chargeTypeId: dto.chargeTypeId,
+          calculationType: calcType,
+          rate: calcType === 'per_sqft' ? rateVal : null,
+          amount: computedAmount,
+        },
+        include: { chargeType: { select: { id: true, code: true, name: true, category: true } } },
+      });
+
+      // Write audit history
+      await tx.unitChargeHistory.create({
+        data: {
+          unitId,
+          chargeId: charge.id,
+          action: 'added',
+          chargeTypeId: dto.chargeTypeId,
+          amount: computedAmount,
+          changedBy: userId,
+        },
+      });
+
+      // Sync to the unit's active lease as an active BillingSchedule (visible in both Lease's Charges & Billing Schedules)
+      if (activeLease && scheduleStartDate) {
+        const existingSchedule = await tx.billingSchedule.findFirst({
+          where: {
+            leaseId: activeLease.id,
+            chargeTypeId: dto.chargeTypeId,
+            status: { in: ['active', 'confirmed', 'paused'] },
+          },
+        });
+
+        if (existingSchedule) {
+          await tx.billingSchedule.update({
+            where: { id: existingSchedule.id },
+            data: {
+              amount: computedAmount,
+              startDate: scheduleStartDate,
+              endDate: activeLease.endDate,
+              nextBillingDate: scheduleStartDate,
+              billingDay: scheduleBillingDay,
+              departmentCenterId,
+              costCenterId,
+              status: 'active',
+            },
+          });
+        } else {
+          await tx.billingSchedule.create({
+            data: {
+              companyId: unit.companyId,
+              propertyId: unit.propertyId,
+              unitId,
+              tenantId: activeLease.tenantId,
+              leaseId: activeLease.id,
+              departmentCenterId,
+              costCenterId,
+              chargeTypeId: dto.chargeTypeId,
+              amount: computedAmount,
+              quantity: 1,
+              currency: activeLease.currency || 'USD',
+              billingCycle: activeLease.billingCycle || 'monthly',
+              billingDay: scheduleBillingDay,
+              paymentDueDays: activeLease.paymentDueDays || 7,
+              startDate: scheduleStartDate,
+              endDate: activeLease.endDate,
+              nextBillingDate: scheduleStartDate,
+              createdBy: userId,
+              status: 'active',
+            },
+          });
+        }
+      }
+
+      return charge;
+    });
   }
 
   async update(

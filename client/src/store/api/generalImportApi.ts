@@ -25,6 +25,8 @@ export interface GeneralImportResult {
   total: number;
   /** Rows inserted into the target table (meter_setups for meter imports). */
   imported: number;
+  /** Existing rows updated (e.g. existing tenant Currency / NRC / KYC Status updates). */
+  updated?: number;
   /** Rows skipped because they already exist (meter_setups). */
   skipped: number;
   /** utility_meters rows created to connect a meter to a unit. */

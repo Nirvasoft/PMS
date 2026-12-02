@@ -13,6 +13,7 @@ import {
 } from '../../../store/api/generalImportApi';
 import { glApi } from '../../../store/api/glApi';
 import { billingApi } from '../../../store/api/billingApi';
+import { tenantsApi } from '../../../store/api/tenantsApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import './GeneralImportPage.css';
 
@@ -102,8 +103,16 @@ export default function GeneralImportPage() {
       if (importType === 'charge') {
         dispatch(billingApi.util.invalidateTags(['ChargeCategories', 'ChargeTypes']));
       }
-      if (res.data.imported > 0) {
-        toast.success(`${res.data.imported} record(s) imported${res.data.skipped > 0 ? `, ${res.data.skipped} skipped` : ''}`);
+      if (importType === 'tenant') {
+        dispatch(tenantsApi.util.invalidateTags(['Tenants', 'TenantKyc']));
+      }
+      const updatedCount = res.data.updated ?? 0;
+      if (res.data.imported > 0 || updatedCount > 0) {
+        const parts: string[] = [];
+        if (res.data.imported > 0) parts.push(`${res.data.imported} imported`);
+        if (updatedCount > 0) parts.push(`${updatedCount} updated`);
+        if (res.data.skipped > 0) parts.push(`${res.data.skipped} skipped`);
+        toast.success(parts.join(', '));
       } else if (res.data.skipped > 0) {
         toast.success(`0 records imported, ${res.data.skipped} skipped`);
       }
@@ -258,12 +267,15 @@ export default function GeneralImportPage() {
           </div>
           <ul className="gi-stats">
             <li><span className="gi-ok">{result.imported}</span> record(s) inserted into {{ meter: 'meter_setups', tenant: 'tenants', lead: 'leads', invoice: 'invoices', lease: 'leases', charge: 'Charges', coa: 'Chart of Accounts' }[importType as string] ?? 'database'}</li>
+            {(result.updated ?? 0) > 0 && (
+              <li><span className="gi-ok">{result.updated}</span> existing record(s) updated in {{ tenant: 'tenants' }[importType as string] ?? 'database'}</li>
+            )}
             {(['meter', 'tenant', 'lead', 'invoice', 'lease', 'charge', 'coa'].includes(importType)) && (
               <li><span className="gi-skip">{result.skipped}</span> record(s) skipped (
                 {importType === 'meter'
                   ? 'Meter No + Floor + Category already exist'
                   : importType === 'tenant'
-                  ? 'Code already exists'
+                  ? 'duplicate in file or no Currency / NRC / KYC Status changes'
                   : importType === 'lead'
                   ? 'LeadNumber already exists'
                   : importType === 'invoice'

@@ -1053,6 +1053,47 @@ textarea.reason-error {
 .charge-calc-preview strong {
   color: #34d399;
 }
+.charge-schedule-date-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+.charge-schedule-date-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary, #cbd5e1);
+}
+.charge-req-star {
+  color: #ef4444;
+  font-weight: 700;
+}
+.charge-schedule-lease-hint {
+  font-size: 0.67rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.charge-date-input {
+  width: 100%;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  outline: none;
+  color-scheme: dark;
+}
+.charge-date-input:focus {
+  border-color: rgba(108, 92, 231, 0.5);
+}
+.charge-date-input.input-error {
+  border-color: #ef4444;
+}
 .charge-calc-sub {
   color: var(--text-muted);
 }
@@ -1098,15 +1139,21 @@ textarea.reason-error {
   border-color: rgba(0, 0, 0, 0.08);
 }
 [data-theme="light"] .charge-inline-fields select,
-[data-theme="light"] .charge-inline-fields input[type="number"] {
+[data-theme="light"] .charge-inline-fields input[type="number"],
+[data-theme="light"] .charge-date-input {
   background: #ffffff;
   border-color: #d1e6d9;
   color: var(--text-primary);
+  color-scheme: light;
 }
 [data-theme="light"] .charge-inline-fields select:focus,
-[data-theme="light"] .charge-inline-fields input[type="number"]:focus {
+[data-theme="light"] .charge-inline-fields input[type="number"]:focus,
+[data-theme="light"] .charge-date-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-glow);
+}
+[data-theme="light"] .charge-date-input.input-error {
+  border-color: #ef4444;
 }
 [data-theme="light"] .charge-inline-fields select option {
   background: #ffffff;
