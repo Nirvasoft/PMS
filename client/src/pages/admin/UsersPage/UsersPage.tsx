@@ -1,5 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   useGetUsersQuery,
   useCreateUserMutation,
@@ -12,15 +12,24 @@ import {
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useConfirm } from '../../../components/DialogProvider';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Mail, Undo2, Clock, CheckCircle, UserPlus, Users, Search, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
 import { BulkImportTab } from './BulkImportTab';
 
 export default function UsersPage() {
+  const [searchParams] = useSearchParams();
+  const urlSearch = searchParams.get('search') || '';
   const [tab, setTab] = useState<'users' | 'invitations' | 'import'>('users');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(urlSearch);
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    if (urlSearch) {
+      setTab('users');
+      setSearch(urlSearch);
+      setPage(1);
+    }
+  }, [urlSearch]);
   const [pageSize, setPageSize] = useState(10);
   const [showCreate, setShowCreate] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');

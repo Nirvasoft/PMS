@@ -1,6 +1,25 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import { baseQueryWithReauth } from './baseQuery';
 
+export interface GlobalSearchRecordItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  path: string;
+}
+
+export interface GlobalSearchGroup {
+  entity: 'tenants' | 'leases' | 'invoices' | 'units' | 'users';
+  label: string;
+  searchAllLabel: string;
+  searchAllPath: string;
+  items: GlobalSearchRecordItem[];
+}
+
+export interface GlobalSearchResponse {
+  groups: GlobalSearchGroup[];
+}
+
 interface ApiResponse<T> {
   success: boolean;
   data: T;
@@ -226,6 +245,17 @@ export const dashboardApi = createApi({
       query: (id) => ({ url: `/reports/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Reports'],
     }),
+
+    // ─── Global Record Search ─────────────────
+    globalSearch: builder.query<
+      ApiResponse<GlobalSearchResponse>,
+      { q: string; propertyId?: string }
+    >({
+      query: ({ q, propertyId }) => ({
+        url: '/search',
+        params: { q, ...(propertyId ? { propertyId } : {}) },
+      }),
+    }),
   }),
 });
 
@@ -239,4 +269,5 @@ export const {
   useListReportsQuery,
   useCreateReportMutation,
   useDeleteReportMutation,
+  useGlobalSearchQuery,
 } = dashboardApi;

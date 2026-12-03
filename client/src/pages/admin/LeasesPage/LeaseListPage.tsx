@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useGetLeasesQuery, useDeleteLeaseMutation } from '../../../store/api/leasesApi';
 import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
@@ -32,8 +32,16 @@ const STATUS_META: Record<string, { label: string; color: string; icon: React.Re
 
 export default function LeaseListPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const urlSearch = searchParams.get('search') || '';
   const confirmDialog = useConfirm();
-  const [search, setSearch]           = useState('');
+  const [search, setSearch]           = useState(urlSearch);
+  useEffect(() => {
+    if (urlSearch) {
+      setSearch(urlSearch);
+      setPage(1);
+    }
+  }, [urlSearch]);
   const [showFilters, setShowFilters] = useState(false);
   const [status, setStatus]           = useState('');
   const [floorNumber, setFloorNumber] = useState('');

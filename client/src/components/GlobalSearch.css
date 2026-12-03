@@ -223,6 +223,94 @@
   color: var(--text-muted, #94a3b8);
 }
 
+/* ── Separated Sections & Record Group Rows ────────────── */
+.gs-section-divider {
+  height: 1px;
+  margin: 6px 6px;
+  background: rgba(143, 181, 162, 0.18);
+}
+
+.gs-section-title {
+  padding: 6px 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted, #94a3b8);
+  letter-spacing: 0.01em;
+}
+
+.gs-no-match {
+  padding: 8px 12px 10px;
+  font-size: 13px;
+  color: var(--text-secondary, #cbd5e1);
+}
+
+.gs-loading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--text-muted, #94a3b8);
+}
+
+.gs-record-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.gs-item--record {
+  padding: 9px 12px;
+}
+
+.gs-item-icon--record {
+  background: transparent;
+  width: 28px;
+  height: 28px;
+}
+
+.gs-search-all {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent, #34d399);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.gs-search-all:hover {
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.gs-search-all-icon {
+  color: var(--text-muted, #94a3b8);
+  flex-shrink: 0;
+  margin-left: 7px;
+  margin-right: 4px;
+}
+
+.gs-search-all-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gs-search-all-arrow {
+  color: var(--text-muted, #94a3b8);
+  flex-shrink: 0;
+}
+
 /* ── Light Mode Overrides ──────────────────────────────── */
 
 [data-theme="light"] .gs-trigger-btn {
@@ -277,4 +365,24 @@
 
 [data-theme="light"] .gs-item-code {
   color: #94a3b8;
+}
+
+[data-theme="light"] .gs-section-divider {
+  background: #e2e8f0;
+}
+
+[data-theme="light"] .gs-section-title {
+  color: #64748b;
+}
+
+[data-theme="light"] .gs-no-match {
+  color: #475569;
+}
+
+[data-theme="light"] .gs-search-all {
+  color: var(--accent, #059669);
+}
+
+[data-theme="light"] .gs-search-all:hover {
+  background: #f1f5f9;
 }

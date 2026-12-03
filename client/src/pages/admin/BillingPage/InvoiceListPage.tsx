@@ -1,6 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   useGetInvoicesQuery,
   useRunBillingMutation, useGetBillingSchedulesQuery, useGetPendingScheduleSummaryQuery,
@@ -93,10 +93,12 @@ function loadSavedInvoiceListState(currentPropertyFilter: string): Partial<Saved
 
 export default function InvoiceListPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const urlSearch = searchParams.get('search') || '';
   const activePropertyFilter = useSelectedPropertyFilter();
   const initialSaved = useMemo(() => loadSavedInvoiceListState(activePropertyFilter), []);
 
-  const [page, setPage] = useState<number>(() => initialSaved.page || 1);
+  const [page, setPage] = useState<number>(() => (urlSearch ? 1 : initialSaved.page || 1));
   const [pageSize, setPageSize] = useState<number>(() => initialSaved.pageSize || 10);
   const [showFilters, setShowFilters] = useState<boolean>(() => initialSaved.showFilters ?? false);
   const [status, setStatus] = useState<string>(() => initialSaved.status || '');
@@ -105,7 +107,13 @@ export default function InvoiceListPage() {
   const [floorFilter, setFloorFilter] = useState<string>(() => initialSaved.floorFilter || '');
   const [fromDate, setFromDate] = useState<string>(() => initialSaved.fromDate || '');
   const [toDate, setToDate] = useState<string>(() => initialSaved.toDate || '');
-  const [search, setSearch] = useState<string>(() => initialSaved.search || '');
+  const [search, setSearch] = useState<string>(() => urlSearch || initialSaved.search || '');
+  useEffect(() => {
+    if (urlSearch) {
+      setSearch(urlSearch);
+      setPage(1);
+    }
+  }, [urlSearch]);
   const [sortBy, setSortBy] = useState<'issueDate' | 'invoiceNumber'>(() => initialSaved.sortBy || 'issueDate');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkProcessing, setBulkProcessing] = useState(false);

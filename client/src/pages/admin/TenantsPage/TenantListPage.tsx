@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   useGetTenantsQuery, useDeleteTenantMutation,
   type TenantListItem,
@@ -34,10 +34,15 @@ const KYC_LABELS: Record<string, string> = {
 
 export default function TenantListPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const urlSearch = searchParams.get('search') || '';
   const confirmDialog = useConfirm();
   const { isV6PushActive: isV6Active } = useV6IntegrationStatus();
   const propertyId = useSelectedPropertyFilter(); // '' when "All Properties", else active property id
-  const [search, setSearch]           = useState('');
+  const [search, setSearch]           = useState(urlSearch);
+  useEffect(() => {
+    if (urlSearch) setSearch(urlSearch);
+  }, [urlSearch]);
   const [showFilters, setShowFilters] = useState(false);
   const [tenantType, setTenantType]   = useState('');
   const [kycStatus, setKycStatus]     = useState('');

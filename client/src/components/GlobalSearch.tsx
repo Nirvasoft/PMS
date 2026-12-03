@@ -8,11 +8,13 @@ import {
   CreditCard, Scale, PieChart, Landmark, Box, Zap, Inbox, Workflow, Wrench,
   Calendar, Shield, CalendarDays, Package, Store, Sparkles, MapPin, ClipboardCheck,
   QrCode, DoorOpen, FolderOpen, Bell, TrendingUp, ShoppingCart, Palette, Gavel,
-  Plug, Webhook, Server, User, type LucideIcon,
+  Plug, Webhook, Server, User, ChevronRight, Loader2, type LucideIcon,
 } from 'lucide-react';
 import { useAppSelector } from '../store';
 import { isAdminRole } from '../utils/permissions';
 import { useFeatureFlags, type FeatureFlagKey } from '../hooks/useFeatureFlags';
+import { useSelectedPropertyFilter } from '../hooks/useSelectedPropertyId';
+import { useGlobalSearchQuery, type GlobalSearchGroup } from '../store/api/dashboardApi';
 import './GlobalSearch.css';
 
 interface GlobalSearchItem {
@@ -1358,10 +1360,25 @@ const GLOBAL_SEARCH_ITEMS: GlobalSearchItem[] = [
   },
 ];
 
+const ENTITY_ICONS: Record<GlobalSearchGroup['entity'], LucideIcon> = {
+  tenants: Users2,
+  leases: ClipboardList,
+  invoices: Receipt,
+  units: Building2,
+  users: User,
+};
+
+interface NavigableEntry {
+  key: string;
+  path: string;
+}
+
 export default function GlobalSearch() {
   const navigate = useNavigate();
+  const activePropertyId = useSelectedPropertyFilter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1373,6 +1390,25 @@ export default function GlobalSearch() {
   const featureFlags = useFeatureFlags();
   const admin = isAdminRole(roles);
 
+  // Debounce live record search (220ms)
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!open || trimmed.length < 2) {
+      setDebouncedQuery('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(trimmed);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [query, open]);
+
+  const { data: searchRes, isFetching: isSearchingRecords } = useGlobalSearchQuery(
+    { q: debouncedQuery, propertyId: activePropertyId || undefined },
+    { skip: !open || debouncedQuery.length < 2 },
+  );
+  const recordGroups = debouncedQuery.length >= 2 ? (searchRes?.data?.groups ?? []) : [];
+
   // Filter catalog strictly by user's permissions & enabled feature flags
   const accessibleItems = useMemo(() => {
     return GLOBAL_SEARCH_ITEMS.filter((item) => {
@@ -1383,8 +1419,10 @@ export default function GlobalSearch() {
     });
   }, [permissions, admin, featureFlags]);
 
+  const trimmedQuery = query.trim();
+
   const filteredItems = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
+    const trimmed = trimmedQuery.toLowerCase();
     if (!trimmed) return accessibleItems;
     const tokens = trimmed.split(/\s+/).filter(Boolean);
 
@@ -1413,15 +1451,41 @@ export default function GlobalSearch() {
 
     scored.sort((a, b) => b.score - a.score || a.item.title.localeCompare(b.item.title));
     return scored.map((s) => s.item);
-  }, [accessibleItems, query]);
+  }, [accessibleItems, trimmedQuery]);
+
+  const displayedAppItems = trimmedQuery ? filteredItems.slice(0, 6) : filteredItems;
+
+  // Unified flat list for keyboard navigation across matching apps + record groups + "Search in ..." actions
+  const { navigableEntries, indexByKey } = useMemo(() => {
+    const entries: NavigableEntry[] = [];
+    const map = new Map<string, number>();
+
+    for (const item of displayedAppItems) {
+      const key = `app:${item.id}`;
+      map.set(key, entries.length);
+      entries.push({ key, path: item.path });
+    }
+    for (const group of recordGroups) {
+      for (const rec of group.items) {
+        const key = `rec:${group.entity}:${rec.id}`;
+        map.set(key, entries.length);
+        entries.push({ key, path: rec.path });
+      }
+      const allKey = `all:${group.entity}`;
+      map.set(allKey, entries.length);
+      entries.push({ key: allKey, path: group.searchAllPath });
+    }
+    return { navigableEntries: entries, indexByKey: map };
+  }, [displayedAppItems, recordGroups]);
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query, open]);
+  }, [query, open, recordGroups.length]);
 
   const closeSearch = useCallback(() => {
     setOpen(false);
     setQuery('');
+    setDebouncedQuery('');
     setActiveIndex(0);
   }, []);
 
@@ -1430,9 +1494,9 @@ export default function GlobalSearch() {
     requestAnimationFrame(() => inputRef.current?.focus());
   }, []);
 
-  const handleSelect = useCallback(
-    (item: GlobalSearchItem) => {
-      navigate(item.path);
+  const handleNavigate = useCallback(
+    (path: string) => {
+      navigate(path);
       closeSearch();
     },
     [navigate, closeSearch],
@@ -1480,18 +1544,18 @@ export default function GlobalSearch() {
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (filteredItems.length > 0) {
-        setActiveIndex((prev) => (prev + 1) % filteredItems.length);
+      if (navigableEntries.length > 0) {
+        setActiveIndex((prev) => (prev + 1) % navigableEntries.length);
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (filteredItems.length > 0) {
-        setActiveIndex((prev) => (prev - 1 + filteredItems.length) % filteredItems.length);
+      if (navigableEntries.length > 0) {
+        setActiveIndex((prev) => (prev - 1 + navigableEntries.length) % navigableEntries.length);
       }
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const target = filteredItems[activeIndex];
-      if (target) handleSelect(target);
+      const target = navigableEntries[activeIndex];
+      if (target) handleNavigate(target.path);
     }
   };
 
@@ -1502,8 +1566,8 @@ export default function GlobalSearch() {
           type="button"
           className="gs-trigger-btn"
           onClick={openSearch}
-          title="Search modules & pages (Ctrl+K)"
-          aria-label="Search modules and pages"
+          title="Search apps & records (Ctrl+K)"
+          aria-label="Search apps and records"
         >
           <Search size={18} />
         </button>
@@ -1515,13 +1579,13 @@ export default function GlobalSearch() {
               ref={inputRef}
               type="text"
               className="gs-input"
-              placeholder="Search modules and pages…"
+              placeholder="Search apps, tenants, invoices, units…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleInputKeyDown}
               autoComplete="off"
               spellCheck={false}
-              aria-label="Search modules and pages"
+              aria-label="Search apps and records"
               aria-expanded={open}
               aria-controls="global-search-listbox"
             />
@@ -1531,6 +1595,7 @@ export default function GlobalSearch() {
               onClick={() => {
                 if (query) {
                   setQuery('');
+                  setDebouncedQuery('');
                   inputRef.current?.focus();
                 } else {
                   closeSearch();
@@ -1549,13 +1614,17 @@ export default function GlobalSearch() {
             role="listbox"
             ref={listRef}
           >
-            {filteredItems.length === 0 ? (
-              <div className="gs-empty">
-                No matching modules or pages for &ldquo;{query.trim()}&rdquo;
+            {/* Section 1: Matching Apps / Pages */}
+            {trimmedQuery && <div className="gs-section-title">Matching apps</div>}
+
+            {displayedAppItems.length === 0 ? (
+              <div className="gs-no-match">
+                No app matches &ldquo;{trimmedQuery}&rdquo;.
               </div>
             ) : (
-              filteredItems.map((item, idx) => {
+              displayedAppItems.map((item) => {
                 const Icon = item.icon;
+                const idx = indexByKey.get(`app:${item.id}`) ?? -1;
                 const isActive = idx === activeIndex;
                 return (
                   <button
@@ -1566,10 +1635,10 @@ export default function GlobalSearch() {
                     data-gs-idx={idx}
                     className={`gs-item${isActive ? ' gs-item--active' : ''}`}
                     onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => handleSelect(item)}
+                    onClick={() => handleNavigate(item.path)}
                   >
                     <span className="gs-item-icon">
-                      <Icon size={18} />
+                      <Icon size={17} />
                     </span>
                     <span className="gs-item-body">
                       <span className="gs-item-title">{item.title}</span>
@@ -1581,6 +1650,83 @@ export default function GlobalSearch() {
                   </button>
                 );
               })
+            )}
+
+            {/* Section 2+: Separated Live Record Groups (Tenants, Leases, Invoices, Units, Users) */}
+            {trimmedQuery.length >= 2 && (
+              <>
+                {isSearchingRecords && recordGroups.length === 0 && (
+                  <>
+                    <div className="gs-section-divider" />
+                    <div className="gs-loading-row">
+                      <Loader2 size={14} className="spin" />
+                      <span>Searching records…</span>
+                    </div>
+                  </>
+                )}
+
+                {!isSearchingRecords && debouncedQuery.length >= 2 && recordGroups.length === 0 && (
+                  <>
+                    <div className="gs-section-divider" />
+                    <div className="gs-section-title">Records</div>
+                    <div className="gs-no-match">
+                      No records match &ldquo;{trimmedQuery}&rdquo;.
+                    </div>
+                  </>
+                )}
+
+                {recordGroups.map((group) => {
+                  const EntityIcon = ENTITY_ICONS[group.entity] || Search;
+                  const allIdx = indexByKey.get(`all:${group.entity}`) ?? -1;
+                  const isAllActive = allIdx === activeIndex;
+
+                  return (
+                    <div key={group.entity} className="gs-record-group">
+                      <div className="gs-section-divider" />
+                      <div className="gs-section-title">{group.label}</div>
+
+                      {group.items.map((rec) => {
+                        const idx = indexByKey.get(`rec:${group.entity}:${rec.id}`) ?? -1;
+                        const isActive = idx === activeIndex;
+                        return (
+                          <button
+                            key={rec.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            data-gs-idx={idx}
+                            className={`gs-item gs-item--record${isActive ? ' gs-item--active' : ''}`}
+                            onMouseEnter={() => setActiveIndex(idx)}
+                            onClick={() => handleNavigate(rec.path)}
+                          >
+                            <span className="gs-item-icon gs-item-icon--record">
+                              <EntityIcon size={17} />
+                            </span>
+                            <span className="gs-item-body">
+                              <span className="gs-item-title">{rec.title}</span>
+                              <span className="gs-item-desc">{rec.subtitle}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={isAllActive}
+                        data-gs-idx={allIdx}
+                        className={`gs-search-all${isAllActive ? ' gs-item--active' : ''}`}
+                        onMouseEnter={() => setActiveIndex(allIdx)}
+                        onClick={() => handleNavigate(group.searchAllPath)}
+                      >
+                        <Search size={14} className="gs-search-all-icon" />
+                        <span className="gs-search-all-label">{group.searchAllLabel}</span>
+                        <ChevronRight size={14} className="gs-search-all-arrow" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </>
             )}
           </div>
         </>
