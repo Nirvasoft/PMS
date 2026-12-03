@@ -157,6 +157,31 @@ export interface RentalRateSetup {
   updatedAt: string;
 }
 
+export interface RentalRateSetupHistory {
+  id: string;
+  companyId: string;
+  propertyId: string;
+  rentalRateSetupId: string | null;
+  rateCode: string;
+  unitType: string;
+  unitTypeName: string;
+  floorNumber: number;
+  floorLabel: string;
+  unitLevel: string | null;
+  oldCMethod: string | null;
+  newCMethod: string | null;
+  oldRate: number | null;
+  newRate: number | null;
+  action: 'create' | 'update' | string;
+  changedBy: string | null;
+  changedAt: string;
+  changedByUser: {
+    id: string;
+    email: string;
+    profile: { firstName: string; lastName: string } | null;
+  } | null;
+}
+
 export interface CreatePropertyDto {
   name: string;
   code?: string;
@@ -388,6 +413,13 @@ export const propertiesApi = createApi({
       query: (params) => ({ url: '/rental-rate-setup', params: params || {} }),
       providesTags: ['RentalRateSetups'],
     }),
+    getRentalRateSetupHistory: builder.query<
+      ApiResponse<RentalRateSetupHistory[]>,
+      { propertyId?: string; rentalRateSetupId?: string; rateCode?: string } | void
+    >({
+      query: (params) => ({ url: '/rental-rate-setup/history', params: params || {} }),
+      providesTags: ['RentalRateSetups'],
+    }),
     getMatchingUnitsCount: builder.query<ApiResponse<{ count: number }>, { propertyId: string; floorNumber: number; unitType: string; unitLevel?: string }>({
       query: (params) => ({ url: '/rental-rate-setup/matching-units-count', params }),
     }),
@@ -397,10 +429,6 @@ export const propertiesApi = createApi({
     }),
     updateRentalRateSetup: builder.mutation<ApiResponse<RentalRateSetup>, { id: string; data: Record<string, unknown> }>({
       query: ({ id, data }) => ({ url: `/rental-rate-setup/${id}`, method: 'PUT', body: data }),
-      invalidatesTags: ['RentalRateSetups'],
-    }),
-    deleteRentalRateSetup: builder.mutation<void, string>({
-      query: (id) => ({ url: `/rental-rate-setup/${id}`, method: 'DELETE' }),
       invalidatesTags: ['RentalRateSetups'],
     }),
   }),
@@ -438,8 +466,8 @@ export const {
   useUpdateFloorSetupMutation,
   useDeleteFloorSetupMutation,
   useGetRentalRateSetupsQuery,
+  useGetRentalRateSetupHistoryQuery,
   useLazyGetMatchingUnitsCountQuery,
   useCreateRentalRateSetupMutation,
   useUpdateRentalRateSetupMutation,
-  useDeleteRentalRateSetupMutation,
 } = propertiesApi;

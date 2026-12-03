@@ -1,14 +1,15 @@
-import { useState, useMemo } from 'react';
-import { Tag, Plus, Trash2, X, Search } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { Tag, Plus, History, List, X, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   useGetRentalRateSetupsQuery,
+  useGetRentalRateSetupHistoryQuery,
   useLazyGetMatchingUnitsCountQuery,
   useCreateRentalRateSetupMutation,
   useUpdateRentalRateSetupMutation,
-  useDeleteRentalRateSetupMutation,
   useGetFloorSetupsQuery,
   type RentalRateSetup,
+  type RentalRateSetupHistory,
 } from '../../../store/api/propertiesApi';
 import { useGetUnitTypesQuery, unitsApi } from '../../../store/api/unitsApi';
 import { useAppDispatch } from '../../../store';
@@ -66,23 +67,93 @@ function formatRateTyping(raw: string): string {
   return decPart !== null ? `${formattedInt}.${decPart}` : formattedInt;
 }
 
+function formatHistoryDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatChangedBy(h: RentalRateSetupHistory): string {
+  const p = h.changedByUser?.profile;
+  const fullName = [p?.firstName, p?.lastName].filter(Boolean).join(' ').trim();
+  if (fullName) return fullName;
+  if (h.changedByUser?.email) return h.changedByUser.email;
+  return 'System';
+}
+
 export default function RentalRateSetupTab({ propertyId, property }: RentalRateSetupTabProps) {
   const dispatch = useAppDispatch();
   const alertDialog = useAlertDialog();
   const confirmDialog = useConfirm();
   const canEditRate = usePermission(['properties.update', 'unit.update']);
 
+  const [viewMode, setViewMode] = useState<'list' | 'history'>('list');
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyCodeFilter, setHistoryCodeFilter] = useState('');
+  const [historyActionFilter, setHistoryActionFilter] = useState('');
+  const [historyPageSize, setHistoryPageSize] = useState(10);
+  const [historyPage, setHistoryPage] = useState(1);
+
   const { data: ratesData, isLoading } = useGetRentalRateSetupsQuery({ propertyId });
+  const { data: historyData, isFetching: loadingHistory } = useGetRentalRateSetupHistoryQuery(
+    { propertyId },
+    { skip: viewMode !== 'history' },
+  );
   const { data: floorsData } = useGetFloorSetupsQuery({ propertyId });
   const { data: unitTypesData } = useGetUnitTypesQuery();
   const [triggerCountMatchingUnits, { isFetching: checkingMatches }] = useLazyGetMatchingUnitsCountQuery();
   const [createRate, { isLoading: creating }] = useCreateRentalRateSetupMutation();
   const [updateRate, { isLoading: updating }] = useUpdateRentalRateSetupMutation();
-  const [deleteRate, { isLoading: deleting }] = useDeleteRentalRateSetupMutation();
 
   const rates = ratesData?.data || [];
+  const historyList = historyData?.data || [];
   const floorSetups = floorsData?.data || [];
   const unitTypes = unitTypesData?.data || [];
+
+  const historyRateCodes = useMemo(() => {
+    const set = new Set<string>();
+    historyList.forEach((h) => {
+      if (h.rateCode) set.add(h.rateCode);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [historyList]);
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    return historyList.filter((h) => {
+      if (historyCodeFilter && h.rateCode !== historyCodeFilter) return false;
+      if (historyActionFilter && h.action.toLowerCase() !== historyActionFilter) return false;
+      if (!q) return true;
+      return (
+        h.rateCode.toLowerCase().includes(q) ||
+        (h.unitTypeName || h.unitType).toLowerCase().includes(q) ||
+        (h.floorLabel || '').toLowerCase().includes(q) ||
+        formatUnitLevel(h.unitLevel).toLowerCase().includes(q) ||
+        formatChangedBy(h).toLowerCase().includes(q)
+      );
+    });
+  }, [historyList, historySearch, historyCodeFilter, historyActionFilter]);
+
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [historySearch, historyCodeFilter, historyActionFilter, historyPageSize, propertyId]);
+
+  useEffect(() => {
+    setViewMode('list');
+  }, [propertyId]);
+
+  const totalHistoryPages = Math.max(1, Math.ceil(filteredHistory.length / historyPageSize));
+  const currentHistoryPage = Math.min(historyPage, totalHistoryPages);
+  const paginatedHistory = filteredHistory.slice(
+    (currentHistoryPage - 1) * historyPageSize,
+    currentHistoryPage * historyPageSize,
+  );
 
   // Floor options: prefer configured Floor Setup labels; fall back to 1..totalFloors
   const floorOptions = useMemo(() => {
@@ -227,123 +298,335 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
     }
   };
 
-  const handleDelete = async (r: RentalRateSetup) => {
-    const ok = await confirmDialog(
-      `Delete rental rate "${r.rateCode}"? Existing units will keep their current rate.`,
-      { danger: true, confirmText: 'Delete' },
-    );
-    if (!ok) return;
-    try {
-      await deleteRate(r.id).unwrap();
-      toast.success(`Rental rate "${r.rateCode}" deleted`);
-      closeForm();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || 'Failed to delete rental rate');
-    }
-  };
-
   const saving = creating || updating || checkingMatches;
   const parsedRateValue = parseRateInput(form.rate);
   const isRateInvalid = form.rate.trim() === '' || !Number.isFinite(parsedRateValue) || parsedRateValue < 0;
 
+  const openHistory = () => {
+    setViewMode('history');
+  };
+
+  const backToList = () => {
+    setViewMode('list');
+  };
+
   return (
     <div className="tab-section">
       <div className="section-header">
-        <h3><Tag size={16} /> Rental Rate Setup</h3>
-        <PermissionGuard permission={['properties.update', 'unit.update']}>
-          <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Plus size={14} /> New Rental Rate
-          </button>
-        </PermissionGuard>
+        <h3>
+          {viewMode === 'history' ? (
+            <><History size={16} /> Rental Rate Update History</>
+          ) : (
+            <><Tag size={16} /> Rental Rate Setup</>
+          )}
+        </h3>
+        <div className="rrs-header-actions">
+          {viewMode === 'history' ? (
+            <button
+              type="button"
+              className="btn-ghost rrs-history-btn"
+              onClick={backToList}
+            >
+              <List size={14} /> List
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-ghost rrs-history-btn"
+              onClick={openHistory}
+            >
+              <History size={14} /> History
+            </button>
+          )}
+          <PermissionGuard permission={['properties.update', 'unit.update']}>
+            <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Plus size={14} /> New Rental Rate
+            </button>
+          </PermissionGuard>
+        </div>
       </div>
 
-      {/* Filter bar */}
-      <div className="rrs-toolbar">
-        <div className="rrs-filters">
-          <div className="rrs-search-box">
-            <Search size={14} />
-            <input
-              type="text"
-              placeholder="Search rate code, type, floor…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+      {viewMode === 'list' ? (
+        <>
+          {/* Filter bar */}
+          <div className="rrs-toolbar">
+            <div className="rrs-filters">
+              <div className="rrs-search-box">
+                <Search size={14} />
+                <input
+                  type="text"
+                  placeholder="Search rate code, type, floor…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+              <select
+                className="rrs-filter-select"
+                value={filterFloor}
+                onChange={(e) => setFilterFloor(e.target.value)}
+              >
+                <option value="">All Floors</option>
+                {floorOptions.map((f) => (
+                  <option key={f.floorNumber} value={String(f.floorNumber)}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              {filteredRates.length} rate{filteredRates.length === 1 ? '' : 's'}
+            </span>
           </div>
-          <select
-            className="rrs-filter-select"
-            value={filterFloor}
-            onChange={(e) => setFilterFloor(e.target.value)}
-          >
-            <option value="">All Floors</option>
-            {floorOptions.map((f) => (
-              <option key={f.floorNumber} value={String(f.floorNumber)}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-          {filteredRates.length} rate{filteredRates.length === 1 ? '' : 's'}
-        </span>
-      </div>
 
-      {/* List Table */}
-      {isLoading ? (
-        <TableSkeleton columns={6} rows={4} />
-      ) : filteredRates.length === 0 ? (
-        <div className="empty-section">
-          <Tag size={32} />
-          <p>{rates.length === 0 ? 'No rental rates configured for this property yet' : 'No rental rates match your filter'}</p>
-        </div>
+          {/* List Table */}
+          {isLoading ? (
+            <TableSkeleton columns={6} rows={4} />
+          ) : filteredRates.length === 0 ? (
+            <div className="empty-section">
+              <Tag size={32} />
+              <p>{rates.length === 0 ? 'No rental rates configured for this property yet' : 'No rental rates match your filter'}</p>
+            </div>
+          ) : (
+            <div className="rrs-table-wrap">
+              <table className="rrs-table">
+                <thead>
+                  <tr>
+                    <th>Rate Code</th>
+                    <th>Unit Type</th>
+                    <th>Floor</th>
+                    <th>Unit-Level</th>
+                    <th>Calculation</th>
+                    <th className="text-right">Rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRates.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        {canEditRate ? (
+                          <button
+                            type="button"
+                            className="rrs-code-badge rrs-code-link"
+                            title="Edit rental rate"
+                            onClick={() => openEdit(r)}
+                          >
+                            {r.rateCode}
+                          </button>
+                        ) : (
+                          <span className="rrs-code-badge">{r.rateCode}</span>
+                        )}
+                      </td>
+                      <td>{r.unitTypeName || r.unitType.replace(/_/g, ' ')}</td>
+                      <td>{r.floorLabel || `Floor ${r.floorNumber}`}</td>
+                      <td>{formatUnitLevel(r.unitLevel)}</td>
+                      <td>
+                        <span className={`rrs-method-pill ${r.cMethod === 'fixed' ? 'fixed' : ''}`}>
+                          {formatCMethod(r.cMethod)}
+                        </span>
+                      </td>
+                      <td className="text-right">
+                        <span className="rrs-rate-val">
+                          {formatRateDisplay(Number(r.rate))}
+                        </span>
+                        {property.currency && <span className="rrs-rate-cur">{property.currency}</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       ) : (
-        <div className="rrs-table-wrap">
-          <table className="rrs-table">
-            <thead>
-              <tr>
-                <th>Rate Code</th>
-                <th>Unit Type</th>
-                <th>Floor</th>
-                <th>Unit-Level</th>
-                <th>Calculation</th>
-                <th className="text-right">Rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredRates.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    {canEditRate ? (
-                      <button
-                        type="button"
-                        className="rrs-code-badge rrs-code-link"
-                        title="Edit rental rate"
-                        onClick={() => openEdit(r)}
-                      >
-                        {r.rateCode}
-                      </button>
-                    ) : (
-                      <span className="rrs-code-badge">{r.rateCode}</span>
-                    )}
-                  </td>
-                  <td>{r.unitTypeName || r.unitType.replace(/_/g, ' ')}</td>
-                  <td>{r.floorLabel || `Floor ${r.floorNumber}`}</td>
-                  <td>{formatUnitLevel(r.unitLevel)}</td>
-                  <td>
-                    <span className={`rrs-method-pill ${r.cMethod === 'fixed' ? 'fixed' : ''}`}>
-                      {formatCMethod(r.cMethod)}
+        <>
+          {/* History Search & Filter Bar (matching Currency Update History) */}
+          <div className="rrs-toolbar">
+            <div className="rrs-filters">
+              <div className="rrs-search-box rrs-search-clearable">
+                <Search size={14} />
+                <input
+                  type="text"
+                  placeholder="Search rate code, floor, type, changed by…"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                />
+                {historySearch && (
+                  <button
+                    type="button"
+                    className="rrs-search-clear"
+                    onClick={() => setHistorySearch('')}
+                    title="Clear search"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+              <select
+                className="rrs-filter-select"
+                value={historyCodeFilter}
+                onChange={(e) => setHistoryCodeFilter(e.target.value)}
+              >
+                <option value="">All Rate Codes</option>
+                {historyRateCodes.map((code) => (
+                  <option key={code} value={code}>{code}</option>
+                ))}
+              </select>
+              <select
+                className="rrs-filter-select"
+                value={historyActionFilter}
+                onChange={(e) => setHistoryActionFilter(e.target.value)}
+              >
+                <option value="">All Actions</option>
+                <option value="create">Created</option>
+                <option value="update">Updated</option>
+              </select>
+            </div>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              {filteredHistory.length} total update record{filteredHistory.length === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          {/* Property-wide Rental Rate Update History Table */}
+          {loadingHistory && historyList.length === 0 ? (
+            <TableSkeleton columns={8} rows={4} />
+          ) : historyList.length === 0 ? (
+            <div className="empty-section">
+              <History size={32} />
+              <p>No rental rate update history yet</p>
+            </div>
+          ) : filteredHistory.length === 0 ? (
+            <div className="empty-section">
+              <History size={32} />
+              <p>No history records match your filters</p>
+            </div>
+          ) : (
+            <div className="rrs-table-wrap">
+              <table className="rrs-table rrs-history-table">
+                <thead>
+                  <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Rate Code</th>
+                    <th>Floor / Unit Type</th>
+                    <th>Action</th>
+                    <th>Calculation</th>
+                    <th className="text-right">Old Rate</th>
+                    <th className="text-right">New Rate</th>
+                    <th>Changed By</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedHistory.map((h) => {
+                    const actionLower = (h.action || '').toLowerCase();
+                    const calcChanged =
+                      actionLower === 'update' &&
+                      h.oldCMethod &&
+                      h.newCMethod &&
+                      h.oldCMethod !== h.newCMethod;
+                    return (
+                      <tr key={h.id}>
+                        <td className="rrs-hist-date">{formatHistoryDateTime(h.changedAt)}</td>
+                        <td>
+                          <span className="rrs-code-badge">{h.rateCode}</span>
+                        </td>
+                        <td>
+                          <div className="rrs-hist-meta">
+                            <span>{h.floorLabel} · {h.unitTypeName}</span>
+                            {h.unitLevel && (
+                              <span className="rrs-hist-level">{formatUnitLevel(h.unitLevel)}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`rrs-action-pill ${actionLower === 'create' ? 'created' : 'updated'}`}>
+                            {actionLower === 'create' ? 'Created' : 'Updated'}
+                          </span>
+                        </td>
+                        <td>
+                          {calcChanged ? (
+                            <span className="rrs-calc-diff">
+                              <span className="rrs-calc-old">{formatCMethod(h.oldCMethod)}</span>
+                              <span className="rrs-calc-arrow">→</span>
+                              <span className={`rrs-method-pill ${h.newCMethod === 'fixed' ? 'fixed' : ''}`}>
+                                {formatCMethod(h.newCMethod)}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className={`rrs-method-pill ${(h.newCMethod || h.oldCMethod) === 'fixed' ? 'fixed' : ''}`}>
+                              {formatCMethod(h.newCMethod || h.oldCMethod)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-right">
+                          {h.oldRate !== null && h.oldRate !== undefined ? (
+                            <>
+                              <span className="rrs-rate-val rrs-rate-old">{formatRateDisplay(Number(h.oldRate))}</span>
+                              {property.currency && <span className="rrs-rate-cur">{property.currency}</span>}
+                            </>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>—</span>
+                          )}
+                        </td>
+                        <td className="text-right">
+                          {h.newRate !== null && h.newRate !== undefined ? (
+                            <>
+                              <span className="rrs-rate-val">{formatRateDisplay(Number(h.newRate))}</span>
+                              {property.currency && <span className="rrs-rate-cur">{property.currency}</span>}
+                            </>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>—</span>
+                          )}
+                        </td>
+                        <td className="rrs-hist-user">{formatChangedBy(h)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              {filteredHistory.length >= 10 && (
+                <div className="rrs-pagination">
+                  <div className="rrs-page-size">
+                    <label htmlFor="rrs-history-page-size">Rows per page:</label>
+                    <select
+                      id="rrs-history-page-size"
+                      value={historyPageSize}
+                      onChange={(e) => {
+                        setHistoryPageSize(Number(e.target.value));
+                        setHistoryPage(1);
+                      }}
+                    >
+                      <option value={10}>10</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                    </select>
+                  </div>
+                  <div className="rrs-page-btns">
+                    <button
+                      type="button"
+                      disabled={currentHistoryPage === 1}
+                      onClick={() => setHistoryPage((p) => p - 1)}
+                      title="Previous page"
+                    >
+                      <ChevronLeft size={15} />
+                    </button>
+                    <span className="rrs-page-num">
+                      Page {currentHistoryPage} of {totalHistoryPages}
                     </span>
-                  </td>
-                  <td className="text-right">
-                    <span className="rrs-rate-val">
-                      {formatRateDisplay(Number(r.rate))}
-                    </span>
-                    {property.currency && <span className="rrs-rate-cur">{property.currency}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    <button
+                      type="button"
+                      disabled={currentHistoryPage >= totalHistoryPages}
+                      onClick={() => setHistoryPage((p) => p + 1)}
+                      title="Next page"
+                    >
+                      <ChevronRight size={15} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       {/* Create / Edit Modal */}
@@ -479,21 +762,8 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                 </div>
               </div>
 
-              <div className={`modal-footer${editing ? ' rrs-footer-edit' : ''}`}>
-                {editing && (
-                  <PermissionGuard permission={['properties.update', 'unit.update']}>
-                    <button
-                      type="button"
-                      className="rrs-btn-delete"
-                      onClick={() => handleDelete(editing)}
-                      disabled={saving || deleting}
-                    >
-                      <Trash2 size={14} />
-                      {deleting ? 'Deleting…' : 'Delete'}
-                    </button>
-                  </PermissionGuard>
-                )}
-                <button type="submit" className="btn-primary" disabled={saving || deleting}>
+              <div className="modal-footer">
+                <button type="submit" className="btn-primary" disabled={saving}>
                   {saving ? 'Saving…' : editing ? 'Save Changes' : 'Create Rate'}
                 </button>
               </div>

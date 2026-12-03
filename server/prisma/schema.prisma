@@ -58,8 +58,9 @@ model Company {
   regions       Region[]
   businessUnits BusinessUnit[]
   properties    Property[]
-  floorSetups      FloorSetup[]
-  rentalRateSetups RentalRateSetup[]
+  floorSetups           FloorSetup[]
+  rentalRateSetups      RentalRateSetup[]
+  rentalRateHistories   RentalRateSetupHistory[]
   currencyRates         CurrencyRate[]
   currencyRateHistories CurrencyRateHistory[]
 
@@ -350,8 +351,9 @@ model User {
   unitStatusChanges  UnitStatusHistory[]   @relation("UnitStatusChanger")
   meterReadingsTaken MeterReadingHistory[] @relation("MeterReadingRecorder")
   unitChargeChanges  UnitChargeHistory[]   @relation("UnitChargeChanger")
-  meterRateChanges    MeterSetupHistory[]   @relation("MeterRateChanger")
-  currencyRateChanges CurrencyRateHistory[] @relation("CurrencyRateChanger")
+  meterRateChanges    MeterSetupHistory[]      @relation("MeterRateChanger")
+  currencyRateChanges CurrencyRateHistory[]    @relation("CurrencyRateChanger")
+  rentalRateChanges   RentalRateSetupHistory[] @relation("RentalRateChanger")
 
   // Relations â€” Tenants (Module 2.3)
   kycVerifications    Tenant[]             @relation("KycVerifier")
@@ -984,8 +986,9 @@ model Property {
   towers        Tower[]
   units         Unit[]
   utilityMeters UtilityMeter[]
-  floorSetups      FloorSetup[]
-  rentalRateSetups RentalRateSetup[]
+  floorSetups           FloorSetup[]
+  rentalRateSetups      RentalRateSetup[]
+  rentalRateHistories   RentalRateSetupHistory[]
   roleProperties RoleProperty[]
   currencyRates         CurrencyRate[]
   currencyRateHistories CurrencyRateHistory[]
@@ -3001,12 +3004,43 @@ model RentalRateSetup {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  company  Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property Property                 @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  history  RentalRateSetupHistory[]
 
   @@index([propertyId])
   @@index([companyId])
   @@map("rental_rate_setups")
+}
+
+model RentalRateSetupHistory {
+  id                String   @id @default(uuid()) @db.Uuid
+  companyId         String   @map("company_id") @db.Uuid
+  propertyId        String   @map("property_id") @db.Uuid
+  rentalRateSetupId String?  @map("rental_rate_setup_id") @db.Uuid
+  rateCode          String   @map("rate_code") @db.VarChar(50)
+  unitType          String   @map("unit_type") @db.VarChar(50)
+  floorNumber       Int      @map("floor_number") @db.SmallInt
+  floorLabel        String?  @map("floor_label") @db.VarChar(50)
+  unitLevel         String?  @map("unit_level") @db.VarChar(30)
+  oldCMethod        String?  @map("old_c_method") @db.VarChar(20)
+  newCMethod        String?  @map("new_c_method") @db.VarChar(20)
+  oldRate           Decimal? @map("old_rate") @db.Decimal(15, 2)
+  newRate           Decimal? @map("new_rate") @db.Decimal(15, 2)
+  action            String   @db.VarChar(30) // 'create' | 'update'
+  changedBy         String?  @map("changed_by") @db.Uuid
+  changedAt         DateTime @default(now()) @map("changed_at") @db.Timestamptz
+
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property        Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  rentalRateSetup RentalRateSetup? @relation(fields: [rentalRateSetupId], references: [id], onDelete: SetNull)
+  changedByUser   User?            @relation("RentalRateChanger", fields: [changedBy], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([propertyId])
+  @@index([rentalRateSetupId])
+  @@index([propertyId, rateCode])
+  @@map("rental_rate_setup_history")
 }
 
 model CurrencyRate {
