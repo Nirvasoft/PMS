@@ -6,6 +6,7 @@ import {
   useTerminateLeaseMutation,
 } from '../../../../../../store/api/leasesApi';
 import { Modal } from './SharedModal';
+import { formatFullAmount } from '../../../../../../utils/formatCurrency';
 
 export function TerminateModal({ leaseId, currency, onClose }: {
   leaseId: string; rentAmount?: number; endDate?: string; currency: string; onClose: () => void;
@@ -56,7 +57,7 @@ export function TerminateModal({ leaseId, currency, onClose }: {
           : {}),
       }).unwrap();
       toast.success(
-        `Lease terminated${result.data.earlyTerminationPenalty ? ` · Penalty: ${currency} ${result.data.earlyTerminationPenalty.toLocaleString()}` : ''}`,
+        `Lease terminated${result.data.earlyTerminationPenalty ? ` · Penalty: ${currency} ${formatFullAmount(result.data.earlyTerminationPenalty)}` : ''}`,
       );
       onClose();
     } catch (e: any) {
@@ -114,11 +115,11 @@ export function TerminateModal({ leaseId, currency, onClose }: {
               <span>
                 Early termination penalty:{' '}
                 <strong>
-                  {previewLoading ? 'Calculating…' : `${currency} ${effectivePenalty.toLocaleString()}`}
+                  {previewLoading ? 'Calculating…' : `${currency} ${formatFullAmount(effectivePenalty)}`}
                 </strong>
                 {(waivePenalty || hasOverride) && !previewLoading && (
                   <span className="penalty-orig-note">
-                    {' '}(calculated: {currency} {calculatedPenalty.toLocaleString()})
+                    {' '}(calculated: {currency} {formatFullAmount(calculatedPenalty)})
                   </span>
                 )}
               </span>
@@ -150,7 +151,7 @@ export function TerminateModal({ leaseId, currency, onClose }: {
                   type="number"
                   min={0}
                   step="0.01"
-                  placeholder={`Default: ${calculatedPenalty.toLocaleString()}`}
+                  placeholder={`Default: ${formatFullAmount(calculatedPenalty)}`}
                   value={overrideAmount}
                   onChange={(e) => setOverrideAmount(e.target.value)}
                 />

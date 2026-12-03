@@ -5,6 +5,7 @@ import { useGetUnitQuery, useGetUnitChargesQuery, useGetMetersQuery } from '../.
 import { useGetChargeTypesQuery, useGetCurrencyRatesQuery, useGetMeterSetupsQuery } from '../../../../../../store/api/billingApi';
 import { useGetPropertyQuery } from '../../../../../../store/api/propertiesApi';
 import { calcPartialBreakdown, type FormState } from '../../types';
+import { formatFullAmount } from '../../../../../../utils/formatCurrency';
 
 // BillingSchedule/Lease amount columns are Decimal(15,2) — 13 integer digits max.
 const MAX_MONEY_INT_DIGITS = 13;
@@ -415,7 +416,7 @@ export function FinancialsStep({ form, set }: { form: FormState; set: Function }
           <div className="ep-title">📈 Projected escalations</div>
           <table><tbody>
             {esc.map((e, i) => (
-              <tr key={i}><td>{e.date}</td><td>{form.currency} {e.rent.toLocaleString()}</td></tr>
+              <tr key={i}><td>{e.date}</td><td>{form.currency} {formatFullAmount(e.rent)}</td></tr>
             ))}
           </tbody></table>
         </div>

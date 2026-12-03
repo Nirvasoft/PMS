@@ -16,7 +16,7 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { openLeaseFormPrintPreview, openLeasePreviewReport } from './utils/leasePrintPreview';
-import { formatCompactAmount } from '../../../utils/formatCurrency';
+import { formatCompactAmount, formatFullAmount } from '../../../utils/formatCurrency';
 import './LeaseDetailPage.css';
 
 // Tabs
@@ -190,13 +190,13 @@ export default function LeaseDetailPage() {
         <Metric
           label="Rent"
           value={`${lease.currency} ${formatCompactAmount(lease.rentAmount)}`}
-          title={`${lease.currency} ${Number(lease.rentAmount).toLocaleString()}`}
+          title={`${lease.currency} ${formatFullAmount(lease.rentAmount)}`}
           sub={lease.billingCycle}
         />
         <Metric
           label="Deposit"
           value={`${lease.currency} ${formatCompactAmount(lease.securityDeposit)}`}
-          title={`${lease.currency} ${Number(lease.securityDeposit).toLocaleString()}`}
+          title={`${lease.currency} ${formatFullAmount(lease.securityDeposit)}`}
           sub={lease.depositPaid ? '✓ Paid' : 'Unpaid'}
         />
         <Metric label="Start"    value={new Date(lease.startDate).toLocaleDateString()} />
@@ -312,6 +312,8 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
     billingCycle: lease.billingCycle,
     billingDay: lease.billingDay,
     paymentDueDays: lease.paymentDueDays,
+    paymentType: (lease.paymentType === 'partially' ? 'partially' : 'fully') as 'fully' | 'partially',
+    partialAmount: lease.partialAmount != null ? String(lease.partialAmount) : '',
     securityDeposit: Number(lease.securityDeposit),
     startDate: lease.startDate.split('T')[0],
     endDate: lease.endDate.split('T')[0],
@@ -363,6 +365,10 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
   const setRA = (key: string, val: string) => setForm((f) => ({ ...f, rentalAgreement: { ...f.rentalAgreement, [key]: val } }));
 
   const handleSave = async () => {
+    if (form.paymentType === 'partially' && (!form.partialAmount || Number(form.partialAmount) <= 0)) {
+      toast.error('Please enter a valid partial payment amount');
+      return;
+    }
     try {
       await update({
         id: lease.id,
@@ -370,6 +376,8 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
           ...form,
           rentAmount: Number(form.rentAmount),
           securityDeposit: Number(form.securityDeposit),
+          paymentType: form.paymentType,
+          partialAmount: form.paymentType === 'partially' ? Number(form.partialAmount) : null,
           escalationValue: form.escalationValue ? Number(form.escalationValue) : null,
           escalationType: form.escalationType || null,
           handoverDate: form.handoverDate || null,
@@ -381,7 +389,7 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
       toast.success('Draft updated');
       onClose();
     } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Update failed');
+      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Update failed');
     }
   };
 
@@ -448,6 +456,36 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
                 </label>
                 <label>Billing Day<input type="number" min={1} max={28} value={form.billingDay} onChange={(e) => set('billingDay', Number(e.target.value))} /></label>
                 <label>Payment Due Days<input type="number" min={1} max={30} value={form.paymentDueDays} onChange={(e) => set('paymentDueDays', Number(e.target.value))} /></label>
+              </div>
+              <div className="edf-row">
+                <label>Payment Type
+                  <select
+                    value={form.paymentType}
+                    onChange={(e) => {
+                      const next = e.target.value as 'fully' | 'partially';
+                      setForm((f) => ({
+                        ...f,
+                        paymentType: next,
+                        partialAmount: next === 'partially' ? f.partialAmount : '',
+                      }));
+                    }}
+                  >
+                    <option value="fully">Fully</option>
+                    <option value="partially">Partially</option>
+                  </select>
+                </label>
+                {form.paymentType === 'partially' && (
+                  <label>Partial Payment ({form.currency})
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="Enter partial payment…"
+                      value={form.partialAmount}
+                      onChange={(e) => set('partialAmount', e.target.value)}
+                    />
+                  </label>
+                )}
               </div>
             </div>
             <div className="edf-section">

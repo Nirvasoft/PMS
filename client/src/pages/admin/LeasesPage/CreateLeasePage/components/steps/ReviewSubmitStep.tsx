@@ -2,6 +2,7 @@ import { skipToken } from '@reduxjs/toolkit/query';
 import { useGetUnitQuery, useGetUnitChargesQuery } from '../../../../../../store/api/unitsApi';
 import { useGetChargeTypesQuery } from '../../../../../../store/api/billingApi';
 import { PREDEFINED_TYPE_LABELS, calcLeaseTermMonths, calcPartialBreakdown, type FormState } from '../../types';
+import { formatFullAmount } from '../../../../../../utils/formatCurrency';
 
 /** Format raw billingCycle values to human-readable */
 function formatBillingCycle(cycle: string): string {
@@ -46,7 +47,7 @@ export function ReviewSubmitStep({ form }: { form: FormState }) {
         </span>
         {isPerSqft && rateVal != null && unitArea != null && (
           <span className="lease-charge-calc-formula">
-            ({form.currency} {Number(rateVal).toLocaleString()} / sqft × {Number(unitArea).toLocaleString()} sqft)
+            ({form.currency} {formatFullAmount(rateVal)} / sqft × {Number(unitArea).toLocaleString()} sqft)
           </span>
         )}
       </>
@@ -56,34 +57,41 @@ export function ReviewSubmitStep({ form }: { form: FormState }) {
   return (
     <div className="step-content">
       <h3>Review &amp; Confirm</h3>
-      <div className="review-grid">
-        <ReviewRow label="Property"        value={form.propertyCode || form.propertyId} />
-        <ReviewRow label="Unit"            value={form.unitCode     || form.unitId} />
-        <ReviewRow label="Total Area"      value={unitArea != null ? `${unitArea.toLocaleString()} sqft` : '—'} />
-        <ReviewRow label="Tenant"          value={form.tenantCode   || form.tenantId} />
-        {form.rentalAgreement.contractStartDate && (
-          <ReviewRow label="Contract Start Date" value={form.rentalAgreement.contractStartDate} />
-        )}
-        {form.rentalAgreement.contractEndDate && (
-          <ReviewRow label="Contract End Date"   value={form.rentalAgreement.contractEndDate} />
-        )}
-        <ReviewRow label="Advance Start Date" value={form.startDate} />
-        <ReviewRow label="Advance End Date"   value={form.endDate} />
-        <ReviewRow label="Predefined Type" value={PREDEFINED_TYPE_LABELS[form.predefinedType] || '—'} />
-        <ReviewRow label="Term"            value={termMonths ? `${termMonths} month${termMonths !== 1 ? 's' : ''}` : '—'} />
-        <ReviewRow label="Rent"            value={`${form.currency} ${Number(form.rentAmount || 0).toLocaleString()}`} />
-        <ReviewRow label="Deposit"         value={form.securityDeposit ? `${form.currency} ${Number(form.securityDeposit).toLocaleString()}` : '—'} />
-        <ReviewRow label="Payment Type"    value={form.paymentType === 'partially' ? 'Partially' : 'Fully'} />
-        {form.paymentType === 'partially' && (
-          <>
-            <ReviewRow label="Partial Payment" value={`${form.currency} ${Number(form.partialPaymentPercent || 0).toLocaleString()}`} />
-            <ReviewRow label="Remaining Rent"  value={`${form.currency} ${breakdown.remainingRent.toLocaleString()} (${form.currency} ${breakdown.scheduleAmount.toLocaleString()} / cycle)`} />
-          </>
-        )}
-        <ReviewRow label="Billing Cycle"   value={`${formatBillingCycle(form.billingCycle)}, day ${form.billingDay}`} />
-        <ReviewRow label="Payment Due"     value={`${form.paymentDueDays} day${form.paymentDueDays !== 1 ? 's' : ''} after billing`} />
-        <ReviewRow label="Escalation"      value={form.escalationType ? `${form.escalationType} · ${form.escalationValue} · ${form.escalationFrequency}` : 'None'} />
-        <ReviewRow label="Clauses"         value={`${form.clauses.length} clause${form.clauses.length !== 1 ? 's' : ''}`} />
+      <div className="review-ra-cols">
+        <div className="review-ra-col">
+          <div className="review-ra-colhead">Lease &amp; Dates</div>
+          <ReviewRow label="Property"        value={form.propertyCode || form.propertyId} />
+          <ReviewRow label="Unit"            value={form.unitCode     || form.unitId} />
+          <ReviewRow label="Total Area"      value={unitArea != null ? `${unitArea.toLocaleString()} sqft` : '—'} />
+          <ReviewRow label="Tenant"          value={form.tenantCode   || form.tenantId} />
+          {form.rentalAgreement.contractStartDate && (
+            <ReviewRow label="Contract Start Date" value={form.rentalAgreement.contractStartDate} />
+          )}
+          {form.rentalAgreement.contractEndDate && (
+            <ReviewRow label="Contract End Date"   value={form.rentalAgreement.contractEndDate} />
+          )}
+          <ReviewRow label="Advance Start Date" value={form.startDate} />
+          <ReviewRow label="Advance End Date"   value={form.endDate} />
+          <ReviewRow label="Predefined Type" value={PREDEFINED_TYPE_LABELS[form.predefinedType] || '—'} />
+          <ReviewRow label="Term"            value={termMonths ? `${termMonths} month${termMonths !== 1 ? 's' : ''}` : '—'} />
+        </div>
+        <div className="review-ra-divider" />
+        <div className="review-ra-col">
+          <div className="review-ra-colhead">Financial &amp; Terms</div>
+          <ReviewRow label="Rent"            value={`${form.currency} ${formatFullAmount(form.rentAmount)}`} />
+          <ReviewRow label="Deposit"         value={form.securityDeposit ? `${form.currency} ${formatFullAmount(form.securityDeposit)}` : '—'} />
+          <ReviewRow label="Payment Type"    value={form.paymentType === 'partially' ? 'Partially' : 'Fully'} />
+          {form.paymentType === 'partially' && (
+            <>
+              <ReviewRow label="Partial Payment" value={`${form.currency} ${formatFullAmount(form.partialPaymentPercent)}`} />
+              <ReviewRow label="Remaining Rent"  value={`${form.currency} ${formatFullAmount(breakdown.remainingRent)} (${form.currency} ${formatFullAmount(breakdown.scheduleAmount)} / cycle)`} />
+            </>
+          )}
+          <ReviewRow label="Billing Cycle"   value={`${formatBillingCycle(form.billingCycle)}, day ${form.billingDay}`} />
+          <ReviewRow label="Payment Due"     value={`${form.paymentDueDays} day${form.paymentDueDays !== 1 ? 's' : ''} after billing`} />
+          <ReviewRow label="Escalation"      value={form.escalationType ? `${form.escalationType} · ${form.escalationValue} · ${form.escalationFrequency}` : 'None'} />
+          <ReviewRow label="Clauses"         value={`${form.clauses.length} clause${form.clauses.length !== 1 ? 's' : ''}`} />
+        </div>
       </div>
 
       <div className="review-subhead">Lease Charges</div>
@@ -103,7 +111,7 @@ export function ReviewSubmitStep({ form }: { form: FormState }) {
               <tr key={c.chargeTypeId}>
                 <td>{chargeTypeName(c.chargeTypeId)}</td>
                 <td>{renderChargeCalcBadge(c)}</td>
-                <td className="text-right">{form.currency} {Number(c.amount).toLocaleString()}</td>
+                <td className="text-right">{form.currency} {formatFullAmount(c.amount)}</td>
               </tr>
             ))}
           </tbody>

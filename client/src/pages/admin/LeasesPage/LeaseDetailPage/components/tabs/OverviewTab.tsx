@@ -1,7 +1,19 @@
 import { type LeaseDetail } from '../../../../../../store/api/leasesApi';
-import { formatCompactAmount } from '../../../../../../utils/formatCurrency';
+import { formatCompactAmount, formatFullAmount } from '../../../../../../utils/formatCurrency';
+import { PREDEFINED_TYPE_LABELS, calcPartialBreakdown } from '../../../CreateLeasePage/types';
 
 export function OverviewTab({ lease }: { lease: LeaseDetail }) {
+  const isPartially = lease.paymentType === 'partially';
+  const partialBreakdown = isPartially
+    ? calcPartialBreakdown(
+        lease.startDate,
+        lease.endDate,
+        lease.billingCycle,
+        lease.rentAmount,
+        lease.partialAmount ?? 0,
+      )
+    : null;
+
   return (
     <div className="tab-panel">
       <div className="info-grid">
@@ -21,6 +33,13 @@ export function OverviewTab({ lease }: { lease: LeaseDetail }) {
           )}
           <InfoRow label="Advance Start" value={new Date(lease.startDate).toLocaleDateString()} />
           <InfoRow label="Advance End"   value={new Date(lease.endDate).toLocaleDateString()} />
+          {lease.handoverDate && (
+            <InfoRow label="Handover Date" value={new Date(lease.handoverDate).toLocaleDateString()} />
+          )}
+          <InfoRow
+            label="Predefined Type"
+            value={lease.predefinedType ? (PREDEFINED_TYPE_LABELS[lease.predefinedType] || lease.predefinedType) : '—'}
+          />
           <InfoRow label="Term"          value={`${lease.leaseTermMonths} months`} />
           {lease.activatedAt && <InfoRow label="Activated"   value={new Date(lease.activatedAt).toLocaleString()} />}
           {lease.approvedAt  && <InfoRow label="Approved"    value={new Date(lease.approvedAt).toLocaleString()} />}
@@ -30,6 +49,19 @@ export function OverviewTab({ lease }: { lease: LeaseDetail }) {
           <InfoRow label="Billing Cycle" value={lease.billingCycle.replace(/_/g,' ')} />
           <InfoRow label="Billing Day"   value={`Day ${lease.billingDay} of month`} />
           <InfoRow label="Payment Due"   value={`${lease.paymentDueDays} days after invoice`} />
+          <InfoRow label="Payment Type"  value={isPartially ? 'Partially' : 'Fully'} />
+          {isPartially && partialBreakdown && (
+            <>
+              <InfoRow
+                label="Partial Payment"
+                value={`${lease.currency} ${formatFullAmount(lease.partialAmount)}`}
+              />
+              <InfoRow
+                label="Remaining Rent"
+                value={`${lease.currency} ${formatFullAmount(partialBreakdown.remainingRent)} (${lease.currency} ${formatFullAmount(partialBreakdown.scheduleAmount)} / cycle)`}
+              />
+            </>
+          )}
         </InfoCard>
 
         <InfoCard title="Security Deposit">

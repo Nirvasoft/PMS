@@ -32,6 +32,8 @@ export interface LeaseDetail extends LeaseListItem {
   billingCycle: string;
   billingDay: number;
   paymentDueDays: number;
+  paymentType?: 'fully' | 'partially' | string;
+  partialAmount?: number | null;
   securityDeposit: string;
   depositPaid: boolean;
   depositPaidAt: string | null;

@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { useCreateRenewalMutation, type LeaseDetail } from '../../../../../../store/api/leasesApi';
 import { useGetMyPropertyScopeQuery } from '../../../../../../store/api/propertiesApi';
 import { addDaysIso, calcEndDateFromStartAndCycle } from '../../../CreateLeasePage/types';
+import { formatFullAmount } from '../../../../../../utils/formatCurrency';
 import { Modal } from './SharedModal';
 
 export function RenewalModal({ leaseId, lease, onClose }: { leaseId: string; lease: LeaseDetail; onClose: () => void }) {
@@ -66,8 +67,8 @@ export function RenewalModal({ leaseId, lease, onClose }: { leaseId: string; lea
         </div>
         <div className="form-field"><label>New Start Date *</label><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
         <div className="form-field"><label>New End Date *</label><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
-        <div className="form-field"><label>New Rent (optional, current: {lease.currency} {Number(lease.rentAmount).toLocaleString()})</label><input type="number" value={rentAmount} onChange={(e) => setRent(e.target.value)} /></div>
-        <div className="form-field"><label>New Deposit (optional, current: {lease.currency} {Number(lease.securityDeposit).toLocaleString()})</label><input type="number" value={deposit} onChange={(e) => setDeposit(e.target.value)} /></div>
+        <div className="form-field"><label>New Rent (optional, current: {lease.currency} {formatFullAmount(lease.rentAmount)})</label><input type="number" value={rentAmount} onChange={(e) => setRent(e.target.value)} /></div>
+        <div className="form-field"><label>New Deposit (optional, current: {lease.currency} {formatFullAmount(lease.securityDeposit)})</label><input type="number" value={deposit} onChange={(e) => setDeposit(e.target.value)} /></div>
       </div>
       <div className="modal-footer">
         <button className="btn-ghost-sm" onClick={onClose}>Cancel</button>
