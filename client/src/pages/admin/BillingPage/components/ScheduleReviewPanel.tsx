@@ -8,7 +8,6 @@ import {
 import {
   useGetBillingScheduleReviewQuery,
   useSetBillingScheduleConfirmationMutation,
-  useGetChargeCategoriesQuery,
   type BillingScheduleReviewCategory,
   type BillingScheduleReviewRow,
 } from '../../../../store/api/billingApi';
@@ -39,15 +38,15 @@ interface Props {
   floorNumber?: number;
   billDate: string;
   search: string;
-  initialCategory?: string;
+  categoryFilter: string;
+  categoryLabel?: string;
 }
 
 /**
  * Review & Confirm: due schedules grouped by Charge Category. Staff check Unit, Tenant and
  * Amount, then Confirm — only Confirmed schedules are invoiced by Run Billing.
  */
-export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDate, search, initialCategory }: Props) {
-  const [categoryFilter, setCategoryFilter] = useState(initialCategory || '');
+export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDate, search, categoryFilter, categoryLabel }: Props) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -64,73 +63,6 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
   const { data, isFetching } = useGetBillingScheduleReviewQuery({ asOfDate: billDate, propertyId, currency, floorNumber });
   const [setConfirmation] = useSetBillingScheduleConfirmationMutation();
   const review = data?.data;
-
-  const { data: chargeCategoriesData } = useGetChargeCategoriesQuery(propertyId ? { propertyId } : undefined);
-
-  const reviewByCategoryKey = useMemo(() => {
-    const map = new Map<string, BillingScheduleReviewCategory>();
-    for (const g of review?.categories ?? []) {
-      map.set(g.categoryCode.trim().toLowerCase(), g);
-    }
-    return map;
-  }, [review]);
-
-  const categoryOptions = useMemo(() => {
-    const seen = new Set<string>();
-    const opts: Array<{
-      id: string;
-      label: string;
-      activeCount: number;
-      confirmedCount: number;
-      totalDue: number;
-    }> = [];
-
-    for (const c of chargeCategoriesData?.data ?? []) {
-      const key = c.code.trim().toLowerCase();
-      if (!c.isActive || seen.has(key)) continue;
-      seen.add(key);
-      const rev = reviewByCategoryKey.get(key);
-      const activeCount = rev?.activeCount ?? 0;
-      const confirmedCount = rev?.confirmedCount ?? 0;
-      opts.push({
-        id: c.code,
-        label: c.description?.trim() || c.code,
-        activeCount,
-        confirmedCount,
-        totalDue: activeCount + confirmedCount,
-      });
-    }
-
-    // Categories that only exist on due schedules (e.g. legacy codes) stay selectable too
-    for (const g of review?.categories ?? []) {
-      const key = g.categoryCode.trim().toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      opts.push({
-        id: g.categoryCode,
-        label: g.categoryName,
-        activeCount: g.activeCount,
-        confirmedCount: g.confirmedCount,
-        totalDue: g.activeCount + g.confirmedCount,
-      });
-    }
-
-    // Categories with pending schedules first, then confirmed due categories, then empty
-    return opts.sort((a, b) => {
-      const pa = a.activeCount > 0 ? 0 : a.totalDue > 0 ? 1 : 2;
-      const pb = b.activeCount > 0 ? 0 : b.totalDue > 0 ? 1 : 2;
-      return pa - pb || a.label.localeCompare(b.label);
-    });
-  }, [chargeCategoriesData, review, reviewByCategoryKey]);
-
-  // One category at a time — default to the top option, and keep a valid selection when options change
-  useEffect(() => {
-    if (categoryOptions.length === 0) return;
-    const key = categoryFilter.trim().toLowerCase();
-    if (!key || !categoryOptions.some((o) => o.id.trim().toLowerCase() === key)) {
-      setCategoryFilter(categoryOptions[0].id);
-    }
-  }, [categoryOptions, categoryFilter]);
 
   const categoryScoped = useMemo(() => {
     if (!categoryFilter) return [];
@@ -227,51 +159,12 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
 
   return (
     <div className="sched-review">
-      {/* Charge Category Quick Pills */}
-      {categoryOptions.length > 0 && (
-        <div className="sched-cat-pills" role="tablist" aria-label="Charge Categories">
-          {categoryOptions.map((opt) => {
-            const isActive = opt.id.trim().toLowerCase() === categoryFilter.trim().toLowerCase();
-            const isAllConfirmed = opt.activeCount === 0 && opt.confirmedCount > 0;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={`sched-cat-pill${isActive ? ' active' : ''}${opt.totalDue === 0 ? ' is-empty' : ''}`}
-                onClick={() => setCategoryFilter(opt.id)}
-              >
-                <span>{opt.label}</span>
-                {opt.activeCount > 0 ? (
-                  <span
-                    className="sched-cat-pill-badge sched-cat-pill-badge--pending"
-                    title={`${opt.activeCount} pending review`}
-                  >
-                    {opt.activeCount}
-                  </span>
-                ) : isAllConfirmed ? (
-                  <span
-                    className="sched-cat-pill-badge sched-cat-pill-badge--confirmed"
-                    title={`${opt.confirmedCount} confirmed`}
-                  >
-                    <CheckCircle2 size={11} />
-                  </span>
-                ) : (
-                  <span className="sched-cat-pill-badge sched-cat-pill-badge--zero">0</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {isFetching && !review ? (
         <div className="billing-empty">Loading…</div>
       ) : categories.length === 0 ? (
         <div className="billing-empty">
           No schedules due on or before {billDate}
-          {categoryFilter ? ` in "${categoryOptions.find((o) => o.id === categoryFilter)?.label || categoryFilter}"` : ''}
+          {categoryFilter ? ` in "${categoryLabel || categoryFilter}"` : ''}
           {currency ? ` (${currency})` : ''}.
         </div>
       ) : (

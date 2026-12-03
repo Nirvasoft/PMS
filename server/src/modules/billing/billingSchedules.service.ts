@@ -49,7 +49,12 @@ export class BillingSchedulesService {
     if (propertyId) where.propertyId = propertyId;
     if (unitId) where.unitId = unitId;
     if (floorNumber !== undefined) where.unit = { floorNumber };
-    if (status) where.status = status;
+    if (status) {
+      where.status = status;
+    } else {
+      // Keep draft lease-charge schedules hidden until their lease is activated
+      where.status = { not: 'draft' };
+    }
     if (currency) where.currency = currency;
     if (billingCycle) where.billingCycle = billingCycle;
     if (search?.trim()) {

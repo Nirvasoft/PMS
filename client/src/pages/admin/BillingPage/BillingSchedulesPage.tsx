@@ -6,6 +6,7 @@ import {
   useResumeScheduleMutation, useCancelScheduleMutation,
   useCreateBillingScheduleMutation, useUpdateScheduleMutation,
   useGetChargeTypesQuery, useGetCurrencyRatesQuery,
+  useGetChargeCategoriesQuery, useGetBillingScheduleReviewQuery,
 } from '../../../store/api/billingApi';
 import type { BillingSchedule } from '../../../store/api/billingApi';
 import { useGetDepartmentCentersQuery, useGetCostCentersQuery } from '../../../store/api/glApi';
@@ -13,12 +14,12 @@ import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQue
 import { useGetUnitsQuery } from '../../../store/api/unitsApi';
 import { useGetLeasesQuery } from '../../../store/api/leasesApi';
 import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
-import { CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight, CircleDot, Plus, Pencil, Search, Filter, ClipboardCheck, Info } from 'lucide-react';
+import { CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight, CircleDot, Plus, Search, Filter, ClipboardCheck } from 'lucide-react';
 import { format } from 'date-fns';
 import { useConfirm, useAlertDialog } from '../../../components/DialogProvider';
 import { useSelectedPropertyFilter, useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
-import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import ComboBox from '../../../components/ComboBox';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import { ScheduleReviewPanel } from './components/ScheduleReviewPanel';
@@ -64,10 +65,12 @@ export default function BillingSchedulesPage() {
   const initialCategory = searchParams.get('category') || undefined;
   const [activeView, setActiveView] = useState<'list' | 'review'>(initialView);
   const [reviewBillDate, setReviewBillDate] = useState(initialBillDate || todayIso());
+  const [reviewCategoryFilter, setReviewCategoryFilter] = useState(initialCategory || '');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [showFilters, setShowFilters] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('active');
+  const [statusFilter, setStatusFilter] = useState('');
+  const canWriteSchedules = usePermission('billing-schedules.write');
   const [currencyFilter, setCurrencyFilter] = useState<string>('');
   const [cycleFilter, setCycleFilter] = useState<string>('');
   const [floorFilter, setFloorFilter] = useState<string>('');
@@ -127,10 +130,89 @@ export default function BillingSchedulesPage() {
   const activeListCurrency = currencyFilter === 'ALL' ? undefined : (currencyFilter || listBaseCurrencyCode);
   const activeListFloorNumber = floorFilter !== '' ? Number(floorFilter) : undefined;
 
+  const { data: reviewChargeCategoriesData } = useGetChargeCategoriesQuery(
+    selectedProperty ? { propertyId: selectedProperty } : undefined,
+    { skip: activeView !== 'review' },
+  );
+  const { data: reviewSummaryData } = useGetBillingScheduleReviewQuery(
+    { asOfDate: reviewBillDate, propertyId: selectedProperty || undefined, currency: activeListCurrency, floorNumber: activeListFloorNumber },
+    { skip: activeView !== 'review' },
+  );
+
+  const reviewCategoryOptions = useMemo(() => {
+    const revByKey = new Map<string, { activeCount: number; confirmedCount: number; categoryCode: string; categoryName: string }>();
+    for (const g of reviewSummaryData?.data?.categories ?? []) {
+      revByKey.set(g.categoryCode.trim().toLowerCase(), g);
+    }
+
+    const seen = new Set<string>();
+    const list: Array<{ id: string; label: string; activeCount: number; confirmedCount: number; totalDue: number }> = [];
+
+    for (const c of reviewChargeCategoriesData?.data ?? []) {
+      const key = c.code.trim().toLowerCase();
+      if (!c.isActive || seen.has(key)) continue;
+      seen.add(key);
+      const rev = revByKey.get(key);
+      const activeCount = rev?.activeCount ?? 0;
+      const confirmedCount = rev?.confirmedCount ?? 0;
+      list.push({
+        id: c.code,
+        label: c.description?.trim() || c.code,
+        activeCount,
+        confirmedCount,
+        totalDue: activeCount + confirmedCount,
+      });
+    }
+
+    for (const g of reviewSummaryData?.data?.categories ?? []) {
+      const key = g.categoryCode.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push({
+        id: g.categoryCode,
+        label: g.categoryName,
+        activeCount: g.activeCount,
+        confirmedCount: g.confirmedCount,
+        totalDue: g.activeCount + g.confirmedCount,
+      });
+    }
+
+    return list
+      .sort((a, b) => {
+        const pa = a.activeCount > 0 ? 0 : a.totalDue > 0 ? 1 : 2;
+        const pb = b.activeCount > 0 ? 0 : b.totalDue > 0 ? 1 : 2;
+        return pa - pb || a.label.localeCompare(b.label);
+      })
+      .map((o) => ({
+        id: o.id,
+        label: o.label,
+        sublabel:
+          o.activeCount > 0 && o.confirmedCount > 0
+            ? `${o.activeCount} pending · ${o.confirmedCount} confirmed`
+            : o.activeCount > 0
+              ? `${o.activeCount} pending`
+              : o.confirmedCount > 0
+                ? `${o.confirmedCount} confirmed`
+                : '0 due',
+      }));
+  }, [reviewChargeCategoriesData, reviewSummaryData]);
+
+  useEffect(() => {
+    if (activeView !== 'review' || reviewCategoryOptions.length === 0) return;
+    const key = reviewCategoryFilter.trim().toLowerCase();
+    if (!key || !reviewCategoryOptions.some((o) => o.id.trim().toLowerCase() === key)) {
+      setReviewCategoryFilter(reviewCategoryOptions[0].id);
+    }
+  }, [activeView, reviewCategoryOptions, reviewCategoryFilter]);
+
+  const activeReviewCategoryLabel =
+    reviewCategoryOptions.find((o) => o.id.trim().toLowerCase() === reviewCategoryFilter.trim().toLowerCase())?.label ||
+    reviewCategoryFilter;
+
   const hasActiveFilters = Boolean(
     floorFilter !== '' ||
     (currencyFilter && currencyFilter !== listBaseCurrencyCode) ||
-    (activeView === 'list' && (statusFilter !== 'active' || Boolean(cycleFilter)))
+    (activeView === 'list' && (Boolean(statusFilter) || Boolean(cycleFilter)))
   );
 
   // Debounce the search box so typing doesn't fire a request per keystroke.
@@ -556,20 +638,6 @@ export default function BillingSchedulesPage() {
             <Filter size={14} /> Filters{hasActiveFilters ? ' •' : ''}
           </button>
         </div>
-
-        {activeView === 'review' && (
-          <div className="billing-filters-actions">
-            <div className="sched-review-info-wrap">
-              <button type="button" className="sched-review-info-btn" aria-label="How Review & Confirm works">
-                <Info size={14} /> Guide
-              </button>
-              <div className="sched-review-info-popover" role="tooltip">
-                Check Unit, Tenant, and Amount for schedules due on or before the Bill Date, then confirm. Run Billing
-                invoices Confirmed schedules only; after billing they return to Active with the next billing date.
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       {showFilters && (
@@ -620,6 +688,20 @@ export default function BillingSchedulesPage() {
             </>
           )}
 
+          {activeView === 'review' && reviewCategoryOptions.length > 0 && (
+            <div className="billing-filter-combobox" title="Charge Category">
+              <ComboBox
+                id="review-charge-category"
+                value={reviewCategoryFilter}
+                onChange={(v) => { if (v) setReviewCategoryFilter(v); }}
+                options={reviewCategoryOptions}
+                placeholder="Charge Category"
+                emptyText="No charge categories"
+                clearable={false}
+              />
+            </div>
+          )}
+
           <select
             className="filter-select"
             value={floorFilter}
@@ -641,8 +723,10 @@ export default function BillingSchedulesPage() {
               setCurrencyFilter(listBaseCurrencyCode);
               setFloorFilter('');
               if (activeView === 'list') {
-                setStatusFilter('active');
+                setStatusFilter('');
                 setCycleFilter('');
+              } else if (reviewCategoryOptions.length > 0) {
+                setReviewCategoryFilter(reviewCategoryOptions[0].id);
               }
               setPage(1);
             }}
@@ -659,7 +743,8 @@ export default function BillingSchedulesPage() {
           floorNumber={activeListFloorNumber}
           billDate={reviewBillDate}
           search={debouncedSearch}
-          initialCategory={initialCategory}
+          categoryFilter={reviewCategoryFilter}
+          categoryLabel={activeReviewCategoryLabel}
         />
       ) : (
       <div className="billing-table-wrap">
@@ -691,11 +776,30 @@ export default function BillingSchedulesPage() {
               </tr>
             ) : (
               schedules.map(s => {
+                const canEditSchedule = canWriteSchedules && ['active', 'confirmed', 'paused'].includes(s.status);
                 return (
                   <tr key={s.id}>
                     <td>
                       <div className="cell-primary" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span>{s.chargeType.name}</span>
+                        {canEditSchedule ? (
+                          <span
+                            className="user-name-link"
+                            role="button"
+                            tabIndex={0}
+                            title="Edit schedule"
+                            onClick={() => openEdit(s)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                openEdit(s);
+                              }
+                            }}
+                          >
+                            {s.chargeType.name}
+                          </span>
+                        ) : (
+                          <span>{s.chargeType.name}</span>
+                        )}
                         {s.isTemporary && (
                           <span
                             style={{
@@ -712,9 +816,6 @@ export default function BillingSchedulesPage() {
                           </span>
                         )}
                       </div>
-                      {s.description && s.description.trim() !== s.chargeType.name && (
-                        <div className="cell-secondary">{s.description}</div>
-                      )}
                     </td>
                     <td>
                       <div className="cell-primary">{getTenantName(s)}</div>
@@ -783,11 +884,6 @@ export default function BillingSchedulesPage() {
                     <td className="text-center">
                       <PermissionGuard permission="billing-schedules.write">
                         <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
-                          {['active', 'confirmed', 'paused'].includes(s.status) && (
-                            <button className="action-btn" onClick={() => openEdit(s)} title="Edit schedule">
-                              <Pencil size={13} />
-                            </button>
-                          )}
                           {['active', 'confirmed'].includes(s.status) && (
                             <button className="action-btn" onClick={() => handleAction(s.id, 'pause')} title="Pause schedule">
                               <Pause size={13} />
