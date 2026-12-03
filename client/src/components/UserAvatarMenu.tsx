@@ -1,17 +1,21 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Moon, Sun, Languages, ChevronDown, LogOut } from 'lucide-react';
+import { User, Moon, Sun, Languages, ChevronDown, LogOut, PanelTop, PanelLeft } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../store';
 import { toggleTheme } from '../store/slices/themeSlice';
 import { useLanguage } from '../i18n/LanguageProvider';
 import type { SupportedLang } from '../i18n/dictionary';
 import './UserAvatarMenu.css';
 
+export type NavLayoutMode = 'sidebar' | 'horizontal';
+
 interface UserAvatarMenuProps {
   displayName: string;
   email?: string;
   avatarUrl?: string | null;
   canViewProfile?: boolean;
+  navLayout?: NavLayoutMode;
+  onChangeNavLayout?: (mode: NavLayoutMode) => void;
   onLogout: () => void;
 }
 
@@ -42,6 +46,8 @@ export default function UserAvatarMenu({
   email,
   avatarUrl,
   canViewProfile = true,
+  navLayout,
+  onChangeNavLayout,
   onLogout,
 }: UserAvatarMenuProps) {
   const navigate = useNavigate();
@@ -111,6 +117,34 @@ export default function UserAvatarMenu({
             </span>
             <span>{mode === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
           </button>
+
+          {/* Navigation Layout select row (Sidebar / Horizontal) */}
+          {onChangeNavLayout && navLayout && (
+            <div className="uam-select-row">
+              <span className="uam-item-icon">
+                {navLayout === 'horizontal' ? (
+                  <PanelTop size={18} strokeWidth={1.75} />
+                ) : (
+                  <PanelLeft size={18} strokeWidth={1.75} />
+                )}
+              </span>
+              <div className="uam-select-wrap">
+                <select
+                  className="uam-select"
+                  value={navLayout}
+                  aria-label="Menu Layout"
+                  onChange={(e) => {
+                    onChangeNavLayout(e.target.value as NavLayoutMode);
+                    setOpen(false);
+                  }}
+                >
+                  <option value="sidebar">Sidebar Menu</option>
+                  <option value="horizontal">Horizontal Menu</option>
+                </select>
+                <ChevronDown size={15} className="uam-select-chevron" aria-hidden="true" />
+              </div>
+            </div>
+          )}
 
           {/* Language select row */}
           <div className="uam-select-row" data-no-translate="true">

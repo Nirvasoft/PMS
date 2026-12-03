@@ -23,7 +23,8 @@ import toast from 'react-hot-toast';
 import NotificationBell from '../../components/notifications/NotificationBell';
 import AiAssistantButton from '../../components/AiAssistantDrawer';
 import GlobalSearch from '../../components/GlobalSearch';
-import UserAvatarMenu from '../../components/UserAvatarMenu';
+import UserAvatarMenu, { type NavLayoutMode } from '../../components/UserAvatarMenu';
+import HorizontalNavbar from '../../components/HorizontalNavbar';
 import { isAdminRole } from '../../utils/permissions';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import ExpiringDocumentsWidget from '../../components/widgets/ExpiringDocumentsWidget';
@@ -184,6 +185,17 @@ export default function DashboardLayout() {
   const [logout] = useLogoutMutation();
   useRealtimeNotifications(); // Real-time WS notifications
 
+  // ── Navigation Layout Mode (Sidebar vs Horizontal Top Nav) ──
+  const [navLayout, setNavLayout] = useState<NavLayoutMode>(() => {
+    const saved = localStorage.getItem('nav-layout-mode');
+    return saved === 'horizontal' ? 'horizontal' : 'sidebar';
+  });
+
+  const handleChangeNavLayout = useCallback((next: NavLayoutMode) => {
+    setNavLayout(next);
+    localStorage.setItem('nav-layout-mode', next);
+  }, []);
+
   // ── Sidebar Collapse State ──
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     const saved = localStorage.getItem('sidebar-collapsed');
@@ -204,8 +216,59 @@ export default function DashboardLayout() {
     navigate('/login');
   };
 
+  // Shared active property selection values (used by both Sidebar and HorizontalNavbar)
+  const hasMultipleProperties = properties.length > 1;
+  const validSelectedId =
+    selectedPropertyId &&
+    selectedPropertyId !== ALL_PROPERTIES &&
+    properties.some((p: any) => p.id === selectedPropertyId)
+      ? selectedPropertyId
+      : null;
+  const validUrlPropertyId =
+    urlPropertyId && properties.some((p: any) => p.id === urlPropertyId)
+      ? urlPropertyId
+      : null;
+  const currentPropertyValue =
+    selectedPropertyId === ALL_PROPERTIES && hasMultipleProperties && !hideAllPropertiesOption
+      ? ALL_PROPERTIES
+      : (validSelectedId || validUrlPropertyId || properties[0]?.id || '');
+  const currentPropertyLabel =
+    currentPropertyValue === ALL_PROPERTIES
+      ? 'All Properties'
+      : properties.find((p: any) => p.id === currentPropertyValue)?.name || properties[0]?.name || 'Property';
+
+  const topRightControls = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <GlobalSearch />
+      <AiAssistantButton />
+      <NotificationBell />
+      <UserAvatarMenu
+        displayName={sidebarDisplayName}
+        email={user?.email}
+        avatarUrl={sidebarAvatarUrl}
+        canViewProfile={
+          isAdminRole(user?.roles ?? []) ||
+          Boolean(user?.permissions?.includes('settings-profile.read'))
+        }
+        navLayout={navLayout}
+        onChangeNavLayout={handleChangeNavLayout}
+        onLogout={handleLogout}
+      />
+    </div>
+  );
+
   return (
-    <div className="app-layout">
+    <div className={`app-layout${navLayout === 'horizontal' ? ' app-layout--horizontal' : ''}`}>
+      {navLayout === 'horizontal' ? (
+        <HorizontalNavbar
+          properties={properties}
+          currentPropertyValue={currentPropertyValue}
+          currentPropertyLabel={currentPropertyLabel}
+          hideAllPropertiesOption={hideAllPropertiesOption}
+          onSelectProperty={(val) => dispatch(setSelectedProperty(val))}
+          rightSlot={topRightControls}
+        />
+      ) : (
       <aside
         className={`sidebar${isCollapsed ? ' sidebar--collapsed' : ''}`}
         style={isCollapsed ? { width: SIDEBAR_COLLAPSED_WIDTH } : undefined}
@@ -234,52 +297,33 @@ export default function DashboardLayout() {
         </div>
 
         {/* Property Selector */}
-        {properties.length > 0 && (() => {
-          const hasMultipleProperties = properties.length > 1;
-          const validSelectedId =
-            selectedPropertyId &&
-            selectedPropertyId !== ALL_PROPERTIES &&
-            properties.some((p: any) => p.id === selectedPropertyId)
-              ? selectedPropertyId
-              : null;
-          const validUrlPropertyId =
-            urlPropertyId && properties.some((p: any) => p.id === urlPropertyId)
-              ? urlPropertyId
-              : null;
-          const currentPropertyValue = selectedPropertyId === ALL_PROPERTIES && hasMultipleProperties && !hideAllPropertiesOption
-            ? ALL_PROPERTIES
-            : (validSelectedId || validUrlPropertyId || properties[0]?.id || '');
-          const currentPropertyLabel = currentPropertyValue === ALL_PROPERTIES
-            ? 'All Properties'
-            : properties.find((p: any) => p.id === currentPropertyValue)?.name || properties[0]?.name || 'Property';
-          return (
-            <div className={`sidebar-property-selector${isCollapsed ? ' sidebar-property-selector--collapsed' : ''}`}>
-              {!isCollapsed && <label htmlFor="sidebar-prop-select">Active Property</label>}
-              {isCollapsed ? (
-                <div className="sidebar-property-icon" title={currentPropertyLabel}>
-                  <Home size={16} />
-                </div>
-              ) : hasMultipleProperties ? (
-                <select
-                  id="sidebar-prop-select"
-                  value={currentPropertyValue}
-                  onChange={(e) => dispatch(setSelectedProperty(e.target.value))}
-                  className="sidebar-property-dropdown"
-                >
-                  {!hideAllPropertiesOption && <option value={ALL_PROPERTIES}>All Properties</option>}
-                  {properties.map((p: any) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-              ) : (
-                <div className="sidebar-property-static" title={currentPropertyLabel}>
-                  <Home size={16} />
-                  <span>{currentPropertyLabel}</span>
-                </div>
-              )}
-            </div>
-          );
-        })()}
+        {properties.length > 0 && (
+          <div className={`sidebar-property-selector${isCollapsed ? ' sidebar-property-selector--collapsed' : ''}`}>
+            {!isCollapsed && <label htmlFor="sidebar-prop-select">Active Property</label>}
+            {isCollapsed ? (
+              <div className="sidebar-property-icon" title={currentPropertyLabel}>
+                <Home size={16} />
+              </div>
+            ) : hasMultipleProperties ? (
+              <select
+                id="sidebar-prop-select"
+                value={currentPropertyValue}
+                onChange={(e) => dispatch(setSelectedProperty(e.target.value))}
+                className="sidebar-property-dropdown"
+              >
+                {!hideAllPropertiesOption && <option value={ALL_PROPERTIES}>All Properties</option>}
+                {properties.map((p: any) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            ) : (
+              <div className="sidebar-property-static" title={currentPropertyLabel}>
+                <Home size={16} />
+                <span>{currentPropertyLabel}</span>
+              </div>
+            )}
+          </div>
+        )}
 
         <nav className={`sidebar-nav${isCollapsed ? ' sidebar-nav--collapsed' : ''}`}>
           <PermissionGuard hideWhenDenied permission="dashboard.view">
@@ -1150,26 +1194,15 @@ export default function DashboardLayout() {
           </PermissionGuard>
         </nav>
       </aside>
+      )}
 
       <main className="main-content">
-        <div className="top-bar">
-          <div />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <GlobalSearch />
-            <AiAssistantButton />
-            <NotificationBell />
-            <UserAvatarMenu
-              displayName={sidebarDisplayName}
-              email={user?.email}
-              avatarUrl={sidebarAvatarUrl}
-              canViewProfile={
-                isAdminRole(user?.roles ?? []) ||
-                Boolean(user?.permissions?.includes('settings-profile.read'))
-              }
-              onLogout={handleLogout}
-            />
+        {navLayout === 'sidebar' && (
+          <div className="top-bar">
+            <div />
+            {topRightControls}
           </div>
-        </div>
+        )}
         <DashboardErrorBoundary key={location.pathname}>
           <Suspense
             fallback={
