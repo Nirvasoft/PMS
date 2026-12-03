@@ -17,6 +17,7 @@ export function TerminateModal({ leaseId, currency, onClose }: {
   const [overrideAmount, setOverrideAmount] = useState('');
   const [penaltyAdjustReason, setPenaltyAdjustReason] = useState('');
   const [showScheduleConfirm, setShowScheduleConfirm] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const { data: previewRes, isFetching: previewLoading } = useGetTerminationPreviewQuery(
     { id: leaseId, terminationDate },
@@ -66,18 +67,24 @@ export function TerminateModal({ leaseId, currency, onClose }: {
   };
 
   const handleConfirmTerminate = () => {
-    if (!terminationDate || !reason.trim()) {
-      toast.error('Termination date and reason are required');
-      return;
+    const errs: Record<string, string> = {};
+    if (!terminationDate) {
+      errs.terminationDate = 'Termination date is required';
+    }
+    if (!reason.trim()) {
+      errs.reason = 'Reason is required';
     }
     if (!waivePenalty && trimmedOverride !== '' && (!Number.isFinite(parsedOverride) || parsedOverride < 0)) {
-      toast.error('Penalty amount must be 0 or greater');
-      return;
+      errs.overrideAmount = 'Penalty amount must be 0 or greater';
     }
     if (needsAdjustReason && !penaltyAdjustReason.trim()) {
-      toast.error('Reason is required when waiving or changing the penalty');
+      errs.penaltyAdjustReason = 'Reason is required when waiving or changing the penalty';
+    }
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
       return;
     }
+    setFieldErrors({});
     setShowScheduleConfirm(true);
   };
 
@@ -101,11 +108,30 @@ export function TerminateModal({ leaseId, currency, onClose }: {
       <div className="modal-body">
         <div className="form-field">
           <label>Termination Date *</label>
-          <input type="date" value={terminationDate} onChange={(e) => setTermDate(e.target.value)} />
+          <input
+            type="date"
+            className={fieldErrors.terminationDate ? 'input-error' : ''}
+            value={terminationDate}
+            onChange={(e) => {
+              setTermDate(e.target.value);
+              if (fieldErrors.terminationDate) setFieldErrors((p) => ({ ...p, terminationDate: '' }));
+            }}
+          />
+          {fieldErrors.terminationDate && <span className="field-error-text">{fieldErrors.terminationDate}</span>}
         </div>
         <div className="form-field">
           <label>Reason *</label>
-          <textarea rows={3} placeholder="Reason for termination…" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <textarea
+            rows={3}
+            className={fieldErrors.reason ? 'input-error' : ''}
+            placeholder="Reason for termination…"
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value);
+              if (fieldErrors.reason) setFieldErrors((p) => ({ ...p, reason: '' }));
+            }}
+          />
+          {fieldErrors.reason && <span className="field-error-text">{fieldErrors.reason}</span>}
         </div>
 
         {isEarly && (
@@ -151,10 +177,15 @@ export function TerminateModal({ leaseId, currency, onClose }: {
                   type="number"
                   min={0}
                   step="0.01"
+                  className={fieldErrors.overrideAmount ? 'input-error' : ''}
                   placeholder={`Default: ${formatFullAmount(calculatedPenalty)}`}
                   value={overrideAmount}
-                  onChange={(e) => setOverrideAmount(e.target.value)}
+                  onChange={(e) => {
+                    setOverrideAmount(e.target.value);
+                    if (fieldErrors.overrideAmount) setFieldErrors((p) => ({ ...p, overrideAmount: '' }));
+                  }}
                 />
+                {fieldErrors.overrideAmount && <span className="field-error-text">{fieldErrors.overrideAmount}</span>}
               </div>
             )}
 
@@ -163,10 +194,15 @@ export function TerminateModal({ leaseId, currency, onClose }: {
                 <label>Penalty Adjustment Reason *</label>
                 <input
                   type="text"
+                  className={fieldErrors.penaltyAdjustReason ? 'input-error' : ''}
                   placeholder={waivePenalty ? 'Reason for waiving penalty…' : 'Reason for changing penalty amount…'}
                   value={penaltyAdjustReason}
-                  onChange={(e) => setPenaltyAdjustReason(e.target.value)}
+                  onChange={(e) => {
+                    setPenaltyAdjustReason(e.target.value);
+                    if (fieldErrors.penaltyAdjustReason) setFieldErrors((p) => ({ ...p, penaltyAdjustReason: '' }));
+                  }}
                 />
+                {fieldErrors.penaltyAdjustReason && <span className="field-error-text">{fieldErrors.penaltyAdjustReason}</span>}
               </div>
             )}
           </div>
