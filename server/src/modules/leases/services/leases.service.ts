@@ -59,6 +59,7 @@ export class LeasesService {
           id: true, leaseNumber: true, status: true,
           startDate: true, endDate: true, leaseTermMonths: true,
           rentAmount: true, currency: true, billingCycle: true, securityDeposit: true,
+          paymentType: true,
           esignStatus: true, createdAt: true,
           unit:     { select: { id: true, unitNumber: true, unitType: true, areaSqft: true, floorNumber: true, floorLabel: true, status: true, shopProfile: { select: { brandName: true } } } },
           property: { select: { id: true, name: true, addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true } },

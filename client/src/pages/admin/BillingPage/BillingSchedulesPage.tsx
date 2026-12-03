@@ -318,6 +318,31 @@ export default function BillingSchedulesPage() {
     return code === 'RENT' || cat === 'rent' || name === 'rent' || name === 'base rent';
   };
 
+  const isPartialLease = (lease?: { paymentType?: string | null } | null) =>
+    (lease?.paymentType || '').trim().toLowerCase() === 'partially';
+
+  const isPartialRentSchedule = (
+    lease?: { paymentType?: string | null } | null,
+    description?: string | null,
+  ) =>
+    isPartialLease(lease) || (description || '').toLowerCase().includes('remaining balance');
+
+  const resolveScheduleQty = (
+    chargeType?: { code?: string; category?: string; name?: string } | null,
+    lease?: { leaseTermMonths?: number | null; paymentType?: string | null } | null,
+    savedQuantity?: string | number | null,
+    description?: string | null,
+  ) => {
+    const saved = Number(savedQuantity);
+    if (!isBaseRentCharge(chargeType)) {
+      return saved > 0 ? saved : 1;
+    }
+    if (isPartialRentSchedule(lease, description)) {
+      return saved > 0 ? saved : 1;
+    }
+    return saved > 1 ? saved : (lease?.leaseTermMonths || (saved > 0 ? saved : 1));
+  };
+
   const quantitySyncedRef = useRef(false);
   useEffect(() => {
     if (!showForm) { quantitySyncedRef.current = false; return; }
@@ -332,7 +357,8 @@ export default function BillingSchedulesPage() {
     const lease = leases.find((l) => l.id === form.leaseId);
     if (!lease) return; // not loaded yet (or the lease is no longer active)
     quantitySyncedRef.current = true;
-    setForm((f) => ({ ...f, quantity: lease.leaseTermMonths }));
+    const nextQty = resolveScheduleQty(ct, lease, selectedSchedule?.quantity, selectedSchedule?.description);
+    setForm((f) => ({ ...f, quantity: nextQty }));
   }, [showForm, editId, form.leaseId, form.chargeTypeId, leases, chargeTypes, selectedSchedule]);
 
   const handleAction = async (id: string, action: 'pause' | 'resume' | 'cancel') => {
@@ -360,11 +386,7 @@ export default function BillingSchedulesPage() {
     setEditId(s.id);
     setSelectedSchedule(s);
     setFloorId('');
-    const isRent = isBaseRentCharge(s.chargeType);
-    const savedQty = Number(s.quantity);
-    const effectiveQty = isRent
-      ? (savedQty > 1 ? savedQty : (s.lease?.leaseTermMonths || savedQty || 1))
-      : (savedQty > 0 ? savedQty : 1);
+    const effectiveQty = resolveScheduleQty(s.chargeType, s.lease, s.quantity, s.description);
     quantitySyncedRef.current = true;
     setForm({
       chargeTypeId: s.chargeType.id,
@@ -713,9 +735,7 @@ export default function BillingSchedulesPage() {
                     </td>
                     <td className="text-center">
                       <span style={{ fontWeight: 600, fontSize: 13 }}>
-                        {isBaseRentCharge(s.chargeType)
-                          ? (Number(s.quantity) > 1 ? Number(s.quantity) : (s.lease?.leaseTermMonths ?? Number(s.quantity) ?? 1))
-                          : (Number(s.quantity) > 0 ? Number(s.quantity) : 1)}
+                        {resolveScheduleQty(s.chargeType, s.lease, s.quantity, s.description)}
                       </span>
                     </td>
                     <td className="text-right">
@@ -1031,7 +1051,9 @@ export default function BillingSchedulesPage() {
                             leaseId: lease?.id || '',
                             tenantId: lease?.tenant.id || '',
                             unitId,
-                            quantity: isBaseRentCharge(currentCt) ? (lease?.leaseTermMonths ?? form.quantity) : 1,
+                            quantity: isBaseRentCharge(currentCt)
+                              ? (isPartialLease(lease) ? 1 : (lease?.leaseTermMonths ?? form.quantity))
+                              : 1,
                           });
                           if (lease?.unit?.id) setFloorId(deriveFloorId(lease.unit.id));
                         }}
@@ -1048,8 +1070,9 @@ export default function BillingSchedulesPage() {
                         const nextCtId = e.target.value;
                         const nextCt = chargeTypes.find(ct => ct.id === nextCtId);
                         const lease = leases.find(l => l.id === form.leaseId);
+                        const targetLease = lease ?? selectedSchedule?.lease;
                         const nextQty = isBaseRentCharge(nextCt)
-                          ? (lease?.leaseTermMonths ?? selectedSchedule?.lease?.leaseTermMonths ?? 1)
+                          ? (isPartialLease(targetLease) ? 1 : (targetLease?.leaseTermMonths ?? 1))
                           : 1;
                         setForm({ ...form, chargeTypeId: nextCtId, quantity: nextQty });
                       }}

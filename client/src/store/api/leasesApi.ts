@@ -17,6 +17,7 @@ export interface LeaseListItem {
   leaseTermMonths: number;
   rentAmount: string;
   currency: string;
+  paymentType?: 'fully' | 'partially' | string;
   esignStatus: string;
   daysUntilExpiry: number;
   paymentDueDays?: number | null;

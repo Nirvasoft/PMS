@@ -144,7 +144,7 @@ export interface BillingSchedule {
   unit: { id: string; unitNumber: string; floorNumber?: number | null; floorLabel?: string | null } | null;
   property: { id: string; name: string };
   leaseId: string | null;
-  lease: { id: string; leaseNumber: string; leaseTermMonths?: number | null } | null;
+  lease: { id: string; leaseNumber: string; leaseTermMonths?: number | null; paymentType?: string | null } | null;
 }
 
 export interface BillingScheduleReviewRow {
