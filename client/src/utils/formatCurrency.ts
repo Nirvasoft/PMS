@@ -7,7 +7,7 @@
 const BILLION = 1_000_000_000;
 
 function toBillionSuffix(val: number): string {
-  return `${(val / BILLION).toFixed(2).replace(/\.?0+$/, '')}B`;
+  return `${(val / BILLION).toFixed(2)}B`;
 }
 
 export function formatFullAmount(
@@ -15,7 +15,7 @@ export function formatFullAmount(
   options: { minDecimals?: number; maxDecimals?: number } = {},
 ): string {
   const num = Number(amount) || 0;
-  const { minDecimals = 0, maxDecimals = 2 } = options;
+  const { minDecimals = 2, maxDecimals = 2 } = options;
   return new Intl.NumberFormat('en-US', {
     minimumFractionDigits: minDecimals,
     maximumFractionDigits: maxDecimals,
@@ -69,7 +69,8 @@ export function formatCurrency(
       style: 'currency',
       currency: curr,
       currencyDisplay: display === 'code' ? 'code' : 'symbol',
-      maximumFractionDigits: curr === 'MMK' ? 0 : 2,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(num);
   } catch {
     return `${curr} ${formatFullAmount(num)}`;
@@ -88,7 +89,8 @@ export function formatFullCurrency(
       style: 'currency',
       currency: curr,
       currencyDisplay: display === 'code' ? 'code' : 'symbol',
-      maximumFractionDigits: curr === 'MMK' ? 0 : 2,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(num);
   } catch {
     return `${curr} ${formatFullAmount(num)}`;

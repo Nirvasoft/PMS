@@ -11,6 +11,7 @@ import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useAppSelector } from '../../../store';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
+import { formatFullAmount } from '../../../utils/formatCurrency';
 import './BillingPage.css';
 
 export default function MeterRecordsPage() {
@@ -269,7 +270,7 @@ export default function MeterRecordsPage() {
                       <td>{r.meterType}</td>
                       <td><span className="cell-mono">{r.meterNo}</span></td>
                       <td style={{ textTransform: 'capitalize' }}>{r.category}</td>
-                      <td className="text-right">{r.rate.toLocaleString()}</td>
+                      <td className="text-right">{formatFullAmount(r.rate)}</td>
                       <td className="text-right">{r.startUnit.toLocaleString()}</td>
                       <td className="text-right">{r.endUnit.toLocaleString()}</td>
                       <td className="text-right">{r.quantity.toLocaleString()}</td>
