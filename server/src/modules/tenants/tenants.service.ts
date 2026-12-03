@@ -86,33 +86,42 @@ export class TenantsService {
     if (kycStatus)                     where.kycStatus = kycStatus;
     if (isBlacklisted !== undefined)   where.isBlacklisted = isBlacklisted;
     if (tags?.length)                  where.tags = { hasSome: tags };
+    const andConditions: Record<string, unknown>[] = [];
+
     // Show tenants whose home property matches OR who have a lease at that property.
     // The home-property check covers newly created tenants (no leases yet).
     // The lease check covers existing tenants created before this field was added.
     if (propertyId) {
-      where.OR = [
-        { propertyId },
-        { leases: { some: { propertyId, deletedAt: null } } },
-      ];
+      andConditions.push({
+        OR: [
+          { propertyId },
+          { leases: { some: { propertyId, deletedAt: null } } },
+        ],
+      });
     }
-    if (search) {
-      // When propertyId is also active, combine both filters without overwriting OR
-      const searchOr = [
-        { code:        { contains: search, mode: 'insensitive' } },
-        { firstName:   { contains: search, mode: 'insensitive' } },
-        { lastName:    { contains: search, mode: 'insensitive' } },
-        { companyName: { contains: search, mode: 'insensitive' } },
-        { email:       { contains: search, mode: 'insensitive' } },
-        { mobile:      { contains: search, mode: 'insensitive' } },
-        { idNumber:    { contains: search, mode: 'insensitive' } },
-      ];
-      if (propertyId) {
-        // Must match the property filter AND the search
-        where.AND = [{ OR: where.OR }, { OR: searchOr }];
-        delete where.OR;
-      } else {
-        where.OR = searchOr;
+
+    const trimmedSearch = typeof search === 'string' ? search.trim() : '';
+    if (trimmedSearch) {
+      // Split on whitespace so multi-word queries (e.g. "First Last", extra spaces,
+      // or "Name 09...") match when every token appears in any searchable field.
+      const tokens = trimmedSearch.split(/\s+/).filter(Boolean);
+      for (const token of tokens) {
+        andConditions.push({
+          OR: [
+            { code:        { contains: token, mode: 'insensitive' } },
+            { firstName:   { contains: token, mode: 'insensitive' } },
+            { lastName:    { contains: token, mode: 'insensitive' } },
+            { companyName: { contains: token, mode: 'insensitive' } },
+            { email:       { contains: token, mode: 'insensitive' } },
+            { mobile:      { contains: token, mode: 'insensitive' } },
+            { idNumber:    { contains: token, mode: 'insensitive' } },
+          ],
+        });
       }
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     // Scope the "active leases" count to the selected property when one is active

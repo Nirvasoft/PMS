@@ -49,7 +49,7 @@ export default function TenantListPage() {
   useEffect(() => { setPage(1); }, [propertyId, pageSize, search, tenantType, kycStatus, showBlacklisted]);
 
   const { data, isLoading } = useGetTenantsQuery({
-    search: search || undefined,
+    search: search.trim() || undefined,
     tenantType: tenantType || undefined,
     kycStatus: kycStatus || undefined,
     isBlacklisted: showBlacklisted,
@@ -75,7 +75,7 @@ export default function TenantListPage() {
   const tenants = data?.data || [];
   const meta = data?.meta;
   const hasActiveFilters = !!(tenantType || kycStatus || showBlacklisted !== undefined);
-  const hasFilters = !!(search || hasActiveFilters);
+  const hasFilters = !!(search.trim() || hasActiveFilters);
 
   const handleDelete = async (t: TenantListItem, e: React.MouseEvent) => {
     e.stopPropagation();
