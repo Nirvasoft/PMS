@@ -263,9 +263,10 @@ html {
 
 body {
   font-family: var(--font-sans);
+  font-size: 14px;
   background: var(--bg-primary);
   color: var(--text-primary);
-  line-height: 1.6;
+  line-height: 1.5;
   min-height: 100vh;
 }
 
@@ -661,6 +662,7 @@ div:focus-within > .currency-addon {
 :root:not([data-theme="light"]) .vr-table-header {
   background: var(--table-header-bg) !important;
   color: var(--table-header-text) !important;
+  font-size: 11.5px;
   border-bottom: 1px solid var(--table-header-border) !important;
 }
 
@@ -685,6 +687,7 @@ div:focus-within > .currency-addon {
 [data-theme="light"] .vr-table-header {
   background: var(--table-header-bg) !important;
   color: var(--table-header-text) !important;
+  font-size: 11.5px;
   font-weight: 650 !important;
   border-bottom: 1px solid var(--table-header-border) !important;
   border-right: none !important;
@@ -1201,7 +1204,7 @@ div:focus-within > .currency-addon {
   align-items: center;
   justify-content: space-between;
   background: var(--surface, rgba(15, 23, 42, 0.72));
-  border-bottom: 1px solid var(--border, rgba(148, 163, 184, 0.14));
+  border-bottom: 1px solid rgba(143, 181, 162, 0.24);
   backdrop-filter: blur(10px);
   position: relative;
   z-index: 20;
@@ -1212,6 +1215,8 @@ div:focus-within > .currency-addon {
   display: inline-flex;
   align-items: center;
   gap: 11px;
+  text-decoration: none;
+  color: inherit;
 }
 
 .auth-topbar-badge {
@@ -1246,6 +1251,11 @@ div:focus-within > .currency-addon {
   max-width: 440px;
   padding: 36px 34px 32px;
   border-radius: 18px;
+  border-color: rgba(143, 181, 162, 0.28);
+}
+
+[data-theme="light"] .auth-card.auth-card--login {
+  border-color: #cbd5e1;
 }
 
 .auth-header.auth-header--login {
@@ -1272,8 +1282,8 @@ div:focus-within > .currency-addon {
 }
 
 [data-theme="light"] .auth-topbar {
-  background: rgba(255, 255, 255, 0.88);
-  border-bottom-color: rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom-color: #cbd5e1;
 }
 
 .auth-theme-toggle {
@@ -1316,9 +1326,9 @@ div:focus-within > .currency-addon {
   min-width: 224px;
   padding: 8px;
   border-radius: 14px;
-  background: var(--surface, #15202b);
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.2));
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.36), 0 4px 12px rgba(0, 0, 0, 0.18);
+  background: var(--surface-elevated, #15202b);
+  border: 1px solid rgba(143, 181, 162, 0.32);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52), 0 4px 12px rgba(0, 0, 0, 0.28);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1341,13 +1351,69 @@ div:focus-within > .currency-addon {
 .auth-menu-divider {
   height: 1px;
   margin: 6px 4px;
-  background: var(--border, rgba(148, 163, 184, 0.16));
+  background: rgba(143, 181, 162, 0.24);
 }
 
-.auth-menu-lang-list {
+.auth-menu-select-row {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 6px;
+}
+
+.auth-menu-select-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary, #94a3b8);
+  flex-shrink: 0;
+}
+
+.auth-menu-select-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.auth-menu-select {
+  width: 100%;
+  height: 36px;
+  padding: 0 30px 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(143, 181, 162, 0.36);
+  background: var(--surface, rgba(15, 23, 42, 0.65));
+  color: var(--text-primary, #f8fafc);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.auth-menu-select:hover {
+  border-color: rgba(143, 181, 162, 0.6);
+}
+
+.auth-menu-select:focus {
+  border-color: var(--accent, #10b981);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #10b981) 20%, transparent);
+}
+
+.auth-menu-select option {
+  background: var(--surface-elevated, #182230);
+  color: var(--text-primary, #f8fafc);
+}
+
+.auth-menu-select-chevron {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted, #94a3b8);
+  pointer-events: none;
 }
 
 .auth-menu-item {
@@ -1422,8 +1488,12 @@ div:focus-within > .currency-addon {
 
 [data-theme="light"] .auth-menu-dropdown {
   background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.12);
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.12), 0 4px 10px rgba(15, 23, 42, 0.06);
+  border-color: #cbd5e1;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14), 0 4px 10px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .auth-menu-divider {
+  background: #cbd5e1;
 }
 
 [data-theme="light"] .auth-menu-trigger:hover,
@@ -1434,6 +1504,25 @@ div:focus-within > .currency-addon {
 
 [data-theme="light"] .auth-menu-item:hover {
   background: rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .auth-menu-select-icon {
+  color: #475569;
+}
+
+[data-theme="light"] .auth-menu-select {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+[data-theme="light"] .auth-menu-select:hover {
+  border-color: #94a3b8;
+}
+
+[data-theme="light"] .auth-menu-select option {
+  background: #ffffff;
+  color: #0f172a;
 }
 
 .auth-card {
@@ -1496,7 +1585,7 @@ div:focus-within > .currency-addon {
 }
 
 .form-group label {
-  font-size: 0.85rem;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--text-secondary);
 }
@@ -1505,12 +1594,12 @@ div:focus-within > .currency-addon {
 .form-group select,
 .form-group textarea {
   width: 100%;
-  padding: 10px 14px;
+  padding: 9px 13px;
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: var(--radius-md);
   color: var(--text-primary);
-  font-size: 0.9rem;
+  font-size: 13.5px;
   font-family: var(--font-sans);
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -1551,12 +1640,13 @@ div:focus-within > .currency-addon {
 
 .input-with-icon input {
   width: 100%;
-  padding: 12px 14px 12px 46px !important;
+  padding: 10px 14px 10px 44px !important;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
-  font-size: 0.95rem;
+  caret-color: var(--accent);
+  font-size: 13.5px;
   font-family: var(--font-sans);
   transition: all var(--transition-fast);
   outline: none;
@@ -1574,6 +1664,30 @@ div:focus-within > .currency-addon {
 .input-with-icon input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.input-with-icon input.input-error,
+.form-group input.input-error {
+  border-color: var(--error, #ef4444) !important;
+}
+
+.input-with-icon input.input-error:focus,
+.form-group input.input-error:focus {
+  border-color: var(--error, #ef4444) !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2) !important;
+}
+
+.input-with-icon:has(input.input-error) .input-icon {
+  color: var(--error, #ef4444);
+}
+
+.field-error-text {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--error, #f87171);
+  line-height: 1.35;
 }
 
 .input-with-icon input::placeholder {
@@ -1595,12 +1709,12 @@ div:focus-within > .currency-addon {
 
 input.input-full {
   width: 100%;
-  padding: 12px 14px;
+  padding: 10px 14px;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
-  font-size: 0.95rem;
+  font-size: 13.5px;
   font-family: var(--font-sans);
   transition: all var(--transition-fast);
   outline: none;
@@ -1647,11 +1761,11 @@ input.input-full:focus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 10px 20px;
+  gap: 7px;
+  padding: 8px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  font-size: 0.9rem;
+  font-size: 13px;
   font-weight: 500;
   font-family: var(--font-sans);
   cursor: pointer;
@@ -1667,9 +1781,9 @@ input.input-full:focus {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 16px;
+  padding: 8px 15px;
   border-radius: 9px;
-  font-size: 0.84rem;
+  font-size: 13px;
   font-weight: 600;
   font-family: var(--font-sans);
   white-space: nowrap;
@@ -1681,11 +1795,11 @@ input.input-full:focus {
   box-shadow: 0 2px 8px var(--accent-glow);
 }
 .btn.btn-primary {
-  gap: 8px;
-  padding: 10px 20px;
+  gap: 7px;
+  padding: 8px 16px;
   border-radius: var(--radius-md);
-  font-size: 0.9rem;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
 }
 .btn-primary:hover:not(:disabled) {
   background: linear-gradient(135deg, #047857, #059669);
@@ -1710,8 +1824,8 @@ input.input-full:focus {
 .btn-block { width: 100%; }
 
 .btn-sm {
-  padding: 6px 14px;
-  font-size: 0.8rem;
+  padding: 5px 12px;
+  font-size: 12px;
   border-radius: var(--radius-sm);
 }
 
@@ -2850,7 +2964,7 @@ input.input-full:focus {
 .sidebar-header--collapsed:hover .logo-hover   { display: flex; }
 
 .sidebar-brand {
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   background: var(--gradient-primary);
@@ -2989,11 +3103,11 @@ input.input-full:focus {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 11px;
+  padding: 9px 14px;
   border-radius: var(--radius-md);
   color: var(--text-secondary);
-  font-size: 0.9rem;
+  font-size: 13.5px;
   font-weight: 500;
   transition: background 0.13s, color 0.13s;
   text-decoration: none;
@@ -3216,7 +3330,7 @@ input.input-full:focus {
 }
 
 .page-header h1 {
-  font-size: 1.6rem;
+  font-size: 1.375rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   display: flex;
@@ -8301,7 +8415,7 @@ textarea.form-input {
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: var(--radius-md);
   color: var(--text-primary);
-  font-size: 0.88rem;
+  font-size: 13.5px;
   font-family: var(--font-sans);
   outline: none;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
@@ -8360,7 +8474,7 @@ textarea.form-input {
   color: white;
   border: none;
   border-radius: var(--radius-md);
-  font-size: 0.85rem;
+  font-size: 13px;
   font-weight: 600;
   font-family: var(--font-sans);
   cursor: pointer;
@@ -8408,7 +8522,7 @@ textarea.form-input {
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: var(--radius-md);
   color: var(--text-primary);
-  font-size: 0.85rem;
+  font-size: 13px;
   font-weight: 500;
   font-family: var(--font-sans);
   cursor: pointer;

@@ -2,9 +2,9 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useVerifyMfaMutation } from '../../store/api/authApi';
 import { useAppSelector } from '../../store';
-import { ShieldCheck, AlertTriangle, Loader2, ArrowLeft } from 'lucide-react';
+import { AlertTriangle, Loader2, ArrowLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
-import ThemeToggle from '../../components/ThemeToggle';
+import AuthLayout from '../../components/AuthLayout';
 import { getDefaultRoute } from '../../utils/defaultRoute';
 
 export default function MfaVerifyPage() {
@@ -77,79 +77,69 @@ export default function MfaVerifyPage() {
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-theme-toggle">
-        <ThemeToggle />
-      </div>
-      <div className="auth-card">
-        <div className="auth-header">
-          <div className="auth-logo">
-            <ShieldCheck size={40} strokeWidth={1.5} />
-          </div>
-          <h1>Two-Factor Authentication</h1>
-          <p className="auth-subtitle">
-            {useBackup
-              ? 'Enter one of your backup codes'
-              : 'Enter the 6-digit code from your authenticator app'}
-          </p>
+    <AuthLayout
+      title="Two-Factor Authentication"
+      subtitle={
+        useBackup
+          ? 'Enter one of your backup codes'
+          : 'Enter the 6-digit code from your authenticator app'
+      }
+    >
+      {error && (
+        <div className="alert alert-error">
+          <AlertTriangle size={18} />
+          <span>{error}</span>
         </div>
+      )}
 
-        {error && (
-          <div className="alert alert-error">
-            <AlertTriangle size={18} />
-            <span>{error}</span>
+      {!useBackup ? (
+        <div className="totp-input-group" onPaste={handlePaste}>
+          {code.map((digit, i) => (
+            <input
+              key={i}
+              ref={(el) => { inputRefs.current[i] = el; }}
+              type="text"
+              inputMode="numeric"
+              maxLength={1}
+              value={digit}
+              onChange={(e) => handleDigitChange(i, e.target.value)}
+              onKeyDown={(e) => handleKeyDown(i, e)}
+              className="totp-input"
+              autoComplete="one-time-code"
+            />
+          ))}
+        </div>
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="auth-form">
+          <div className="form-group">
+            <label htmlFor="backupCode">Backup Code</label>
+            <input
+              id="backupCode"
+              type="text"
+              value={backupCode}
+              onChange={(e) => { setBackupCode(e.target.value); setError(''); }}
+              placeholder="XXXX-XXXX"
+              className="input-full"
+              autoFocus
+            />
           </div>
-        )}
-
-        {!useBackup ? (
-          <div className="totp-input-group" onPaste={handlePaste}>
-            {code.map((digit, i) => (
-              <input
-                key={i}
-                ref={(el) => { inputRefs.current[i] = el; }}
-                type="text"
-                inputMode="numeric"
-                maxLength={1}
-                value={digit}
-                onChange={(e) => handleDigitChange(i, e.target.value)}
-                onKeyDown={(e) => handleKeyDown(i, e)}
-                className="totp-input"
-                autoComplete="one-time-code"
-              />
-            ))}
-          </div>
-        ) : (
-          <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
-            <div className="form-group">
-              <label htmlFor="backupCode">Backup Code</label>
-              <input
-                id="backupCode"
-                type="text"
-                value={backupCode}
-                onChange={(e) => { setBackupCode(e.target.value); setError(''); }}
-                placeholder="XXXX-XXXX"
-                className="input-full"
-                autoFocus
-              />
-            </div>
-            <button type="submit" className="btn btn-primary btn-block" disabled={isLoading || !backupCode}>
-              {isLoading ? <><Loader2 size={18} className="spin" /> Verifying...</> : 'Verify'}
-            </button>
-          </form>
-        )}
-
-        <div className="auth-links">
-          <button className="link-subtle" onClick={() => { setUseBackup(!useBackup); setError(''); }}>
-            {useBackup ? 'Use authenticator app' : 'Use a backup code instead'}
+          <button type="submit" className="btn btn-primary btn-block" disabled={isLoading || !backupCode}>
+            {isLoading ? <><Loader2 size={18} className="spin" /> Verifying...</> : 'Verify'}
           </button>
-        </div>
+        </form>
+      )}
 
-        <div className="auth-links">
-          <button className="link-subtle" onClick={() => navigate('/login')}>
-            <ArrowLeft size={14} /> Back to login
-          </button>
-        </div>
+      <div className="auth-links">
+        <button className="link-subtle" onClick={() => { setUseBackup(!useBackup); setError(''); }}>
+          {useBackup ? 'Use authenticator app' : 'Use a backup code instead'}
+        </button>
       </div>
-    </div>
+
+      <div className="auth-links">
+        <button className="link-subtle" onClick={() => navigate('/login')}>
+          <ArrowLeft size={14} /> Back to Sign In
+        </button>
+      </div>
+    </AuthLayout>
   );
 }

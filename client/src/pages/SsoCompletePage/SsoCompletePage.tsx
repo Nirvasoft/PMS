@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppDispatch } from '../../store';
 import { setCredentials } from '../../store/slices/authSlice';
 import { Loader2, AlertTriangle, CheckCircle } from 'lucide-react';
-import ThemeToggle from '../../components/ThemeToggle';
+import AuthLayout from '../../components/AuthLayout';
 import { getDefaultRoute } from '../../utils/defaultRoute';
 
 /**
@@ -79,46 +79,41 @@ export default function SsoCompletePage() {
   }, [dispatch, navigate]);
 
   return (
-    <div className="auth-page">
-      <div className="auth-theme-toggle">
-        <ThemeToggle />
-      </div>
-      <div className="auth-card">
-        <div className="auth-header">
-          {status === 'processing' && (
-            <>
-              <Loader2 size={48} className="spin" style={{ color: 'var(--primary)', marginBottom: 16 }} />
-              <h1>Completing Sign In</h1>
-              <p className="auth-subtitle">Verifying your identity provider credentials...</p>
-            </>
-          )}
+    <AuthLayout>
+      <div className="auth-header auth-header--login" style={{ marginBottom: 0 }}>
+        {status === 'processing' && (
+          <>
+            <Loader2 size={44} className="spin" style={{ color: 'var(--primary)', marginBottom: 16 }} />
+            <h1>Completing Sign In</h1>
+            <p className="auth-subtitle">Verifying your identity provider credentials...</p>
+          </>
+        )}
 
-          {status === 'success' && (
-            <>
-              <CheckCircle size={48} style={{ color: 'var(--success)', marginBottom: 16 }} />
-              <h1>Welcome!</h1>
-              <p className="auth-subtitle">Sign in successful. Redirecting to your dashboard...</p>
-            </>
-          )}
+        {status === 'success' && (
+          <>
+            <CheckCircle size={44} style={{ color: 'var(--success)', marginBottom: 16 }} />
+            <h1>Welcome!</h1>
+            <p className="auth-subtitle">Sign in successful. Redirecting to your dashboard...</p>
+          </>
+        )}
 
-          {status === 'error' && (
-            <>
-              <AlertTriangle size={48} style={{ color: 'var(--danger)', marginBottom: 16 }} />
-              <h1>Sign In Failed</h1>
-              <div className="alert alert-error" style={{ marginTop: 16 }}>
-                <AlertTriangle size={16} /> {error}
-              </div>
-              <button
-                className="btn btn-primary"
-                onClick={() => navigate('/login', { replace: true })}
-                style={{ marginTop: 20 }}
-              >
-                Back to Login
-              </button>
-            </>
-          )}
-        </div>
+        {status === 'error' && (
+          <>
+            <AlertTriangle size={44} style={{ color: 'var(--danger)', marginBottom: 16 }} />
+            <h1>Sign In Failed</h1>
+            <div className="alert alert-error" style={{ marginTop: 16 }}>
+              <AlertTriangle size={16} /> {error}
+            </div>
+            <button
+              className="btn btn-primary btn-block"
+              onClick={() => navigate('/login', { replace: true })}
+              style={{ marginTop: 20 }}
+            >
+              Back to Sign In
+            </button>
+          </>
+        )}
       </div>
-    </div>
+    </AuthLayout>
   );
 }

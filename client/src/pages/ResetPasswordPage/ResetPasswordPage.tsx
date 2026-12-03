@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useResetPasswordMutation } from '../../store/api/authApi';
 import { Lock, ArrowLeft, Loader2, Eye, EyeOff, AlertTriangle, CheckCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
-import ThemeToggle from '../../components/ThemeToggle';
+import AuthLayout from '../../components/AuthLayout';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 
 export default function ResetPasswordPage() {
@@ -37,67 +37,51 @@ export default function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <div className="auth-page">
-        <div className="auth-theme-toggle">
-          <ThemeToggle />
-        </div>
-        <div className="auth-card">
-          <div className="alert alert-error"><AlertTriangle size={18} /> Invalid or missing reset token</div>
-          <div className="auth-links"><Link to="/login" className="link-subtle"><ArrowLeft size={14} /> Back to login</Link></div>
-        </div>
-      </div>
+      <AuthLayout title="Reset Password" subtitle="Unable to verify your reset link">
+        <div className="alert alert-error"><AlertTriangle size={18} /> Invalid or missing reset token</div>
+        <div className="auth-links"><Link to="/login" className="link-subtle"><ArrowLeft size={14} /> Back to Sign In</Link></div>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-theme-toggle">
-        <ThemeToggle />
-      </div>
-      <div className="auth-card">
-        <div className="auth-header">
-          <div className="auth-logo"><Lock size={40} strokeWidth={1.5} /></div>
-          <h1>Set New Password</h1>
-          <p className="auth-subtitle">Choose a strong password for your account</p>
+    <AuthLayout title="Set New Password" subtitle="Choose a strong password for your account">
+      {error && <div className="alert alert-error"><AlertTriangle size={18} /> {error}</div>}
+
+      {success ? (
+        <div className="success-state">
+          <CheckCircle size={48} className="text-success" />
+          <p>Your password has been reset. Redirecting to login...</p>
         </div>
-
-        {error && <div className="alert alert-error"><AlertTriangle size={18} /> {error}</div>}
-
-        {success ? (
-          <div className="success-state">
-            <CheckCircle size={48} className="text-success" />
-            <p>Your password has been reset. Redirecting to login...</p>
+      ) : (
+        <form onSubmit={handleSubmit} className="auth-form">
+          <div className="form-group">
+            <label htmlFor="newPassword">New Password</label>
+            <div className="input-with-icon">
+              <Lock size={18} className="input-icon" />
+              <input id="newPassword" type={showPassword ? 'text' : 'password'} value={newPassword} onChange={(e) => { setNewPassword(e.target.value); setError(''); }} placeholder="Enter new password" required minLength={8} />
+              <button type="button" className="input-action" onClick={() => setShowPassword(!showPassword)} tabIndex={-1}>
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            <PasswordStrengthMeter password={newPassword} />
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="auth-form">
-            <div className="form-group">
-              <label htmlFor="newPassword">New Password</label>
-              <div className="input-with-icon">
-                <Lock size={18} className="input-icon" />
-                <input id="newPassword" type={showPassword ? 'text' : 'password'} value={newPassword} onChange={(e) => { setNewPassword(e.target.value); setError(''); }} placeholder="Enter new password" required minLength={8} />
-                <button type="button" className="input-action" onClick={() => setShowPassword(!showPassword)} tabIndex={-1}>
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-              <PasswordStrengthMeter password={newPassword} />
+          <div className="form-group">
+            <label htmlFor="confirmPassword">Confirm Password</label>
+            <div className="input-with-icon">
+              <Lock size={18} className="input-icon" />
+              <input id="confirmPassword" type={showPassword ? 'text' : 'password'} value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); setError(''); }} placeholder="Confirm new password" required />
             </div>
-            <div className="form-group">
-              <label htmlFor="confirmPassword">Confirm Password</label>
-              <div className="input-with-icon">
-                <Lock size={18} className="input-icon" />
-                <input id="confirmPassword" type={showPassword ? 'text' : 'password'} value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); setError(''); }} placeholder="Confirm new password" required />
-              </div>
-            </div>
-            <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
-              {isLoading ? <><Loader2 size={18} className="spin" /> Resetting...</> : 'Reset Password'}
-            </button>
-          </form>
-        )}
+          </div>
+          <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
+            {isLoading ? <><Loader2 size={18} className="spin" /> Resetting...</> : 'Reset Password'}
+          </button>
+        </form>
+      )}
 
-        <div className="auth-links">
-          <Link to="/login" className="link-subtle"><ArrowLeft size={14} /> Back to login</Link>
-        </div>
+      <div className="auth-links">
+        <Link to="/login" className="link-subtle"><ArrowLeft size={14} /> Back to Sign In</Link>
       </div>
-    </div>
+    </AuthLayout>
   );
 }
