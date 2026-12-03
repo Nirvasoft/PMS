@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Tag, Plus, Pencil, Trash2, X, Search } from 'lucide-react';
+import { Tag, Plus, Trash2, X, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   useGetRentalRateSetupsQuery,
@@ -13,7 +13,7 @@ import {
 import { useGetUnitTypesQuery, unitsApi } from '../../../store/api/unitsApi';
 import { useAppDispatch } from '../../../store';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
-import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import {
   UNIT_LEVEL_OPTIONS,
@@ -37,10 +37,40 @@ const emptyForm = {
   rate: '',
 };
 
+function formatRateDisplay(value: number): string {
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function parseRateInput(raw: string): number {
+  const cleaned = raw.replace(/,/g, '').trim();
+  if (!cleaned) return NaN;
+  return Number(cleaned);
+}
+
+function formatRateTyping(raw: string): string {
+  const cleaned = raw.replace(/[^0-9.]/g, '');
+  if (!cleaned) return '';
+  const dotIdx = cleaned.indexOf('.');
+  let intPart = dotIdx === -1 ? cleaned : cleaned.slice(0, dotIdx);
+  const decPart =
+    dotIdx === -1 ? null : cleaned.slice(dotIdx + 1).replace(/\./g, '').slice(0, 2);
+  intPart = intPart.replace(/^0+(?=\d)/, '');
+  const formattedInt = intPart
+    ? intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+    : decPart !== null
+      ? '0'
+      : '';
+  return decPart !== null ? `${formattedInt}.${decPart}` : formattedInt;
+}
+
 export default function RentalRateSetupTab({ propertyId, property }: RentalRateSetupTabProps) {
   const dispatch = useAppDispatch();
   const alertDialog = useAlertDialog();
   const confirmDialog = useConfirm();
+  const canEditRate = usePermission(['properties.update', 'unit.update']);
 
   const { data: ratesData, isLoading } = useGetRentalRateSetupsQuery({ propertyId });
   const { data: floorsData } = useGetFloorSetupsQuery({ propertyId });
@@ -48,7 +78,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
   const [triggerCountMatchingUnits, { isFetching: checkingMatches }] = useLazyGetMatchingUnitsCountQuery();
   const [createRate, { isLoading: creating }] = useCreateRentalRateSetupMutation();
   const [updateRate, { isLoading: updating }] = useUpdateRentalRateSetupMutation();
-  const [deleteRate] = useDeleteRentalRateSetupMutation();
+  const [deleteRate, { isLoading: deleting }] = useDeleteRentalRateSetupMutation();
 
   const rates = ratesData?.data || [];
   const floorSetups = floorsData?.data || [];
@@ -105,7 +135,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
       floorNumber: String(r.floorNumber),
       unitLevel: r.unitLevel ?? '',
       cMethod: r.cMethod === 'per_sqft' ? 'per_sqft' : 'fixed',
-      rate: String(Number(r.rate)),
+      rate: formatRateDisplay(Number(r.rate)),
     });
     setHasAttemptedSubmit(false);
     setShowForm(true);
@@ -118,17 +148,25 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
     setHasAttemptedSubmit(false);
   };
 
+  const handleRateBlur = () => {
+    const parsed = parseRateInput(form.rate);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      setForm((prev) => ({ ...prev, rate: formatRateDisplay(parsed) }));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setHasAttemptedSubmit(true);
 
-    const rateCode = form.rateCode.trim();
+    const rateCode = editing ? editing.rateCode : form.rateCode.trim();
     const floorNumber = Number(form.floorNumber);
-    const rateNum = Number(form.rate);
-    if (!rateCode || !form.unitType || !form.floorNumber || !Number.isInteger(floorNumber) || form.rate === '' || !Number.isFinite(rateNum) || rateNum < 0) {
+    const rateNum = parseRateInput(form.rate);
+    if (!rateCode || !form.unitType || !form.floorNumber || !Number.isInteger(floorNumber) || form.rate.trim() === '' || !Number.isFinite(rateNum) || rateNum < 0) {
       return;
     }
 
+    const roundedRate = Math.round(rateNum * 100) / 100;
     const unitLevelPayload = form.unitLevel.trim() || null;
 
     // Check matching existing units first and confirm update (Decision 3.A)
@@ -148,7 +186,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
     if (matchingCount > 0) {
       const currencyText = property.currency ? ` ${property.currency}` : '';
       const confirmed = await confirmDialog(
-        `Found ${matchingCount} matching existing unit${matchingCount === 1 ? '' : 's'}. Save "${rateCode}" and update their C-Method (${formatCMethod(form.cMethod)}) and Rate (${rateNum.toLocaleString()}${currencyText})? Existing active leases and billing schedules will not be changed.`,
+        `Found ${matchingCount} matching existing unit${matchingCount === 1 ? '' : 's'}. Save "${rateCode}" and update their Calculation (${formatCMethod(form.cMethod)}) and Rate (${formatRateDisplay(roundedRate)}${currencyText})? Existing active leases and billing schedules will not be changed.`,
         { confirmText: 'Save & Update Units', cancelText: 'Cancel' },
       );
       if (!confirmed) return;
@@ -161,7 +199,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
       floorNumber,
       unitLevel: unitLevelPayload,
       cMethod: form.cMethod,
-      rate: rateNum,
+      rate: roundedRate,
       applyToExistingUnits: true,
     };
 
@@ -198,12 +236,15 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
     try {
       await deleteRate(r.id).unwrap();
       toast.success(`Rental rate "${r.rateCode}" deleted`);
+      closeForm();
     } catch (err: any) {
       alertDialog(err?.data?.errors?.[0]?.message || 'Failed to delete rental rate');
     }
   };
 
   const saving = creating || updating || checkingMatches;
+  const parsedRateValue = parseRateInput(form.rate);
+  const isRateInvalid = form.rate.trim() === '' || !Number.isFinite(parsedRateValue) || parsedRateValue < 0;
 
   return (
     <div className="tab-section">
@@ -248,7 +289,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
 
       {/* List Table */}
       {isLoading ? (
-        <TableSkeleton columns={7} rows={4} />
+        <TableSkeleton columns={6} rows={4} />
       ) : filteredRates.length === 0 ? (
         <div className="empty-section">
           <Tag size={32} />
@@ -263,16 +304,26 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                 <th>Unit Type</th>
                 <th>Floor</th>
                 <th>Unit-Level</th>
-                <th>C-Method</th>
+                <th>Calculation</th>
                 <th className="text-right">Rate</th>
-                <th className="text-center" style={{ width: 96 }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredRates.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <span className="rrs-code-badge">{r.rateCode}</span>
+                    {canEditRate ? (
+                      <button
+                        type="button"
+                        className="rrs-code-badge rrs-code-link"
+                        title="Edit rental rate"
+                        onClick={() => openEdit(r)}
+                      >
+                        {r.rateCode}
+                      </button>
+                    ) : (
+                      <span className="rrs-code-badge">{r.rateCode}</span>
+                    )}
                   </td>
                   <td>{r.unitTypeName || r.unitType.replace(/_/g, ' ')}</td>
                   <td>{r.floorLabel || `Floor ${r.floorNumber}`}</td>
@@ -284,31 +335,9 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                   </td>
                   <td className="text-right">
                     <span className="rrs-rate-val">
-                      {Number(r.rate).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                      {formatRateDisplay(Number(r.rate))}
                     </span>
                     {property.currency && <span className="rrs-rate-cur">{property.currency}</span>}
-                  </td>
-                  <td className="text-center">
-                    <PermissionGuard permission={['properties.update', 'unit.update']}>
-                      <div className="rrs-actions">
-                        <button
-                          type="button"
-                          className="rrs-action-btn"
-                          title="Edit"
-                          onClick={() => openEdit(r)}
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="rrs-action-btn danger"
-                          title="Delete"
-                          onClick={() => handleDelete(r)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </PermissionGuard>
                   </td>
                 </tr>
               ))}
@@ -319,14 +348,14 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
 
       {/* Create / Edit Modal */}
       {showForm && (
-        <div className="modal-overlay" onClick={closeForm}>
+        <div className="modal-overlay">
           <div className="modal-box rrs-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Tag size={16} style={{ color: 'var(--accent)' }} />
                 {editing ? 'Edit Rental Rate' : 'New Rental Rate'}
               </h3>
-              <button type="button" onClick={closeForm}><X size={18} /></button>
+              <button type="button" onClick={closeForm} aria-label="Close"><X size={18} /></button>
             </div>
             <form onSubmit={handleSubmit} noValidate>
               <div className="modal-body">
@@ -338,7 +367,11 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                       placeholder="e.g. R001"
                       maxLength={50}
                       value={form.rateCode}
-                      onChange={(e) => setForm({ ...form, rateCode: e.target.value })}
+                      disabled={Boolean(editing)}
+                      onChange={(e) => {
+                        if (editing) return;
+                        setForm({ ...form, rateCode: e.target.value });
+                      }}
                       className={hasAttemptedSubmit && !form.rateCode.trim() ? 'input-error' : ''}
                     />
                     {hasAttemptedSubmit && !form.rateCode.trim() && (
@@ -410,9 +443,9 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                     </select>
                   </div>
 
-                  {/* C-Method */}
+                  {/* Calculation */}
                   <div className="rrs-field">
-                    <label>C-Method *</label>
+                    <label>Calculation *</label>
                     <select
                       value={form.cMethod}
                       onChange={(e) => setForm({ ...form, cMethod: e.target.value })}
@@ -427,15 +460,15 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                   <div className="rrs-field">
                     <label>Rate {property.currency ? `(${property.currency}) ` : ''}*</label>
                     <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      placeholder="e.g. 350000"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="e.g. 350,000.00"
                       value={form.rate}
-                      onChange={(e) => setForm({ ...form, rate: e.target.value })}
-                      className={hasAttemptedSubmit && (form.rate === '' || Number(form.rate) < 0) ? 'input-error' : ''}
+                      onChange={(e) => setForm({ ...form, rate: formatRateTyping(e.target.value) })}
+                      onBlur={handleRateBlur}
+                      className={`rrs-rate-input${hasAttemptedSubmit && isRateInvalid ? ' input-error' : ''}`}
                     />
-                    {hasAttemptedSubmit && (form.rate === '' || Number(form.rate) < 0) && (
+                    {hasAttemptedSubmit && isRateInvalid && (
                       <span className="rrs-field-error">Valid rate is required</span>
                     )}
                   </div>
@@ -446,9 +479,21 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                 </div>
               </div>
 
-              <div className="modal-footer">
-                <button type="button" className="btn-ghost" onClick={closeForm} disabled={saving}>Cancel</button>
-                <button type="submit" className="btn-primary" disabled={saving}>
+              <div className={`modal-footer${editing ? ' rrs-footer-edit' : ''}`}>
+                {editing && (
+                  <PermissionGuard permission={['properties.update', 'unit.update']}>
+                    <button
+                      type="button"
+                      className="rrs-btn-delete"
+                      onClick={() => handleDelete(editing)}
+                      disabled={saving || deleting}
+                    >
+                      <Trash2 size={14} />
+                      {deleting ? 'Deleting…' : 'Delete'}
+                    </button>
+                  </PermissionGuard>
+                )}
+                <button type="submit" className="btn-primary" disabled={saving || deleting}>
                   {saving ? 'Saving…' : editing ? 'Save Changes' : 'Create Rate'}
                 </button>
               </div>

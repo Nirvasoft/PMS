@@ -126,6 +126,23 @@
   color: var(--accent, #10b981);
 }
 
+.rrs-code-link {
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.rrs-code-link:hover {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.45);
+  text-decoration: underline;
+}
+
+.rrs-code-link:focus-visible {
+  outline: 2px solid var(--accent, #10b981);
+  outline-offset: 2px;
+}
+
 .rrs-method-pill {
   display: inline-flex;
   align-items: center;
@@ -152,36 +169,6 @@
   font-weight: 500;
   color: var(--text-muted);
   margin-left: 4px;
-}
-
-.rrs-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.rrs-action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.rrs-action-btn:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--text-primary);
-}
-
-.rrs-action-btn.danger:hover {
-  background: rgba(239, 68, 68, 0.12);
-  color: #f87171;
 }
 
 .rrs-modal {
@@ -224,6 +211,63 @@
   border-color: var(--accent);
 }
 
+.rrs-field input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.rrs-rate-input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.modal-footer.rrs-footer-edit {
+  justify-content: space-between;
+}
+
+.rrs-btn-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.1);
+  color: #f87171;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.rrs-btn-delete:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fca5a5;
+}
+
+.rrs-btn-delete:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+[data-theme="light"] .rrs-field input:disabled {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+[data-theme="light"] .rrs-btn-delete {
+  background: rgba(239, 68, 68, 0.08);
+  color: #dc2626;
+}
+
+[data-theme="light"] .rrs-btn-delete:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.15);
+  color: #b91c1c;
+}
+
 .rrs-field input.input-error,
 .rrs-field select.input-error {
   border-color: #ef4444;
@@ -262,10 +306,6 @@
 [data-theme="light"] .rrs-method-pill.fixed {
   background: rgba(5, 150, 105, 0.1);
   color: #059669;
-}
-
-[data-theme="light"] .rrs-action-btn:hover {
-  background: rgba(15, 23, 42, 0.06);
 }
 
 @media (max-width: 600px) {

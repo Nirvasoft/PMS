@@ -26,7 +26,7 @@ export function normalizeCMethod(raw: unknown): CMethodValue {
   const s = String(raw ?? '').trim().toLowerCase();
   if (s === 'fixed') return 'fixed';
   if (s === 'per_sqft' || s === 'persqft' || s === 'per sqft') return 'per_sqft';
-  throw new AppError(400, 'INVALID_C_METHOD', 'C-Method must be Fixed or Per SqFt');
+  throw new AppError(400, 'INVALID_C_METHOD', 'Calculation must be Fixed or Per SqFt');
 }
 
 function makeMatchKey(propertyId: string, floorNumber: number | null, unitType: string, unitLevel: string | null) {
@@ -262,7 +262,13 @@ export class RentalRateSetupService {
     if (!existing) throw AppError.notFound('Rental rate setup');
 
     const propertyId = existing.propertyId;
-    const rateCode = dto.rateCode !== undefined ? String(dto.rateCode || '').trim() : existing.rateCode;
+    if (
+      dto.rateCode !== undefined &&
+      String(dto.rateCode).trim().toLowerCase() !== existing.rateCode.toLowerCase()
+    ) {
+      throw new AppError(400, 'RATE_CODE_IMMUTABLE', 'Rate Code cannot be edited');
+    }
+    const rateCode = existing.rateCode;
     const unitType = dto.unitType !== undefined ? String(dto.unitType || '').trim() : existing.unitType;
     const floorNumber = dto.floorNumber !== undefined ? Number(dto.floorNumber) : existing.floorNumber;
     const unitLevel = dto.unitLevel !== undefined ? normalizeUnitLevel(dto.unitLevel) : (existing.unitLevel as UnitLevelValue | null);
