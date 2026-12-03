@@ -1,5 +1,5 @@
 import { PageSkeleton } from '../../../components/common/SkeletonLoaders';
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
@@ -9,7 +9,7 @@ import {
   INVOICE_BILL_TYPE_LABELS,
 } from '../../../store/api/billingApi';
 import { useGetGlAccountsQuery } from '../../../store/api/glApi';
-import { List, FileText, Receipt, Ban, CreditCard, Send, Plus, Trash2, X, Banknote, History, ShieldAlert, Timer, UploadCloud, Table2 } from 'lucide-react';
+import { ChevronLeft, ChevronDown, FileText, Receipt, Ban, CreditCard, Send, Plus, Trash2, X, Banknote, History, ShieldAlert, Timer, UploadCloud, Table2 } from 'lucide-react';
 import { InvoiceRecapModal } from './components/InvoiceRecapModal';
 import { format, differenceInDays } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -100,6 +100,26 @@ export default function InvoiceDetailPage() {
 
   const [showVoidModal, setShowVoidModal] = useState(false);
   const [voidReason, setVoidReason] = useState('');
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!actionsMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+        setActionsMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActionsMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [actionsMenuOpen]);
 
   const handleVoid = () => {
     setVoidReason('');
@@ -198,7 +218,13 @@ export default function InvoiceDetailPage() {
   }, 0);
 
   if (isLoading || !inv) {
-    return <div className="billing-page"><PageSkeleton cards={3} rows={6} columns={5} /></div>;
+    return (
+      <div className="billing-page">
+        <div className="invoice-detail-container">
+          <PageSkeleton cards={3} rows={6} columns={5} />
+        </div>
+      </div>
+    );
   }
 
   const tenantName = inv.tenant.tenantType !== 'individual'
@@ -249,145 +275,204 @@ export default function InvoiceDetailPage() {
 
   const effectiveStatus = v6SentOverride && inv.status === 'issued' ? 'sent' : inv.status;
   const isV6BtnDisabled = pushingToV6 || effectiveStatus !== 'issued';
+  const canSend = ['draft', 'issued'].includes(effectiveStatus);
+  const canCreditNote = ['issued', 'sent', 'partially_paid', 'paid', 'overdue'].includes(effectiveStatus) && inv.invoiceType === 'invoice';
+  const canVoid = ['draft', 'issued', 'sent'].includes(effectiveStatus);
+  const hasDropdownActions = isV6Active || canCreditNote || canVoid;
+  const billTypeLabel = (inv.billType && INVOICE_BILL_TYPE_LABELS[inv.billType]) || null;
+  const isDueWarn = effectiveStatus === 'overdue' || (outstanding > 0 && !['draft', 'void', 'paid'].includes(effectiveStatus) && new Date(inv.dueDate) < new Date());
+  const billingPeriodText = inv.periodFrom && inv.periodTo
+    ? `${format(new Date(inv.periodFrom), 'MMM d')} – ${format(new Date(inv.periodTo), 'MMM d, yyyy')}`
+    : '—';
+  const typeAndRefText = [billTypeLabel, inv.secondRef].filter(Boolean).join(' · ') || '—';
+  const deptAndCcText = [inv.departmentCenter?.code, inv.costCenter?.code].filter(Boolean).join(' / ') || '—';
 
   return (
     <div className="billing-page">
+      <div className="invoice-detail-container">
       {/* Header */}
-      <div className="invoice-detail-header">
-        <div className="inv-number">
-          <Receipt size={28} />
-          {inv.invoiceNumber}
-          <span className={`inv-status inv-status--${effectiveStatus}`}>{effectiveStatus.replace('_', ' ')}</span>
-          {inv.invoiceType !== 'invoice' && (
-            <span className={`inv-type inv-type--${inv.invoiceType}`}>{inv.invoiceType.replace('_', ' ')}</span>
-          )}
-        </div>
-        <div className="inv-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => navigate('/admin/billing/invoices')}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <List size={14} /> List
-          </button>
-          <button className="btn btn-primary" onClick={handleViewPdf}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <FileText size={14} /> Preview
-          </button>
-          {isAccountingIntegrationActive && (
+      <div className="invoice-detail-top">
+        <button
+          type="button"
+          className="inv-back-link"
+          onClick={() => navigate('/admin/billing/invoices')}
+        >
+          <ChevronLeft size={15} /> Invoices
+        </button>
+
+        <div className="invoice-detail-header">
+          <div className="inv-number">
+            <span className="inv-number-icon" aria-hidden="true">
+              <Receipt size={20} />
+            </span>
+            <span className="inv-number-text">{inv.invoiceNumber}</span>
+            <span className={`inv-status inv-status--${effectiveStatus}`}>{effectiveStatus.replace('_', ' ')}</span>
+            {inv.invoiceType !== 'invoice' && (
+              <span className={`inv-type inv-type--${inv.invoiceType}`}>{inv.invoiceType.replace('_', ' ')}</span>
+            )}
+          </div>
+
+          <div className="inv-actions">
             <button
               type="button"
-              className="btn btn-secondary"
-              onClick={() => setShowRecapModal(true)}
+              className={`btn ${canSend ? 'btn-secondary' : 'btn-primary'}`}
+              onClick={handleViewPdf}
               style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             >
-              <Table2 size={14} /> Recap
+              <FileText size={14} /> Preview
             </button>
-          )}
-          <PermissionGuard permission="billing-invoices.write">
-            {['draft', 'issued'].includes(effectiveStatus) && (
-              <button className="btn btn-primary" onClick={handleSend} disabled={sending}
-                style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Send size={14} /> {sending ? 'Sending…' : 'Send'}
-              </button>
-            )}
-            {isV6Active && (
+            {isAccountingIntegrationActive && (
               <button
+                type="button"
                 className="btn btn-secondary"
-                onClick={handleSendToV6}
-                disabled={isV6BtnDisabled}
-                title={effectiveStatus !== 'issued' ? `Already ${effectiveStatus}` : 'Send this invoice to V6 ERP'}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  background: isV6BtnDisabled ? 'rgba(148,163,184,0.1)' : 'rgba(16,185,129,0.1)',
-                  color: isV6BtnDisabled ? 'var(--text-tertiary)' : '#10b981',
-                  border: isV6BtnDisabled ? '1px solid var(--border-subtle)' : '1px solid rgba(16,185,129,0.3)',
-                  opacity: isV6BtnDisabled ? 0.6 : 1,
-                  cursor: isV6BtnDisabled ? 'not-allowed' : 'pointer',
-                }}
+                onClick={() => setShowRecapModal(true)}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
               >
-                <UploadCloud size={14} /> {pushingToV6 ? 'Sending…' : 'Send to V6 ERP'}
+                <Table2 size={14} /> Recap
               </button>
             )}
-            {/* Credit Note button */}
-            {['issued', 'sent', 'partially_paid', 'paid', 'overdue'].includes(effectiveStatus) && inv.invoiceType === 'invoice' && (
-              <button className="btn btn-secondary" onClick={() => setShowCreditModal(true)}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#34d399' }}>
-                <CreditCard size={14} /> Credit Note
-              </button>
-            )}
-            {['draft', 'issued', 'sent'].includes(effectiveStatus) && (
-              <button className="btn btn-secondary" onClick={handleVoid} disabled={voiding}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#ef4444' }}>
-                <Ban size={14} /> Void
-              </button>
-            )}
-          </PermissionGuard>
+            <PermissionGuard permission="billing-invoices.write">
+              {canSend && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleSend}
+                  disabled={sending}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Send size={14} /> {sending ? 'Sending…' : 'Send'}
+                </button>
+              )}
+              {hasDropdownActions && (
+                <div className="inv-actions-menu" ref={actionsMenuRef}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    aria-haspopup="menu"
+                    aria-expanded={actionsMenuOpen}
+                    onClick={() => setActionsMenuOpen(prev => !prev)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                  >
+                    Actions <ChevronDown size={14} />
+                  </button>
+                  {actionsMenuOpen && (
+                    <div className="inv-actions-dropdown" role="menu">
+                      {isV6Active && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="inv-dropdown-item inv-dropdown-item--accent"
+                          disabled={isV6BtnDisabled}
+                          title={effectiveStatus !== 'issued' ? `Already ${effectiveStatus}` : 'Send this invoice to V6 ERP'}
+                          onClick={() => {
+                            setActionsMenuOpen(false);
+                            handleSendToV6();
+                          }}
+                        >
+                          <UploadCloud size={14} /> {pushingToV6 ? 'Sending…' : 'Send to V6 ERP'}
+                        </button>
+                      )}
+                      {canCreditNote && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="inv-dropdown-item inv-dropdown-item--info"
+                          onClick={() => {
+                            setActionsMenuOpen(false);
+                            setShowCreditModal(true);
+                          }}
+                        >
+                          <CreditCard size={14} /> Credit Note
+                        </button>
+                      )}
+                      {(isV6Active || canCreditNote) && canVoid && (
+                        <div className="inv-dropdown-sep" role="separator" />
+                      )}
+                      {canVoid && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="inv-dropdown-item inv-dropdown-item--danger"
+                          disabled={voiding}
+                          onClick={() => {
+                            setActionsMenuOpen(false);
+                            handleVoid();
+                          }}
+                        >
+                          <Ban size={14} /> {voiding ? 'Voiding…' : 'Void Invoice'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </PermissionGuard>
+          </div>
         </div>
       </div>
 
-      {/* Meta Grid */}
-      <div className="invoice-meta-grid">
-        <div className="invoice-meta-item">
-          <div className="imi-label">Tenant</div>
-          <div className="imi-value">{tenantName}</div>
+      {/* Clean 4-Column Single Metadata Card */}
+      <div className="invoice-meta-card">
+        <div className="imc-cell">
+          <div className="imc-label">Tenant</div>
+          <div className="imc-value">{tenantName || '—'}</div>
         </div>
-        <div className="invoice-meta-item">
-          <div className="imi-label">Unit</div>
-          <div className="imi-value">{inv.unit?.unitNumber || '—'}</div>
+        <div className="imc-cell">
+          <div className="imc-label">Unit</div>
+          <div className="imc-value">{inv.unit?.unitNumber || '—'}</div>
         </div>
-        <div className="invoice-meta-item">
-          <div className="imi-label">Invoice Date</div>
-          <div className="imi-value">{format(new Date(inv.invoiceDate), 'MMM d, yyyy')}</div>
+        <div className="imc-cell">
+          <div className="imc-label">Invoice Date</div>
+          <div className="imc-value">{format(new Date(inv.invoiceDate), 'MMM d, yyyy')}</div>
         </div>
-        <div className="invoice-meta-item">
-          <div className="imi-label">Due Date</div>
-          <div className="imi-value">{format(new Date(inv.dueDate), 'MMM d, yyyy')}</div>
+        <div className="imc-cell">
+          <div className="imc-label">Due Date</div>
+          <div className={`imc-value${isDueWarn ? ' imc-value--warn' : ''}`}>
+            {format(new Date(inv.dueDate), 'MMM d, yyyy')}
+          </div>
         </div>
-        <div className="invoice-meta-item">
-          <div className="imi-label">Invoice Type</div>
-          <div className="imi-value">{(inv.billType && INVOICE_BILL_TYPE_LABELS[inv.billType]) || '—'}</div>
-        </div>
-        <div className="invoice-meta-item">
-          <div className="imi-label">Second Ref.</div>
-          <div className="imi-value">{inv.secondRef || '—'}</div>
-        </div>
-        {isAccountingIntegrationActive && (
+
+        {isAccountingIntegrationActive ? (
           <>
-            <div className="invoice-meta-item">
-              <div className="imi-label">Department</div>
-              <div className="imi-value">
-                {inv.departmentCenter ? inv.departmentCenter.code : '—'}
-              </div>
+            <div className="imc-cell">
+              <div className="imc-label">Invoice Type &amp; Ref.</div>
+              <div className="imc-value">{typeAndRefText}</div>
             </div>
-            <div className="invoice-meta-item">
-              <div className="imi-label">Cost Center</div>
-              <div className="imi-value">
-                {inv.costCenter ? inv.costCenter.code : '—'}
-              </div>
+            <div className="imc-cell">
+              <div className="imc-label">Billing Period</div>
+              <div className="imc-value">{billingPeriodText}</div>
+            </div>
+            <div className="imc-cell">
+              <div className="imc-label">Dept / Cost Center</div>
+              <div className="imc-value">{deptAndCcText}</div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="imc-cell">
+              <div className="imc-label">Invoice Type</div>
+              <div className="imc-value">{billTypeLabel || '—'}</div>
+            </div>
+            <div className="imc-cell">
+              <div className="imc-label">Second Ref.</div>
+              <div className="imc-value">{inv.secondRef || '—'}</div>
+            </div>
+            <div className="imc-cell">
+              <div className="imc-label">Billing Period</div>
+              <div className="imc-value">{billingPeriodText}</div>
             </div>
           </>
         )}
-        <div className="invoice-meta-item">
-          <div className="imi-label">Currency</div>
-          <div className="imi-value" style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontWeight: 600 }}>{tenantCurrency}</span>
+
+        <div className="imc-cell">
+          <div className="imc-label">Currency</div>
+          <div className="imc-value imc-currency">
+            <span>{tenantCurrency}</span>
             {effectiveRate != null && (
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 400 }}>
-                (Rate: {formatRate(effectiveRate)})
-              </span>
+              <span className="imc-rate">(Rate: {formatRate(effectiveRate)})</span>
             )}
           </div>
         </div>
-        {inv.periodFrom && inv.periodTo && (
-          <div className="invoice-meta-item">
-            <div className="imi-label">Billing Period</div>
-            <div className="imi-value">{format(new Date(inv.periodFrom), 'MMM d')} — {format(new Date(inv.periodTo), 'MMM d, yyyy')}</div>
-          </div>
-        )}
       </div>
 
       {/* Penalty Info */}
@@ -466,169 +551,193 @@ export default function InvoiceDetailPage() {
       )}
 
       {/* Line Items */}
-      <div className="card" style={{ padding: 0 }}>
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', fontWeight: 600, fontSize: 14 }}>
-          Line Items
-        </div>
-        <table className="line-items-table">
-          <thead>
-            <tr>
-              <th>Description</th>
-              <th>Charge Type</th>
-              <th className="text-right">Qty</th>
-              <th className="text-right">Unit Price</th>
-              <th className="text-right">Tax</th>
-              <th className="text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {inv.lines.map(line => (
-              <tr key={line.id}>
-                <td style={{ fontWeight: 500 }}>{line.description}</td>
-                <td style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{line.chargeType.name}</td>
-                <td className="text-right">{Number(line.quantity)}</td>
-                <td className="text-right">{fmtTenant(line.unitPrice)}</td>
-                <td className="text-right" style={{ color: 'var(--text-tertiary)' }}>
-                  {Number(line.taxRate) > 0 ? `${(Number(line.taxRate) * 100).toFixed(1)}%` : '—'}
-                </td>
-                <td className="text-right" style={{ fontWeight: 600 }}>{fmtTenant(line.lineTotal)}</td>
+      <div className="invoice-detail-card">
+        <div className="invoice-table-wrap">
+          <table className="line-items-table">
+            <thead>
+              <tr>
+                <th className="col-no">No.</th>
+                <th>Description</th>
+                <th>Charge Type</th>
+                <th className="text-right">Qty</th>
+                <th className="text-right">Unit Price</th>
+                <th className="text-right">Tax</th>
+                <th className="text-right col-line-total">Total</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {inv.lines.map((line, index) => (
+                <tr key={line.id}>
+                  <td className="col-no tabular-nums">{index + 1}</td>
+                  <td style={{ fontWeight: 500 }}>{line.description}</td>
+                  <td style={{ color: 'var(--text-secondary)', fontSize: 12.5 }}>{line.chargeType.name}</td>
+                  <td className="text-right tabular-nums">{Number(line.quantity)}</td>
+                  <td className="text-right tabular-nums">{fmtTenant(line.unitPrice)}</td>
+                  <td className="text-right tabular-nums" style={{ color: 'var(--text-tertiary)' }}>
+                    {Number(line.taxRate) > 0 ? `${(Number(line.taxRate) * 100).toFixed(1)}%` : '—'}
+                  </td>
+                  <td className="text-right tabular-nums col-line-total">{fmtTenant(line.lineTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
-      {/* Totals */}
-      <div className="invoice-totals-panel">
-        <div className="invoice-total-row">
-          <span className="label">Subtotal</span>
-          <span className="amount">{fmtTenant(inv.subtotal)}</span>
-        </div>
-        {Number(inv.taxAmount) > 0 && (
-          <div className="invoice-total-row">
-            <span className="label">Tax</span>
-            <span className="amount">{fmtTenant(inv.taxAmount)}</span>
+        {/* Integrated Totals Footer */}
+        <div className="invoice-card-totals-footer">
+          <div className="invoice-card-notes">
+            {inv.notes && (
+              <>
+                <div className="icn-label">Notes</div>
+                <p className="icn-text">{inv.notes}</p>
+              </>
+            )}
           </div>
-        )}
-        {Number(inv.penaltyAmount) > 0 && (
-          <div className="invoice-total-row" style={{ color: '#ef4444' }}>
-            <span className="label">Late Payment Penalty</span>
-            <span className="amount">{fmtTenant(inv.penaltyAmount)}</span>
+          <div className="invoice-totals-panel">
+            <div className="invoice-total-row">
+              <span className="label">Subtotal</span>
+              <span className="amount">{fmtTenant(inv.subtotal)}</span>
+            </div>
+            {Number(inv.taxAmount) > 0 && (
+              <div className="invoice-total-row">
+                <span className="label">Tax</span>
+                <span className="amount">{fmtTenant(inv.taxAmount)}</span>
+              </div>
+            )}
+            {Number(inv.penaltyAmount) > 0 && (
+              <div className="invoice-total-row" style={{ color: '#ef4444' }}>
+                <span className="label">Late Payment Penalty</span>
+                <span className="amount" style={{ color: '#ef4444' }}>{fmtTenant(inv.penaltyAmount)}</span>
+              </div>
+            )}
+            <div className="invoice-total-row total-main">
+              <span className="label">Total Amount</span>
+              <span className="amount">{fmtTenant(inv.totalAmount)}</span>
+            </div>
+            <div className="invoice-total-row">
+              <span className="label">Paid</span>
+              <span className="amount">{fmtTenant(inv.paidAmount)}</span>
+            </div>
+            <div className="invoice-total-row total-outstanding">
+              <span className="label">Outstanding</span>
+              <span className="amount" style={outstanding > 0 ? { color: '#ef4444' } : undefined}>
+                {fmtTenant(outstanding)}
+              </span>
+            </div>
           </div>
-        )}
-        <div className="invoice-total-row total-main">
-          <span className="label">Total Amount</span>
-          <span className="amount">{fmtTenant(inv.totalAmount)}</span>
-        </div>
-        <div className="invoice-total-row">
-          <span className="label">Paid</span>
-          <span className="amount" style={{ color: '#10b981' }}>
-            {fmtTenant(inv.paidAmount)}
-          </span>
-        </div>
-        <div className="invoice-total-row" style={{ fontWeight: 600, fontSize: 16 }}>
-          <span className="label">Outstanding</span>
-          <span className="amount" style={{ color: outstanding > 0 ? '#ef4444' : '#10b981' }}>
-            {fmtTenant(outstanding)}
-          </span>
         </div>
       </div>
 
       {/* Payment History */}
       {inv.receiptAllocations && inv.receiptAllocations.length > 0 && (
-        <div className="card" style={{ marginTop: 20, padding: 0 }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ width: 28, height: 28, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(16,185,129,0.1)' }}>
-              <History size={14} style={{ color: '#10b981' }} />
-            </div>
-            Payment History
-            <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--text-tertiary)', fontWeight: 400 }}>
+        <div className="invoice-detail-card" style={{ marginTop: 20 }}>
+          <div className="invoice-detail-card-header">
+            <span className="idc-title-with-icon">
+              <span className="idc-icon-badge">
+                <History size={14} style={{ color: '#10b981' }} />
+              </span>
+              Payment History
+            </span>
+            <span className="idc-meta">
               {inv.receiptAllocations.length} payment{inv.receiptAllocations.length !== 1 ? 's' : ''}
             </span>
           </div>
-          <table className="line-items-table">
-            <thead>
-              <tr>
-                <th>Receipt No.</th>
-                <th>Date</th>
-                <th>Method</th>
-                <th>Reference</th>
-                <th className="text-right">Amount Applied</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {inv.receiptAllocations.map(alloc => (
-                <tr key={alloc.id}>
-                  <td style={{ fontWeight: 600 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Banknote size={14} style={{ color: '#10b981' }} />
-                      {alloc.receipt.receiptNumber}
-                    </div>
-                  </td>
-                  <td>{format(new Date(alloc.receipt.receiptDate), 'MMM d, yyyy')}</td>
-                  <td>
-                    <span style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 4,
-                      padding: '2px 8px', borderRadius: 6, fontSize: 11, fontWeight: 600,
-                      background: 'rgba(59,130,246,0.08)', color: '#3b82f6', textTransform: 'capitalize',
-                    }}>
-                      {alloc.receipt.paymentMethod.replace(/_/g, ' ')}
-                    </span>
-                  </td>
-                  <td style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{alloc.receipt.paymentReference || '—'}</td>
-                  <td className="text-right" style={{ fontWeight: 700, color: '#10b981' }}>
-                    {hasTenantCurrency
-                      ? formatCurrency(convertCurrency(Number(alloc.amount), inv.currency, tenantCurrency), tenantCurrency)
-                      : formatCurrency(alloc.receipt.amount, alloc.receipt.currency || inv.currency)
-                    }
-                  </td>
-                  <td>
-                    <span className={`inv-status inv-status--${alloc.receipt.status === 'applied' ? 'paid' : alloc.receipt.status}`}
-                      style={{ fontSize: 10 }}>
-                      {alloc.receipt.status}
-                    </span>
-                  </td>
+          <div className="invoice-table-wrap">
+            <table className="line-items-table">
+              <thead>
+                <tr>
+                  <th>Receipt No.</th>
+                  <th>Date</th>
+                  <th>Method</th>
+                  <th>Reference</th>
+                  <th className="text-right">Amount Applied ({tenantCurrency})</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={4} style={{ textAlign: 'right', fontWeight: 600, fontSize: 13, color: 'var(--text-secondary)' }}>Total Payments</td>
-                <td className="text-right" style={{ fontWeight: 700, fontSize: 15, color: '#10b981' }}>
-                  {(() => {
-                    const total = inv.receiptAllocations.reduce((s: number, a: any) => s + Number(a.amount), 0);
-                    return fmtTenant(total);
-                  })()}
-                </td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
+              </thead>
+              <tbody>
+                {inv.receiptAllocations.map(alloc => (
+                  <tr key={alloc.id}>
+                    <td style={{ fontWeight: 600 }} className="tabular-nums">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Banknote size={14} style={{ color: '#10b981' }} />
+                        {alloc.receipt.receiptNumber}
+                      </div>
+                    </td>
+                    <td>{format(new Date(alloc.receipt.receiptDate), 'MMM d, yyyy')}</td>
+                    <td>
+                      <span style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 4,
+                        padding: '2px 8px', borderRadius: 6, fontSize: 11, fontWeight: 600,
+                        background: 'rgba(59,130,246,0.08)', color: '#3b82f6', textTransform: 'capitalize',
+                      }}>
+                        {alloc.receipt.paymentMethod.replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                    <td style={{ color: 'var(--text-secondary)', fontSize: 12.5 }}>{alloc.receipt.paymentReference || '—'}</td>
+                    <td className="text-right tabular-nums" style={{ fontWeight: 600, fontSize: 14 }}>
+                      {hasTenantCurrency
+                        ? formatCurrency(convertCurrency(Number(alloc.amount), inv.currency, tenantCurrency), tenantCurrency)
+                        : formatCurrency(alloc.receipt.amount, alloc.receipt.currency || inv.currency)
+                      }
+                    </td>
+                    <td>
+                      <span className={`inv-status inv-status--${alloc.receipt.status === 'applied' ? 'paid' : alloc.receipt.status}`}
+                        style={{ fontSize: 10 }}>
+                        {alloc.receipt.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={4} style={{ textAlign: 'right', fontWeight: 600, fontSize: 14, color: 'var(--text-secondary)' }}>Total Payments</td>
+                  <td className="text-right tabular-nums" style={{ fontWeight: 700, fontSize: 14 }}>
+                    {(() => {
+                      const total = inv.receiptAllocations.reduce((s: number, a: any) => s + Number(a.amount), 0);
+                      return fmtTenant(total);
+                    })()}
+                  </td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
       )}
 
-      {/* No Payment History info */}
+      {/* No Payment History info (compact strip) */}
       {(!inv.receiptAllocations || inv.receiptAllocations.length === 0) && Number(inv.paidAmount) === 0 && !['draft', 'void'].includes(inv.status) && (
-        <div className="card" style={{ marginTop: 20, padding: 20, textAlign: 'center', color: 'var(--text-tertiary)' }}>
-          <Banknote size={24} style={{ opacity: 0.3, margin: '0 auto 8px' }} />
-          <p style={{ fontSize: 13, margin: 0 }}>No payments received yet</p>
+        <div className="invoice-empty-payments">
+          <div className="iep-left">
+            <Banknote size={16} />
+            <span>No payments recorded for this invoice yet.</span>
+          </div>
+          <span className="iep-right">Due {format(new Date(inv.dueDate), 'MMM d, yyyy')}</span>
         </div>
       )}
 
       {/* Credit Notes */}
       {inv.creditNotes && inv.creditNotes.length > 0 && (
-        <div className="card" style={{ marginTop: 20, padding: 20 }}>
-          <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <CreditCard size={16} /> Credit Notes
-          </h3>
-          {inv.creditNotes.map(cn => (
-            <div key={cn.id} onClick={() => navigate(`/admin/billing/invoices/${cn.id}`)}
-              style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', cursor: 'pointer', borderBottom: '1px solid var(--border-subtle)' }}>
-              <span>{cn.invoiceNumber}</span>
-              <span style={{ color: '#10b981', fontWeight: 600 }}>-{fmtTenant(cn.totalAmount)}</span>
-            </div>
-          ))}
+        <div className="invoice-detail-card" style={{ marginTop: 20 }}>
+          <div className="invoice-detail-card-header">
+            <span className="idc-title-with-icon">
+              <CreditCard size={15} /> Credit Notes
+            </span>
+            <span className="idc-meta">{inv.creditNotes.length}</span>
+          </div>
+          <div className="invoice-cn-list">
+            {inv.creditNotes.map(cn => (
+              <div
+                key={cn.id}
+                className="invoice-cn-row"
+                onClick={() => navigate(`/admin/billing/invoices/${cn.id}`)}
+              >
+                <span className="tabular-nums">{cn.invoiceNumber}</span>
+                <span className="tabular-nums" style={{ color: '#10b981', fontWeight: 600 }}>-{fmtTenant(cn.totalAmount)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -644,6 +753,7 @@ export default function InvoiceDetailPage() {
           </div>
         </div>
       )}
+      </div>
 
       {/* ═══ Credit Note Modal ═══ */}
       {isAccountingIntegrationActive && (
