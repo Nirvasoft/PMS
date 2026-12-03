@@ -2,33 +2,35 @@
 .ai-topbar-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent, #10b981) 38%, transparent);
-  background: color-mix(in srgb, var(--accent, #10b981) 12%, transparent);
-  color: var(--accent, #10b981);
-  font-size: 12.5px;
-  font-weight: 700;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary, #cbd5e1);
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
-  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.ai-topbar-btn:hover,
+.ai-topbar-btn:hover {
+  background: var(--surface-elevated, rgba(255, 255, 255, 0.08));
+  color: var(--text-primary, #f8fafc);
+}
 .ai-topbar-btn.active {
-  background: color-mix(in srgb, var(--accent, #10b981) 20%, transparent);
-  border-color: var(--accent, #10b981);
+  background: color-mix(in srgb, var(--accent, #10b981) 16%, transparent);
+  color: var(--accent, #10b981);
 }
 [data-theme="light"] .ai-topbar-btn {
-  background: rgba(16, 185, 129, 0.1);
-  border-color: rgba(16, 185, 129, 0.35);
-  color: #047857;
+  color: var(--text-secondary, #475569);
 }
-[data-theme="light"] .ai-topbar-btn:hover,
+[data-theme="light"] .ai-topbar-btn:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--text-primary, #0f172a);
+}
 [data-theme="light"] .ai-topbar-btn.active {
-  background: rgba(16, 185, 129, 0.18);
-  border-color: #059669;
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
 }
 
 /* ── Backdrop & Drawer Shell ────────────────────────── */

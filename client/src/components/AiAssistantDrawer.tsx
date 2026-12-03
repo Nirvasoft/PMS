@@ -216,9 +216,9 @@ export default function AiAssistantButton() {
         className={`ai-topbar-btn${open ? ' active' : ''}`}
         onClick={() => setOpen((v) => !v)}
         title={isMy ? 'PMS AI လမ်းညွှန် မေးမြန်းရန်' : 'Ask PMS AI Assistant'}
+        aria-label="Ask PMS AI Assistant"
       >
-        <Sparkles size={15} />
-        <span>Ask AI</span>
+        <Sparkles size={19} strokeWidth={1.85} />
       </button>
 
       {open && (

@@ -1,11 +1,109 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useLoginMutation, useLazyValidateCompanyCodeQuery, useGetCompanyInfoQuery, useLazyGetSsoProvidersQuery } from '../../store/api/authApi';
-import { useAppSelector } from '../../store';
-import { Eye, EyeOff, Building2, Lock, Mail, AlertTriangle, Loader2, CheckCircle2, XCircle, ExternalLink } from 'lucide-react';
+import { useAppDispatch, useAppSelector } from '../../store';
+import { toggleTheme } from '../../store/slices/themeSlice';
+import { Eye, EyeOff, Building2, Lock, Mail, AlertTriangle, Loader2, CheckCircle2, XCircle, ExternalLink, MoreVertical, Sun, Moon, Globe, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
-import ThemeToggle from '../../components/ThemeToggle';
+import { useLanguage } from '../../i18n/LanguageProvider';
+import type { SupportedLang } from '../../i18n/dictionary';
 import { getDefaultRoute } from '../../utils/defaultRoute';
+
+const LOGIN_LANG_OPTIONS: { code: SupportedLang; label: string }[] = [
+  { code: 'en', label: 'English' },
+  { code: 'my', label: 'မြန်မာ (Myanmar)' },
+  { code: 'th', label: 'ไทย (Thai)' },
+];
+
+function LoginOptionsMenu() {
+  const dispatch = useAppDispatch();
+  const mode = useAppSelector((s) => s.theme.mode);
+  const { lang, setLang } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={menuRef} className="auth-menu-wrapper">
+      <button
+        type="button"
+        className={`auth-menu-trigger${open ? ' open' : ''}`}
+        onClick={() => setOpen((prev) => !prev)}
+        title="Options"
+        aria-label="Options"
+        aria-expanded={open}
+        aria-haspopup="menu"
+      >
+        <MoreVertical size={20} />
+      </button>
+
+      {open && (
+        <div className="auth-menu-dropdown" role="menu">
+          <div className="auth-menu-section-label">Appearance</div>
+          <button
+            type="button"
+            className="auth-menu-item"
+            role="menuitem"
+            onClick={() => dispatch(toggleTheme())}
+          >
+            <span className="auth-menu-item-left">
+              {mode === 'dark' ? <Moon size={15} /> : <Sun size={15} />}
+              <span>{mode === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
+            </span>
+            <span className={`auth-menu-switch${mode === 'dark' ? ' is-on' : ''}`} aria-hidden="true">
+              <span className="auth-menu-switch-thumb" />
+            </span>
+          </button>
+
+          <div className="auth-menu-divider" />
+
+          <div className="auth-menu-section-label">
+            <Globe size={12} />
+            <span>Language</span>
+          </div>
+          <div data-no-translate="true" className="auth-menu-lang-list">
+            {LOGIN_LANG_OPTIONS.map((opt) => {
+              const active = lang === opt.code;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  className={`auth-menu-item${active ? ' active' : ''}`}
+                  role="menuitemradio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setLang(opt.code);
+                    setOpen(false);
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  {active && <Check size={14} className="auth-menu-check" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -125,22 +223,23 @@ export default function LoginPage() {
   const canSubmit = isLoading || isLockedOut ? false : isSingleCompany ? true : companyValid === true;
 
   return (
-    <div className="auth-page">
-      <div className="auth-theme-toggle">
-        <ThemeToggle />
-      </div>
-      <div className="auth-card">
-        <div className="auth-header">
-          <div className="auth-logo">
-            <Building2 size={40} strokeWidth={1.5} />
+    <div className="auth-page auth-page--login">
+      <header className="auth-topbar">
+        <div className="auth-topbar-brand">
+          <div className="auth-topbar-badge">
+            <Building2 size={18} strokeWidth={1.9} />
           </div>
-          <h1>Property Management System</h1>
-          <p className="auth-subtitle">
-            {isSingleCompany && singleCompany
-              ? singleCompany.name
-              : 'Sign in to your account'}
-          </p>
+          <span className="auth-topbar-title">PMS</span>
         </div>
+        <LoginOptionsMenu />
+      </header>
+
+      <main className="auth-main">
+        <div className="auth-card auth-card--login">
+          <div className="auth-header auth-header--login">
+            <h1>Sign In</h1>
+            <p className="auth-subtitle">Sign in to Property Management System</p>
+          </div>
 
         {apiError && !isLockedOut && (
           <div className="alert alert-error">
@@ -301,7 +400,8 @@ export default function LoginPage() {
             </div>
           </div>
         )}
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

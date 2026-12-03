@@ -8,7 +8,7 @@ import { ALL_PROPERTIES } from '../../hooks/useSelectedPropertyId';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { FeatureGate } from '../../components/guards/FeatureGate';
 import {
-  Building2, LayoutDashboard, Shield, LogOut, Settings, ChevronRight, SquareKanban,
+  Building2, LayoutDashboard, Shield, Settings, ChevronRight, SquareKanban,
   User, Users, Key, GitBranch, Home, MapPin, Workflow, Inbox, Bell, Briefcase, FileText, FolderOpen,
   Users2, ClipboardList, Target, Megaphone, Car, Link2, Ticket, Activity, Receipt, CalendarClock, CalendarDays,
   Banknote, BarChart3, Clock, RotateCcw,
@@ -21,9 +21,10 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import NotificationBell from '../../components/notifications/NotificationBell';
-import ThemeToggle from '../../components/ThemeToggle';
 import AiAssistantButton from '../../components/AiAssistantDrawer';
-import { LanguageSwitcher } from '../../i18n/LanguageProvider';
+import GlobalSearch from '../../components/GlobalSearch';
+import UserAvatarMenu from '../../components/UserAvatarMenu';
+import { isAdminRole } from '../../utils/permissions';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import ExpiringDocumentsWidget from '../../components/widgets/ExpiringDocumentsWidget';
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
@@ -1148,41 +1149,25 @@ export default function DashboardLayout() {
             </NavSection>
           </PermissionGuard>
         </nav>
-
-        <div className={`sidebar-footer${isCollapsed ? ' sidebar-footer--collapsed' : ''}`}>
-          <div className="user-info" title={isCollapsed ? sidebarDisplayName : undefined}>
-            <div className="user-avatar">
-              {sidebarAvatarUrl ? (
-                <img
-                  src={sidebarAvatarUrl}
-                  alt={sidebarDisplayName}
-                  style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }}
-                />
-              ) : (
-                <User size={16} />
-              )}
-            </div>
-            {!isCollapsed && (
-              <div className="user-details">
-                <span className="user-name">{sidebarDisplayName}</span>
-                <span className="user-role">{user?.roles?.[0] || 'User'}</span>
-              </div>
-            )}
-          </div>
-          <button className="btn-icon logout-btn" onClick={handleLogout} title="Sign out">
-            <LogOut size={18} />
-          </button>
-        </div>
       </aside>
 
       <main className="main-content">
         <div className="top-bar">
           <div />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <GlobalSearch />
             <AiAssistantButton />
-            <LanguageSwitcher />
-            <ThemeToggle />
             <NotificationBell />
+            <UserAvatarMenu
+              displayName={sidebarDisplayName}
+              email={user?.email}
+              avatarUrl={sidebarAvatarUrl}
+              canViewProfile={
+                isAdminRole(user?.roles ?? []) ||
+                Boolean(user?.permissions?.includes('settings-profile.read'))
+              }
+              onLogout={handleLogout}
+            />
           </div>
         </div>
         <DashboardErrorBoundary key={location.pathname}>

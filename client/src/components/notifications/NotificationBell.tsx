@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Bell } from 'lucide-react';
 import {
   useGetInAppNotificationsQuery,
   useMarkAsReadMutation,
@@ -66,8 +67,8 @@ export default function NotificationBell() {
 
   return (
     <div className="notification-bell-container" ref={dropdownRef}>
-      <button className="notification-bell-btn" onClick={() => setOpen(!open)} id="notification-bell">
-        🔔
+      <button className="notification-bell-btn" onClick={() => setOpen(!open)} id="notification-bell" title="Notifications" aria-label="Notifications">
+        <Bell size={19} strokeWidth={1.85} />
         {unreadCount > 0 && (
           <span className="notification-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
         )}
