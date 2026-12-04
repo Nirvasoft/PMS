@@ -3218,20 +3218,23 @@ export const generalImportService = {
                     continue;
                   }
 
-                  const chargeNextBillingDate = computeNextUnbilledMonth(
+                  const chargeNextPeriodFrom = computeNextUnbilledMonth(
                     startDate,
                     latestPeriodFrom,
                     latestPeriodTo,
                     latestInvDate,
                   );
 
-                  if (chargeNextBillingDate > endDate) {
+                  if (chargeNextPeriodFrom > endDate) {
                     pendingNotes.push({
                       rowNo: gr.rowNo,
                       message: `Charge "${ct.name}" is already invoiced through the end of the lease term — schedule skipped`,
                     });
                     continue;
                   }
+
+                  // Monthly charges are postpaid (in arrears): bill on 1st of the following month
+                  const chargeNextBillingDate = billingSchedulesService.computeNextBillingDateFromStart(chargeNextPeriodFrom, 'monthly', 1);
 
                   scheduledChargeTypesForLease.add(ct.id);
                   schedulesToCreate.push({
@@ -3311,7 +3314,7 @@ export const generalImportService = {
                 ? Math.max(1, effectiveTermMonths - monthsCovered)
                 : effectiveTermMonths;
 
-              let rentNextBillingDate = startDate;
+              let rentNextPeriodFrom = startDate;
               if (isPartialRentInvoiced) {
                 const fromPeriod = computeNextUnbilledMonth(
                   startDate,
@@ -3323,12 +3326,14 @@ export const generalImportService = {
                 for (let i = 0; i < monthsCovered; i++) {
                   fromMonthsCovered = billingSchedulesService.computeNextBillingDateFromStart(fromMonthsCovered, 'monthly', 1);
                 }
-                rentNextBillingDate = fromPeriod > fromMonthsCovered ? fromPeriod : fromMonthsCovered;
-                if (rentNextBillingDate > endDate) {
-                  rentNextBillingDate = new Date(Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), 1));
-                  if (rentNextBillingDate < startDate) rentNextBillingDate = startDate;
+                rentNextPeriodFrom = fromPeriod > fromMonthsCovered ? fromPeriod : fromMonthsCovered;
+                if (rentNextPeriodFrom > endDate) {
+                  rentNextPeriodFrom = new Date(Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), 1));
+                  if (rentNextPeriodFrom < startDate) rentNextPeriodFrom = startDate;
                 }
               }
+              // Monthly Rent schedule is postpaid (in arrears): bill on 1st of the following month
+              const rentNextBillingDate = billingSchedulesService.computeNextBillingDateFromStart(rentNextPeriodFrom, 'monthly', 1);
 
               scheduledChargeTypesForLease.add(rentChargeType.id);
               schedulesToCreate.push({

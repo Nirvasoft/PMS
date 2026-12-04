@@ -8,6 +8,7 @@ import { workflowEngine } from '../workflow/services/engine.service';
 import { glService } from '../gl/gl.service';
 import { webhookInvoiceIssued } from '../../common/webhookHooks';
 import { calcLeaseTermMonths, getBillingCycleMonths } from '../leases/services/helpers';
+import { billingSchedulesService } from './billingSchedules.service';
 import { isAccountingIntegrationActive } from '../integrations/v6Status.helper';
 import { ensurePropertySetupScope } from '../../common/propertySetupScope';
 import {
@@ -1374,11 +1375,12 @@ export class InvoicesService {
 
     type LineInput = {
       schedule: (typeof schedules)[number];
-      periodFrom: Date; periodTo: Date; nextBillingDate: Date; amount: number; taxRate: number; taxAmount: number; lineTotal: number;
+      periodFrom: Date; periodTo: Date; nextBillingDate: Date; nextPeriodFrom: Date; amount: number; taxRate: number; taxAmount: number; lineTotal: number;
     };
     type SkippedScheduleUpdate = {
       scheduleId: string;
       nextBillingDate: Date;
+      nextPeriodFrom: Date;
       endDate: Date | null;
     };
     const lineInputs: LineInput[] = [];
@@ -1407,10 +1409,14 @@ export class InvoicesService {
     };
 
     for (const schedule of schedules) {
-      const periodFrom = schedule.nextBillingDate!;
-      const nextBillingDate = this.computeNextBillingDate(periodFrom, schedule.billingDay, schedule.billingCycle);
-      const periodTo = new Date(nextBillingDate);
-      periodTo.setUTCDate(periodTo.getUTCDate() - 1);
+      const { periodFrom, periodTo, nextBillingDate, nextPeriodFrom } = billingSchedulesService.computeScheduleBillingPeriod({
+        billingCycle: schedule.billingCycle,
+        billingDay: schedule.billingDay,
+        startDate: schedule.startDate,
+        endDate: schedule.endDate,
+        nextBillingDate: schedule.nextBillingDate!,
+        meterNo: (schedule as any).meterNo ?? null,
+      });
 
       // Idempotency: check if this schedule already has an invoice for this period.
       // Scoped to tenant/property/unit/charge type (not just leaseId) — multiple ad-hoc
@@ -1435,6 +1441,7 @@ export class InvoicesService {
         skippedUpdates.push({
           scheduleId: schedule.id,
           nextBillingDate,
+          nextPeriodFrom,
           endDate: schedule.endDate,
         });
         continue;
@@ -1450,11 +1457,11 @@ export class InvoicesService {
       // Resolve tax rate from pre-fetched configs (no DB call)
       const taxRate = resolveRate(schedule.chargeType.code, periodFrom);
       const taxAmount = Math.round(amount * taxRate * 100) / 100;
-      lineInputs.push({ schedule, periodFrom, periodTo, nextBillingDate, amount, taxRate, taxAmount, lineTotal: amount + taxAmount });
+      lineInputs.push({ schedule, periodFrom, periodTo, nextBillingDate, nextPeriodFrom, amount, taxRate, taxAmount, lineTotal: amount + taxAmount });
     }
 
     const buildSkippedScheduleUpdate = (s: SkippedScheduleUpdate) => {
-      const isCompleted = Boolean(s.endDate && s.nextBillingDate > s.endDate);
+      const isCompleted = Boolean(s.endDate && s.nextPeriodFrom > s.endDate);
       return prisma.billingSchedule.update({
         where: { id: s.scheduleId },
         data: {
@@ -1614,7 +1621,7 @@ export class InvoicesService {
       ...lineInputs.map((l) => {
         const nextDate = l.nextBillingDate;
         const scheduleEndDate = l.schedule.endDate;
-        const isCompleted = Boolean(scheduleEndDate && nextDate > scheduleEndDate);
+        const isCompleted = Boolean(scheduleEndDate && l.nextPeriodFrom > scheduleEndDate);
         return prisma.billingSchedule.update({
           where: { id: l.schedule.id },
           data: {
@@ -1818,12 +1825,15 @@ export class InvoicesService {
             matches.find((s) => s.description === line.description) ||
             matches[0];
 
-          if (matched.nextBillingDate == null || linePeriodFrom < matched.nextBillingDate) {
+          const restoredNextBillingDate = matched.billingCycle === 'monthly'
+            ? this.computeNextBillingDate(linePeriodFrom, matched.billingDay, 'monthly')
+            : linePeriodFrom;
+          if (matched.nextBillingDate == null || restoredNextBillingDate < matched.nextBillingDate) {
             const newInvoiceCount = Math.max(0, (matched.invoiceCount || 0) - 1);
             await prisma.billingSchedule.update({
               where: { id: matched.id },
               data: {
-                nextBillingDate: linePeriodFrom,
+                nextBillingDate: restoredNextBillingDate,
                 invoiceCount: newInvoiceCount,
                 isProrated: newInvoiceCount === 0 && matched.prorateStart != null ? true : matched.isProrated,
                 status: matched.status === 'completed' ? 'active' : matched.status,
@@ -1831,7 +1841,7 @@ export class InvoicesService {
             });
             updatedScheduleIds.add(matched.id);
             logger.info(
-              `Restored schedule ${matched.id} nextBillingDate to ${linePeriodFrom.toISOString().split('T')[0]} after voiding invoice ${invoice.invoiceNumber}`,
+              `Restored schedule ${matched.id} nextBillingDate to ${restoredNextBillingDate.toISOString().split('T')[0]} after voiding invoice ${invoice.invoiceNumber}`,
             );
           }
         }

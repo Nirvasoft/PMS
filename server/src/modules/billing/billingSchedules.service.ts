@@ -255,8 +255,9 @@ export class BillingSchedulesService {
             : unitDefaultCenters;
 
         if (isRentMonthly) {
-          // Monthly Rent category → schedule from period 1 (startDate), no direct invoice
+          // Monthly Rent category → postpaid monthly schedule (1st bill = startDate + 1 month)
           if (!endDate || startDate <= endDate) {
+            const monthlyFirstBillDate = this.computeNextBillingDateFromStart(startDate, 'monthly', billingDay);
             await prisma.billingSchedule.create({
               data: {
                 ...this.leaseScheduleBase(lease, startDate, billingDay),
@@ -264,7 +265,7 @@ export class BillingSchedulesService {
                 departmentCenterId: rentCenters.departmentCenterId,
                 costCenterId: rentCenters.costCenterId,
                 quantity: 1,
-                nextBillingDate: startDate,
+                nextBillingDate: monthlyFirstBillDate,
                 chargeTypeId: rentChargeType.id,
                 description: `Rent — ${unitLabel}`,
                 amount: rentAmount,
@@ -326,15 +327,19 @@ export class BillingSchedulesService {
           const remainingRent = Math.max(0, Math.round((totalRent - coveredRentAmount) * 100) / 100);
 
           if (remainingRent > 0) {
-            const cycleMonths = getBillingCycleMonths(lease.billingCycle);
+            const leaseBillingCycle = lease.billingCycle || 'monthly';
+            const cycleMonths = getBillingCycleMonths(leaseBillingCycle);
             const totalCycles = Math.max(1, Math.ceil(termMonths / cycleMonths));
             const remainingCycles = totalCycles > 1 ? totalCycles - 1 : 1;
             const scheduleRentAmount = Math.round((remainingRent / remainingCycles) * 100) / 100;
-            const rentNextBillingDate = totalCycles > 1
-              ? this.computeNextBillingDateFromStart(startDate, lease.billingCycle || 'monthly', billingDay)
+            const rentNextPeriodFrom = totalCycles > 1
+              ? this.computeNextBillingDateFromStart(startDate, leaseBillingCycle, billingDay)
               : startDate;
+            const rentNextBillingDate = leaseBillingCycle === 'monthly'
+              ? this.computeNextBillingDateFromStart(rentNextPeriodFrom, 'monthly', billingDay)
+              : rentNextPeriodFrom;
 
-            if (scheduleRentAmount > 0 && (!endDate || rentNextBillingDate <= endDate)) {
+            if (scheduleRentAmount > 0 && (!endDate || rentNextPeriodFrom <= endDate)) {
               await prisma.billingSchedule.create({
                 data: {
                   ...this.leaseScheduleBase(lease, startDate, billingDay),
@@ -370,6 +375,7 @@ export class BillingSchedulesService {
                   costCenterId: depositChargeType.costCenterId ?? null,
                 }
               : unitDefaultCenters;
+          const monthlyFirstBillDate = this.computeNextBillingDateFromStart(startDate, 'monthly', billingDay);
           await prisma.billingSchedule.create({
             data: {
               ...this.leaseScheduleBase(lease, startDate, billingDay),
@@ -377,7 +383,7 @@ export class BillingSchedulesService {
               departmentCenterId: depositCenters.departmentCenterId,
               costCenterId: depositCenters.costCenterId,
               quantity: 1,
-              nextBillingDate: startDate,
+              nextBillingDate: monthlyFirstBillDate,
               chargeTypeId: depositChargeType.id,
               description: `Security Deposit — Unit ${lease.unit?.unitNumber || ''}`,
               amount: deposit,
@@ -410,6 +416,7 @@ export class BillingSchedulesService {
             scCenters && (scCenters.departmentCenterId || scCenters.costCenterId)
               ? scCenters
               : unitDefaultCenters;
+          const monthlyFirstBillDate = this.computeNextBillingDateFromStart(startDate, 'monthly', billingDay);
           await prisma.billingSchedule.create({
             data: {
               ...this.leaseScheduleBase(lease, startDate, billingDay),
@@ -417,7 +424,7 @@ export class BillingSchedulesService {
               departmentCenterId: effectiveScCenters.departmentCenterId,
               costCenterId: effectiveScCenters.costCenterId,
               quantity: 1,
-              nextBillingDate: startDate,
+              nextBillingDate: monthlyFirstBillDate,
               chargeTypeId: scChargeType.id,
               description: `Service Charge — Unit ${lease.unit?.unitNumber || ''}`,
               amount: serviceChargeAmount,
@@ -561,23 +568,28 @@ export class BillingSchedulesService {
           }
         }
 
-        let nextBillingDate = startDate;
+        // Compute the first unbilled consumption period start (Period 1 = startDate),
+        // then bill postpaid at the end of that month (nextBillingDate = nextPeriodFrom + 1 month).
+        let nextPeriodFrom = startDate;
         if (latestPeriodFrom) {
           const d1 = this.computeNextBillingDateFromStart(latestPeriodFrom, effectiveCycle, leaseBillingDay);
-          if (d1 > nextBillingDate) nextBillingDate = d1;
+          if (d1 > nextPeriodFrom) nextPeriodFrom = d1;
         }
         if (latestPeriodTo) {
           const d2 = latestPeriodTo.getUTCDate() === 1
             ? new Date(Date.UTC(latestPeriodTo.getUTCFullYear(), latestPeriodTo.getUTCMonth(), leaseBillingDay))
             : this.computeNextBillingDateFromStart(latestPeriodTo, effectiveCycle, leaseBillingDay);
-          if (d2 > nextBillingDate) nextBillingDate = d2;
+          if (d2 > nextPeriodFrom) nextPeriodFrom = d2;
         }
         if (!latestPeriodFrom && !latestPeriodTo && latestInvDate) {
           const d3 = this.computeNextBillingDateFromStart(latestInvDate, effectiveCycle, leaseBillingDay);
-          if (d3 > nextBillingDate) nextBillingDate = d3;
+          if (d3 > nextPeriodFrom) nextPeriodFrom = d3;
         }
 
-        const isFullyInvoiced = endDate != null && nextBillingDate > endDate;
+        const isFullyInvoiced = endDate != null && nextPeriodFrom > endDate;
+        const nextBillingDate = isFullyInvoiced
+          ? null
+          : this.computeNextBillingDateFromStart(nextPeriodFrom, effectiveCycle, leaseBillingDay);
 
         return prisma.billingSchedule.update({
           where: { id: schedule.id },
@@ -586,7 +598,7 @@ export class BillingSchedulesService {
             quantity:           1,
             billingCycle:       effectiveCycle,
             billingDay:         leaseBillingDay,
-            nextBillingDate:    isFullyInvoiced ? null : nextBillingDate,
+            nextBillingDate,
             departmentCenterId: resolvedDeptId,
             costCenterId:       resolvedCcId,
           },
@@ -613,6 +625,58 @@ export class BillingSchedulesService {
     const day = Math.min(billingDay, maxDay);
 
     return new Date(Date.UTC(targetYear, targetMonth, day));
+  }
+
+  /**
+   * Shifts a date backward by 1 calendar month (UTC-safe), clamped to `billingDay`
+   * (used to derive the consumption period start for postpaid monthly billing).
+   */
+  public computePreviousMonthDate(billDate: Date, billingDay: number): Date {
+    const d = new Date(billDate);
+    const totalMonths = d.getUTCFullYear() * 12 + d.getUTCMonth() - 1;
+    const targetYear = Math.floor(totalMonths / 12);
+    const targetMonth = totalMonths % 12;
+    const maxDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+    const day = Math.min(billingDay || 1, maxDay);
+    return new Date(Date.UTC(targetYear, targetMonth, day));
+  }
+
+  /**
+   * Resolves the consumption period (`periodFrom` .. `periodTo`), the next billing date,
+   * and `nextPeriodFrom` (for `endDate` completion checks) for a schedule billed on `schedule.nextBillingDate`.
+   *  - Monthly schedules are postpaid / in-arrears: e.g. Start 01.12.2026 -> 1st bill 01.01.2027
+   *    covering 01.12.2026 .. 31.12.2026; last bill for 31.05.2027 runs on 01.06.2027.
+   *  - Non-monthly schedules (quarterly, semi-annual, annual) remain advance-billed.
+   */
+  public computeScheduleBillingPeriod(schedule: {
+    billingCycle: string;
+    billingDay: number;
+    startDate: Date;
+    endDate?: Date | null;
+    nextBillingDate: Date;
+    meterNo?: string | null;
+  }): { periodFrom: Date; periodTo: Date; nextBillingDate: Date; nextPeriodFrom: Date } {
+    const billDate = new Date(schedule.nextBillingDate);
+    const billingDay = schedule.billingDay || 1;
+    const nextBillingDate = this.computeNextBillingDateFromStart(billDate, schedule.billingCycle, billingDay);
+
+    if (schedule.billingCycle === 'monthly') {
+      if (schedule.meterNo) {
+        const periodFrom = new Date(schedule.startDate);
+        const periodTo = schedule.endDate
+          ? new Date(schedule.endDate)
+          : new Date(Date.UTC(billDate.getUTCFullYear(), billDate.getUTCMonth(), billDate.getUTCDate() - 1));
+        const nextPeriodFrom = this.computeNextBillingDateFromStart(periodFrom, 'monthly', billingDay);
+        return { periodFrom, periodTo, nextBillingDate, nextPeriodFrom };
+      }
+      const periodFrom = this.computePreviousMonthDate(billDate, billingDay);
+      const periodTo = new Date(Date.UTC(billDate.getUTCFullYear(), billDate.getUTCMonth(), billDate.getUTCDate() - 1));
+      return { periodFrom, periodTo, nextBillingDate, nextPeriodFrom: billDate };
+    }
+
+    const periodFrom = billDate;
+    const periodTo = new Date(Date.UTC(nextBillingDate.getUTCFullYear(), nextBillingDate.getUTCMonth(), nextBillingDate.getUTCDate() - 1));
+    return { periodFrom, periodTo, nextBillingDate, nextPeriodFrom: nextBillingDate };
   }
 
   async update(id: string, companyId: string, dto: Record<string, unknown>) {
@@ -677,7 +741,9 @@ export class BillingSchedulesService {
         updateData.isProrated = isProrated;
         updateData.prorateStart = isProrated ? effectiveStart : null;
       }
-      const cyclesToAdvance = Math.max(1, schedule.invoiceCount || 1);
+      const cyclesToAdvance = effectiveCycle === 'monthly'
+        ? (schedule.invoiceCount || 0) + 1
+        : Math.max(1, schedule.invoiceCount || 1);
       let nextDate = effectiveStart;
       for (let i = 0; i < cyclesToAdvance; i++) {
         nextDate = this.computeNextBillingDateFromStart(nextDate, effectiveCycle, effectiveDay);
@@ -860,9 +926,21 @@ export class BillingSchedulesService {
     }
 
     // Invoices already issued for the same period are skipped by Run Billing (date still advances)
+    const periodFromByScheduleId = new Map<string, Date>();
+    for (const s of rows) {
+      const { periodFrom } = this.computeScheduleBillingPeriod({
+        billingCycle: s.billingCycle,
+        billingDay: s.billingDay,
+        startDate: s.startDate,
+        endDate: s.endDate,
+        nextBillingDate: s.nextBillingDate!,
+        meterNo: (s as any).meterNo ?? null,
+      });
+      periodFromByScheduleId.set(s.id, periodFrom);
+    }
     const invoicedByKey = new Map<string, string>();
     if (rows.length > 0) {
-      const periodDates = [...new Set(rows.map((s) => s.nextBillingDate!.toISOString()))].map((d) => new Date(d));
+      const periodDates = [...new Set([...periodFromByScheduleId.values()].map((d) => d.toISOString()))].map((d) => new Date(d));
       const existingLines = await prisma.invoiceLine.findMany({
         where: {
           chargeTypeId: { in: [...new Set(rows.map((s) => s.chargeTypeId))] },
@@ -919,7 +997,8 @@ export class BillingSchedulesService {
       if (s.status === 'confirmed') { group.confirmedCount++; confirmedCount++; } else { group.activeCount++; activeCount++; }
       group.totalsByCurrency[s.currency] = Math.round(((group.totalsByCurrency[s.currency] || 0) + lineTotal) * 100) / 100;
 
-      const invoicedKey = [s.propertyId, s.tenantId, s.unitId ?? '', s.chargeTypeId, s.nextBillingDate!.toISOString()].join('|');
+      const effectivePeriodFrom = periodFromByScheduleId.get(s.id) ?? s.nextBillingDate!;
+      const invoicedKey = [s.propertyId, s.tenantId, s.unitId ?? '', s.chargeTypeId, effectivePeriodFrom.toISOString()].join('|');
       group.schedules.push({
         id: s.id,
         status: s.status,

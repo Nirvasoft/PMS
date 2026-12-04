@@ -12,6 +12,7 @@ import { clearShopIdentityOp, shouldClearShopIdentity } from '../mall/shopProfil
 import { invalidateMallPublicCache } from '../mall/publicCache';
 import { saveUnitPhotoBlob, deleteUnitPhotoBlob } from '../../common/unitPhotoStore';
 import { rentalRateSetupService, normalizeUnitLevel } from '../properties/rentalRateSetup.service';
+import { resolveChargeCategoryMap, isCategoryMonthly } from '../billing/chargeCategory.helper';
 
 // ══════════════════════════════════════════════
 // SEED
@@ -1128,18 +1129,12 @@ export class MetersService {
     };
   }
 
-  private computeNextActiveBillingDate(leaseStart: Date, leaseEnd: Date | null, billingDay: number): Date {
+  private computeNextActiveBillingDate(leaseStart: Date, _leaseEnd: Date | null, billingDay: number): Date {
     const day = Math.min(Math.max(billingDay || 1, 1), 28);
     const now = new Date();
     const base = leaseStart > now ? leaseStart : now;
-    let candidate = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), day));
-    if (candidate < new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate()))) {
-      candidate = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, day));
-    }
-    if (leaseEnd && candidate > leaseEnd) {
-      return leaseEnd;
-    }
-    return candidate;
+    // Monthly bills are postpaid (in arrears): bill on billingDay of the following month
+    return new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, day));
   }
 
   /**
@@ -1796,6 +1791,10 @@ export class UnitChargesService {
     const resolvedCenters = await this.resolveChargeTypeCenters(unit.companyId, unit.propertyId, chargeType);
     departmentCenterId = resolvedCenters.departmentCenterId;
     costCenterId = resolvedCenters.costCenterId;
+    const categoryMap = activeLease
+      ? await resolveChargeCategoryMap(unit.companyId, unit.propertyId)
+      : null;
+    const isMonthlyChargeCategory = categoryMap ? isCategoryMonthly(categoryMap, chargeType.category) : false;
 
     return prisma.$transaction(async (tx) => {
       const charge = await tx.unitCharge.create({
@@ -1830,6 +1829,15 @@ export class UnitChargesService {
             status: { in: ['active', 'confirmed', 'paused'] },
           },
         });
+        const effectiveCycle = existingSchedule?.billingCycle || (isMonthlyChargeCategory ? 'monthly' : (activeLease.billingCycle || 'monthly'));
+        // Monthly charges are postpaid (next billing date = start date + 1 month)
+        const nextMonthTotal = scheduleStartDate.getUTCFullYear() * 12 + scheduleStartDate.getUTCMonth() + 1;
+        const nextMonthYear = Math.floor(nextMonthTotal / 12);
+        const nextMonthIdx = nextMonthTotal % 12;
+        const nextMonthMaxDay = new Date(Date.UTC(nextMonthYear, nextMonthIdx + 1, 0)).getUTCDate();
+        const scheduleNextBillingDate = effectiveCycle === 'monthly'
+          ? new Date(Date.UTC(nextMonthYear, nextMonthIdx, Math.min(scheduleBillingDay, nextMonthMaxDay)))
+          : scheduleStartDate;
 
         if (existingSchedule) {
           await tx.billingSchedule.update({
@@ -1838,7 +1846,7 @@ export class UnitChargesService {
               amount: computedAmount,
               startDate: scheduleStartDate,
               endDate: activeLease.endDate,
-              nextBillingDate: scheduleStartDate,
+              nextBillingDate: scheduleNextBillingDate,
               billingDay: scheduleBillingDay,
               departmentCenterId,
               costCenterId,
@@ -1859,12 +1867,12 @@ export class UnitChargesService {
               amount: computedAmount,
               quantity: 1,
               currency: activeLease.currency || 'USD',
-              billingCycle: activeLease.billingCycle || 'monthly',
+              billingCycle: effectiveCycle,
               billingDay: scheduleBillingDay,
               paymentDueDays: activeLease.paymentDueDays || 7,
               startDate: scheduleStartDate,
               endDate: activeLease.endDate,
-              nextBillingDate: scheduleStartDate,
+              nextBillingDate: scheduleNextBillingDate,
               createdBy: userId,
               status: 'active',
             },
