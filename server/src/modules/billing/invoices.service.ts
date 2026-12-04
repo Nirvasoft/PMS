@@ -1825,8 +1825,13 @@ export class InvoicesService {
             matches.find((s) => s.description === line.description) ||
             matches[0];
 
-          const restoredNextBillingDate = matched.billingCycle === 'monthly'
-            ? this.computeNextBillingDate(linePeriodFrom, matched.billingDay, 'monthly')
+          const nextCycleAfterLine = this.computeNextBillingDate(linePeriodFrom, matched.billingDay, matched.billingCycle);
+          const isSingleCycleArrears = matched.billingCycle !== 'monthly'
+            && matched.endDate != null
+            && linePeriodFrom.getTime() === new Date(matched.startDate).getTime()
+            && nextCycleAfterLine > new Date(matched.endDate);
+          const restoredNextBillingDate = (matched.billingCycle === 'monthly' || isSingleCycleArrears)
+            ? nextCycleAfterLine
             : linePeriodFrom;
           if (matched.nextBillingDate == null || restoredNextBillingDate < matched.nextBillingDate) {
             const newInvoiceCount = Math.max(0, (matched.invoiceCount || 0) - 1);

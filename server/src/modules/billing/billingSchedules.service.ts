@@ -332,14 +332,18 @@ export class BillingSchedulesService {
             const totalCycles = Math.max(1, Math.ceil(termMonths / cycleMonths));
             const remainingCycles = totalCycles > 1 ? totalCycles - 1 : 1;
             const scheduleRentAmount = Math.round((remainingRent / remainingCycles) * 100) / 100;
-            const rentNextPeriodFrom = totalCycles > 1
-              ? this.computeNextBillingDateFromStart(startDate, leaseBillingCycle, billingDay)
-              : startDate;
-            const rentNextBillingDate = leaseBillingCycle === 'monthly'
-              ? this.computeNextBillingDateFromStart(rentNextPeriodFrom, 'monthly', billingDay)
-              : rentNextPeriodFrom;
+            // Always advance nextBillingDate by the lease billing cycle (Start Date + Billing Cycle).
+            // For monthly leases with multiple cycles, Month 1 was partially paid at activation so
+            // remaining cycles start at Month 2 consumption (billed postpaid at Start Date + 2 months).
+            const rentNextBillingDate = leaseBillingCycle === 'monthly' && totalCycles > 1
+              ? this.computeNextBillingDateFromStart(
+                  this.computeNextBillingDateFromStart(startDate, 'monthly', billingDay),
+                  'monthly',
+                  billingDay,
+                )
+              : this.computeNextBillingDateFromStart(startDate, leaseBillingCycle, billingDay);
 
-            if (scheduleRentAmount > 0 && (!endDate || rentNextPeriodFrom <= endDate)) {
+            if (scheduleRentAmount > 0 && (!endDate || startDate <= endDate)) {
               await prisma.billingSchedule.create({
                 data: {
                   ...this.leaseScheduleBase(lease, startDate, billingDay),
@@ -671,6 +675,12 @@ export class BillingSchedulesService {
       }
       const periodFrom = this.computePreviousMonthDate(billDate, billingDay);
       const periodTo = new Date(Date.UTC(billDate.getUTCFullYear(), billDate.getUTCMonth(), billDate.getUTCDate() - 1));
+      return { periodFrom, periodTo, nextBillingDate, nextPeriodFrom: billDate };
+    }
+
+    if (schedule.endDate && billDate > new Date(schedule.endDate)) {
+      const periodFrom = new Date(schedule.startDate);
+      const periodTo = new Date(schedule.endDate);
       return { periodFrom, periodTo, nextBillingDate, nextPeriodFrom: billDate };
     }
 

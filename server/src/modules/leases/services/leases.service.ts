@@ -1,7 +1,7 @@
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
 import { sequenceService } from '../../../common/sequence.service';
-import { calcLeaseTermMonths, daysUntilExpiry } from './helpers';
+import { calcLeaseTermMonths, daysUntilExpiry, getBillingCycleMonths } from './helpers';
 import { webhookLeaseCreated } from '../../../common/webhookHooks';
 import { unitsService, metersService } from '../../units/units.service';
 
@@ -652,21 +652,25 @@ export class LeasesService {
       if (Object.keys(scheduleUpdate).length > 0) {
         if (startDate) {
           const effectiveDay = Number(rest.billingDay ?? lease.billingDay) || 1;
-          const totalMonths = start.getUTCFullYear() * 12 + start.getUTCMonth() + 1;
-          const targetYear = Math.floor(totalMonths / 12);
-          const targetMonth = totalMonths % 12;
-          const maxDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
-          const monthlyNextDate = new Date(Date.UTC(targetYear, targetMonth, Math.min(effectiveDay, maxDay)));
-          await Promise.all([
-            prisma.billingSchedule.updateMany({
-              where: { leaseId: id, billingCycle: 'monthly', status: { notIn: ['cancelled', 'completed'] } },
-              data: { ...scheduleUpdate, nextBillingDate: monthlyNextDate },
+          const openSchedules = await prisma.billingSchedule.findMany({
+            where: { leaseId: id, status: { notIn: ['cancelled', 'completed'] } },
+            select: { id: true, billingCycle: true },
+          });
+          await Promise.all(
+            openSchedules.map((s) => {
+              const cycle = (rest.billingCycle as string) || s.billingCycle || 'monthly';
+              const monthsToAdd = getBillingCycleMonths(cycle);
+              const totalMonths = start.getUTCFullYear() * 12 + start.getUTCMonth() + monthsToAdd;
+              const targetYear = Math.floor(totalMonths / 12);
+              const targetMonth = totalMonths % 12;
+              const maxDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+              const nextBillingDate = new Date(Date.UTC(targetYear, targetMonth, Math.min(effectiveDay, maxDay)));
+              return prisma.billingSchedule.update({
+                where: { id: s.id },
+                data: { ...scheduleUpdate, nextBillingDate },
+              });
             }),
-            prisma.billingSchedule.updateMany({
-              where: { leaseId: id, billingCycle: { not: 'monthly' }, status: { notIn: ['cancelled', 'completed'] } },
-              data: { ...scheduleUpdate, nextBillingDate: start },
-            }),
-          ]);
+          );
         } else {
           await prisma.billingSchedule.updateMany({ where: { leaseId: id }, data: scheduleUpdate });
         }
