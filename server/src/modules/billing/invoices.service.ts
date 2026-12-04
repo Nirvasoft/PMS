@@ -1830,9 +1830,11 @@ export class InvoicesService {
             && matched.endDate != null
             && linePeriodFrom.getTime() === new Date(matched.startDate).getTime()
             && nextCycleAfterLine > new Date(matched.endDate);
-          const restoredNextBillingDate = (matched.billingCycle === 'monthly' || isSingleCycleArrears)
+          const restoredNextBillingDate = matched.billingCycle === 'monthly'
             ? nextCycleAfterLine
-            : linePeriodFrom;
+            : isSingleCycleArrears
+              ? new Date(matched.endDate!)
+              : linePeriodFrom;
           if (matched.nextBillingDate == null || restoredNextBillingDate < matched.nextBillingDate) {
             const newInvoiceCount = Math.max(0, (matched.invoiceCount || 0) - 1);
             await prisma.billingSchedule.update({

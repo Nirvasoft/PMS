@@ -656,6 +656,7 @@ export class LeasesService {
             where: { leaseId: id, status: { notIn: ['cancelled', 'completed'] } },
             select: { id: true, billingCycle: true },
           });
+          const effectiveEnd = endDate ? end : (lease.endDate ? new Date(lease.endDate) : null);
           await Promise.all(
             openSchedules.map((s) => {
               const cycle = (rest.billingCycle as string) || s.billingCycle || 'monthly';
@@ -664,7 +665,10 @@ export class LeasesService {
               const targetYear = Math.floor(totalMonths / 12);
               const targetMonth = totalMonths % 12;
               const maxDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
-              const nextBillingDate = new Date(Date.UTC(targetYear, targetMonth, Math.min(effectiveDay, maxDay)));
+              const computedNext = new Date(Date.UTC(targetYear, targetMonth, Math.min(effectiveDay, maxDay)));
+              const nextBillingDate = cycle !== 'monthly' && effectiveEnd && computedNext > effectiveEnd
+                ? effectiveEnd
+                : computedNext;
               return prisma.billingSchedule.update({
                 where: { id: s.id },
                 data: { ...scheduleUpdate, nextBillingDate },
