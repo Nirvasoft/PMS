@@ -310,6 +310,20 @@
 .inv-type--credit_note { background: color-mix(in srgb, #10b981 10%, transparent); color: #34d399; }
 .inv-type--debit_note  { background: color-mix(in srgb, #ef4444 10%, transparent); color: #f87171; }
 
+.inv-bill-type {
+  display: inline-flex;
+  align-items: center;
+  padding: 2.5px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.inv-bill-type--monthly { background: color-mix(in srgb, #3b82f6 14%, transparent); color: #60a5fa; }
+.inv-bill-type--rental  { background: color-mix(in srgb, #10b981 14%, transparent); color: #34d399; }
+.inv-bill-type--deposit { background: color-mix(in srgb, #f59e0b 14%, transparent); color: #fbbf24; }
+.inv-bill-type--other   { background: color-mix(in srgb, #8b5cf6 14%, transparent); color: #a78bfa; }
+
 /* ── Filter & Actions Bar ──────────────────── */
 
 .billing-filters {

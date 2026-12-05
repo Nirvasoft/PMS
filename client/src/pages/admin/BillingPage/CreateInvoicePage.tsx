@@ -204,10 +204,15 @@ export default function CreateInvoicePage() {
     return (ct?: { code?: string | null; category?: string | null } | null): InvoiceBillType => {
       if (!ct) return 'other';
       const cat = (ct.category || '').trim().toLowerCase();
+      if (cat) {
+        if (monthlyCategoryCodes.has(cat)) return 'monthly';
+        if (cat === 'rent') return 'rental';
+        if (cat === 'deposit') return 'deposit';
+        return 'other';
+      }
       const code = (ct.code || '').trim().toUpperCase();
-      if (monthlyCategoryCodes.has(cat)) return 'monthly';
-      if (cat === 'rent' || code === 'RENT') return 'rental';
-      if (cat === 'deposit' || code === 'DEPOSIT' || code === 'SECURITY_DEPOSIT') return 'deposit';
+      if (code === 'RENT') return 'rental';
+      if (code === 'DEPOSIT' || code === 'SECURITY_DEPOSIT') return 'deposit';
       return 'other';
     };
   }, [monthlyCategoryCodes]);

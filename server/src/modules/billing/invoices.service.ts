@@ -14,9 +14,9 @@ import { ensurePropertySetupScope } from '../../common/propertySetupScope';
 import {
   resolveChargeCategoryMap,
   isCategoryMonthly,
-  getCategoryDisplayName,
   findLeaseRentChargeType,
   findLeaseDepositChargeType,
+  resolveChargeTypeBillType,
   resolveInvoiceBillType,
   INVOICE_BILL_TYPES,
   type InvoiceBillType,
@@ -520,7 +520,6 @@ export class InvoicesService {
   // ── Manual Invoice Creation ─────────────────
 
   async createManual(companyId: string, dto: Record<string, unknown>, userId: string) {
-    const invoiceNumber = await this.generateInvoiceNumber(companyId, dto.propertyId as string | undefined);
     const lines = dto.lines as Array<{
       chargeTypeId: string; description: string; quantity?: number; unitPrice: number; taxRate?: number; discountPct?: number;
     }>;
@@ -601,23 +600,38 @@ export class InvoicesService {
       }
     }
 
-    let resolvedBillType: InvoiceBillType;
-    const rawBillType = typeof dto.billType === 'string' ? dto.billType.trim().toLowerCase() : '';
-    if ((INVOICE_BILL_TYPES as readonly string[]).includes(rawBillType)) {
-      resolvedBillType = rawBillType as InvoiceBillType;
-    } else {
-      const lineCtIds = Array.from(new Set(lines.map((l) => l.chargeTypeId).filter(Boolean)));
-      const [catMap, lineCts] = await Promise.all([
-        resolveChargeCategoryMap(companyId, propertyId),
-        lineCtIds.length > 0
-          ? prisma.chargeType.findMany({
-              where: { id: { in: lineCtIds } },
-              select: { code: true, category: true },
-            })
-          : Promise.resolve([]),
-      ]);
-      resolvedBillType = resolveInvoiceBillType(catMap, lineCts);
+    const lineCtIds = Array.from(new Set(lines.map((l) => l.chargeTypeId).filter(Boolean)));
+    const [catMap, lineCts] = await Promise.all([
+      resolveChargeCategoryMap(companyId, propertyId),
+      lineCtIds.length > 0
+        ? prisma.chargeType.findMany({
+            where: { id: { in: lineCtIds } },
+            select: { id: true, code: true, category: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const lineBillTypes = new Set<InvoiceBillType>(
+      lineCts.map((ct) => resolveChargeTypeBillType(catMap, ct)),
+    );
+    if (lineBillTypes.size > 1) {
+      throw AppError.validation(
+        'All charge items on a single invoice must belong to the same Invoice Type (Monthly, Rental, Deposit, or Other).',
+      );
     }
+
+    const rawBillType = typeof dto.billType === 'string' ? dto.billType.trim().toLowerCase() : '';
+    const hasExplicitBillType = (INVOICE_BILL_TYPES as readonly string[]).includes(rawBillType);
+    if (hasExplicitBillType && lineBillTypes.size === 1 && !lineBillTypes.has(rawBillType as InvoiceBillType)) {
+      const actualType = Array.from(lineBillTypes)[0];
+      throw AppError.validation(
+        `Selected charge items belong to Invoice Type "${actualType}", which does not match "${rawBillType}".`,
+      );
+    }
+    const resolvedBillType: InvoiceBillType = hasExplicitBillType
+      ? (rawBillType as InvoiceBillType)
+      : resolveInvoiceBillType(catMap, lineCts);
+
+    const invoiceNumber = await this.generateInvoiceNumber(companyId, propertyId);
 
     const invoice = await prisma.invoice.create({
       data: {
@@ -833,33 +847,38 @@ export class InvoicesService {
       costCenterId?: string | null;
       isPartialRent?: boolean;
     };
-    type CategoryBucket = {
-      categoryKey: string;
-      categoryName: string;
+    const BILL_TYPE_BUCKET_LABELS: Record<InvoiceBillType, string> = {
+      rental: 'Rental',
+      deposit: 'Deposit',
+      other: 'Other',
+      monthly: 'Monthly',
+    };
+    type BillTypeBucket = {
+      billType: InvoiceBillType;
+      label: string;
       lines: PendingLine[];
     };
 
-    const buckets = new Map<string, CategoryBucket>();
-    const addToBucket = (categoryCode: string | null | undefined, line: PendingLine) => {
-      const key = (categoryCode || 'other').trim().toLowerCase();
-      let bucket = buckets.get(key);
+    const buckets = new Map<InvoiceBillType, BillTypeBucket>();
+    const addToBucket = (billType: InvoiceBillType, line: PendingLine) => {
+      let bucket = buckets.get(billType);
       if (!bucket) {
         bucket = {
-          categoryKey: key,
-          categoryName: getCategoryDisplayName(categoryMap, categoryCode),
+          billType,
+          label: BILL_TYPE_BUCKET_LABELS[billType] || 'Other',
           lines: [],
         };
-        buckets.set(key, bucket);
+        buckets.set(billType, bucket);
       }
       bucket.lines.push(line);
     };
 
-    // 1. Base Rent (only when Rent category has monthly = false)
+    // 1. Base Rent (only when Rent category has monthly = false -> Rental Invoice)
     if (monthlyRent > 0 && !isCategoryMonthly(categoryMap, rentChargeType.category)) {
       const rentLineTotal = isRentPartial ? Math.round(partialAmount! * 100) / 100 : totalRent;
       const rentQty = isRentPartial ? 1 : termMonths;
       const rentUnitPrice = isRentPartial ? rentLineTotal : monthlyRent;
-      addToBucket(rentChargeType.category || 'rent', {
+      addToBucket('rental', {
         chargeTypeId: rentChargeType.id,
         chargeType: rentChargeType,
         description: isRentPartial
@@ -873,10 +892,10 @@ export class InvoicesService {
       });
     }
 
-    // 2. Security Deposit (only when Deposit category has monthly = false — always 100%, never partial)
+    // 2. Security Deposit (Deposit Invoice ONLY — always 100%, never merged with Other/Rental)
     if (deposit > 0 && depositChargeType && !isCategoryMonthly(categoryMap, depositChargeType.category)) {
       const depTotal = Math.round(deposit * 100) / 100;
-      addToBucket(depositChargeType.category || 'deposit', {
+      addToBucket('deposit', {
         chargeTypeId: depositChargeType.id,
         chargeType: depositChargeType,
         description: `Security Deposit — Unit ${unitLabel}`,
@@ -887,7 +906,7 @@ export class InvoicesService {
       });
     }
 
-    // 3. Additional non-monthly leaseCharges (qty = 1 x amount, grouped by Charge Category)
+    // 3. Additional non-monthly leaseCharges (qty = 1 x amount, grouped strictly by Invoice Type)
     const scheduleCharges: any[] = Array.isArray(lease.billingSchedules) ? lease.billingSchedules : [];
     const seenScheduleCtIds = new Set<string>();
     for (const s of scheduleCharges) {
@@ -896,11 +915,12 @@ export class InvoicesService {
       const codeUpper = (ct.code || '').trim().toUpperCase();
       if (codeUpper === 'RENT' || codeUpper === 'SECURITY_DEPOSIT') continue;
       seenScheduleCtIds.add(s.chargeTypeId);
-      if (isCategoryMonthly(categoryMap, ct.category)) continue;
+      const lineBillType = resolveChargeTypeBillType(categoryMap, ct);
+      if (lineBillType === 'monthly') continue;
 
       const amt = Math.round(Number(s.amount ?? 0) * 100) / 100;
       if (amt <= 0) continue;
-      addToBucket(ct.category || 'other', {
+      addToBucket(lineBillType, {
         chargeTypeId: s.chargeTypeId,
         chargeType: ct,
         description: s.description || (unitLabel ? `${ct.name} — Unit ${unitLabel}` : ct.name),
@@ -913,7 +933,7 @@ export class InvoicesService {
       });
     }
 
-    // 4. Property defaultServiceCharge (only when its category has monthly = false and not already in leaseCharges)
+    // 4. Property defaultServiceCharge (only when non-monthly and not already in leaseCharges)
     const defaultServiceCharge = Number(lease.unit?.property?.settings?.defaultServiceCharge ?? 0);
     if (defaultServiceCharge > 0) {
       const scChargeType = await prisma.chargeType.findFirst({
@@ -924,21 +944,20 @@ export class InvoicesService {
         },
         orderBy: { propertyId: 'desc' },
       });
-      if (
-        scChargeType &&
-        !seenScheduleCtIds.has(scChargeType.id) &&
-        !isCategoryMonthly(categoryMap, scChargeType.category)
-      ) {
-        const scTotal = Math.round(defaultServiceCharge * 100) / 100;
-        addToBucket(scChargeType.category || 'service', {
-          chargeTypeId: scChargeType.id,
-          chargeType: scChargeType,
-          description: `Service Charge — Unit ${unitLabel}`,
-          quantity: 1,
-          unitPrice: scTotal,
-          amount: scTotal,
-          lineTotal: scTotal,
-        });
+      if (scChargeType && !seenScheduleCtIds.has(scChargeType.id)) {
+        const scBillType = resolveChargeTypeBillType(categoryMap, scChargeType);
+        if (scBillType !== 'monthly') {
+          const scTotal = Math.round(defaultServiceCharge * 100) / 100;
+          addToBucket(scBillType, {
+            chargeTypeId: scChargeType.id,
+            chargeType: scChargeType,
+            description: `Service Charge — Unit ${unitLabel}`,
+            quantity: 1,
+            unitPrice: scTotal,
+            amount: scTotal,
+            lineTotal: scTotal,
+          });
+        }
       }
     }
 
@@ -1025,10 +1044,10 @@ export class InvoicesService {
       }
     }
 
-    // Create one direct invoice per non-monthly Charge Category (Rent first, Deposit second, then A-Z)
-    const bucketOrder = (key: string) => (key === 'rent' ? 0 : key === 'deposit' ? 1 : 2);
+    // Create one direct invoice per non-monthly Invoice Type (Rental -> Deposit -> Other)
+    const bucketOrder = (bt: InvoiceBillType) => (bt === 'rental' ? 0 : bt === 'deposit' ? 1 : bt === 'other' ? 2 : 3);
     const sortedBuckets = [...buckets.values()].sort(
-      (a, b) => bucketOrder(a.categoryKey) - bucketOrder(b.categoryKey) || a.categoryName.localeCompare(b.categoryName),
+      (a, b) => bucketOrder(a.billType) - bucketOrder(b.billType),
     );
 
     for (const bucket of sortedBuckets) {
@@ -1040,11 +1059,11 @@ export class InvoicesService {
       const invoiceNumber = await this.generateInvoiceNumber(lease.companyId, lease.propertyId);
 
       const hasPartialRent = pendingLines.some((l) => l.isPartialRent);
-      const notes = bucket.categoryKey === 'rent'
+      const notes = bucket.billType === 'rental'
         ? hasPartialRent
           ? `Base Rent (Partial Payment) — lease ${lease.leaseNumber}`
           : `Base Rent (${termMonths} ${termMonths === 1 ? 'month' : 'months'}) — lease ${lease.leaseNumber}`
-        : `${bucket.categoryName} — lease ${lease.leaseNumber}`;
+        : `${bucket.label} — lease ${lease.leaseNumber}`;
 
       const inv = await prisma.invoice.create({
         data: {
@@ -1057,7 +1076,7 @@ export class InvoicesService {
           costCenterId: centers.costCenterId,
           invoiceNumber,
           invoiceType: 'invoice',
-          billType: resolveInvoiceBillType(categoryMap, pendingLines.map((l) => l.chargeType)),
+          billType: bucket.billType,
           status: 'issued',
           invoiceDate,
           dueDate,
@@ -1105,7 +1124,7 @@ export class InvoicesService {
       });
       await this._postInvoiceGlAndNotify(inv, lease.companyId, invoiceDate, currency);
       created.push(inv);
-      logger.info(`[createFromLease] ${bucket.categoryName} invoice ${invoiceNumber} (${subtotal} ${currency}, ${pendingLines.length} line(s)) for lease ${lease.leaseNumber}`);
+      logger.info(`[createFromLease] ${bucket.label} invoice ${invoiceNumber} (${subtotal} ${currency}, ${pendingLines.length} line(s)) for lease ${lease.leaseNumber}`);
     }
 
     if (created.length > 0) {
@@ -1725,14 +1744,50 @@ export class InvoicesService {
   }
 
   /**
-   * Groups due schedules by property + tenant + unit (unit implies floor) and generates
-   * one consolidated invoice per group. Used by both the manual "Run Billing" endpoint
-   * and the daily billing cron so their behavior stays identical.
+   * Groups due schedules by property + tenant + unit + Invoice Type (billType) and generates
+   * one consolidated sale invoice per Invoice Type group. Used by both the manual "Run Billing"
+   * endpoint and the daily billing cron so their behavior stays identical.
    */
-  async runBilling(dueSchedules: Array<{ id: string; propertyId: string; tenantId: string; unitId: string | null; isTemporary?: boolean }>, asOfDate?: Date) {
+  async runBilling(
+    dueSchedules: Array<{
+      id: string;
+      companyId?: string;
+      propertyId: string;
+      tenantId: string;
+      unitId: string | null;
+      isTemporary?: boolean;
+      chargeType?: { code?: string | null; category?: string | null } | null;
+    }>,
+    asOfDate?: Date,
+  ) {
+    // Hydrate companyId/chargeType if a caller passed minimal schedule stubs
+    const missingMetaIds = dueSchedules.filter((s) => !s.companyId || !s.chargeType).map((s) => s.id);
+    const hydratedById = new Map<string, { companyId: string; chargeType: { code: string; category: string } }>();
+    if (missingMetaIds.length > 0) {
+      const rows = await prisma.billingSchedule.findMany({
+        where: { id: { in: missingMetaIds } },
+        select: { id: true, companyId: true, chargeType: { select: { code: true, category: true } } },
+      });
+      for (const r of rows) hydratedById.set(r.id, { companyId: r.companyId, chargeType: r.chargeType });
+    }
+
+    const catMapCache = new Map<string, Awaited<ReturnType<typeof resolveChargeCategoryMap>>>();
     const groups = new Map<string, string[]>();
     for (const s of dueSchedules) {
-      const key = `${s.propertyId}|${s.tenantId}|${s.unitId ?? 'none'}|${s.isTemporary ? 'tmp' : 'reg'}`;
+      const meta = hydratedById.get(s.id);
+      const compId = s.companyId || meta?.companyId;
+      const ct = s.chargeType || meta?.chargeType || null;
+      let billType: InvoiceBillType = 'other';
+      if (compId) {
+        const cacheKey = `${compId}|${s.propertyId}`;
+        let catMap = catMapCache.get(cacheKey);
+        if (!catMap) {
+          catMap = await resolveChargeCategoryMap(compId, s.propertyId);
+          catMapCache.set(cacheKey, catMap);
+        }
+        billType = resolveChargeTypeBillType(catMap, ct);
+      }
+      const key = `${s.propertyId}|${s.tenantId}|${s.unitId ?? 'none'}|${s.isTemporary ? 'tmp' : 'reg'}|${billType}`;
       const ids = groups.get(key);
       if (ids) ids.push(s.id); else groups.set(key, [s.id]);
     }

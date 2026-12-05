@@ -228,20 +228,26 @@ export const INVOICE_BILL_TYPES: readonly InvoiceBillType[] = ['monthly', 'renta
 /**
  * Classifies a charge type into an Invoice Type ('monthly' | 'rental' | 'deposit' | 'other'):
  *   1. Charge Category monthly === true -> 'monthly'
- *   2. Category is 'rent' (or code 'RENT') -> 'rental'
- *   3. Category is 'deposit' (or code 'DEPOSIT' / 'SECURITY_DEPOSIT') -> 'deposit'
- *   4. Otherwise -> 'other'
+ *   2. Category is 'rent' -> 'rental'
+ *   3. Category is 'deposit' -> 'deposit'
+ *   4. Any other non-empty category (e.g. 'other', 'service', 'misc') -> 'other'
+ *   (Falls back to charge code ONLY when category is empty.)
  */
 export function resolveChargeTypeBillType(
   catMap: Map<string, ChargeCategoryMeta>,
   ct?: { code?: string | null; category?: string | null } | null,
 ): InvoiceBillType {
   if (!ct) return 'other';
-  if (isCategoryMonthly(catMap, ct.category)) return 'monthly';
   const cat = (ct.category || '').trim().toLowerCase();
+  if (cat) {
+    if (isCategoryMonthly(catMap, cat)) return 'monthly';
+    if (cat === 'rent') return 'rental';
+    if (cat === 'deposit') return 'deposit';
+    return 'other';
+  }
   const code = (ct.code || '').trim().toUpperCase();
-  if (cat === 'rent' || code === 'RENT') return 'rental';
-  if (cat === 'deposit' || code === 'DEPOSIT' || code === 'SECURITY_DEPOSIT') return 'deposit';
+  if (code === 'RENT') return 'rental';
+  if (code === 'DEPOSIT' || code === 'SECURITY_DEPOSIT') return 'deposit';
   return 'other';
 }
 
@@ -312,6 +318,7 @@ export async function findLeaseRentChargeType(
 
 /**
  * Finds (or creates) the ChargeType used for Security Deposit on a lease,
+ * restricted strictly to category = 'deposit' (never picking a charge categorized as 'other'),
  * preferring property-specific SECURITY_DEPOSIT / DEPOSIT before company/system fallbacks.
  */
 export async function findLeaseDepositChargeType(
@@ -321,14 +328,8 @@ export async function findLeaseDepositChargeType(
   const candidates = await prisma.chargeType.findMany({
     where: {
       isActive: true,
+      category: { equals: 'deposit', mode: 'insensitive' },
       AND: [
-        {
-          OR: [
-            { code: { equals: 'SECURITY_DEPOSIT', mode: 'insensitive' } },
-            { code: { equals: 'DEPOSIT', mode: 'insensitive' } },
-            { category: { equals: 'deposit', mode: 'insensitive' } },
-          ],
-        },
         { OR: [{ companyId: null }, { companyId }] },
         ...(propertyId ? [{ OR: [{ propertyId }, { propertyId: null }] }] : []),
       ],
