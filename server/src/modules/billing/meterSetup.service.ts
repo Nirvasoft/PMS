@@ -19,11 +19,45 @@ export class MeterSetupService {
     });
   }
 
+  async generateNextLightingMeterNo(companyId: string, propertyId: string): Promise<string> {
+    const existing = await prisma.meterSetup.findMany({
+      where: { companyId, propertyId },
+      select: { meterNo: true },
+    });
+    let maxNum = 0;
+    for (const m of existing) {
+      const match = /^LT-(\d+)$/i.exec((m.meterNo || '').trim());
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (num > maxNum) maxNum = num;
+      }
+    }
+    return `LT-${String(maxNum + 1).padStart(4, '0')}`;
+  }
+
   async create(companyId: string, dto: Record<string, unknown>) {
     const isLighting = dto.meterType === 'lighting';
-    const meterNo = isLighting ? '' : String(dto.meterNo ?? '').trim();
-    if (!isLighting && !meterNo) {
+    const propertyId = dto.propertyId as string;
+    const rawMeterNo = String(dto.meterNo ?? '').trim();
+    const meterNo = isLighting
+      ? (rawMeterNo || await this.generateNextLightingMeterNo(companyId, propertyId))
+      : rawMeterNo;
+    if (!meterNo) {
       throw AppError.badRequest('Meter number is required');
+    }
+    if (isLighting) {
+      const dup = await prisma.meterSetup.findFirst({
+        where: {
+          companyId,
+          propertyId,
+          meterNo: { equals: meterNo, mode: 'insensitive' },
+          isActive: true,
+        },
+        select: { id: true },
+      });
+      if (dup) {
+        throw new AppError(409, 'METER_NO_EXISTS', `Meter No. "${meterNo}" already exists for this property`);
+      }
     }
 
     return prisma.meterSetup.create({
@@ -64,8 +98,30 @@ export class MeterSetupService {
     if (dto.propertyId !== undefined) updateData.propertyId = dto.propertyId;
     if (dto.floorId !== undefined) updateData.floorId = dto.floorId || null;
     if (dto.meterType !== undefined) updateData.meterType = dto.meterType;
+    const targetPropertyId = (dto.propertyId as string) ?? meter.propertyId;
+    let renamedLightingFrom: string | null = null;
+    let renamedLightingTo: string | null = null;
     if (isLighting) {
-      updateData.meterNo = '';
+      const providedNo = dto.meterNo !== undefined ? String(dto.meterNo).trim() : meter.meterNo.trim();
+      const nextMeterNo = providedNo || await this.generateNextLightingMeterNo(companyId, targetPropertyId);
+      const dup = await prisma.meterSetup.findFirst({
+        where: {
+          companyId,
+          propertyId: targetPropertyId,
+          meterNo: { equals: nextMeterNo, mode: 'insensitive' },
+          isActive: true,
+          id: { not: id },
+        },
+        select: { id: true },
+      });
+      if (dup) {
+        throw new AppError(409, 'METER_NO_EXISTS', `Meter No. "${nextMeterNo}" already exists for this property`);
+      }
+      if (meter.meterNo.trim() && meter.meterNo.trim().toLowerCase() !== nextMeterNo.toLowerCase()) {
+        renamedLightingFrom = meter.meterNo.trim();
+        renamedLightingTo = nextMeterNo;
+      }
+      updateData.meterNo = nextMeterNo;
       updateData.mainMeterId = null;
       updateData.usageType = 'tenant_used';
       updateData.calculationType = 'per_unit';
@@ -101,6 +157,30 @@ export class MeterSetupService {
       },
     });
 
+    // If a Lighting Meter No was renamed (e.g. LT-0001 -> LT-0099), keep linked unit meters in sync
+    if (renamedLightingFrom && renamedLightingTo) {
+      const linkedMeters = await prisma.utilityMeter.findMany({
+        where: {
+          propertyId: updated.propertyId,
+          OR: [
+            { meterSerialNo: { equals: renamedLightingFrom, mode: 'insensitive' } },
+            { meterSerialNo: { startsWith: `${renamedLightingFrom}::`, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true, meterSerialNo: true },
+      });
+      for (const lm of linkedMeters) {
+        const suffixIdx = lm.meterSerialNo.indexOf('::');
+        const nextSerial = suffixIdx >= 0
+          ? `${renamedLightingTo}${lm.meterSerialNo.slice(suffixIdx)}`
+          : renamedLightingTo;
+        await prisma.utilityMeter.update({
+          where: { id: lm.id },
+          data: { meterSerialNo: nextSerial },
+        }).catch(() => {});
+      }
+    }
+
     // Record history whenever rate is explicitly included in the payload
     if (dto.rate !== undefined) {
       await prisma.meterSetupHistory.create({
@@ -128,9 +208,13 @@ export class MeterSetupService {
     if (trimmedNo) {
       const unitCount = await prisma.utilityMeter.count({
         where: {
-          meterSerialNo: { equals: trimmedNo, mode: 'insensitive' },
           propertyId: meter.propertyId,
           isActive: true,
+          unit: { deletedAt: null },
+          OR: [
+            { meterSerialNo: { equals: trimmedNo, mode: 'insensitive' } },
+            { meterSerialNo: { startsWith: `${trimmedNo}::`, mode: 'insensitive' } },
+          ],
         },
       });
       if (unitCount > 0) {

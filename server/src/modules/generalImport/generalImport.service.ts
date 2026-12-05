@@ -894,7 +894,6 @@ async function validateRows(
       if (d.calculationType) d.calculationType = norm(d.calculationType);
       const isLighting = d.meterType === 'lighting';
       if (isLighting) {
-        d.meterNo = '';
         d.usageType = 'tenant_used';
         d.calculationType = 'per_unit';
       } else if (!d.meterNo) {
@@ -1651,12 +1650,36 @@ export const generalImportService = {
         (await prisma.unit.findMany({ where: { propertyId, deletedAt: null }, select: { id: true, unitNumber: true } }))
           .map((u) => [u.unitNumber.toLowerCase(), u.id]),
       );
+      let maxLtNum = 0;
+      for (const m of existing) {
+        const mMatch = /^LT-(\d+)$/i.exec((m.meterNo || '').trim());
+        if (mMatch) {
+          const num = parseInt(mMatch[1], 10);
+          if (num > maxLtNum) maxLtNum = num;
+        }
+      }
+      const nextAutoLightingNo = () => {
+        maxLtNum += 1;
+        return `LT-${String(maxLtNum).padStart(4, '0')}`;
+      };
+
       // Main meters first so sub meters can reference ones created in the same file.
       const ordered = [...valid].sort((a, b) => Number(a.data.meterType === 'sub_meter') - Number(b.data.meterType === 'sub_meter'));
       for (const r of ordered) {
         const d = r.data;
         const isLighting = d.meterType === 'lighting';
-        const meterNo = isLighting ? '' : d.meterNo;
+        let meterNo = String(d.meterNo || '').trim();
+        if (isLighting) {
+          if (!meterNo) {
+            meterNo = nextAutoLightingNo();
+          } else {
+            const mMatch = /^LT-(\d+)$/i.exec(meterNo);
+            if (mMatch) {
+              const num = parseInt(mMatch[1], 10);
+              if (num > maxLtNum) maxLtNum = num;
+            }
+          }
+        }
         const fId = resolveFloor(floors, d.floor)?.id ?? null;
         const key = meterNo ? meterKey(meterNo, fId, d.category) : null;
         try {

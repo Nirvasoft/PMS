@@ -160,19 +160,36 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
   const isUnmeteredLightingSerial = (meterType: string, serial?: string | null) =>
     meterType === 'lighting' && (!serial?.trim() || serial.startsWith('LIGHTING-'));
 
+  const extractDisplayMeterNo = (meterType: string, serial?: string | null) => {
+    const clean = String(serial ?? '').trim();
+    if (!clean || (meterType === 'lighting' && clean.startsWith('LIGHTING-'))) return '';
+    const sepIdx = clean.indexOf('::');
+    return sepIdx >= 0 ? clean.slice(0, sepIdx).trim() : clean;
+  };
+
+  const formatMeterOptionLabel = (m: any) => {
+    if (m.meterType === 'lighting') {
+      const watt = m.maintenanceFee != null && m.maintenanceFee !== '' ? `${Number(m.maintenanceFee).toLocaleString()} W` : '';
+      const rate = m.rate != null && m.rate !== '' ? Number(m.rate).toLocaleString() : '';
+      const detail = watt && rate ? ` (${watt} × ${rate})` : watt ? ` (${watt})` : '';
+      return `${m.meterNo} — Lighting${detail}`;
+    }
+    return m.meterNo;
+  };
+
   const floorMeterOptions = (meterSetupsData?.data || []).filter(
-    (m) => m.category === meterForm.meterType && m.floor?.floorNumber === unit?.floorNumber
+    (m) => m.category === meterForm.meterType && (m.floor?.floorNumber === unit?.floorNumber || (m.meterType === 'lighting' && !m.floorId))
   );
   const floorMeteredOptions = floorMeterOptions.filter((m) => m.meterNo.trim() !== '');
-  const hasFloorLightingSetup = floorMeterOptions.some((m) => m.meterType === 'lighting');
-  const isAddUnmeteredLighting = meterForm.meterType === 'lighting' && floorMeteredOptions.length === 0;
+  const hasUnmeteredLightingSetup = floorMeterOptions.some((m) => m.meterType === 'lighting' && !m.meterNo.trim());
+  const isAddUnmeteredLighting = meterForm.meterType === 'lighting' && floorMeteredOptions.length === 0 && hasUnmeteredLightingSetup;
 
   const floorMeterEditOptions = (meterSetupsData?.data || []).filter(
-    (m) => m.category === meterEditForm.meterCategory && m.floor?.floorNumber === unit?.floorNumber
+    (m) => m.category === meterEditForm.meterCategory && (m.floor?.floorNumber === unit?.floorNumber || (m.meterType === 'lighting' && !m.floorId))
   );
   const floorMeteredEditOptions = floorMeterEditOptions.filter((m) => m.meterNo.trim() !== '');
-  const hasFloorEditLightingSetup = floorMeterEditOptions.some((m) => m.meterType === 'lighting');
-  const isEditUnmeteredLighting = meterEditForm.meterCategory === 'lighting' && floorMeteredEditOptions.length === 0;
+  const hasUnmeteredEditLightingSetup = floorMeterEditOptions.some((m) => m.meterType === 'lighting' && !m.meterNo.trim());
+  const isEditUnmeteredLighting = meterEditForm.meterCategory === 'lighting' && floorMeteredEditOptions.length === 0 && hasUnmeteredEditLightingSetup;
 
   const { data: floorSetupsData } = useGetFloorSetupsQuery({ propertyId });
   const floorSetups = [...(floorSetupsData?.data || [])].sort((a, b) => a.floorNumber - b.floorNumber);
@@ -409,7 +426,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
     setMeterEditFormErrors({});
     setMeterEditForm({
       meterCategory: m.meterType,
-      meterSerialNo: isUnmeteredLightingSerial(m.meterType, m.meterSerialNo) ? '__lighting__' : m.meterSerialNo,
+      meterSerialNo: isUnmeteredLightingSerial(m.meterType, m.meterSerialNo) ? '__lighting__' : extractDisplayMeterNo(m.meterType, m.meterSerialNo),
       meterProvider: m.meterProvider || '',
       location: m.location || '',
       isSmartMeter: m.isSmartMeter,
@@ -1209,15 +1226,15 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                           ? 'Select category first'
                           : isAddUnmeteredLighting
                             ? 'Not required for Lighting'
-                            : floorMeteredOptions.length === 0 && !hasFloorLightingSetup
+                            : floorMeteredOptions.length === 0 && !hasUnmeteredLightingSetup
                               ? 'No meters set up for this floor'
                               : 'Select meter no…'}
                       </option>
-                      {hasFloorLightingSetup && floorMeteredOptions.length > 0 && (
+                      {hasUnmeteredLightingSetup && floorMeteredOptions.length > 0 && (
                         <option value="__lighting__">Lighting (No Meter No)</option>
                       )}
                       {floorMeteredOptions.map((m) => (
-                        <option key={m.id} value={m.meterNo}>{m.meterNo}</option>
+                        <option key={m.id} value={m.meterNo}>{formatMeterOptionLabel(m)}</option>
                       ))}
                     </select>
                     {meterFormErrors.meterSerialNo && <span className="field-warn">{meterFormErrors.meterSerialNo}</span>}
@@ -1305,15 +1322,15 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                                   ? 'Select category first'
                                   : isEditUnmeteredLighting
                                     ? 'Not required for Lighting'
-                                    : floorMeteredEditOptions.length === 0 && !hasFloorEditLightingSetup
+                                    : floorMeteredEditOptions.length === 0 && !hasUnmeteredEditLightingSetup
                                       ? 'No meters set up for this floor'
                                       : 'Select meter no…'}
                               </option>
-                              {hasFloorEditLightingSetup && floorMeteredEditOptions.length > 0 && (
+                              {hasUnmeteredEditLightingSetup && floorMeteredEditOptions.length > 0 && (
                                 <option value="__lighting__">Lighting (No Meter No)</option>
                               )}
                               {floorMeteredEditOptions.map((opt) => (
-                                <option key={opt.id} value={opt.meterNo}>{opt.meterNo}</option>
+                                <option key={opt.id} value={opt.meterNo}>{formatMeterOptionLabel(opt)}</option>
                               ))}
                             </select>
                             {meterEditFormErrors.meterSerialNo && <span className="field-warn">{meterEditFormErrors.meterSerialNo}</span>}
@@ -1364,7 +1381,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                         <div className="meter-edit-inline">
                           <div className="meter-reading-header">
                             {METER_ICONS[m.meterType] || <Activity size={14} />}
-                            <span>Record Reading — {isUnmeteredLightingSerial(m.meterType, m.meterSerialNo) ? 'Lighting' : m.meterSerialNo}</span>
+                            <span>Record Reading — {extractDisplayMeterNo(m.meterType, m.meterSerialNo) || 'Lighting'}</span>
                           </div>
                           <div className="ef-field full-width">
                             <label>Reading Value <span className="req-star">*</span></label>
@@ -1405,16 +1422,19 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                               <div className="meter-detail-col">
                                 <span className="meter-detail-label">Meter No</span>
                                 <span className="meter-detail-value">
-                                  {isUnmeteredLightingSerial(m.meterType, m.meterSerialNo) ? '—' : m.meterSerialNo}
+                                  {extractDisplayMeterNo(m.meterType, m.meterSerialNo) || '—'}
                                 </span>
                               </div>
                               {(() => {
+                                const displayNo = extractDisplayMeterNo(m.meterType, m.meterSerialNo);
                                 const isLightingCard = isUnmeteredLightingSerial(m.meterType, m.meterSerialNo);
-                                const setup = isLightingCard
-                                  ? (meterSetupsData?.data || []).find(
-                                      (s) => s.meterType === 'lighting' && s.floor?.floorNumber === unit?.floorNumber,
-                                    )
-                                  : (meterSetupsData?.data || []).find((s) => s.meterNo && s.meterNo === m.meterSerialNo);
+                                const setup = displayNo
+                                  ? (meterSetupsData?.data || []).find((s) => s.meterNo && s.meterNo.trim().toLowerCase() === displayNo.toLowerCase())
+                                  : isLightingCard
+                                    ? (meterSetupsData?.data || []).find(
+                                        (s) => s.meterType === 'lighting' && s.floor?.floorNumber === unit?.floorNumber,
+                                      )
+                                    : undefined;
                                 const typeLabel = isLightingCard
                                   ? 'Lighting Meter'
                                   : setup
@@ -1982,7 +2002,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                         <span className="history-meter-type">· {typeLabel}</span>
                       </div>
                       <div className="history-reason-sm">
-                        {r.meterSerialNo} — {Number(r.readingValue).toLocaleString()}
+                        {extractDisplayMeterNo(r.meterType, r.meterSerialNo) || 'Lighting'} — {Number(r.readingValue).toLocaleString()}
                         {(r.startDate || r.endDate) && (
                           <> ({r.startDate ? new Date(r.startDate).toLocaleDateString() : '—'} – {r.endDate ? new Date(r.endDate).toLocaleDateString() : '—'})</>
                         )}
@@ -2058,7 +2078,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                         <span className="history-meter-type">· {catLabel}</span>
                       </div>
                       <div className="history-reason-sm">
-                        {m.meterSerialNo}
+                        {extractDisplayMeterNo(m.meterType, m.meterSerialNo) || 'Lighting'}
                         {m.installedAt && (
                           <> · Installed {new Date(m.installedAt).toLocaleDateString()}</>
                         )}

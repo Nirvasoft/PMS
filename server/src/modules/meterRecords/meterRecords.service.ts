@@ -306,85 +306,94 @@ class MeterRecordsService {
 
     for (const m of meterSetups) {
       const trimmedMeterNo = m.meterNo.trim();
-      // A meter's assigned unit is looked up the same way meterSetup.service.ts's delete
-      // guard does — by matching meterNo/meterSerialNo within the same property.
-      const utilityMeter = trimmedMeterNo
-        ? await prisma.utilityMeter.findFirst({
-            where: { meterSerialNo: { equals: trimmedMeterNo, mode: 'insensitive' }, propertyId },
+      // A meter's assigned unit(s) are matched by exact serial or shared lighting prefix (LT-0001::UNITID).
+      const matchedUtilityMeters = trimmedMeterNo
+        ? await prisma.utilityMeter.findMany({
+            where: {
+              propertyId,
+              isActive: true,
+              unit: { deletedAt: null },
+              OR: [
+                { meterSerialNo: { equals: trimmedMeterNo, mode: 'insensitive' } },
+                { meterSerialNo: { startsWith: `${trimmedMeterNo}::`, mode: 'insensitive' } },
+              ],
+            },
             select: { unitId: true, lastReading: true },
           })
-        : null;
+        : [];
 
-      let unitCode = '';
-      let tenant = '';
-      let hasActiveLease = false;
-      if (utilityMeter) {
-        const unit = await prisma.unit.findUnique({ where: { id: utilityMeter.unitId }, select: { unitNumber: true } });
-        unitCode = unit?.unitNumber ?? '';
+      const rowsToEmit = matchedUtilityMeters.length > 0 ? matchedUtilityMeters : [null];
+      for (const utilityMeter of rowsToEmit) {
+        let unitCode = '';
+        let tenant = '';
+        let hasActiveLease = false;
+        if (utilityMeter) {
+          const unit = await prisma.unit.findUnique({ where: { id: utilityMeter.unitId }, select: { unitNumber: true } });
+          unitCode = unit?.unitNumber ?? '';
 
-        const lease = await prisma.lease.findFirst({
-          where: { unitId: utilityMeter.unitId, status: 'active' },
-          select: { tenant: { select: { code: true, firstName: true, tenantType: true } } },
-          orderBy: { startDate: 'desc' },
-        });
-        if (lease) {
-          hasActiveLease = true;
-          // Same source as the "Code" shown on the Tenants list/detail page: individual
-          // tenants store it in `firstName` (see CreateTenantPage's Code field); `code` is
-          // a legacy column only backfilled once and left unset for company tenants.
-          const t = lease.tenant;
-          tenant = t ? (t.tenantType === 'company' ? (t.code ?? '') : (t.firstName ?? t.code ?? '')) : '';
+          const lease = await prisma.lease.findFirst({
+            where: { unitId: utilityMeter.unitId, status: 'active' },
+            select: { tenant: { select: { code: true, firstName: true, tenantType: true } } },
+            orderBy: { startDate: 'desc' },
+          });
+          if (lease) {
+            hasActiveLease = true;
+            // Same source as the "Code" shown on the Tenants list/detail page: individual
+            // tenants store it in `firstName` (see CreateTenantPage's Code field); `code` is
+            // a legacy column only backfilled once and left unset for company tenants.
+            const t = lease.tenant;
+            tenant = t ? (t.tenantType === 'company' ? (t.code ?? '') : (t.firstName ?? t.code ?? '')) : '';
+          }
         }
+
+        // Skip meters on unoccupied units when occupiedOnly is requested.
+        if (occupiedOnly && !hasActiveLease) continue;
+
+        // Populate Start Unit from the latest previous record's End Unit for this meter (+ unit for shared lighting).
+        const prevWhereBase: any = {
+          propertyId,
+          companyId,
+          meterNo: { equals: trimmedMeterNo, mode: 'insensitive' },
+          ...(utilityMeter ? { unitId: utilityMeter.unitId } : {}),
+        };
+        const prevRecord = trimmedMeterNo
+          ? ((await prisma.meterRecordList.findFirst({
+              where: {
+                ...prevWhereBase,
+                billDate: { lte: targetBillDate },
+              },
+              orderBy: [{ endDate: 'desc' }, { billDate: 'desc' }, { createdAt: 'desc' }],
+              select: { endUnit: true },
+            })) ??
+            (await prisma.meterRecordList.findFirst({
+              where: prevWhereBase,
+              orderBy: [{ endDate: 'desc' }, { billDate: 'desc' }, { createdAt: 'desc' }],
+              select: { endUnit: true },
+            })))
+          : null;
+
+        const startUnit = prevRecord
+          ? prevRecord.endUnit.toNumber()
+          : utilityMeter?.lastReading
+            ? utilityMeter.lastReading.toNumber()
+            : 0;
+
+        sheet.addRow({
+          property: property.name,
+          tenant,
+          unitCode,
+          meterType: METER_TYPE_LABELS[m.meterType] || m.meterType,
+          meterNo: m.meterNo,
+          category: CATEGORY_LABELS[m.category] || m.category,
+          rate: m.rate ? m.rate.toNumber() : 0,
+          startUnit,
+          endUnit: 0,
+          totalUnit: 0,
+          startDate: '',
+          endDate: '',
+          billDate: targetBillDate,
+        });
       }
-
-      // Skip meters on unoccupied units when occupiedOnly is requested.
-      if (occupiedOnly && !hasActiveLease) continue;
-
-      // Populate Start Unit from the latest previous record's End Unit for this meter
-      // (falling back to any latest record for the meter, then utilityMeter.lastReading, then 0).
-      const prevRecord = trimmedMeterNo
-        ? ((await prisma.meterRecordList.findFirst({
-            where: {
-              propertyId,
-              companyId,
-              meterNo: { equals: trimmedMeterNo, mode: 'insensitive' },
-              billDate: { lte: targetBillDate },
-            },
-            orderBy: [{ endDate: 'desc' }, { billDate: 'desc' }, { createdAt: 'desc' }],
-            select: { endUnit: true },
-          })) ??
-          (await prisma.meterRecordList.findFirst({
-            where: {
-              propertyId,
-              companyId,
-              meterNo: { equals: trimmedMeterNo, mode: 'insensitive' },
-            },
-            orderBy: [{ endDate: 'desc' }, { billDate: 'desc' }, { createdAt: 'desc' }],
-            select: { endUnit: true },
-          })))
-        : null;
-
-      const startUnit = prevRecord
-        ? prevRecord.endUnit.toNumber()
-        : utilityMeter?.lastReading
-          ? utilityMeter.lastReading.toNumber()
-          : 0;
-
-      sheet.addRow({
-        property: property.name,
-        tenant,
-        unitCode,
-        meterType: METER_TYPE_LABELS[m.meterType] || m.meterType,
-        meterNo: m.meterNo,
-        category: CATEGORY_LABELS[m.category] || m.category,
-        rate: m.rate ? m.rate.toNumber() : 0,
-        startUnit,
-        endUnit: 0,
-        totalUnit: 0,
-        startDate: '',
-        endDate: '',
-        billDate: targetBillDate,
-      });
     }
 
     // Data validation: Start/End Date must be real dates, and End Unit must exceed Start
@@ -392,7 +401,7 @@ class MeterRecordsService {
     // rows the user adds manually for extra meters stay validated.
     // Column layout (1-indexed): A=Property B=Tenant C=P Unit D=Meter Type E=Meter No
     //   F=Category G=Rate H=Start Unit I=End Unit J=Total Unit K=Start Date L=End Date M=Bill Date
-    const lastRow = meterSetups.length + 1 + 200;
+    const lastRow = Math.max(sheet.rowCount, meterSetups.length + 1) + 200;
     for (let row = 2; row <= lastRow; row++) {
       const dateRule: ExcelJS.DataValidation = {
         type: 'date', operator: 'between', allowBlank: true,

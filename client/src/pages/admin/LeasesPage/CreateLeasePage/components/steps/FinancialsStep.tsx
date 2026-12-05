@@ -149,8 +149,10 @@ export function FinancialsStep({ form, set }: { form: FormState; set: Function }
       if (!meter.isActive || meter.meterType !== 'lighting') continue;
       const cleanSerial = String(meter.meterSerialNo || '').trim();
       const isUnmetered = !cleanSerial || cleanSerial.startsWith('LIGHTING-');
-      let setup = !isUnmetered && cleanSerial
-        ? activeLightingSetups.find((s) => s.meterNo === cleanSerial)
+      const sepIdx = cleanSerial.indexOf('::');
+      const lightingCode = isUnmetered ? '' : (sepIdx >= 0 ? cleanSerial.slice(0, sepIdx).trim() : cleanSerial);
+      let setup = lightingCode
+        ? activeLightingSetups.find((s) => s.meterNo.trim().toLowerCase() === lightingCode.toLowerCase())
         : undefined;
       if (!setup && isUnmetered) {
         if (unitFloorNumber != null) {

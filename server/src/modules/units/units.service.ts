@@ -1035,6 +1035,21 @@ export class MetersService {
   }
 
   /**
+   * Extracts the canonical Lighting Meter No from either a direct code ("LT-0001")
+   * or a unit-scoped shared lighting serial ("LT-0001::79A646E3").
+   */
+  public extractLightingMeterCode(serial?: string | null): string {
+    const clean = String(serial ?? '').trim();
+    if (!clean || clean.startsWith('LIGHTING-')) return '';
+    const sepIdx = clean.indexOf('::');
+    return sepIdx >= 0 ? clean.slice(0, sepIdx).trim() : clean;
+  }
+
+  private encodeSharedLightingSerial(meterNo: string, unitId: string): string {
+    return `${meterNo.trim()}::${unitId.slice(0, 8).toUpperCase()}`;
+  }
+
+  /**
    * Resolves the Lighting MeterSetup (`meterType = 'lighting'`) for a unit meter and computes
    * its billing amount = Total Watt (`maintenanceFee`) × Rate (`rate`).
    * Returns null if this meter is not a Lighting Meter or its MeterSetup has no ChargeType.
@@ -1053,10 +1068,17 @@ export class MetersService {
   } | null> {
     const cleanSerial = String(meterSerialNo ?? '').trim();
     const isUnmetered = this.isUnmeteredLightingSerial(meterType, cleanSerial);
+    const lightingCode = this.extractLightingMeterCode(cleanSerial);
 
-    let setup = !isUnmetered && cleanSerial
+    let setup = !isUnmetered && lightingCode
       ? await prisma.meterSetup.findFirst({
-          where: { companyId, propertyId, meterNo: cleanSerial, meterType: 'lighting', isActive: true },
+          where: {
+            companyId,
+            propertyId,
+            meterNo: { equals: lightingCode, mode: 'insensitive' },
+            meterType: 'lighting',
+            isActive: true,
+          },
           include: {
             chargeType: {
               select: { id: true, code: true, category: true, glAccountCode: true, departmentCenterId: true, costCenterId: true },
@@ -1341,10 +1363,28 @@ export class MetersService {
   async create(unitId: string, propertyId: string, companyId: string, dtoRaw: Record<string, unknown>, userId?: string) {
     const dto = this.normalizeMeterDto(dtoRaw);
     const rawSerial = String(dto.meterSerialNo ?? '').trim();
-    const isUnmeteredLighting = dto.meterType === 'lighting' && !rawSerial;
-    const resolvedSerial = isUnmeteredLighting
-      ? `LIGHTING-${unitId.slice(0, 8).toUpperCase()}`
-      : rawSerial;
+    const rawCode = this.extractLightingMeterCode(rawSerial);
+    const matchedLightingSetup = rawCode
+      ? await prisma.meterSetup.findFirst({
+          where: {
+            companyId,
+            propertyId,
+            meterNo: { equals: rawCode, mode: 'insensitive' },
+            meterType: 'lighting',
+            isActive: true,
+          },
+          select: { id: true, meterNo: true },
+        })
+      : null;
+
+    const isSharedLighting = Boolean(matchedLightingSetup);
+    const isUnmeteredLighting = !isSharedLighting && dto.meterType === 'lighting' && !rawSerial;
+    const displaySerial = matchedLightingSetup ? matchedLightingSetup.meterNo : rawSerial;
+    const resolvedSerial = isSharedLighting
+      ? this.encodeSharedLightingSerial(matchedLightingSetup!.meterNo, unitId)
+      : isUnmeteredLighting
+        ? `LIGHTING-${unitId.slice(0, 8).toUpperCase()}`
+        : rawSerial;
     dto.meterSerialNo = resolvedSerial;
 
     // Same Meter No on the SAME unit is never allowed (regardless of category)
@@ -1357,21 +1397,23 @@ export class MetersService {
         'METER_SERIAL_EXISTS',
         isUnmeteredLighting
           ? 'Lighting Meter is already assigned to this unit'
-          : `Meter No. "${resolvedSerial}" is already assigned to this unit`,
+          : `Meter No. "${displaySerial}" is already assigned to this unit`,
       );
     }
 
-    // Check for an ACTIVE duplicate serial on a DIFFERENT, non-deleted unit in this property
-    const duplicateSerial = await prisma.utilityMeter.findFirst({
-      where: {
-        propertyId, meterSerialNo: resolvedSerial, isActive: true,
-        unit: { deletedAt: null },
-      },
-      include: { unit: { select: { unitNumber: true } } },
-    });
-    if (duplicateSerial) {
-      const unitNo = duplicateSerial.unit?.unitNumber ?? 'another unit';
-      throw new AppError(409, 'METER_SERIAL_EXISTS', `Meter No. "${resolvedSerial}" is already assigned to Unit ${unitNo}`);
+    // Physical meters are 1-to-1 per unit; shared Lighting Meter codes (LT-0001) can be assigned across multiple units
+    if (!isSharedLighting) {
+      const duplicateSerial = await prisma.utilityMeter.findFirst({
+        where: {
+          propertyId, meterSerialNo: resolvedSerial, isActive: true,
+          unit: { deletedAt: null },
+        },
+        include: { unit: { select: { unitNumber: true } } },
+      });
+      if (duplicateSerial) {
+        const unitNo = duplicateSerial.unit?.unitNumber ?? 'another unit';
+        throw new AppError(409, 'METER_SERIAL_EXISTS', `Meter No. "${resolvedSerial}" is already assigned to Unit ${unitNo}`);
+      }
     }
 
     // Any other existing row for this serial+property — either soft-deleted, or left
@@ -1418,8 +1460,57 @@ export class MetersService {
     );
 
     const nextType = (dto.meterType as string) ?? meter.meterType;
-    if (nextType === 'lighting' && dto.meterSerialNo !== undefined && !String(dto.meterSerialNo ?? '').trim()) {
-      dto.meterSerialNo = `LIGHTING-${unitId.slice(0, 8).toUpperCase()}`;
+    if (dto.meterSerialNo !== undefined) {
+      const rawSerial = String(dto.meterSerialNo ?? '').trim();
+      const rawCode = this.extractLightingMeterCode(rawSerial);
+      const matchedLightingSetup = rawCode
+        ? await prisma.meterSetup.findFirst({
+            where: {
+              companyId: meter.companyId,
+              propertyId: meter.propertyId,
+              meterNo: { equals: rawCode, mode: 'insensitive' },
+              meterType: 'lighting',
+              isActive: true,
+            },
+            select: { id: true, meterNo: true },
+          })
+        : null;
+
+      const isSharedLighting = Boolean(matchedLightingSetup);
+      const displaySerial = matchedLightingSetup ? matchedLightingSetup.meterNo : rawSerial;
+      const resolvedSerial = isSharedLighting
+        ? this.encodeSharedLightingSerial(matchedLightingSetup!.meterNo, unitId)
+        : nextType === 'lighting' && !rawSerial
+          ? `LIGHTING-${unitId.slice(0, 8).toUpperCase()}`
+          : rawSerial;
+      dto.meterSerialNo = resolvedSerial;
+
+      const sameUnitDup = await prisma.utilityMeter.findFirst({
+        where: { unitId, meterSerialNo: resolvedSerial, isActive: true, id: { not: meterId } },
+      });
+      if (sameUnitDup) {
+        throw new AppError(
+          409,
+          'METER_SERIAL_EXISTS',
+          `Meter No. "${displaySerial || 'Lighting'}" is already assigned to this unit`,
+        );
+      }
+      if (!isSharedLighting) {
+        const otherUnitDup = await prisma.utilityMeter.findFirst({
+          where: {
+            propertyId: meter.propertyId,
+            meterSerialNo: resolvedSerial,
+            isActive: true,
+            id: { not: meterId },
+            unit: { deletedAt: null },
+          },
+          include: { unit: { select: { unitNumber: true } } },
+        });
+        if (otherUnitDup) {
+          const unitNo = otherUnitDup.unit?.unitNumber ?? 'another unit';
+          throw new AppError(409, 'METER_SERIAL_EXISTS', `Meter No. "${resolvedSerial}" is already assigned to Unit ${unitNo}`);
+        }
+      }
     }
 
     let updated;

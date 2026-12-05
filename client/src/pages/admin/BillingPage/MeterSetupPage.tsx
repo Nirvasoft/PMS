@@ -184,6 +184,19 @@ export default function MeterSetupPage() {
     setForm({ ...emptyForm, propertyId: defaultPropertyId });
     setShowForm(true);
   };
+  const getNextLightingCode = (propId: string) => {
+    let maxNum = 0;
+    for (const m of meters) {
+      if (propId && m.propertyId !== propId) continue;
+      const match = /^LT-(\d+)$/i.exec((m.meterNo || '').trim());
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (num > maxNum) maxNum = num;
+      }
+    }
+    return `LT-${String(maxNum + 1).padStart(4, '0')}`;
+  };
+
   const openEdit = (m: MeterSetup) => {
     setHasAttemptedSubmit(false);
     setEditing(m);
@@ -192,7 +205,7 @@ export default function MeterSetupPage() {
       propertyId: m.propertyId,
       floorId: m.floorId ?? '',
       meterType: m.meterType,
-      meterNo: isEditLighting ? '' : m.meterNo,
+      meterNo: m.meterNo || (isEditLighting ? getNextLightingCode(m.propertyId) : ''),
       mainMeterId: m.mainMeterId ?? '',
       horsePower: m.horsePower ?? '',
       unitLostPct: m.unitLostPct ?? '',
@@ -210,23 +223,30 @@ export default function MeterSetupPage() {
 
   const handleMeterTypeChange = (meterType: string) => {
     if (meterType === 'lighting') {
+      const nextNo = editing?.meterNo?.trim() || form.meterNo.trim() || getNextLightingCode(effectiveFormPropertyId);
       setForm({
         ...form,
         meterType,
-        meterNo: '',
+        meterNo: nextNo,
         mainMeterId: '',
         usageType: 'tenant_used',
         calculationType: 'per_unit',
       });
       return;
     }
-    setForm({ ...form, meterType, mainMeterId: meterType === 'sub_meter' ? form.mainMeterId : '' });
+    const prevWasAutoLt = form.meterType === 'lighting' && /^LT-\d{4}$/i.test(form.meterNo.trim()) && !editing;
+    setForm({
+      ...form,
+      meterType,
+      meterNo: prevWasAutoLt ? '' : form.meterNo,
+      mainMeterId: meterType === 'sub_meter' ? form.mainMeterId : '',
+    });
   };
 
   const isLighting = form.meterType === 'lighting';
   const isMeterTypeMissing = hasAttemptedSubmit && !form.meterType;
   const isMainMeterMissing = hasAttemptedSubmit && form.meterType === 'sub_meter' && !form.mainMeterId;
-  const isMeterNoMissing = hasAttemptedSubmit && !isLighting && !form.meterNo.trim();
+  const isMeterNoMissing = hasAttemptedSubmit && !form.meterNo.trim();
   const isCategoryMissing = hasAttemptedSubmit && !form.category;
   const isChargeTypeMissing = hasAttemptedSubmit && !form.chargeTypeId;
   const isRateMissing = hasAttemptedSubmit && (form.rate === '' || form.rate == null || isNaN(Number(form.rate)) || Number(form.rate) < 0);
@@ -240,7 +260,7 @@ export default function MeterSetupPage() {
       !resolvedPropertyId ||
       !form.meterType ||
       (form.meterType === 'sub_meter' && !form.mainMeterId) ||
-      (!isLighting && !form.meterNo.trim()) ||
+      !form.meterNo.trim() ||
       !form.category ||
       !form.chargeTypeId ||
       form.rate === '' || form.rate == null || isNaN(Number(form.rate)) || Number(form.rate) < 0 ||
@@ -253,7 +273,7 @@ export default function MeterSetupPage() {
       propertyId: resolvedPropertyId,
       floorId: form.floorId || undefined,
       meterType: form.meterType,
-      meterNo: isLighting ? '' : form.meterNo.trim(),
+      meterNo: form.meterNo.trim(),
       mainMeterId: form.meterType === 'sub_meter' ? form.mainMeterId : undefined,
       horsePower: form.horsePower ? Number(form.horsePower) : undefined,
       unitLostPct: form.unitLostPct ? Number(form.unitLostPct) : undefined,
@@ -640,12 +660,11 @@ export default function MeterSetupPage() {
                     </div>
                   )}
                   <div className="inv-field">
-                    <label>Meter No {!isLighting && <span className="req">*</span>}</label>
+                    <label>Meter No <span className="req">*</span></label>
                     <input
                       className={isMeterNoMissing ? 'inv-input-error' : ''}
-                      placeholder={isLighting ? 'Not required for Lighting Meter' : 'e.g. MT-00123'}
-                      value={isLighting ? '' : form.meterNo}
-                      disabled={isLighting}
+                      placeholder={isLighting ? 'e.g. LT-0001' : 'e.g. MT-00123'}
+                      value={form.meterNo}
                       onChange={(e) => setForm({ ...form, meterNo: e.target.value })}
                     />
                     {isMeterNoMissing && <span className="inv-error-text">Meter number is required</span>}
