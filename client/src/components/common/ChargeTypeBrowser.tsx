@@ -1,0 +1,393 @@
+import { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Search, X, ListFilter, Check } from 'lucide-react';
+import type { ChargeType } from '../../store/api/billingApi';
+import './ChargeTypeBrowser.css';
+
+export interface ChargeTypeBrowserProps {
+  chargeTypes: ChargeType[];
+  value: string;
+  onChange: (chargeTypeId: string) => void;
+  variant?: 'line' | 'field' | 'filter';
+  placeholder?: string;
+  emptyMessage?: string;
+  disabled?: boolean;
+  error?: boolean;
+  clearable?: boolean;
+  modalTitle?: string;
+  hintText?: string;
+  className?: string;
+}
+
+function formatTaxPercent(ct: ChargeType): string | null {
+  if (!ct.isTaxable) return null;
+  const raw = Number(ct.taxRate);
+  if (!Number.isFinite(raw) || raw <= 0) return null;
+  const pct = Math.round(raw * 10000) / 100;
+  return `${pct}%`;
+}
+
+export function ChargeTypeBrowser({
+  chargeTypes,
+  value,
+  onChange,
+  variant = 'line',
+  placeholder = 'Select charge type…',
+  emptyMessage = 'No charge types found',
+  disabled = false,
+  error = false,
+  clearable = false,
+  modalTitle = 'Browse Charge Types',
+  hintText,
+  className = '',
+}: ChargeTypeBrowserProps) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+
+  const sortedChargeTypes = useMemo(() => {
+    return [...chargeTypes].sort((a, b) =>
+      (a.code || '').localeCompare(b.code || '', undefined, { numeric: true }),
+    );
+  }, [chargeTypes]);
+
+  const selected = useMemo(
+    () => sortedChargeTypes.find((ct) => ct.id === value) ?? null,
+    [sortedChargeTypes, value],
+  );
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    sortedChargeTypes.forEach((ct) => {
+      if (ct.category) set.add(ct.category);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [sortedChargeTypes]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return sortedChargeTypes.filter((ct) => {
+      if (categoryFilter && ct.category !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        (ct.code || '').toLowerCase().includes(q) ||
+        (ct.name || '').toLowerCase().includes(q) ||
+        (ct.category || '').toLowerCase().includes(q) ||
+        (ct.glAccountCode || '').toLowerCase().includes(q)
+      );
+    });
+  }, [sortedChargeTypes, search, categoryFilter]);
+
+  const handleOpen = () => {
+    if (disabled) return;
+    setSearch('');
+    setCategoryFilter('');
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open]);
+
+  const tooltip = selected ? `${selected.code} — ${selected.name}` : placeholder;
+
+  const modalNode = open
+    ? createPortal(
+        <div
+          className="ctb-overlay"
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(false);
+          }}
+        >
+          <div
+            className="ctb-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={modalTitle}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ctb-modal-header">
+              <h3 className="ctb-modal-title">
+                <ListFilter size={16} />
+                {modalTitle}
+              </h3>
+              <button
+                type="button"
+                className="ctb-close-btn"
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="ctb-modal-body">
+              <div className="ctb-toolbar">
+                <div className="ctb-search-box">
+                  <Search size={14} />
+                  <input
+                    autoFocus
+                    type="text"
+                    placeholder="Search by code, name, or category…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      className="ctb-search-clear"
+                      onClick={() => setSearch('')}
+                      title="Clear search"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+
+                {categories.length > 1 && (
+                  <select
+                    className="ctb-cat-select"
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                  >
+                    <option value="">All Categories</option>
+                    {categories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="ctb-list-wrap">
+                <table className="ctb-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '20%' }}>Code</th>
+                      <th>Charge Name</th>
+                      <th style={{ width: '18%' }}>Category</th>
+                      <th className="text-right" style={{ width: '14%' }}>
+                        Tax %
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="ctb-empty">
+                          {sortedChargeTypes.length === 0 ? emptyMessage : 'No charge types match your search'}
+                        </td>
+                      </tr>
+                    ) : (
+                      filtered.map((ct) => {
+                        const isSel = ct.id === value;
+                        const taxLabel = formatTaxPercent(ct);
+                        return (
+                          <tr
+                            key={ct.id}
+                            className={`ctb-row ${isSel ? 'is-selected' : ''}`}
+                            onClick={() => {
+                              onChange(ct.id);
+                              setOpen(false);
+                            }}
+                          >
+                            <td>
+                              <span className="ctb-code-pill">{ct.code}</span>
+                            </td>
+                            <td className="ctb-name-cell">
+                              <span>{ct.name}</span>
+                              {isSel && <Check size={14} className="ctb-check-icon" />}
+                            </td>
+                            <td>
+                              <span className="ctb-cat-pill">{ct.category}</span>
+                            </td>
+                            <td className="text-right">
+                              {taxLabel ? (
+                                <span className="ctb-tax-pill">{taxLabel}</span>
+                              ) : (
+                                <span className="ctb-muted">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="ctb-modal-footer">
+                <span className="ctb-count-hint">
+                  Showing {filtered.length} of {sortedChargeTypes.length} charge type
+                  {sortedChargeTypes.length === 1 ? '' : 's'}
+                  {hintText ? ` · ${hintText}` : ''}
+                </span>
+                {clearable && value && (
+                  <button
+                    type="button"
+                    className="ctb-clear-selection-btn"
+                    onClick={() => {
+                      onChange('');
+                      setOpen(false);
+                    }}
+                  >
+                    <X size={13} /> Clear Selection
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )
+    : null;
+
+  if (variant === 'field') {
+    return (
+      <>
+        <div className={`ctb-field-wrap ${className}`.trim()}>
+          <div
+            className={`ctb-field-display ${error ? 'is-error' : ''} ${disabled ? 'is-disabled' : ''}`}
+            role="button"
+            tabIndex={disabled ? -1 : 0}
+            title={tooltip}
+            onClick={handleOpen}
+            onKeyDown={(e) => {
+              if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                handleOpen();
+              }
+            }}
+          >
+            {selected ? (
+              <div className="ctb-field-selected">
+                <span className="ctb-code-pill">{selected.code}</span>
+                <span className="ctb-field-name">{selected.name}</span>
+              </div>
+            ) : (
+              <span className="ctb-placeholder">{placeholder}</span>
+            )}
+            {clearable && selected && !disabled && (
+              <button
+                type="button"
+                className="ctb-inline-clear"
+                title="Clear"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange('');
+                }}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="ctb-field-browse-btn"
+            disabled={disabled}
+            onClick={handleOpen}
+            title="Browse charge types"
+          >
+            <ListFilter size={14} /> Browse
+          </button>
+        </div>
+        {modalNode}
+      </>
+    );
+  }
+
+  if (variant === 'filter') {
+    return (
+      <>
+        <div
+          className={`ctb-filter-trigger ${selected ? 'has-value' : ''} ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
+          role="button"
+          tabIndex={disabled ? -1 : 0}
+          title={tooltip}
+          onClick={handleOpen}
+          onKeyDown={(e) => {
+            if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              handleOpen();
+            }
+          }}
+        >
+          <span className={`ctb-filter-text ${selected ? '' : 'is-placeholder'}`}>
+            {selected ? selected.name : placeholder}
+          </span>
+          <div className="ctb-filter-icons">
+            {clearable && selected && !disabled && (
+              <button
+                type="button"
+                className="ctb-inline-clear"
+                title="Clear charge type filter"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange('');
+                }}
+              >
+                <X size={13} />
+              </button>
+            )}
+            <ListFilter size={13} className="ctb-trigger-icon" />
+          </div>
+        </div>
+        {modalNode}
+      </>
+    );
+  }
+
+  // Default: variant === 'line' (4.A: compact cell showing Charge Name + hover "Code — Name" + Browse icon)
+  return (
+    <>
+      <div
+        className={`ctb-line-trigger ${error ? 'is-error' : ''} ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        title={tooltip}
+        onClick={handleOpen}
+        onKeyDown={(e) => {
+          if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            handleOpen();
+          }
+        }}
+      >
+        <span className={`ctb-line-text ${selected ? '' : 'is-placeholder'}`}>
+          {selected ? selected.name : placeholder}
+        </span>
+        <div className="ctb-line-actions">
+          {clearable && selected && !disabled && (
+            <button
+              type="button"
+              className="ctb-inline-clear"
+              title="Clear charge type"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange('');
+              }}
+            >
+              <X size={12} />
+            </button>
+          )}
+          <span className="ctb-line-browse-icon" aria-hidden="true">
+            <Search size={13} />
+          </span>
+        </div>
+      </div>
+      {modalNode}
+    </>
+  );
+}
+
+export default ChargeTypeBrowser;

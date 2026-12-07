@@ -16,6 +16,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { CURRENCIES } from '../../../constants/currencies';
 import './APPage.css';
 
@@ -506,16 +507,14 @@ export default function ApInvoiceListPage() {
                       return (
                         <tr key={idx}>
                           <td>
-                            <select
-                              className="ap-line-select"
+                            <ChargeTypeBrowser
+                              variant="line"
+                              chargeTypes={chargeTypes.filter(ct => ct.isActive !== false)}
                               value={line.chargeTypeId || ''}
-                              onChange={e => updateLine(idx, 'chargeTypeId', e.target.value)}
-                            >
-                              <option value="">— Select charge (optional) —</option>
-                              {chargeTypes.map(ct => (
-                                <option key={ct.id} value={ct.id}>{ct.name}</option>
-                              ))}
-                            </select>
+                              onChange={(id) => updateLine(idx, 'chargeTypeId', id)}
+                              clearable
+                              placeholder="Select charge (optional)…"
+                            />
                           </td>
                           <td>
                             <input

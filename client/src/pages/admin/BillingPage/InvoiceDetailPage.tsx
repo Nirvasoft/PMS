@@ -11,6 +11,7 @@ import {
 import { useGetGlAccountsQuery } from '../../../store/api/glApi';
 import { ChevronLeft, ChevronDown, FileText, Receipt, Ban, CreditCard, Send, Plus, Trash2, X, Banknote, History, ShieldAlert, Timer, UploadCloud, Table2 } from 'lucide-react';
 import { InvoiceRecapModal } from './components/InvoiceRecapModal';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { format, differenceInDays } from 'date-fns';
 import toast from 'react-hot-toast';
 import { useConfirm, useAlertDialog } from '../../../components/DialogProvider';
@@ -97,6 +98,7 @@ export default function InvoiceDetailPage() {
   const [creditLines, setCreditLines] = useState<CreditLine[]>([
     { chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0 },
   ]);
+  const [hasAttemptedCreditSubmit, setHasAttemptedCreditSubmit] = useState(false);
 
   const [showVoidModal, setShowVoidModal] = useState(false);
   const [voidReason, setVoidReason] = useState('');
@@ -190,6 +192,11 @@ export default function InvoiceDetailPage() {
 
   const handleCreateCreditNote = async (e: React.FormEvent) => {
     e.preventDefault();
+    setHasAttemptedCreditSubmit(true);
+    if (creditLines.some(l => !l.chargeTypeId)) {
+      alertDialog('Please select a Charge Type for each credit line item');
+      return;
+    }
     try {
       await createCreditNote({
         id: id!,
@@ -205,6 +212,7 @@ export default function InvoiceDetailPage() {
         },
       }).unwrap();
       setShowCreditModal(false);
+      setHasAttemptedCreditSubmit(false);
       setCreditReason('');
       setCreditLines([{ chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0 }]);
     } catch (err: any) {
@@ -859,11 +867,14 @@ export default function InvoiceDetailPage() {
                     {creditLines.map((line, idx) => (
                       <tr key={idx}>
                         <td>
-                          <select className="line-select" required value={line.chargeTypeId}
-                            onChange={e => updateCreditLine(idx, 'chargeTypeId', e.target.value)}>
-                            <option value="">Select…</option>
-                            {chargeTypes.map(ct => <option key={ct.id} value={ct.id}>{ct.name}</option>)}
-                          </select>
+                          <ChargeTypeBrowser
+                            variant="line"
+                            chargeTypes={chargeTypes.filter(ct => ct.isActive !== false)}
+                            value={line.chargeTypeId}
+                            onChange={(ctId) => updateCreditLine(idx, 'chargeTypeId', ctId)}
+                            error={hasAttemptedCreditSubmit && !line.chargeTypeId}
+                            placeholder="Select…"
+                          />
                         </td>
                         <td>
                           <input className="line-input" required placeholder="Description" value={line.description}

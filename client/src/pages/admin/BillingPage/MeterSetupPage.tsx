@@ -11,6 +11,7 @@ import { Gauge, Plus, X, Trash2, Search, Zap, Layers, Droplets, Lightbulb, Chevr
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import toast from 'react-hot-toast';
 import './BillingPage.css';
 
@@ -461,17 +462,15 @@ export default function MeterSetupPage() {
             ))}
           </select>
 
-          <select
-            className="filter-select"
+          <ChargeTypeBrowser
+            variant="filter"
+            chargeTypes={chargeTypes}
             value={filterChargeTypeId}
-            onChange={(e) => setFilterChargeTypeId(e.target.value)}
-            title="Charge Type"
-          >
-            <option value="">All Charge Types</option>
-            {chargeTypes.map((ct) => (
-              <option key={ct.id} value={ct.id}>{ct.name}</option>
-            ))}
-          </select>
+            onChange={(id) => setFilterChargeTypeId(id)}
+            clearable
+            placeholder="All Charge Types"
+            modalTitle="Filter by Charge Type"
+          />
 
           <button
             type="button"
@@ -683,14 +682,15 @@ export default function MeterSetupPage() {
                   </div>
                   <div className="inv-field">
                     <label>Charge Type <span className="req">*</span></label>
-                    <select
-                      className={isChargeTypeMissing ? 'inv-input-error' : ''}
+                    <ChargeTypeBrowser
+                      variant="field"
+                      chargeTypes={chargeTypes.filter((ct) => ct.isActive !== false || ct.id === form.chargeTypeId)}
                       value={form.chargeTypeId}
-                      onChange={(e) => setForm({ ...form, chargeTypeId: e.target.value })}
-                    >
-                      <option value="">Select charge type…</option>
-                      {chargeTypes.map((ct) => <option key={ct.id} value={ct.id}>{ct.name}</option>)}
-                    </select>
+                      onChange={(id) => setForm({ ...form, chargeTypeId: id })}
+                      error={isChargeTypeMissing}
+                      clearable
+                      placeholder="Select charge type…"
+                    />
                     {isChargeTypeMissing && <span className="inv-error-text">Charge type is required</span>}
                   </div>
                   <div className="inv-field">

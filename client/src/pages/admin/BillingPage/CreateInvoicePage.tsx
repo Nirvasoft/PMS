@@ -20,6 +20,7 @@ import { InvoiceRecapModal } from './components/InvoiceRecapModal';
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import ComboBox from '../../../components/ComboBox';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import toast from 'react-hot-toast';
 import './BillingPage.css';
 
@@ -759,20 +760,22 @@ export default function CreateInvoicePage() {
                 return (
                   <tr key={idx}>
                     <td>
-                      <select
-                        className={`line-select ${lineChargeTypeMissing ? 'inv-input-error' : ''}`}
+                      <ChargeTypeBrowser
+                        variant="line"
+                        chargeTypes={filteredChargeTypes}
                         value={line.chargeTypeId}
-                        onChange={e => updateLine(idx, 'chargeTypeId', e.target.value)}
-                      >
-                        <option value="">
-                          {isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId
+                        onChange={(id) => updateLine(idx, 'chargeTypeId', id)}
+                        disabled={isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId}
+                        error={lineChargeTypeMissing}
+                        placeholder={
+                          isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId
                             ? 'Select Dept / CC first…'
                             : filteredChargeTypes.length === 0
                             ? 'No matching charge types'
-                            : 'Select…'}
-                        </option>
-                        {filteredChargeTypes.map(ct => <option key={ct.id} value={ct.id}>{ct.name}</option>)}
-                      </select>
+                            : 'Select…'
+                        }
+                        emptyMessage="No matching charge types for the selected criteria"
+                      />
                       {lineChargeTypeMissing && <span className="inv-error-text">Required</span>}
                     </td>
                     <td>

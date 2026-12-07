@@ -18,6 +18,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { CURRENCIES } from '../../../constants/currencies';
 import './APPage.css';
 
@@ -990,16 +991,15 @@ export default function PaymentVouchersPage() {
                         return (
                           <tr key={idx}>
                             <td>
-                              <select
-                                className={`ap-line-select ${hasAttemptedCreate && isAccountingIntegrationActive && !line.chargeTypeId ? 'ap-input-error' : ''}`}
+                              <ChargeTypeBrowser
+                                variant="line"
+                                chargeTypes={chargeTypes.filter(ct => ct.isActive !== false)}
                                 value={line.chargeTypeId || ''}
-                                onChange={e => updateLine(idx, 'chargeTypeId', e.target.value)}
-                              >
-                                <option value="">{isAccountingIntegrationActive ? '— Select charge —' : '— Select charge (optional) —'}</option>
-                                {chargeTypes.map(ct => (
-                                  <option key={ct.id} value={ct.id}>{ct.name}</option>
-                                ))}
-                              </select>
+                                onChange={(id) => updateLine(idx, 'chargeTypeId', id)}
+                                error={hasAttemptedCreate && isAccountingIntegrationActive && !line.chargeTypeId}
+                                clearable={!isAccountingIntegrationActive}
+                                placeholder={isAccountingIntegrationActive ? 'Select charge…' : 'Select charge (optional)…'}
+                              />
                             </td>
                             <td>
                               <input

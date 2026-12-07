@@ -9,6 +9,7 @@ import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import { Banknote, X, AlertTriangle, Plus, Trash2, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ComboBox from '../../../components/ComboBox';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 
 import { formatCurrency as formatCurrencyHelper } from '../../../utils/formatCurrency';
 
@@ -425,16 +426,14 @@ export default function CreateReceiptModal({ onClose }: Props) {
                   return (
                     <tr key={idx}>
                       <td>
-                        <select
-                          className={`line-input ${hasAttemptedSubmit && !line.chargeTypeId ? 'ar-input-error' : ''}`}
+                        <ChargeTypeBrowser
+                          variant="line"
+                          chargeTypes={chargeTypes.filter(ct => ct.isActive !== false)}
                           value={line.chargeTypeId}
-                          onChange={e => updateLine(idx, 'chargeTypeId', e.target.value)}
-                        >
-                          <option value="">— Select charge —</option>
-                          {chargeTypes.map(ct => (
-                            <option key={ct.id} value={ct.id}>{ct.name}</option>
-                          ))}
-                        </select>
+                          onChange={(id) => updateLine(idx, 'chargeTypeId', id)}
+                          error={hasAttemptedSubmit && !line.chargeTypeId}
+                          placeholder="Select charge…"
+                        />
                       </td>
                       <td>
                         <input
