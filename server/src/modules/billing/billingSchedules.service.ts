@@ -683,7 +683,7 @@ export class BillingSchedulesService {
 
     if (schedule.endDate) {
       const endUtc = new Date(schedule.endDate);
-      if (billDate >= endUtc && new Date(schedule.startDate) < endUtc) {
+      if (billDate >= endUtc && new Date(schedule.startDate) <= endUtc) {
         const periodFrom = new Date(schedule.startDate);
         const periodTo = endUtc;
         return { periodFrom, periodTo, nextBillingDate, nextPeriodFrom: nextBillingDate };

@@ -1911,17 +1911,25 @@ export class UnitChargesService {
         },
       });
 
-      // Sync to the unit's active lease as an active BillingSchedule (visible in both Lease's Charges & Billing Schedules)
+      // Occupied unit: generate ONLY a standalone BillingSchedule (leaseId = null) so the active lease itself is unaffected.
+      // Monthly categories bill postpaid (nextBillingDate = startDate + 1 month) through lease endDate;
+      // non-monthly categories bill once on the chosen Start / Billing Date (endDate = startDate).
       if (activeLease && scheduleStartDate) {
         const existingSchedule = await tx.billingSchedule.findFirst({
           where: {
-            leaseId: activeLease.id,
+            unitId,
+            tenantId: activeLease.tenantId,
+            leaseId: null,
             chargeTypeId: dto.chargeTypeId,
             status: { in: ['active', 'confirmed', 'paused'] },
           },
         });
-        const effectiveCycle = existingSchedule?.billingCycle || (isMonthlyChargeCategory ? 'monthly' : (activeLease.billingCycle || 'monthly'));
-        // Monthly charges are postpaid (next billing date = start date + 1 month)
+        const nonMonthlyCycle = activeLease.billingCycle && activeLease.billingCycle !== 'monthly'
+          ? activeLease.billingCycle
+          : 'annual';
+        const effectiveCycle = existingSchedule?.billingCycle || (isMonthlyChargeCategory ? 'monthly' : nonMonthlyCycle);
+        const scheduleEndDate = isMonthlyChargeCategory ? activeLease.endDate : scheduleStartDate;
+        // Monthly charges are postpaid (next billing date = start date + 1 month); non-monthly bills on startDate
         const nextMonthTotal = scheduleStartDate.getUTCFullYear() * 12 + scheduleStartDate.getUTCMonth() + 1;
         const nextMonthYear = Math.floor(nextMonthTotal / 12);
         const nextMonthIdx = nextMonthTotal % 12;
@@ -1936,7 +1944,7 @@ export class UnitChargesService {
             data: {
               amount: computedAmount,
               startDate: scheduleStartDate,
-              endDate: activeLease.endDate,
+              endDate: scheduleEndDate,
               nextBillingDate: scheduleNextBillingDate,
               billingDay: scheduleBillingDay,
               departmentCenterId,
@@ -1951,7 +1959,7 @@ export class UnitChargesService {
               propertyId: unit.propertyId,
               unitId,
               tenantId: activeLease.tenantId,
-              leaseId: activeLease.id,
+              leaseId: null,
               departmentCenterId,
               costCenterId,
               chargeTypeId: dto.chargeTypeId,
@@ -1962,7 +1970,7 @@ export class UnitChargesService {
               billingDay: scheduleBillingDay,
               paymentDueDays: activeLease.paymentDueDays || 7,
               startDate: scheduleStartDate,
-              endDate: activeLease.endDate,
+              endDate: scheduleEndDate,
               nextBillingDate: scheduleNextBillingDate,
               createdBy: userId,
               status: 'active',

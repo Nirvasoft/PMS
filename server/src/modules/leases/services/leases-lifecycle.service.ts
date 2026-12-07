@@ -364,7 +364,13 @@ export class LeasesLifecycleService {
 
       if (dto.terminateSchedules !== false) {
         await tx.billingSchedule.updateMany({
-          where: { leaseId: id, status: { in: ['active', 'confirmed', 'paused', 'draft'] } },
+          where: {
+            status: { in: ['active', 'confirmed', 'paused', 'draft'] },
+            OR: [
+              { leaseId: id },
+              { leaseId: null, unitId: lease.unitId, tenantId: lease.tenantId },
+            ],
+          },
           data: { status: 'cancelled', endDate: termDate, nextBillingDate: null },
         });
       }

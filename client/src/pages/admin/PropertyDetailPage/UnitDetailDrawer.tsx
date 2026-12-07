@@ -605,7 +605,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
           ...(activeUnitLease ? { startDate: chargeForm.startDate.trim() } : {}),
         },
       }).unwrap();
-      toast.success(activeUnitLease ? 'Charge added and scheduled for active lease' : 'Charge added');
+      toast.success(activeUnitLease ? 'Charge added and billing schedule created' : 'Charge added');
       setChargeForm({ chargeTypeId: '', calculationType: 'fixed', rate: '', amount: '', startDate: '' });
       setChargeFormErrors({});
       setAddingCharge(false);
@@ -684,10 +684,10 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
     const originalCharge = unitCharges.find((c) => c.id === editingChargeId);
     const amountChanged = originalCharge ? newAmount !== Number(originalCharge.amount) : false;
 
-    // Check for active billing schedules on this unit with the same charge type
+    // Check for active or confirmed billing schedules on this unit with the same charge type
     const affectedSchedules = amountChanged
       ? unitBillingSchedules.filter(
-          (s: any) => s.status === 'active' && s.chargeType?.id === newChargeTypeId
+          (s: any) => (s.status === 'active' || s.status === 'confirmed') && s.chargeType?.id === newChargeTypeId
         )
       : [];
 
@@ -2194,7 +2194,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       {syncConfirmPending && (() => {
         const { chargeId, chargeTypeId, calculationType, rate, amount, chargeName } = syncConfirmPending;
         const affectedSchedules = unitBillingSchedules.filter(
-          (s: any) => s.status === 'active' && s.chargeType?.id === chargeTypeId
+          (s: any) => (s.status === 'active' || s.status === 'confirmed') && s.chargeType?.id === chargeTypeId
         );
         return (
           <div className="modal-overlay">
@@ -2212,10 +2212,13 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                     const tenantName = s.tenant
                       ? (s.tenant.tenantType === 'company' ? s.tenant.companyName : `${s.tenant.firstName || ''} ${s.tenant.lastName || ''}`.trim())
                       : '—';
+                    const scheduleLabel = s.lease?.leaseNumber || 'Unit Schedule';
                     return (
                       <div key={s.id} className="sync-schedule-item">
                         <div className="sync-schedule-info">
-                          <span className="sync-schedule-lease">{s.lease?.leaseNumber || 'Manual'}</span>
+                          <span className="sync-schedule-lease">
+                            {scheduleLabel}{s.status === 'confirmed' ? ' (Confirmed → Active)' : ''}
+                          </span>
                           <span className="sync-schedule-tenant">{tenantName}</span>
                         </div>
                         <div className="sync-schedule-amount">
