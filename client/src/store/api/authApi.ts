@@ -189,11 +189,6 @@ export const authApi = createApi({
       invalidatesTags: ['PasswordPolicy'],
     }),
 
-    // Company Code Validation (public, pre-login)
-    validateCompanyCode: builder.query<ApiResponse<{ name: string; logoUrl: string | null } | null>, string>({
-      query: (code) => `/auth/company/validate?code=${encodeURIComponent(code)}`,
-    }),
-
     // Company info (public, pre-login) — count + single company auto-fill
     getCompanyInfo: builder.query<ApiResponse<{ count: number; singleCompany: { code: string; name: string; logoUrl: string | null } | null }>, void>({
       query: () => '/auth/company/info',
@@ -258,7 +253,6 @@ export const {
   useDeleteIpPolicyMutation,
   useGetPasswordPolicyQuery,
   useUpdatePasswordPolicyMutation,
-  useLazyValidateCompanyCodeQuery,
   useGetCompanyInfoQuery,
   // SSO
   useLazyGetSsoProvidersQuery,

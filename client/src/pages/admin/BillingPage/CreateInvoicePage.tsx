@@ -9,13 +9,13 @@ import {
   INVOICE_BILL_TYPE_OPTIONS,
   type InvoiceBillType,
 } from '../../../store/api/billingApi';
-import { useGetDepartmentCentersQuery, useGetCostCentersQuery, useGetGlAccountsQuery, type GlAccount } from '../../../store/api/glApi';
+import { useGetDepartmentCentersQuery, useGetCostCentersQuery } from '../../../store/api/glApi';
 import { useGetPropertiesQuery, useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
 import { useGetLeasesQuery } from '../../../store/api/leasesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
-import { ArrowLeft, Plus, Trash2, FileText, Receipt, ClipboardList, Building2, Send, Table2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, Receipt, ClipboardList, Building2, Send, Table2 } from 'lucide-react';
 import { InvoiceRecapModal } from './components/InvoiceRecapModal';
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -75,10 +75,6 @@ export default function CreateInvoicePage() {
   const { data: chargeCategoriesData } = useGetChargeCategoriesQuery(
     resolvedPropertyId ? { propertyId: resolvedPropertyId } : undefined,
   );
-  const { data: glAccounts = [] } = useGetGlAccountsQuery(
-    resolvedPropertyId ? { propertyId: resolvedPropertyId } : {},
-    { skip: !isAccountingIntegrationActive },
-  );
   const { data: departmentCentersData = [] } = useGetDepartmentCentersQuery(
     {
       isActive: true,
@@ -97,12 +93,6 @@ export default function CreateInvoicePage() {
   const chargeTypes = chargeTypesData?.data || [];
   const departmentCenters = departmentCentersData;
   const costCenters = costCentersData;
-
-  const glAccountByCode = useMemo(() => {
-    const map = new Map<string, GlAccount>();
-    glAccounts.forEach((a) => map.set(a.code, a));
-    return map;
-  }, [glAccounts]);
 
   // Tenants scoped to the selected property
   const { data: tenantsData } = useGetTenantsQuery(

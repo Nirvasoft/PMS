@@ -1286,13 +1286,6 @@ div:focus-within > .currency-addon {
   border-bottom-color: #cbd5e1;
 }
 
-.auth-theme-toggle {
-  position: absolute;
-  top: 20px;
-  right: 24px;
-  z-index: 20;
-}
-
 .auth-menu-wrapper {
   position: relative;
   display: inline-flex;
@@ -1451,11 +1444,6 @@ div:focus-within > .currency-addon {
   gap: 9px;
 }
 
-.auth-menu-check {
-  color: var(--accent, #10b981);
-  flex-shrink: 0;
-}
-
 .auth-menu-switch {
   width: 34px;
   height: 19px;
@@ -1544,19 +1532,6 @@ div:focus-within > .currency-addon {
 .auth-header {
   text-align: center;
   margin-bottom: 32px;
-}
-
-.auth-logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  border-radius: var(--radius-lg);
-  background: var(--gradient-primary);
-  color: white;
-  margin-bottom: 20px;
-  box-shadow: var(--shadow-glow);
 }
 
 .auth-header h1 {
@@ -2039,13 +2014,6 @@ input.input-full:focus {
 .auth-links {
   text-align: center;
   margin-top: 20px;
-}
-
-.auth-footer {
-  text-align: center;
-  margin-top: 28px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border-subtle);
 }
 
 /* ─── Avatar Upload ────────────────────────── */

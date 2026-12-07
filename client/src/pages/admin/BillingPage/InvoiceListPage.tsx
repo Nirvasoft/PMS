@@ -13,7 +13,7 @@ import { useGetPropertiesQuery, useGetMyPropertyScopeQuery, useGetFloorSetupsQue
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import {
-  FileText, Plus, Play, Search, ChevronLeft, ChevronRight,
+  Plus, Play, Search, ChevronLeft, ChevronRight,
   DollarSign, AlertTriangle, CheckCircle, Receipt,
   Send, Ban, Download, XCircle, X, Building2, UploadCloud, Filter,
 } from 'lucide-react';

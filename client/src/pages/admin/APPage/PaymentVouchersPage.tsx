@@ -1115,7 +1115,7 @@ export default function PaymentVouchersPage() {
                         <tbody>
                           {allocations.map((alloc, idx) => {
                             const inv = availableInvoices.find((i: any) => i.id === alloc.apInvoiceId)
-                              || editingVoucher?.allocations?.find((a) => a.apInvoiceId === alloc.apInvoiceId)?.apInvoice;
+                              || editingVoucher?.allocations?.find((a: any) => a.apInvoiceId === alloc.apInvoiceId)?.apInvoice;
                             return (
                               <tr key={alloc.apInvoiceId}>
                                 <td>{inv?.apInvoiceNumber || alloc.apInvoiceId}</td>

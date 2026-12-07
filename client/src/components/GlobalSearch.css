@@ -216,13 +216,6 @@
   margin-top: 2px;
 }
 
-.gs-empty {
-  padding: 24px 16px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--text-muted, #94a3b8);
-}
-
 /* ── Separated Sections & Record Group Rows ────────────── */
 .gs-section-divider {
   height: 1px;

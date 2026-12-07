@@ -78,7 +78,7 @@ function calcMonthsBetween(fromVal?: unknown, toVal?: unknown): number | null {
 
 function isRentalInvoice(inv: InvoiceListItem | InvoiceDetail, filterBillType?: string): boolean {
   if (inv.billType === 'rental') return true;
-  if (inv.billType && inv.billType !== 'rental') return false;
+  if (inv.billType) return false; // any other explicit bill type (monthly / deposit / other)
   if (filterBillType && filterBillType.toLowerCase().includes('rental')) return true;
   const lines = inv.lines || [];
   return lines.some((l) => {

@@ -22,7 +22,9 @@ export interface LeaseListItem {
   daysUntilExpiry: number;
   paymentDueDays?: number | null;
   createdAt: string;
-  unit:     { id: string; unitNumber: string; unitType: string; areaSqft?: number | null; floorNumber?: number | null; floorLabel?: string | null };
+  /** Shop name from the rental agreement, falling back to the unit's shop profile (list endpoint). */
+  shopName?: string | null;
+  unit:     { id: string; unitNumber: string; unitType: string; areaSqft?: number | null; floorNumber?: number | null; floorLabel?: string | null; status?: string | null; shopProfile?: { brandName: string | null } | null };
   property: { id: string; name: string; addressLine1?: string | null; addressLine2?: string | null; city?: string | null; state?: string | null; postalCode?: string | null; country?: string | null };
   tenant:   { id: string; displayName: string; tenantType: string; firstName: string | null; lastName: string | null; companyName: string | null };
 }

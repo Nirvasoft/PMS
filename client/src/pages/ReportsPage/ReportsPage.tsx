@@ -1628,7 +1628,6 @@ function TenantReportForm({ activeProperty }: { activeProperty: string }) {
             onChange={(id) => setTenantId(id)}
             options={tenantComboOptions}
             placeholder="All Tenants"
-            clearLabel="All Tenants"
           />
         </div>
 
