@@ -6,7 +6,7 @@ import {
 } from '../../../store/api/parkingApi';
 import { useGetTenantsQuery, type TenantListItem } from '../../../store/api/tenantsApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
-import ComboBox from '../../../components/ComboBox';
+import { TenantBrowser } from '../../../components/common/TenantBrowser';
 import {
   Car, Plus, Search, Edit3, Trash2, Save, Wifi,
   AlertTriangle, Truck, Bike, X, ChevronLeft, ChevronRight,
@@ -42,8 +42,6 @@ export default function VehicleRegistryPage() {
   const selectedProperty = useSelectedPropertyFilter();
   const [selectedTenantId, setSelectedTenantId] = useState('');
   const [selectedTenantCode, setSelectedTenantCode] = useState('');
-  const [tenantSearch, setTenantSearch] = useState('');
-  const [tenantDebounced, setTenantDebounced] = useState('');
   const [vehicleSearch, setVehicleSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -51,14 +49,8 @@ export default function VehicleRegistryPage() {
   const [editingVehicle, setEditingVehicle] = useState<TenantVehicle | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TenantVehicle | null>(null);
 
-  useEffect(() => {
-    const t = setTimeout(() => setTenantDebounced(tenantSearch), 250);
-    return () => clearTimeout(t);
-  }, [tenantSearch]);
-
-  // Fetch tenants scoped to active property (matching Create Lease's tenant filter)
-  const { data: tenantsData, isFetching: isFetchingTenants } = useGetTenantsQuery({
-    search: tenantDebounced || undefined,
+  // Fetch initial verified tenants scoped to active property to auto-select the first one
+  const { data: tenantsData } = useGetTenantsQuery({
     kycStatus: 'verified',
     isBlacklisted: false,
     propertyId: selectedProperty || undefined,
@@ -68,35 +60,23 @@ export default function VehicleRegistryPage() {
   const tenants = tenantsData?.data || [];
   const selectedTenant = tenants.find(t => t.id === selectedTenantId);
 
-  const tenantOptions = useMemo(() => {
-    const list = tenants.map((t: TenantListItem) => {
-      const { label, sublabel } = getTenantDisplay(t);
-      return { id: t.id, label, sublabel };
-    });
-    if (selectedTenantId && !list.some(t => t.id === selectedTenantId)) {
-      list.unshift({
-        id: selectedTenantId,
-        label: selectedTenantCode || 'Selected tenant',
-        sublabel: undefined,
-      });
-    }
-    return list;
-  }, [tenants, selectedTenantId, selectedTenantCode]);
-
-  // Auto-select first tenant when list loads or property changes
+  // Auto-select first tenant when property changes or initial list loads
   useEffect(() => {
-    if (!tenantDebounced) {
-      if (tenants.length > 0 && (!selectedTenantId || !tenants.some(t => t.id === selectedTenantId))) {
-        const first = tenants[0];
-        const { label } = getTenantDisplay(first);
-        setSelectedTenantId(first.id);
-        setSelectedTenantCode(label);
-      } else if (tenants.length === 0) {
-        setSelectedTenantId('');
-        setSelectedTenantCode('');
-      }
+    if (tenants.length > 0 && !selectedTenantId) {
+      const first = tenants[0];
+      const { label } = getTenantDisplay(first);
+      setSelectedTenantId(first.id);
+      setSelectedTenantCode(label);
+    } else if (tenants.length === 0 && selectedTenantId) {
+      setSelectedTenantId('');
+      setSelectedTenantCode('');
     }
-  }, [tenants, selectedTenantId, tenantDebounced]);
+  }, [tenants, selectedTenantId]);
+
+  useEffect(() => {
+    setSelectedTenantId('');
+    setSelectedTenantCode('');
+  }, [selectedProperty]);
 
   // Reset vehicle table pagination when tenant, filter, or page size changes
   useEffect(() => {
@@ -172,20 +152,19 @@ export default function VehicleRegistryPage() {
       <div className="vr-filter-bar">
         <div className="parking-filter-field vr-tenant-combobox-wrap">
           <label>Tenant</label>
-          <ComboBox
+          <TenantBrowser
             id="vr-tenant-select"
             value={selectedTenantId}
             selectedLabel={selectedTenantCode}
-            onChange={(v) => {
-              const opt = tenantOptions.find(t => t.id === v);
+            propertyId={selectedProperty || undefined}
+            kycStatus="verified"
+            isBlacklisted={false}
+            placeholder="Select tenant…"
+            emptyMessage="No verified tenants found"
+            onChange={(v, item) => {
               setSelectedTenantId(v);
-              setSelectedTenantCode(opt?.label || '');
+              setSelectedTenantCode(item?.name || '');
             }}
-            options={tenantOptions}
-            onSearch={setTenantSearch}
-            loading={isFetchingTenants}
-            placeholder="Search tenant by code or name…"
-            emptyText="No verified tenants found"
           />
         </div>
 

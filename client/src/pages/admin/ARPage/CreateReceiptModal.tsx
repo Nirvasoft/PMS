@@ -8,8 +8,8 @@ import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import { Banknote, X, AlertTriangle, Plus, Trash2, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
-import ComboBox from '../../../components/ComboBox';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
+import { TenantBrowser, tenantToBrowserItem } from '../../../components/common/TenantBrowser';
 
 import { formatCurrency as formatCurrencyHelper } from '../../../utils/formatCurrency';
 
@@ -240,19 +240,10 @@ export default function CreateReceiptModal({ onClose }: Props) {
     }
   };
 
-  const tenantComboOptions = useMemo(() => {
-    return tenants
-      .map((t: any) => {
-        const topLine = (t.lastName || t.companyName || t.displayName || t.firstName || '').trim();
-        const firstName = (t.firstName || '').trim();
-        return {
-          id: t.id,
-          label: topLine,
-          sublabel: firstName && firstName !== topLine ? firstName : undefined,
-        };
-      })
-      .filter((o: any) => o.label !== '');
-  }, [tenants]);
+  const tenantBrowserItems = useMemo(
+    () => tenants.map((t) => tenantToBrowserItem(t)),
+    [tenants],
+  );
 
   return (
     <div className="ar-modal-backdrop">
@@ -306,14 +297,15 @@ export default function CreateReceiptModal({ onClose }: Props) {
                 Cash
               </label>
             </div>
-            <ComboBox
+            <TenantBrowser
               id="receipt-tenant"
               value={tenantId}
               disabled={isCash}
+              error={isTenantMissing}
               placeholder={isCash ? 'Disabled for Cash receipt' : 'Select tenant…'}
-              emptyText="No KYC-verified tenants found"
-              options={tenantComboOptions}
-              onChange={val => { setTenantId(val); setAllocations({}); }}
+              emptyMessage="No KYC-verified tenants found"
+              items={tenantBrowserItems}
+              onChange={(val) => { setTenantId(val); setAllocations({}); }}
             />
             {isTenantMissing && <span className="ar-error-text">Tenant is required</span>}
             {!isCash && tenants.length === 0 && (

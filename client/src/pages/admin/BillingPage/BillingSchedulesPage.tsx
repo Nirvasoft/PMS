@@ -22,6 +22,7 @@ import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import ComboBox from '../../../components/ComboBox';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
+import { TenantBrowser, tenantToBrowserItem, type TenantBrowserItem } from '../../../components/common/TenantBrowser';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import { ScheduleReviewPanel } from './components/ScheduleReviewPanel';
 import toast from 'react-hot-toast';
@@ -292,6 +293,7 @@ export default function BillingSchedulesPage() {
   const units = unitsData?.data || [];
   const leases = leasesData?.data || [];
   const tenants = tenantsData?.data || [];
+  const tenantsById = useMemo(() => new Map(tenants.map((t) => [t.id, t])), [tenants]);
 
   const filteredChargeTypes = useMemo(() => {
     if (!isAccountingIntegrationActive) {
@@ -1071,33 +1073,32 @@ export default function BillingSchedulesPage() {
                   <div className={`inv-field ${isTenantMissing ? 'inv-field-error' : ''}`}>
                     <label>Tenant <span className="req">*</span></label>
                     {form.isTemporary ? (
-                      <ComboBox
+                      <TenantBrowser
                         id="schedule-tenant-temp"
                         value={form.tenantId}
                         disabled={!form.propertyId}
-                        placeholder={!form.propertyId ? 'Select property first' : 'Select tenant'}
-                        emptyText="No tenants found"
-                        options={[
-                          ...(selectedSchedule && form.tenantId && !tenants.some(t => t.id === form.tenantId)
-                            ? [{
-                                id: form.tenantId,
-                                label: (selectedSchedule.tenant.lastName || selectedSchedule.tenant.companyName || selectedSchedule.tenant.firstName || '').trim(),
-                                sublabel: (selectedSchedule.tenant.firstName || '').trim() && (selectedSchedule.tenant.firstName || '').trim() !== (selectedSchedule.tenant.lastName || selectedSchedule.tenant.companyName || selectedSchedule.tenant.firstName || '').trim()
-                                  ? (selectedSchedule.tenant.firstName || '').trim()
-                                  : undefined,
-                              }]
-                            : []),
-                          ...tenants.map((t: any) => {
-                            const topLine = (t.lastName || t.companyName || t.displayName || t.firstName || '').trim();
-                            const firstName = (t.firstName || '').trim();
-                            return {
-                              id: t.id,
-                              label: topLine,
-                              sublabel: firstName && firstName !== topLine ? firstName : undefined,
-                            };
-                          }),
-                        ].filter(o => o.label !== '')}
-                        onChange={val => {
+                        error={isTenantMissing}
+                        placeholder={!form.propertyId ? 'Select property first' : 'Select tenant…'}
+                        emptyMessage="No tenants found"
+                        items={(() => {
+                          const list: TenantBrowserItem[] = tenants.map((t) => tenantToBrowserItem(t));
+                          if (selectedSchedule && form.tenantId && !tenants.some(t => t.id === form.tenantId)) {
+                            const full = tenantsById.get(form.tenantId);
+                            list.unshift(
+                              full
+                                ? tenantToBrowserItem(full)
+                                : {
+                                    id: form.tenantId,
+                                    tenantCode: (selectedSchedule.tenant.firstName || '').trim() || null,
+                                    name: (selectedSchedule.tenant.lastName || selectedSchedule.tenant.companyName || selectedSchedule.tenant.firstName || 'Selected tenant').trim(),
+                                    mobile: null,
+                                    idNumber: null,
+                                  },
+                            );
+                          }
+                          return list;
+                        })()}
+                        onChange={(val) => {
                           const matchingLease = filteredLeases.find(l => l.tenant.id === val);
                           setForm({
                             ...form,
@@ -1107,39 +1108,57 @@ export default function BillingSchedulesPage() {
                         }}
                       />
                     ) : (
-                      <ComboBox
+                      <TenantBrowser
                         id="schedule-tenant"
                         value={form.leaseId}
                         disabled={!form.propertyId}
+                        error={isTenantMissing}
                         placeholder={
                           !form.propertyId
                             ? 'Select property first'
                             : (filteredLeases.length > 0 || (selectedSchedule && form.leaseId))
-                            ? 'Select tenant'
+                            ? 'Select tenant…'
                             : 'No active leases'
                         }
-                        emptyText="No active leases"
-                        options={[
-                          ...(selectedSchedule && form.leaseId && !filteredLeases.some(l => l.id === form.leaseId)
-                            ? [{
-                                id: form.leaseId,
-                                label: (selectedSchedule.tenant.lastName || selectedSchedule.tenant.companyName || selectedSchedule.tenant.firstName || '').trim(),
-                                sublabel: (selectedSchedule.tenant.firstName || '').trim() && (selectedSchedule.tenant.firstName || '').trim() !== (selectedSchedule.tenant.lastName || selectedSchedule.tenant.companyName || selectedSchedule.tenant.firstName || '').trim()
-                                  ? (selectedSchedule.tenant.firstName || '').trim()
-                                  : undefined,
-                              }]
-                            : []),
-                          ...filteredLeases.map(l => {
-                            const topLine = (l.tenant.lastName || l.tenant.companyName || l.tenant.firstName || '').trim();
-                            const firstName = (l.tenant.firstName || '').trim();
+                        emptyMessage="No active leases"
+                        items={(() => {
+                          const list: TenantBrowserItem[] = filteredLeases.map((l) => {
+                            const full = tenantsById.get(l.tenant.id);
+                            if (full) {
+                              return {
+                                ...tenantToBrowserItem(full),
+                                id: l.id,
+                                unitNumber: l.unit?.unitNumber || null,
+                              };
+                            }
+                            const name = (l.tenant.lastName || l.tenant.companyName || l.tenant.firstName || '').trim();
                             return {
                               id: l.id,
-                              label: topLine,
-                              sublabel: firstName && firstName !== topLine ? firstName : undefined,
+                              tenantCode: (l.tenant.firstName || '').trim() || null,
+                              name: name || '—',
+                              mobile: null,
+                              idNumber: null,
+                              unitNumber: l.unit?.unitNumber || null,
                             };
-                          }),
-                        ].filter(o => o.label !== '')}
-                        onChange={val => {
+                          });
+                          if (selectedSchedule && form.leaseId && !filteredLeases.some(l => l.id === form.leaseId)) {
+                            const full = tenantsById.get(selectedSchedule.tenant.id);
+                            list.unshift(
+                              full
+                                ? { ...tenantToBrowserItem(full), id: form.leaseId, unitNumber: selectedSchedule.unit?.unitNumber || null }
+                                : {
+                                    id: form.leaseId,
+                                    tenantCode: (selectedSchedule.tenant.firstName || '').trim() || null,
+                                    name: (selectedSchedule.tenant.lastName || selectedSchedule.tenant.companyName || selectedSchedule.tenant.firstName || 'Selected tenant').trim(),
+                                    mobile: null,
+                                    idNumber: null,
+                                    unitNumber: selectedSchedule.unit?.unitNumber || null,
+                                  },
+                            );
+                          }
+                          return list;
+                        })()}
+                        onChange={(val) => {
                           const lease = leases.find(l => l.id === val);
                           const unitId = lease?.unit?.id || form.unitId;
                           const currentCt = chargeTypes.find(ct => ct.id === form.chargeTypeId) || selectedSchedule?.chargeType;

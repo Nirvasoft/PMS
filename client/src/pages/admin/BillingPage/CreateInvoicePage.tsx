@@ -21,6 +21,7 @@ import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import ComboBox from '../../../components/ComboBox';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
+import { TenantBrowser, tenantToBrowserItem } from '../../../components/common/TenantBrowser';
 import toast from 'react-hot-toast';
 import './BillingPage.css';
 
@@ -522,24 +523,15 @@ export default function CreateInvoicePage() {
           <div className="inv-form-grid">
             <div className={`inv-field ${isTenantMissing ? 'inv-field-error' : ''}`}>
               <label>Tenant <span className="req">*</span></label>
-              <ComboBox
+              <TenantBrowser
                 id="invoice-tenant"
                 value={form.tenantId}
                 disabled={!resolvedPropertyId}
-                placeholder={!resolvedPropertyId ? 'Select property first' : 'Select tenant'}
-                emptyText="No tenants found for this property"
-                options={tenants
-                  .map((t: any) => {
-                    const topLine = (t.lastName || t.companyName || t.displayName || t.firstName || '').trim();
-                    const firstName = (t.firstName || '').trim();
-                    return {
-                      id: t.id,
-                      label: topLine,
-                      sublabel: firstName && firstName !== topLine ? firstName : undefined,
-                    };
-                  })
-                  .filter(t => t.label !== '')}
-                onChange={val => setForm({ ...form, tenantId: val })}
+                error={isTenantMissing}
+                placeholder={!resolvedPropertyId ? 'Select property first' : 'Select tenant…'}
+                emptyMessage="No tenants found for this property"
+                items={tenants.map((t) => tenantToBrowserItem(t))}
+                onChange={(val) => setForm({ ...form, tenantId: val })}
               />
               {isTenantMissing && <span className="inv-error-text">Tenant is required</span>}
             </div>

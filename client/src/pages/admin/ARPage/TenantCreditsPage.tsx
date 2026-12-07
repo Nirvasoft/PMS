@@ -15,6 +15,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { TenantBrowser, tenantToBrowserItem } from '../../../components/common/TenantBrowser';
 import '../BillingPage/BillingPage.css';
 import './ARPage.css';
 
@@ -352,18 +353,13 @@ export default function TenantCreditsPage() {
               <div className="inv-form-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
                 <div className="inv-field" style={{ gridColumn: 'span 2' }}>
                   <label>Tenant <span className="req">*</span></label>
-                  <select
+                  <TenantBrowser
                     value={form.tenantId}
-                    onChange={e => setForm(f => ({ ...f, tenantId: e.target.value }))}
-                    className={hasAttemptedCreate && isCreateTenantInvalid ? 'inv-input-error' : ''}
-                  >
-                    <option value="">Select tenant…</option>
-                    {tenants.map((t: any) => (
-                      <option key={t.id} value={t.id}>
-                        {t.tenantType !== 'individual' ? t.companyName : `${t.firstName || ''} ${t.lastName || ''}`.trim()}
-                      </option>
-                    ))}
-                  </select>
+                    items={tenants.map((t) => tenantToBrowserItem(t))}
+                    onChange={(id) => setForm(f => ({ ...f, tenantId: id }))}
+                    error={hasAttemptedCreate && isCreateTenantInvalid}
+                    placeholder="Select tenant…"
+                  />
                   {hasAttemptedCreate && isCreateTenantInvalid && (
                     <span className="inv-error-text">Tenant is required</span>
                   )}
