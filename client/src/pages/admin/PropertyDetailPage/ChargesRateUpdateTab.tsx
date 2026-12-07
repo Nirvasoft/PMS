@@ -470,165 +470,151 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
 
       {viewMode === 'form' ? (
         <>
-          {/* Structured Update Form Card */}
+          {/* Update Form Card */}
           <div className="cru-form-card">
-            {/* Step 1: Target Selection */}
-            <div className="cru-form-section">
-              <div className="cru-section-label">
-                <span className="cru-step-num">1</span>
-                <span>Target Selection</span>
-              </div>
-              <div className="cru-grid-target">
-                <div className="cru-field">
-                  <label>
-                    Charges Type <span className="cru-req">*</span>
-                  </label>
-                  <div className="cru-browse-row">
-                    <div
-                      className={`cru-browse-display ${errors.chargeTypeId ? 'cru-input-error' : ''}`}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => {
+            <div className="cru-grid-target">
+              <div className="cru-field">
+                <label>
+                  Charges Type <span className="cru-req">*</span>
+                </label>
+                <div className="cru-browse-row">
+                  <div
+                    className={`cru-browse-display ${errors.chargeTypeId ? 'cru-input-error' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setBrowseSearch('');
+                      setBrowseCategory('');
+                      setShowBrowse(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
                         setBrowseSearch('');
                         setBrowseCategory('');
                         setShowBrowse(true);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setBrowseSearch('');
-                          setBrowseCategory('');
-                          setShowBrowse(true);
-                        }
-                      }}
-                    >
-                      {selectedChargeType ? (
-                        <div className="cru-browse-selected">
-                          <span className="cru-code-pill">{selectedChargeType.code}</span>
-                          <span className="cru-selected-name">{selectedChargeType.name}</span>
-                          <span className="cru-cat-pill">{selectedChargeType.category}</span>
-                        </div>
-                      ) : (
-                        <span className="cru-browse-placeholder">Select a Charge Type…</span>
-                      )}
-                      {selectedChargeType && (
-                        <button
-                          type="button"
-                          className="cru-clear-btn"
-                          title="Clear Charge Type"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setChargeTypeId('');
-                          }}
-                        >
-                          <X size={14} />
-                        </button>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn-secondary cru-browse-btn"
-                      onClick={() => {
-                        setBrowseSearch('');
-                        setBrowseCategory('');
-                        setShowBrowse(true);
-                      }}
-                    >
-                      <ListFilter size={14} /> Browse
-                    </button>
-                  </div>
-                  {errors.chargeTypeId && <span className="cru-error-text">{errors.chargeTypeId}</span>}
-                </div>
-
-                <div className="cru-field">
-                  <label>Floor</label>
-                  <select value={floorNumber} onChange={(e) => setFloorNumber(e.target.value)}>
-                    <option value="">All Floors</option>
-                    {floors.map((f) => (
-                      <option key={f.id} value={String(f.floorNumber)}>
-                        {f.floorLabel}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Step 2: Rate Calculation */}
-            <div className="cru-form-section">
-              <div className="cru-section-label">
-                <span className="cru-step-num">2</span>
-                <span>Rate Adjustment</span>
-              </div>
-              <div className="cru-grid-rule">
-                <div className="cru-field">
-                  <label>
-                    Calculation <span className="cru-req">*</span>
-                  </label>
-                  <select
-                    value={calculationType}
-                    onChange={(e) => setCalculationType(e.target.value as ChargeRateCalcType)}
-                  >
-                    {CALCULATION_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="cru-field">
-                  <label>
-                    Update Type <span className="cru-req">*</span>
-                  </label>
-                  <select
-                    value={updateType}
-                    onChange={(e) => {
-                      setUpdateType(e.target.value as ChargeRateUpdateType);
-                      setErrors((prev) => ({ ...prev, rate: '' }));
+                      }
                     }}
                   >
-                    {UPDATE_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="cru-field">
-                  <label>
-                    Rate <span className="cru-req">*</span>
-                  </label>
-                  <div className={`cru-rate-group ${errors.rate ? 'cru-input-error' : ''}`}>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder={ratePlaceholder}
-                      value={rateInput}
-                      onChange={(e) => {
-                        setRateInput(formatRateTyping(e.target.value));
-                        setErrors((prev) => ({ ...prev, rate: '' }));
-                      }}
-                      onBlur={handleRateBlur}
-                    />
-                    <span className="cru-rate-addon">{rateUnitHint}</span>
+                    {selectedChargeType ? (
+                      <div className="cru-browse-selected">
+                        <span className="cru-code-pill">{selectedChargeType.code}</span>
+                        <span className="cru-selected-name">{selectedChargeType.name}</span>
+                        <span className="cru-cat-pill">{selectedChargeType.category}</span>
+                      </div>
+                    ) : (
+                      <span className="cru-browse-placeholder">Select a Charge Type…</span>
+                    )}
+                    {selectedChargeType && (
+                      <button
+                        type="button"
+                        className="cru-clear-btn"
+                        title="Clear Charge Type"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setChargeTypeId('');
+                        }}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
                   </div>
-                  {errors.rate && <span className="cru-error-text">{errors.rate}</span>}
+                  <button
+                    type="button"
+                    className="btn-secondary cru-browse-btn"
+                    onClick={() => {
+                      setBrowseSearch('');
+                      setBrowseCategory('');
+                      setShowBrowse(true);
+                    }}
+                  >
+                    <ListFilter size={14} /> Browse
+                  </button>
                 </div>
+                {errors.chargeTypeId && <span className="cru-error-text">{errors.chargeTypeId}</span>}
               </div>
 
-              {/* Live Calculation Rule Strip */}
-              <div className="cru-rule-banner">
-                <Info size={14} className="cru-rule-icon" />
-                <div className="cru-rule-text">
-                  <strong>{ruleSummary.scope}:</strong>{' '}
-                  <span className="cru-rule-formula">{ruleSummary.formula}</span>
-                </div>
+              <div className="cru-field">
+                <label>Floor</label>
+                <select value={floorNumber} onChange={(e) => setFloorNumber(e.target.value)}>
+                  <option value="">All Floors</option>
+                  {floors.map((f) => (
+                    <option key={f.id} value={String(f.floorNumber)}>
+                      {f.floorLabel}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
-            {/* Step 3: Remarks & Footer Actions */}
+            <div className="cru-grid-rule">
+              <div className="cru-field">
+                <label>
+                  Calculation <span className="cru-req">*</span>
+                </label>
+                <select
+                  value={calculationType}
+                  onChange={(e) => setCalculationType(e.target.value as ChargeRateCalcType)}
+                >
+                  {CALCULATION_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="cru-field">
+                <label>
+                  Update Type <span className="cru-req">*</span>
+                </label>
+                <select
+                  value={updateType}
+                  onChange={(e) => {
+                    setUpdateType(e.target.value as ChargeRateUpdateType);
+                    setErrors((prev) => ({ ...prev, rate: '' }));
+                  }}
+                >
+                  {UPDATE_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="cru-field">
+                <label>
+                  Rate <span className="cru-req">*</span>
+                </label>
+                <div className={`cru-rate-group ${errors.rate ? 'cru-input-error' : ''}`}>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder={ratePlaceholder}
+                    value={rateInput}
+                    onChange={(e) => {
+                      setRateInput(formatRateTyping(e.target.value));
+                      setErrors((prev) => ({ ...prev, rate: '' }));
+                    }}
+                    onBlur={handleRateBlur}
+                  />
+                  <span className="cru-rate-addon">{rateUnitHint}</span>
+                </div>
+                {errors.rate && <span className="cru-error-text">{errors.rate}</span>}
+              </div>
+            </div>
+
+            {/* Live Calculation Rule Strip */}
+            <div className="cru-rule-banner">
+              <Info size={14} className="cru-rule-icon" />
+              <div className="cru-rule-text">
+                <strong>{ruleSummary.scope}:</strong>{' '}
+                <span className="cru-rule-formula">{ruleSummary.formula}</span>
+              </div>
+            </div>
+
+            {/* Remarks & Footer Actions */}
             <div className="cru-form-footer">
               <div className="cru-field cru-remarks-field">
                 <label>Remarks (Optional)</label>

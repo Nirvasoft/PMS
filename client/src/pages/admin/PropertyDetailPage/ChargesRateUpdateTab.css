@@ -79,40 +79,8 @@
   padding: 20px 22px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   box-shadow: var(--shadow-sm);
-}
-
-.cru-form-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.cru-section-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-}
-
-.cru-step-num {
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--accent-subtle, rgba(16, 185, 129, 0.14));
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.72rem;
-  font-weight: 700;
 }
 
 .cru-grid-target {
@@ -340,6 +308,8 @@
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .cru-remarks-field {
