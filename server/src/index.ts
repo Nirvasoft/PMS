@@ -204,9 +204,9 @@ async function bootstrap() {
   const serverVersion = (() => {
     try {
       const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8')) as { version?: string };
-      return pkg.version || '1.17.0';
+      return pkg.version || '2.17.0';
     } catch {
-      return '1.17.0';
+      return '2.17.0';
     }
   })();
   app.get('/api/v1/health', (_req, res) => {

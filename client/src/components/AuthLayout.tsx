@@ -107,7 +107,7 @@ interface AuthLayoutProps {
   children: ReactNode;
 }
 
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.17.0';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.17.0';
 
 export default function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
   return (
