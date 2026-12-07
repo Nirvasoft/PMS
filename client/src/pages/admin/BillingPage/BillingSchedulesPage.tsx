@@ -21,6 +21,7 @@ import { useSelectedPropertyFilter, useSelectedPropertyId } from '../../../hooks
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import ComboBox from '../../../components/ComboBox';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import { ScheduleReviewPanel } from './components/ScheduleReviewPanel';
 import toast from 'react-hot-toast';
@@ -1159,11 +1160,11 @@ export default function BillingSchedulesPage() {
                   </div>
                   <div className="inv-field">
                     <label>Charge Type <span className="req">*</span></label>
-                    <select
-                      className={isChargeTypeMissing ? 'inv-input-error' : ''}
+                    <ChargeTypeBrowser
+                      variant="field"
+                      chargeTypes={filteredChargeTypes}
                       value={form.chargeTypeId}
-                      onChange={e => {
-                        const nextCtId = e.target.value;
+                      onChange={(nextCtId) => {
                         const nextCt = chargeTypes.find(ct => ct.id === nextCtId);
                         const lease = leases.find(l => l.id === form.leaseId);
                         const targetLease = lease ?? selectedSchedule?.lease;
@@ -1172,18 +1173,18 @@ export default function BillingSchedulesPage() {
                           : 1;
                         setForm({ ...form, chargeTypeId: nextCtId, quantity: nextQty });
                       }}
-                    >
-                      <option value="">
-                        {isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId
+                      disabled={isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId}
+                      error={isChargeTypeMissing}
+                      clearable
+                      placeholder={
+                        isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId
                           ? 'Select Dept / CC first…'
                           : filteredChargeTypes.length === 0
                           ? 'No matching charge types'
-                          : 'Select charge type'}
-                      </option>
-                      {filteredChargeTypes.map(ct => (
-                        <option key={ct.id} value={ct.id}>{ct.name}</option>
-                      ))}
-                    </select>
+                          : 'Select charge type…'
+                      }
+                      emptyMessage="No matching charge types for the selected Department / Cost Center"
+                    />
                     {isChargeTypeMissing && <span className="inv-error-text">Charge type is required</span>}
                   </div>
 
