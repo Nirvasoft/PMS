@@ -236,7 +236,7 @@ export class LeasesLifecycleService {
       // 2. Create Rent/Deposit/Service schedules when category is monthly=true (or remaining Rent when partially paid)
       await billingSchedulesService.createFromLease(lease);
 
-      // 3. Sync draft leaseCharge schedules: monthly=true → active from startDate; monthly=false → completed
+      // 3. Sync draft leaseCharge schedules: monthly=true → active postpaid; monthly=false → remove draft (direct-invoiced)
       await billingSchedulesService.updateChargeSchedulesFromLease(lease);
       logger.info(`Billing schedules synced for lease ${lease.leaseNumber} (paymentType=${paymentType})`);
     } catch (err: any) {

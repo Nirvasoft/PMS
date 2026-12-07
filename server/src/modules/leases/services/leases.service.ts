@@ -161,24 +161,59 @@ export class LeasesService {
           },
           orderBy: { createdAt: 'asc' },
         },
+        invoices: {
+          where: { status: { not: 'void' }, invoiceType: 'invoice' },
+          select: {
+            lines: {
+              where: { periodFrom: null },
+              select: {
+                id: true, amount: true, description: true,
+                chargeType: { select: { id: true, code: true, name: true, category: true } },
+              },
+              orderBy: { sortOrder: 'asc' },
+            },
+          },
+        },
       },
     });
     if (!lease) throw AppError.notFound('Lease');
 
     const tenant = lease.tenant;
-    const { billingSchedules, ...leaseRest } = lease as any;
+    const { billingSchedules, invoices: directInvoices, ...leaseRest } = lease as any;
+    const isVisibleLeaseCharge = (item: any) => {
+      const code = (item.chargeType?.code || '').trim().toUpperCase();
+      const cat = (item.chargeType?.category || '').trim().toLowerCase();
+      const name = (item.chargeType?.name || '').trim().toLowerCase();
+      const desc = (item.description || '').trim().toLowerCase();
+      if (code === 'RENT' || code === 'SECURITY_DEPOSIT') return false;
+      if (cat === 'rent') return false;
+      if (name === 'security deposit' || desc.startsWith('security deposit')) return false;
+      return true;
+    };
+
     const nonRentLeaseCharges = (billingSchedules || [])
-      .filter((s: any) => {
-        const code = (s.chargeType?.code || '').trim().toUpperCase();
-        const cat = (s.chargeType?.category || '').trim().toLowerCase();
-        const name = (s.chargeType?.name || '').trim().toLowerCase();
-        const desc = (s.description || '').trim().toLowerCase();
-        if (code === 'RENT' || code === 'SECURITY_DEPOSIT') return false;
-        if (cat === 'rent') return false;
-        if (name === 'security deposit' || desc.startsWith('security deposit')) return false;
-        return true;
-      })
+      .filter(isVisibleLeaseCharge)
       .map(({ description: _desc, ...rest }: any) => rest);
+
+    const seenChargeTypeIds = new Set<string>(
+      nonRentLeaseCharges.map((c: any) => c.chargeType?.id).filter(Boolean),
+    );
+    for (const inv of (directInvoices || [])) {
+      for (const ln of (inv.lines || [])) {
+        if (!ln.chargeType?.id || seenChargeTypeIds.has(ln.chargeType.id)) continue;
+        if (!isVisibleLeaseCharge(ln)) continue;
+        // Also exclude Deposit category lines (already shown as Lease Security Deposit)
+        const cat = (ln.chargeType.category || '').trim().toLowerCase();
+        const code = (ln.chargeType.code || '').trim().toUpperCase();
+        if (cat === 'deposit' || code === 'DEPOSIT') continue;
+        seenChargeTypeIds.add(ln.chargeType.id);
+        nonRentLeaseCharges.push({
+          id: ln.id,
+          amount: ln.amount,
+          chargeType: ln.chargeType,
+        });
+      }
+    }
 
     // rental_agreement, payment_type, partial_amount are read via raw SQL so they
     // work even if the generated Prisma client predates the columns.

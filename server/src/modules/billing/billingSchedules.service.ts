@@ -452,9 +452,10 @@ export class BillingSchedulesService {
   /**
    * Syncs additional leaseCharge schedules created in 'draft' at lease-creation time:
    *  - Charge Category monthly = true  → promote to 'active' (billingCycle = 'monthly',
-   *    nextBillingDate = startDate unless Period 1 was already invoiced).
-   *  - Charge Category monthly = false → mark 'completed' (nextBillingDate = null), because
-   *    non-monthly charges are auto-invoiced directly on activation by invoicesService.createFromLease.
+   *    postpaid nextBillingDate = first unbilled month + 1 month).
+   *  - Charge Category monthly = false → delete the temporary draft schedule row, because
+   *    non-monthly charges are auto-invoiced directly on activation by invoicesService.createFromLease
+   *    and do not need a 'completed' billing schedule.
    */
   async updateChargeSchedulesFromLease(lease: any): Promise<void> {
     const allSchedules = await prisma.billingSchedule.findMany({
@@ -548,17 +549,10 @@ export class BillingSchedulesService {
           ? ctCenters!.costCenterId
           : (schedule.costCenterId ?? null);
 
-        // Non-monthly lease charges were direct-invoiced on activation — close their draft schedule
+        // Non-monthly lease charges were direct-invoiced on activation — remove their temporary draft schedule
         if (!isMonthlyCategory) {
-          return prisma.billingSchedule.update({
+          return prisma.billingSchedule.delete({
             where: { id: schedule.id },
-            data: {
-              status:             'completed',
-              nextBillingDate:    null,
-              invoiceCount:       Math.max(schedule.invoiceCount || 0, 1),
-              departmentCenterId: resolvedDeptId,
-              costCenterId:       resolvedCcId,
-            },
           });
         }
 
