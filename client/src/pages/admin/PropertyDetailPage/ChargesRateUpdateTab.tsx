@@ -477,25 +477,25 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                 <label>
                   Charges Type <span className="cru-req">*</span>
                 </label>
-                <div className="cru-browse-row">
-                  <div
-                    className={`cru-browse-display ${errors.chargeTypeId ? 'cru-input-error' : ''}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
+                <div
+                  className={`cru-lookup-group ${errors.chargeTypeId ? 'cru-input-error' : ''}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setBrowseSearch('');
+                    setBrowseCategory('');
+                    setShowBrowse(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
                       setBrowseSearch('');
                       setBrowseCategory('');
                       setShowBrowse(true);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setBrowseSearch('');
-                        setBrowseCategory('');
-                        setShowBrowse(true);
-                      }
-                    }}
-                  >
+                    }
+                  }}
+                >
+                  <div className="cru-lookup-content">
                     {selectedChargeType ? (
                       <div className="cru-browse-selected">
                         <span className="cru-code-pill">{selectedChargeType.code}</span>
@@ -510,25 +510,29 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                         type="button"
                         className="cru-clear-btn"
                         title="Clear Charge Type"
+                        aria-label="Clear Charge Type"
                         onClick={(e) => {
                           e.stopPropagation();
                           setChargeTypeId('');
                         }}
                       >
-                        <X size={14} />
+                        <X size={13} />
                       </button>
                     )}
                   </div>
                   <button
                     type="button"
-                    className="btn-secondary cru-browse-btn"
-                    onClick={() => {
+                    className="cru-lookup-btn"
+                    title="Search Charge Types"
+                    aria-label="Search Charge Types"
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setBrowseSearch('');
                       setBrowseCategory('');
                       setShowBrowse(true);
                     }}
                   >
-                    <ListFilter size={14} /> Browse
+                    <Search size={15} />
                   </button>
                 </div>
                 {errors.chargeTypeId && <span className="cru-error-text">{errors.chargeTypeId}</span>}

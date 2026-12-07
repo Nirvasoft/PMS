@@ -148,34 +148,37 @@
   color: var(--error, #ef4444);
 }
 
-/* Browse Charge Type Input + Button */
-.cru-browse-row {
+/* Browse Charge Type Input (GL Account Search style) */
+.cru-lookup-group {
   display: flex;
   align-items: stretch;
-  gap: 8px;
-}
-
-.cru-browse-display {
-  flex: 1;
+  width: 100%;
   min-height: 38px;
-  padding: 5px 10px 5px 12px;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--bg-secondary);
   color: var(--text-primary);
   font-size: 0.86rem;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cru-lookup-group:hover,
+.cru-lookup-group:focus,
+.cru-lookup-group:focus-within {
+  outline: none;
+  border-color: var(--accent, #10b981);
+}
+
+.cru-lookup-content {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px 5px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.cru-browse-display:hover,
-.cru-browse-display:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 
 .cru-browse-placeholder {
@@ -196,11 +199,37 @@
   color: var(--text-primary);
 }
 
-.cru-browse-btn {
-  height: 38px;
-  padding: 0 14px !important;
-  white-space: nowrap;
+.cru-lookup-btn {
+  width: 36px;
+  padding: 0;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent, #10b981);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cru-lookup-btn:hover,
+.cru-lookup-group:hover .cru-lookup-btn {
+  background: var(--accent, #10b981);
+  color: #ffffff;
+}
+
+[data-theme="light"] .cru-lookup-btn {
+  border-left-color: #cbd5e1;
+  background: #ecfdf5;
+  color: #059669;
+}
+
+[data-theme="light"] .cru-lookup-btn:hover,
+[data-theme="light"] .cru-lookup-group:hover .cru-lookup-btn {
+  background: #059669;
+  color: #ffffff;
 }
 
 .cru-clear-btn {
@@ -215,11 +244,12 @@
   border-radius: 50%;
   cursor: pointer;
   flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .cru-clear-btn:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
+  background: rgba(239, 68, 68, 0.14);
+  color: var(--error, #ef4444);
 }
 
 /* Rate Input with Addon Suffix */

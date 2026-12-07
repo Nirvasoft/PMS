@@ -255,20 +255,20 @@ export function ChargeTypeBrowser({
   if (variant === 'field') {
     return (
       <>
-        <div className={`ctb-field-wrap ${className}`.trim()}>
-          <div
-            className={`ctb-field-display ${error ? 'is-error' : ''} ${disabled ? 'is-disabled' : ''}`}
-            role="button"
-            tabIndex={disabled ? -1 : 0}
-            title={tooltip}
-            onClick={handleOpen}
-            onKeyDown={(e) => {
-              if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
-                e.preventDefault();
-                handleOpen();
-              }
-            }}
-          >
+        <div
+          className={`ctb-input-group ctb-input-group--field ${error ? 'is-error' : ''} ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
+          role="button"
+          tabIndex={disabled ? -1 : 0}
+          title={tooltip}
+          onClick={handleOpen}
+          onKeyDown={(e) => {
+            if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              handleOpen();
+            }
+          }}
+        >
+          <div className="ctb-input-content">
             {selected ? (
               <div className="ctb-field-selected">
                 <span className="ctb-code-pill">{selected.code}</span>
@@ -282,6 +282,7 @@ export function ChargeTypeBrowser({
                 type="button"
                 className="ctb-inline-clear"
                 title="Clear"
+                aria-label="Clear Charge Type"
                 onClick={(e) => {
                   e.stopPropagation();
                   onChange('');
@@ -293,12 +294,16 @@ export function ChargeTypeBrowser({
           </div>
           <button
             type="button"
-            className="ctb-field-browse-btn"
+            className="ctb-lookup-btn"
             disabled={disabled}
-            onClick={handleOpen}
-            title="Browse charge types"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpen();
+            }}
+            title="Search Charge Types"
+            aria-label="Search Charge Types"
           >
-            <ListFilter size={14} /> Browse
+            <Search size={15} />
           </button>
         </div>
         {modalNode}
@@ -310,7 +315,7 @@ export function ChargeTypeBrowser({
     return (
       <>
         <div
-          className={`ctb-filter-trigger ${selected ? 'has-value' : ''} ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
+          className={`ctb-input-group ctb-input-group--filter ${selected ? 'has-value' : ''} ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
           role="button"
           tabIndex={disabled ? -1 : 0}
           title={tooltip}
@@ -322,15 +327,16 @@ export function ChargeTypeBrowser({
             }
           }}
         >
-          <span className={`ctb-filter-text ${selected ? '' : 'is-placeholder'}`}>
-            {selected ? selected.name : placeholder}
-          </span>
-          <div className="ctb-filter-icons">
+          <div className="ctb-input-content">
+            <span className={`ctb-filter-text ${selected ? '' : 'is-placeholder'}`}>
+              {selected ? selected.name : placeholder}
+            </span>
             {clearable && selected && !disabled && (
               <button
                 type="button"
                 className="ctb-inline-clear"
                 title="Clear charge type filter"
+                aria-label="Clear charge type filter"
                 onClick={(e) => {
                   e.stopPropagation();
                   onChange('');
@@ -339,19 +345,31 @@ export function ChargeTypeBrowser({
                 <X size={13} />
               </button>
             )}
-            <ListFilter size={13} className="ctb-trigger-icon" />
           </div>
+          <button
+            type="button"
+            className="ctb-lookup-btn ctb-lookup-btn--filter"
+            disabled={disabled}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpen();
+            }}
+            title="Search Charge Types"
+            aria-label="Search Charge Types"
+          >
+            <Search size={14} />
+          </button>
         </div>
         {modalNode}
       </>
     );
   }
 
-  // Default: variant === 'line' (4.A: compact cell showing Charge Name + hover "Code — Name" + Browse icon)
+  // Default: variant === 'line' (compact table cell with attached GL-style search button)
   return (
     <>
       <div
-        className={`ctb-line-trigger ${error ? 'is-error' : ''} ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
+        className={`ctb-input-group ctb-input-group--line ${error ? 'is-error' : ''} ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
         role="button"
         tabIndex={disabled ? -1 : 0}
         title={tooltip}
@@ -363,15 +381,16 @@ export function ChargeTypeBrowser({
           }
         }}
       >
-        <span className={`ctb-line-text ${selected ? '' : 'is-placeholder'}`}>
-          {selected ? selected.name : placeholder}
-        </span>
-        <div className="ctb-line-actions">
+        <div className="ctb-input-content ctb-input-content--line">
+          <span className={`ctb-line-text ${selected ? '' : 'is-placeholder'}`}>
+            {selected ? selected.name : placeholder}
+          </span>
           {clearable && selected && !disabled && (
             <button
               type="button"
               className="ctb-inline-clear"
               title="Clear charge type"
+              aria-label="Clear charge type"
               onClick={(e) => {
                 e.stopPropagation();
                 onChange('');
@@ -380,10 +399,20 @@ export function ChargeTypeBrowser({
               <X size={12} />
             </button>
           )}
-          <span className="ctb-line-browse-icon" aria-hidden="true">
-            <Search size={13} />
-          </span>
         </div>
+        <button
+          type="button"
+          className="ctb-lookup-btn ctb-lookup-btn--line"
+          disabled={disabled}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleOpen();
+          }}
+          title="Search Charge Types"
+          aria-label="Search Charge Types"
+        >
+          <Search size={13} />
+        </button>
       </div>
       {modalNode}
     </>
