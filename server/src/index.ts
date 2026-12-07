@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import cors from 'cors';
@@ -200,8 +201,16 @@ async function bootstrap() {
   });
 
   // Public API routes (no auth required)
+  const serverVersion = (() => {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8')) as { version?: string };
+      return pkg.version || '1.17.0';
+    } catch {
+      return '1.17.0';
+    }
+  })();
   app.get('/api/v1/health', (_req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString(), version: '1.0.0' });
+    res.json({ status: 'ok', timestamp: new Date().toISOString(), version: serverVersion });
   });
   app.use('/api/v1/shared/documents', sharedDocumentsRouter);
   app.use('/api/v1/public/mall', publicMallRouter);

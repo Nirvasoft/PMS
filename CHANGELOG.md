@@ -1,0 +1,119 @@
+# Changelog
+
+## v1.17.0 - 2026-12-12
+- Added Horizontal Menu Hub Pages with Sidebar Icons
+- Added Charges Rate Bulk Update Tab
+- Added Charge Type Search Modal for Invoices & Meters
+- Added Occupied Unit Charge Schedules
+- Added Version Footer on Auth Pages (`© 2026 · PMS 1.17.0`)
+- Added Windows Server Full Deployment Guide PDF
+- Changed Avatar Menu to Include My Tasks, Security & Notification Prefs
+- Fixed Direct Activation Draft Schedule & TypeScript Errors
+
+## v1.16.0 - 2026-12-05
+- Added Switchable Horizontal Navbar Layout
+- Added Global Live Record Search (Tenants, Leases, Invoices, Units, Users)
+- Added Unified Auth Layout Across Sign-In & Auth Pages
+- Added Invoice Detail Page Redesign
+- Added Property Rental Rate Setup Tab & Unit Level
+- Added AI Assistant Permission Gating
+- Added Shared Lighting Meter Codes (`lt-0001`)
+- Added Currency, NRC & KYC Support to Tenant Import
+- Changed Runtime to Node.js 24 LTS & Compact Page Headers
+- Fixed Monthly Postpaid Billing Schedules, Concurrent Leases & V6 Invoice Mapping
+
+## v1.15.0 - 2026-11-28
+- Added Meter Record Report
+- Added Repeat Meter Import Schedule Sync
+- Added Audit Log & User Activity Enhancements
+- Changed Report Alerts to Clean Modal Notices
+- Fixed Rent Charge Filtering & Meter Schedule Billing Date
+
+## v1.14.0 - 2026-11-21
+- Added Billing Schedule Review & Confirmation Step Before Run Billing
+- Added Locked System Charge Categories (Rent, Deposit, Utility)
+- Added Tri-Quarterly (9-Month) Billing Cycle
+- Added Central Invoice, Lease, Tenant & Unit Reports
+- Added Payment Voucher Detail & Edit Mode
+- Changed Prefix Setup Layout & KYC Review Modal
+- Fixed Stale-Chunk Route Errors, V6 Invoice Mapping & Profile Update
+
+## v1.13.0 - 2026-11-14
+- Added 3D Mall Map Custom Shapes & Bezier Curve Editor
+- Added Public Leasing Enquiries & Map Photos
+- Added Multi-Language Support
+- Added Property Contact Channels & Per-Property Document Sequences
+- Added Termination Penalty Configuration & Property-Scoped AR Aging
+- Added V6 ERP Invoice Payload Mapping & Conditional Finance UI
+- Fixed Auto-Reload on Stale Deploy Chunks & Lease Termination Schedules
+
+## v1.12.0 - 2026-11-07
+- Added Mall Floor Plan 12-Degree Tile Rotation
+- Added Circle Ring Sector & Multi-Block Unit Tiles
+- Changed Modal Box & Menu Structure
+- Fixed Public QR Map Navigation, Invoices & Billing Schedules
+
+## v1.11.0 - 2026-10-31
+- Added Updates Across Mall, Finance, Billing, Leases, CRM & Parking
+- Fixed Receipts, Payment Vouchers, AP Invoices & Finance Bugs
+
+## v1.10.0 - 2026-10-24
+- Added Payment Method Setup for Receipts & Payment Vouchers
+- Added Department & Cost Center to Charge Types, Invoices & Journal Entries
+- Added Mall Floor Plans & COA General Import
+- Added Bulk Invoice Report Preview & Global Loading Indicator
+- Changed Invoice List Performance with DB Indexes & Caching
+- Fixed Startup Seeding Timeout, Prefix Setup & Next Billing Date Calculation
+
+## v1.9.0 - 2026-10-17
+- Added GL Department Centers & Cost Centers
+- Added Business Cron Manager UI
+- Added Fixed & Per-Sqft Unit Charge Calculation Types
+- Added Meter Charge Type Link & Red-Border Form Validation
+- Changed Admin Departments to Divisions & Standardized Page Headers
+- Fixed General Import, Invoices, Properties & Parking Light Mode
+
+## v1.8.0 - 2026-10-10
+- Added General Import Module
+- Added Invoice Second Reference Field
+- Added API Keys & Contract Form Updates
+- Fixed General Import, Invoices, Leases & Dashboard Bugs
+
+## v1.7.0 - 2026-10-03
+- Added Integration, Billing & Lease Enhancements
+- Changed Billing, Company & New Lease Layouts
+- Fixed Lead-to-Lease Conversion, Invoices & Light Mode Styling
+
+## v1.6.0 - 2026-09-26
+- Added Property-Scoped Tenants & Floor Setup Prefixes
+- Added Receipts, Currency Setup & Role Updates
+- Fixed Invoices, Tenant List, Floor Plan & Tower Bugs
+
+## v1.5.0 - 2026-09-19
+- Added Currency Support to Units & Tenants
+- Fixed Image Uploads, Meter Export, Login, Billing & Deploy DB Issue
+
+## v1.4.0 - 2026-09-12
+- Added Meter Billing Records, Meter Setup History & Unit Charge History
+- Added Billing Schedule Quantity & Assign Permissions
+- Fixed Auth, Dashboard, Invoice List & Currency Bugs
+
+## v1.3.0 - 2026-09-05
+- Added Role Property & Floor Scoping
+- Added Meter Reading Start Date & History
+- Added Lease Import, Charge Categories & Unit Types
+- Fixed Invoice/Lease Reports, Active Property Scoping & CRM Bugs
+
+## v1.2.0 - 2026-08-29
+- Added Common Bill Calculate Option on Units
+- Added Meter Setup, Rental Agreements, Parking & Zone Updates
+- Fixed Bulk Create, Floor Setup, Leases & Lead Pipeline Bugs
+
+## v1.1.0 - 2026-08-22
+- Added Collapsible Icon-Only Sidebar
+- Added Tenant Father Name & NRC Fields
+- Added Floor Setup, Meter Setup & Property Overview Updates
+- Fixed Danger Button Styling, Myanmar Font Config & Invoice Report
+
+## v1.0.0 - 2026-08-15
+- Initial Production Release (`6a33a51`)

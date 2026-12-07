@@ -107,6 +107,8 @@ interface AuthLayoutProps {
   children: ReactNode;
 }
 
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.17.0';
+
 export default function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
   return (
     <div className="auth-page auth-page--login">
@@ -130,6 +132,9 @@ export default function AuthLayout({ title, subtitle, children }: AuthLayoutProp
           )}
           {children}
         </div>
+        <footer className="auth-version" data-no-translate="true">
+          © {new Date().getFullYear()} · PMS {APP_VERSION}
+        </footer>
       </main>
     </div>
   );

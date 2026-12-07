@@ -1,6 +1,6 @@
 {
   "name": "pms-server",
-  "version": "1.0.0",
+  "version": "1.17.0",
   "description": "Property Management System - Backend API",
   "main": "dist/index.js",
   "engines": {
