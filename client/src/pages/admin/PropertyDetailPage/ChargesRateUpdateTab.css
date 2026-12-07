@@ -894,9 +894,10 @@
   color: var(--accent);
 }
 
-.cru-browse-modal {
-  width: min(680px, 94vw);
-  max-height: 82vh;
+.modal-box.cru-browse-modal {
+  width: min(780px, 94vw);
+  max-width: 780px;
+  max-height: 84vh;
   display: flex;
   flex-direction: column;
 }
@@ -911,7 +912,7 @@
 
 .cru-browse-list {
   overflow-y: auto;
-  max-height: 400px;
+  max-height: 440px;
   border: 1px solid var(--border);
   border-radius: 10px;
 }
@@ -934,9 +935,9 @@
 }
 
 /* ─── Confirm Modal ───────────────────────────── */
-.cru-confirm-modal {
-  max-width: 540px;
-  width: 94vw;
+.modal-box.cru-confirm-modal {
+  width: min(560px, 94vw);
+  max-width: 560px;
 }
 
 .cru-confirm-grid {
