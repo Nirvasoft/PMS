@@ -30,6 +30,7 @@ import {
   validateUnitPhotoFile,
 } from '../../../utils/unitPhotoCache';
 import { CachedUnitPhoto } from '../../../components/common/CachedUnitPhoto';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { formatCompactAmount } from '../../../utils/formatCurrency';
 import './UnitDetailDrawer.css';
 
@@ -1541,19 +1542,18 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
               {addingCharge && (
                 <div className="charge-inline-form">
                   <div className="charge-inline-fields">
-                    <select
+                    <ChargeTypeBrowser
+                      variant="line"
+                      chargeTypes={chargeTypes}
                       value={chargeForm.chargeTypeId}
-                      className={chargeFormErrors.chargeTypeId ? 'input-error' : ''}
-                      onChange={(e) => {
-                        setChargeForm({ ...chargeForm, chargeTypeId: e.target.value });
+                      onChange={(ctId) => {
+                        setChargeForm({ ...chargeForm, chargeTypeId: ctId });
                         setChargeFormErrors((p) => ({ ...p, chargeTypeId: '' }));
                       }}
-                    >
-                      <option value="">Charge type…</option>
-                      {chargeTypes.map((ct) => (
-                        <option key={ct.id} value={ct.id}>{ct.name}</option>
-                      ))}
-                    </select>
+                      error={Boolean(chargeFormErrors.chargeTypeId)}
+                      clearable
+                      placeholder="Charge type…"
+                    />
                     <select
                       className="charge-calc-select"
                       value={chargeForm.calculationType}
@@ -1678,16 +1678,14 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                       /* ── Inline Edit Form ── */
                       <div className="charge-inline-form">
                         <div className="charge-inline-fields">
-                          <select
+                          <ChargeTypeBrowser
+                            variant="line"
+                            chargeTypes={chargeTypesData?.data || []}
                             value={chargeEditForm.chargeTypeId}
+                            onChange={() => {}}
                             disabled
-                            style={{ cursor: 'not-allowed' }}
-                          >
-                            <option value="">Charge type…</option>
-                            {chargeTypes.map((ct) => (
-                              <option key={ct.id} value={ct.id}>{ct.name}</option>
-                            ))}
-                          </select>
+                            placeholder="Charge type…"
+                          />
                           <select
                             className="charge-calc-select"
                             value={chargeEditForm.calculationType}

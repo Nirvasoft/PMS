@@ -1183,7 +1183,7 @@ export default function BillingSchedulesPage() {
                           ? 'No matching charge types'
                           : 'Select charge type…'
                       }
-                      emptyMessage="No matching charge types for the selected Department / Cost Center"
+                      emptyMessage="No matching charge types for the selected Dept / Cost Center"
                     />
                     {isChargeTypeMissing && <span className="inv-error-text">Charge type is required</span>}
                   </div>
