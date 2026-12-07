@@ -211,6 +211,77 @@ export interface CreatePropertyDto {
   settings?: Record<string, unknown>;
 }
 
+export type ChargeRateUpdateType =
+  | 'amount_fixed'
+  | 'pct_decrease'
+  | 'pct_increase'
+  | 'amount_increase'
+  | 'amount_decrease';
+
+export type ChargeRateCalcType = 'fixed' | 'per_sqft';
+
+export interface ChargeRateUpdatePreviewUnit {
+  unitChargeId: string;
+  unitId: string;
+  unitNumber: string;
+  floorNumber: number | null;
+  floorLabel: string | null;
+  areaSqft: number;
+  oldRate: number | null;
+  newRate: number | null;
+  oldAmount: number;
+  newAmount: number;
+  activeScheduleCount: number;
+  confirmedScheduleCount: number;
+}
+
+export interface ChargeRateUpdatePreview {
+  chargeType: { id: string; code: string; name: string; category: string };
+  floorNumber: number | null;
+  floorLabel: string | null;
+  updateType: ChargeRateUpdateType;
+  calculationType: ChargeRateCalcType;
+  rateValue: number;
+  matchedUnitCount: number;
+  skippedZeroAreaCount: number;
+  otherCalcCount: number;
+  affectedScheduleCount: number;
+  confirmedScheduleCount: number;
+  units: ChargeRateUpdatePreviewUnit[];
+}
+
+export interface ChargeRateUpdateHistory {
+  id: string;
+  companyId: string;
+  propertyId: string;
+  chargeTypeId: string | null;
+  chargeTypeCode: string;
+  chargeTypeName: string;
+  floorNumber: number | null;
+  floorLabel: string | null;
+  updateType: ChargeRateUpdateType;
+  calculationType: ChargeRateCalcType;
+  rateValue: number;
+  unitsUpdated: number;
+  schedulesSynced: number;
+  syncSchedules: boolean;
+  remarks: string | null;
+  changedBy: string | null;
+  changedAt: string;
+  changedByUser: {
+    id: string;
+    email: string;
+    profile: { firstName: string; lastName: string } | null;
+  } | null;
+}
+
+export interface ChargeRateUpdateResult {
+  historyRecord: ChargeRateUpdateHistory | null;
+  unitsUpdated: number;
+  schedulesSynced: number;
+  skippedZeroAreaCount: number;
+}
+
 interface PaginatedResponse<T> {
   success: boolean;
   data: T[];
@@ -228,7 +299,7 @@ export const propertiesApi = createApi({
   reducerPath: 'propertiesApi',
   baseQuery: baseQueryWithReauth,
   keepUnusedDataFor: 300,
-  tagTypes: ['Properties', 'PropertyPhotos', 'PropertyFacilities', 'PropertyContacts', 'PropertyStatus', 'PropertyStats', 'FacilityTypes', 'FloorSetups', 'RentalRateSetups'],
+  tagTypes: ['Properties', 'PropertyPhotos', 'PropertyFacilities', 'PropertyContacts', 'PropertyStatus', 'PropertyStats', 'FacilityTypes', 'FloorSetups', 'RentalRateSetups', 'ChargeRateUpdates'],
   endpoints: (builder) => ({
     // Catalog
     getPropertyTypes: builder.query<ApiResponse<PropertyType[]>, void>({
@@ -431,6 +502,65 @@ export const propertiesApi = createApi({
       query: ({ id, data }) => ({ url: `/rental-rate-setup/${id}`, method: 'PUT', body: data }),
       invalidatesTags: ['RentalRateSetups'],
     }),
+
+    // ── Charges Rate Update ──
+    getChargeRateUpdateHistory: builder.query<ApiResponse<ChargeRateUpdateHistory[]>, string>({
+      query: (propertyId) => `/properties/${propertyId}/charge-rate-updates/history`,
+      providesTags: (_, __, propertyId) => [{ type: 'ChargeRateUpdates', id: propertyId }],
+    }),
+    previewChargeRateUpdate: builder.mutation<
+      ApiResponse<ChargeRateUpdatePreview>,
+      {
+        propertyId: string;
+        data: {
+          chargeTypeId: string;
+          updateType: ChargeRateUpdateType;
+          calculationType: ChargeRateCalcType;
+          rateValue: number;
+          floorNumber?: number | null;
+        };
+      }
+    >({
+      query: ({ propertyId, data }) => ({
+        url: `/properties/${propertyId}/charge-rate-updates/preview`,
+        method: 'POST',
+        body: data,
+      }),
+    }),
+    applyChargeRateUpdate: builder.mutation<
+      ApiResponse<ChargeRateUpdateResult>,
+      {
+        propertyId: string;
+        data: {
+          chargeTypeId: string;
+          updateType: ChargeRateUpdateType;
+          calculationType: ChargeRateCalcType;
+          rateValue: number;
+          floorNumber?: number | null;
+          remarks?: string | null;
+          syncSchedules: boolean;
+        };
+      }
+    >({
+      query: ({ propertyId, data }) => ({
+        url: `/properties/${propertyId}/charge-rate-updates/apply`,
+        method: 'POST',
+        body: data,
+      }),
+      invalidatesTags: (_, __, { propertyId }) => [{ type: 'ChargeRateUpdates', id: propertyId }],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          const [{ unitsApi }, { leasesApi }] = await Promise.all([
+            import('./unitsApi'),
+            import('./leasesApi'),
+          ]);
+          dispatch(unitsApi.util.invalidateTags(['Units', 'UnitCharges']));
+          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+          dispatch(leasesApi.util.invalidateTags(['Leases']));
+        } catch { /* mutation failed — nothing to invalidate */ }
+      },
+    }),
   }),
 });
 
@@ -470,4 +600,7 @@ export const {
   useLazyGetMatchingUnitsCountQuery,
   useCreateRentalRateSetupMutation,
   useUpdateRentalRateSetupMutation,
+  useGetChargeRateUpdateHistoryQuery,
+  usePreviewChargeRateUpdateMutation,
+  useApplyChargeRateUpdateMutation,
 } = propertiesApi;

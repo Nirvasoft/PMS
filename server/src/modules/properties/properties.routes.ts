@@ -4,6 +4,7 @@ import { requirePermission } from '../auth/guards/roleGuard';
 import { propertiesService } from './properties.service';
 import { floorSetupService } from './floorSetup.service';
 import { rentalRateSetupService } from './rentalRateSetup.service';
+import { chargeRateUpdateService } from './chargeRateUpdate.service';
 import { memoryUpload } from '../../common/upload';
 
 const p = (req: Request, key: string) => req.params[key] as string;
@@ -206,6 +207,26 @@ propertiesRouter.put('/:id/contacts/:contactId', requirePermission('properties.u
 propertiesRouter.delete('/:id/contacts/:contactId', requirePermission('properties.update'), propertyAccessGuard, asyncHandler(async (req: Request, res: Response) => {
   await propertiesService.removeContact(p(req, 'id'), p(req, 'contactId'));
   res.status(204).send();
+}));
+
+// ── Charges Rate Update (Property-wide bulk unit charge update + history) ──
+
+/** GET /properties/:id/charge-rate-updates/history */
+propertiesRouter.get('/:id/charge-rate-updates/history', requirePermission('properties.read', 'unit.read'), propertyAccessGuard, asyncHandler(async (req: Request, res: Response) => {
+  const data = await chargeRateUpdateService.getHistory(req.user!.companyId, p(req, 'id'));
+  res.json({ success: true, data });
+}));
+
+/** POST /properties/:id/charge-rate-updates/preview */
+propertiesRouter.post('/:id/charge-rate-updates/preview', requirePermission('properties.read', 'unit.read'), propertyAccessGuard, asyncHandler(async (req: Request, res: Response) => {
+  const data = await chargeRateUpdateService.preview(req.user!.companyId, p(req, 'id'), req.body);
+  res.json({ success: true, data });
+}));
+
+/** POST /properties/:id/charge-rate-updates/apply */
+propertiesRouter.post('/:id/charge-rate-updates/apply', requirePermission('properties.update', 'unit.update'), propertyAccessGuard, asyncHandler(async (req: Request, res: Response) => {
+  const data = await chargeRateUpdateService.apply(req.user!.companyId, p(req, 'id'), req.body, req.user!.sub);
+  res.json({ success: true, data });
 }));
 
 // ═══════════════════════════════════════════════════

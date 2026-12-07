@@ -16,6 +16,7 @@ import { useGetDocumentsQuery } from '../../../store/api/documentsApi';
 import UnitsTab from './UnitsTab';
 import FloorSetupTab from './FloorSetupTab';
 import RentalRateSetupTab from './RentalRateSetupTab';
+import ChargesRateUpdateTab from './ChargesRateUpdateTab';
 import {
   List, Building2, MapPin, Calendar, Users, Phone, Mail,
   Globe, Clock, Star, Trash2, Plus, Upload, CheckCircle,
@@ -38,10 +39,15 @@ import { ALL_PROPERTIES } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import './PropertyDetailPage.css';
 
-type Tab = 'overview' | 'floorSetup' | 'rentalRateSetup' | 'units' | 'documents' | 'photos' | 'history' | 'settings';
-const VALID_TABS: Tab[] = ['overview', 'floorSetup', 'rentalRateSetup', 'units', 'documents', 'photos', 'history', 'settings'];
+type Tab = 'overview' | 'floorSetup' | 'rentalRateSetup' | 'units' | 'chargesRateUpdate' | 'documents' | 'photos' | 'history' | 'settings';
+const VALID_TABS: Tab[] = ['overview', 'floorSetup', 'rentalRateSetup', 'units', 'chargesRateUpdate', 'documents', 'photos', 'history', 'settings'];
 
-const TAB_LABELS: Partial<Record<Tab, string>> = { units: 'P-Units', floorSetup: 'Floor Setup', rentalRateSetup: 'Rental Rate Setup' };
+const TAB_LABELS: Partial<Record<Tab, string>> = {
+  units: 'P-Units',
+  floorSetup: 'Floor Setup',
+  rentalRateSetup: 'Rental Rate Setup',
+  chargesRateUpdate: 'Charges Rate Update',
+};
 
 const STATUS_TRANSITIONS: Record<string, Array<{ value: string; label: string }>> = {
   active:           [{ value: 'under_renovation', label: 'Put Under Renovation' }, { value: 'decommissioned', label: 'Decommission' }],
@@ -188,7 +194,7 @@ export default function PropertyDetailPage() {
 
       {/* Tab navigation */}
       <div className="detail-tabs">
-        {(['overview', 'floorSetup', 'rentalRateSetup', 'units', 'documents', 'photos', 'history', 'settings'] as Tab[])
+        {(['overview', 'floorSetup', 'rentalRateSetup', 'units', 'chargesRateUpdate', 'documents', 'photos', 'history', 'settings'] as Tab[])
           .filter((tab) => tab !== 'floorSetup' || canViewFloorSetup)
           .map((tab) => (
             <button key={tab} className={`tab-btn ${activeTab === tab ? 'active' : ''}`} onClick={() => setActiveTab(tab)}>
@@ -203,6 +209,7 @@ export default function PropertyDetailPage() {
         {activeTab === 'floorSetup' && canViewFloorSetup && <FloorSetupTab propertyId={id!} property={property} />}
         {activeTab === 'rentalRateSetup' && <RentalRateSetupTab propertyId={id!} property={property} />}
         {activeTab === 'units' && <UnitsTab />}
+        {activeTab === 'chargesRateUpdate' && <ChargesRateUpdateTab propertyId={id!} property={property} />}
         {activeTab === 'documents' && <DocumentsTab propertyId={id!} />}
         {activeTab === 'photos' && <PhotosTab propertyId={id!} />}
         {activeTab === 'history' && <HistoryTab propertyId={id!} />}
