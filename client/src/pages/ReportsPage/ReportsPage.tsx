@@ -30,8 +30,10 @@ import {
 } from '../../store/api/meterRecordsApi';
 import { useGetUsersQuery } from '../../store/api/usersApi';
 import { useGetLeadsQuery } from '../../store/api/crmApi';
+import { useGetTenantsQuery, type TenantListItem } from '../../store/api/tenantsApi';
 import { useSelectedPropertyFilter } from '../../hooks/useSelectedPropertyId';
 import ComboBox from '../../components/ComboBox';
+import { TenantBrowser, tenantToBrowserItem, type TenantBrowserItem } from '../../components/common/TenantBrowser';
 import {
   openInvoicesReportPreview,
   type InvoiceReportType,
@@ -55,6 +57,41 @@ import {
 } from './utils/meterRecordPrintPreview';
 import '../admin/BillingPage/BillingPage.css';
 import './ReportsPage.css';
+
+function useReportTenantMaps(activeProperty: string) {
+  const { data } = useGetTenantsQuery({
+    propertyId: activeProperty || undefined,
+    page: 1,
+    limit: 5000,
+  });
+  return useMemo(() => {
+    const byId = new Map<string, TenantListItem>();
+    const byCode = new Map<string, TenantListItem>();
+    for (const t of data?.data || []) {
+      byId.set(t.id, t);
+      const code = (t.code || t.firstName || '').trim().toLowerCase();
+      if (code && !byCode.has(code)) byCode.set(code, t);
+    }
+    return { byId, byCode };
+  }, [data?.data]);
+}
+
+function buildReportTenantItems(
+  items: Array<{ id: string; firstName?: string | null; lastName?: string | null }>,
+  byId: Map<string, TenantListItem>,
+): TenantBrowserItem[] {
+  return items.map((t) => {
+    const full = byId.get(t.id);
+    if (full) return tenantToBrowserItem(full);
+    return {
+      id: t.id,
+      tenantCode: (t.firstName || '').trim() || null,
+      name: (t.lastName || t.firstName || '—').trim(),
+      mobile: null,
+      idNumber: null,
+    };
+  });
+}
 
 function buildCurrencyOptions(
   currencyRates: Array<{ currency?: string; isBaseCurrency?: boolean }>,
@@ -278,21 +315,12 @@ function InvoiceReportForm({ activeProperty }: { activeProperty: string }) {
     );
   }, [filterMeta?.units, floor]);
 
-  const tenantComboOptions = useMemo(() => {
-    const items = filterMeta?.tenantItems || [];
-    return items.map((t) => {
-      const topLine = t.firstName || t.lastName;
-      const subLine =
-        t.firstName && t.lastName && t.lastName !== t.firstName
-          ? t.lastName
-          : undefined;
-      return {
-        id: t.id,
-        label: topLine,
-        sublabel: subLine,
-      };
-    });
-  }, [filterMeta?.tenantItems]);
+  const { byId: reportTenantsById } = useReportTenantMaps(activeProperty);
+
+  const tenantBrowserItems = useMemo(
+    () => buildReportTenantItems(filterMeta?.tenantItems || [], reportTenantsById),
+    [filterMeta?.tenantItems, reportTenantsById],
+  );
 
   const selectedTenantDisplay = useMemo(() => {
     if (!tenantId) return '';
@@ -574,12 +602,12 @@ function InvoiceReportForm({ activeProperty }: { activeProperty: string }) {
 
         <div className="rb-field">
           <label>Tenant</label>
-          <ComboBox
+          <TenantBrowser
             id="central-invoice-report-tenant"
             value={tenantId}
             placeholder="All Tenants"
-            emptyText="No tenants found"
-            options={tenantComboOptions}
+            emptyMessage="No tenants found"
+            items={tenantBrowserItems}
             onChange={(val) => setTenantId(val)}
           />
         </div>
@@ -755,21 +783,12 @@ function LeaseReportForm({ activeProperty }: { activeProperty: string }) {
     );
   }, [filterMeta?.units, floor]);
 
-  const tenantComboOptions = useMemo(() => {
-    const items = filterMeta?.tenantItems || [];
-    return items.map((t) => {
-      const topLine = t.firstName || t.lastName;
-      const subLine =
-        t.firstName && t.lastName && t.lastName !== t.firstName
-          ? t.lastName
-          : undefined;
-      return {
-        id: t.id,
-        label: topLine,
-        sublabel: subLine,
-      };
-    });
-  }, [filterMeta?.tenantItems]);
+  const { byId: reportTenantsById } = useReportTenantMaps(activeProperty);
+
+  const tenantBrowserItems = useMemo(
+    () => buildReportTenantItems(filterMeta?.tenantItems || [], reportTenantsById),
+    [filterMeta?.tenantItems, reportTenantsById],
+  );
 
   const selectedTenantDisplay = useMemo(() => {
     if (!tenantId) return '';
@@ -1070,12 +1089,12 @@ function LeaseReportForm({ activeProperty }: { activeProperty: string }) {
 
         <div className="rb-field">
           <label>Tenant</label>
-          <ComboBox
+          <TenantBrowser
             id="central-lease-report-tenant"
             value={tenantId}
             placeholder="All Tenants"
-            emptyText="No tenants found"
-            options={tenantComboOptions}
+            emptyMessage="No tenants found"
+            items={tenantBrowserItems}
             onChange={(val) => setTenantId(val)}
           />
         </div>
@@ -1247,21 +1266,12 @@ function TenantReportForm({ activeProperty }: { activeProperty: string }) {
     );
   }, [filterMeta?.units, floor]);
 
-  const tenantComboOptions = useMemo(() => {
-    const items = filterMeta?.tenantItems || [];
-    return items.map((t) => {
-      const topLine = t.firstName || t.lastName;
-      const subLine =
-        t.firstName && t.lastName && t.lastName !== t.firstName
-          ? t.lastName
-          : undefined;
-      return {
-        id: t.id,
-        label: topLine,
-        sublabel: subLine,
-      };
-    });
-  }, [filterMeta?.tenantItems]);
+  const { byId: reportTenantsById } = useReportTenantMaps(activeProperty);
+
+  const tenantBrowserItems = useMemo(
+    () => buildReportTenantItems(filterMeta?.tenantItems || [], reportTenantsById),
+    [filterMeta?.tenantItems, reportTenantsById],
+  );
 
   const selectedTenantDisplay = useMemo(() => {
     if (!tenantId) return '';
@@ -1622,12 +1632,13 @@ function TenantReportForm({ activeProperty }: { activeProperty: string }) {
 
         <div className="rb-field">
           <label>Tenant</label>
-          <ComboBox
+          <TenantBrowser
             id="central-tenant-report-tenant"
             value={tenantId}
             onChange={(id) => setTenantId(id)}
-            options={tenantComboOptions}
+            items={tenantBrowserItems}
             placeholder="All Tenants"
+            emptyMessage="No tenants found"
           />
         </div>
 
@@ -2462,14 +2473,27 @@ function MeterRecordReportForm({ activeProperty }: { activeProperty: string }) {
     );
   }, [filterMeta?.units, floor]);
 
-  const tenantComboOptions = useMemo(
+  const { byCode: reportTenantsByCode } = useReportTenantMaps(activeProperty);
+
+  const tenantBrowserItems = useMemo<TenantBrowserItem[]>(
     () =>
-      (filterMeta?.tenants || []).map((t) => ({
-        id: t.code,
-        label: t.code,
-        sublabel: t.name && t.name !== t.code ? t.name : undefined,
-      })),
-    [filterMeta?.tenants],
+      (filterMeta?.tenants || []).map((t) => {
+        const full = reportTenantsByCode.get((t.code || '').trim().toLowerCase());
+        if (full) {
+          return {
+            ...tenantToBrowserItem(full),
+            id: t.code,
+          };
+        }
+        return {
+          id: t.code,
+          tenantCode: t.code,
+          name: (t.name || t.code || '—').trim(),
+          mobile: null,
+          idNumber: null,
+        };
+      }),
+    [filterMeta?.tenants, reportTenantsByCode],
   );
 
   const selectedTenantLabel = useMemo(() => {
@@ -2478,9 +2502,7 @@ function MeterRecordReportForm({ activeProperty }: { activeProperty: string }) {
       (t) => t.code.toLowerCase() === tenantCode.toLowerCase(),
     );
     if (!found) return tenantCode;
-    return found.name && found.name !== found.code
-      ? `${found.code} — ${found.name}`
-      : found.code;
+    return found.name || found.code;
   }, [filterMeta?.tenants, tenantCode]);
 
   const meterTypeOptions = useMemo(
@@ -2685,13 +2707,14 @@ function MeterRecordReportForm({ activeProperty }: { activeProperty: string }) {
 
         <div className="rb-field">
           <label>Tenant</label>
-          <ComboBox
+          <TenantBrowser
             id="meter-record-tenant"
             value={tenantCode}
-            onChange={setTenantCode}
-            options={tenantComboOptions}
+            onChange={(val) => setTenantCode(val)}
+            items={tenantBrowserItems}
             selectedLabel={selectedTenantLabel}
             placeholder="All Tenants"
+            emptyMessage="No tenants found"
           />
         </div>
 

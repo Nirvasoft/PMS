@@ -1,19 +1,17 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   useGetAllocationsQuery, useCreateAllocationMutation, useCancelAllocationMutation,
   useUpdateAllocationMutation, useGetVehiclesQuery,
   useGetSlotsQuery, useGetParkingTypesQuery, useGetZonesQuery, type ParkingAllocation, type ParkingUnitType,
 } from '../../../store/api/parkingApi';
-import { useGetTenantsQuery, type TenantListItem } from '../../../store/api/tenantsApi';
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useConfirm } from '../../../components/DialogProvider';
-import ComboBox from '../../../components/ComboBox';
+import { TenantBrowser } from '../../../components/common/TenantBrowser';
 import { Link2, Plus, Trash2, Car, Edit3, Save, X, Calendar, DollarSign, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
-import { getTenantDisplay } from './VehicleRegistryPage';
 import './ParkingPage.css';
 
 function ordinalSuffix(n: number): string {
@@ -374,13 +372,6 @@ function CreateAllocationModal({ activeProperty, onClose }: { activeProperty: st
 
   const [parkingType, setParkingType] = useState('');
   const [zoneId, setZoneId] = useState('');
-  const [tenantSearch, setTenantSearch] = useState('');
-  const [tenantDebounced, setTenantDebounced] = useState('');
-
-  useEffect(() => {
-    const t = setTimeout(() => setTenantDebounced(tenantSearch), 250);
-    return () => clearTimeout(t);
-  }, [tenantSearch]);
 
   const { data: typesData } = useGetParkingTypesQuery(propertyId, { skip: !propertyId });
   const parkingTypes = typesData?.data || [];
@@ -390,14 +381,6 @@ function CreateAllocationModal({ activeProperty, onClose }: { activeProperty: st
     { propertyId, unitType: parkingType || undefined, zoneId: zoneId || undefined, status: 'available', limit: 200 },
     { skip: !propertyId },
   );
-  const { data: tenantsData, isFetching: tenantsLoading } = useGetTenantsQuery({
-    search: tenantDebounced || undefined,
-    kycStatus: 'verified',
-    isBlacklisted: false,
-    propertyId: propertyId || undefined,
-    page: 1,
-    limit: 20,
-  });
 
   const [form, setForm] = useState({
     slotId: '',
@@ -421,20 +404,6 @@ function CreateAllocationModal({ activeProperty, onClose }: { activeProperty: st
   }, [propertyId]);
 
   const slots = slotsData?.data || [];
-  const tenantOptions = useMemo(() => {
-    const list = (tenantsData?.data || []).map((t: TenantListItem) => {
-      const { label, sublabel } = getTenantDisplay(t);
-      return { id: t.id, label, sublabel };
-    });
-    if (form.tenantId && !list.some((t) => t.id === form.tenantId)) {
-      list.unshift({
-        id: form.tenantId,
-        label: form.tenantCode || 'Selected tenant',
-        sublabel: undefined,
-      });
-    }
-    return list;
-  }, [tenantsData?.data, form.tenantId, form.tenantCode]);
 
   const handleSubmit = async () => {
     setHasAttemptedSubmit(true);
@@ -533,20 +502,20 @@ function CreateAllocationModal({ activeProperty, onClose }: { activeProperty: st
         </div>
         <div className={`form-group${hasAttemptedSubmit && !form.tenantId ? ' alloc-field-error' : ''}`}>
           <label htmlFor="alloc-tenant">Tenant *</label>
-          <ComboBox
+          <TenantBrowser
             id="alloc-tenant"
             value={form.tenantId}
             selectedLabel={form.tenantCode}
-            onChange={(v) => {
-              const opt = tenantOptions.find((t: any) => t.id === v);
+            propertyId={propertyId || undefined}
+            kycStatus="verified"
+            isBlacklisted={false}
+            error={hasAttemptedSubmit && !form.tenantId}
+            placeholder="Select tenant…"
+            emptyMessage="No KYC-verified tenants found"
+            onChange={(v, item) => {
               set('tenantId', v);
-              set('tenantCode', opt?.label || '');
+              set('tenantCode', item?.name || '');
             }}
-            options={tenantOptions}
-            onSearch={setTenantSearch}
-            loading={tenantsLoading}
-            placeholder="Search id or name"
-            emptyText="No tenants found"
           />
           {hasAttemptedSubmit && !form.tenantId && (
             <span className="field-error-text">Tenant is required</span>

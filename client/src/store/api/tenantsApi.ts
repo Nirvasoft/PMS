@@ -22,6 +22,7 @@ async function invalidateTenantDependents(
 
 export interface TenantListItem {
   id: string;
+  code?: string | null;
   tenantType: 'individual' | 'company' | 'corporate';
   displayName: string;
   firstName: string | null;

@@ -1020,6 +1020,16 @@ textarea.reason-error {
   flex: 0 0 88px;
   width: 88px;
 }
+.charge-inline-fields .ctb-input-group--line {
+  flex: 1;
+  min-width: 0;
+  height: 31px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+}
+.charge-inline-fields .ctb-lookup-btn--line {
+  width: 28px;
+}
 .charge-inline-fields input[type="number"] {
   width: 90px;
   flex-shrink: 0;

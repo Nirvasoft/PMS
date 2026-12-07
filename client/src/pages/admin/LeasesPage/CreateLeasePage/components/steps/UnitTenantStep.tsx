@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQuery } from '../../../../../../store/api/propertiesApi';
 import { useGetUnitsQuery, useGetUnitQuery } from '../../../../../../store/api/unitsApi';
-import { useGetTenantsQuery } from '../../../../../../store/api/tenantsApi';
 import { useSelectedPropertyFilter } from '../../../../../../hooks/useSelectedPropertyId';
 import { useDebouncedValue } from '../../../../../../hooks/useDebouncedValue';
 import ComboBox from '../../../../../../components/ComboBox';
+import { TenantBrowser } from '../../../../../../components/common/TenantBrowser';
 import type { FormState } from '../../types';
 
 
@@ -15,10 +15,8 @@ const LEASABLE = ['available'];
 export function UnitTenantStep({ form, set, templates }: { form: FormState; set: Function; templates: any[] }) {
   const [propertySearch, setPropertySearch] = useState('');
   const [unitSearch, setUnitSearch] = useState('');
-  const [tenantSearch, setTenantSearch] = useState('');
   const debounced = useDebouncedValue(propertySearch);
   const unitDebounced = useDebouncedValue(unitSearch);
-  const tenantDebounced = useDebouncedValue(tenantSearch);
 
   // Locked to the sidebar's Active Property, same convention as Expenses/Payment Vouchers —
   // only when "All Properties" is active can the property be chosen here.
@@ -111,48 +109,6 @@ export function UnitTenantStep({ form, set, templates }: { form: FormState; set:
     }
     return list;
   }, [unitsData?.data, form.unitId, form.unitCode, selectedUnitData?.data]);
-
-  // Blacklisted tenants are rejected outright by the lease API; the verified
-  // filter matches the rule stated on the field label.
-  // propertyId scopes the list to tenants who belong to (or have a lease in)
-  // the currently selected property — mirrors the server-side OR filter.
-  const { data: tenantsData, isFetching: tenantsLoading } = useGetTenantsQuery(
-    form.propertyId
-      ? {
-          search: tenantDebounced || undefined,
-          kycStatus: 'verified',
-          isBlacklisted: false,
-          propertyId: form.propertyId,
-          limit: 20,
-        }
-      : skipToken,
-  );
-
-  const tenantOptions = useMemo(() => {
-    const list = (tenantsData?.data || []).map((t) => {
-      const isCompany = t.tenantType === 'company' || t.tenantType === 'corporate';
-      if (isCompany) {
-        return {
-          id: t.id,
-          label: t.firstName || t.companyName || t.displayName,
-          sublabel: t.firstName ? (t.companyName || t.lastName || undefined) : (t.lastName || undefined),
-        };
-      }
-      return {
-        id: t.id,
-        label: t.firstName || t.lastName || t.displayName,
-        sublabel: t.firstName ? (t.lastName || undefined) : undefined,
-      };
-    });
-    if (form.tenantId && !list.some((t) => t.id === form.tenantId)) {
-      list.unshift({
-        id: form.tenantId,
-        label: form.tenantCode || 'Selected tenant',
-        sublabel: undefined,
-      });
-    }
-    return list;
-  }, [tenantsData?.data, form.tenantId, form.tenantCode]);
 
   // Code is what staff know a property by, so it leads; the name disambiguates.
   const propertyOptions = useMemo(() => {
@@ -262,22 +218,21 @@ export function UnitTenantStep({ form, set, templates }: { form: FormState; set:
           />
         </div>
         <div className="form-field">
-          <label htmlFor="lease-tenant">Tenant ID * <span className="hint">(must be KYC verified)</span></label>
-          <ComboBox
+          <label htmlFor="lease-tenant">Tenant * <span className="hint">(must be KYC verified)</span></label>
+          <TenantBrowser
             id="lease-tenant"
             value={form.tenantId}
             selectedLabel={form.tenantCode}
-            onChange={(v) => {
-              const opt = tenantOptions.find(t => t.id === v);
-              set('tenantId', v);
-              set('tenantCode', opt?.label || '');
-            }}
-            options={tenantOptions}
-            onSearch={setTenantSearch}
-            loading={tenantsLoading}
+            propertyId={form.propertyId || undefined}
+            kycStatus="verified"
+            isBlacklisted={false}
             disabled={!form.propertyId}
-            placeholder={!form.propertyId ? 'Select a property first' : 'Search id or name'}
-            emptyText="No KYC-verified tenants found for this property"
+            placeholder={!form.propertyId ? 'Select a property first' : 'Select tenant…'}
+            emptyMessage="No KYC-verified tenants found for this property"
+            onChange={(v, item) => {
+              set('tenantId', v);
+              set('tenantCode', item?.name || '');
+            }}
           />
         </div>
         {templates.length > 0 && (

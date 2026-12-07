@@ -6,6 +6,7 @@ import { Shield, Plus, AlertTriangle, Clock, X, ChevronLeft, ChevronRight } from
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import './BillingPage.css';
 
@@ -273,10 +274,14 @@ export default function PenaltyConfigPage() {
                 <div className="inv-form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
                   <div className="inv-field" style={{ gridColumn: '1 / -1' }}>
                     <label>Charge Type (optional)</label>
-                    <select value={form.chargeTypeId} onChange={e => setForm({ ...form, chargeTypeId: e.target.value })}>
-                      <option value="">All Charge Types</option>
-                      {chargeTypes.map(ct => <option key={ct.id} value={ct.id}>{ct.name}</option>)}
-                    </select>
+                    <ChargeTypeBrowser
+                      variant="field"
+                      chargeTypes={chargeTypes.filter(ct => ct.isActive !== false)}
+                      value={form.chargeTypeId}
+                      onChange={(id) => setForm({ ...form, chargeTypeId: id })}
+                      clearable
+                      placeholder="All Charge Types"
+                    />
                   </div>
                   <div className="inv-field">
                     <label>Grace Period (Days) <span className="req">*</span></label>
