@@ -6,7 +6,6 @@ import {
   useRunBillingMutation, useGetBillingSchedulesQuery, useGetPendingScheduleSummaryQuery,
   useVoidInvoiceMutation, useSendInvoiceMutation, useLazyGetInvoicePdfQuery,
   useGetCurrencyRatesQuery,
-  INVOICE_BILL_TYPE_LABELS,
 } from '../../../store/api/billingApi';
 import { usePushInvoicesToV6ErpMutation } from '../../../store/api/integrationsApi';
 import { useGetPropertiesQuery, useGetMyPropertyScopeQuery, useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
@@ -715,7 +714,6 @@ export default function InvoiceListPage() {
                 />
               </th>
               <th style={{ width: 140 }}>Invoice #</th>
-              <th style={{ width: 130 }}>Invoice Type</th>
               <th style={{ width: 110 }}>Invoice Date</th>
               <th style={{ width: 160 }}>Tenant</th>
               <th style={{ width: 120 }}>Unit</th>
@@ -728,7 +726,7 @@ export default function InvoiceListPage() {
           <tbody>
             {invoices.length === 0 ? (
               <tr>
-                <td colSpan={10}>
+                <td colSpan={9}>
                   <div className="billing-empty">
                     {isFetching ? 'Loading invoices…' : 'No invoices found.'}
                   </div>
@@ -771,15 +769,6 @@ export default function InvoiceListPage() {
                       </div>
                       {inv.invoiceType !== 'invoice' && (
                         <span className={`inv-type inv-type--${inv.invoiceType}`}>{inv.invoiceType.replace('_', ' ')}</span>
-                      )}
-                    </td>
-                    <td>
-                      {inv.billType ? (
-                        <span className={`inv-bill-type inv-bill-type--${inv.billType}`}>
-                          {INVOICE_BILL_TYPE_LABELS[inv.billType] || inv.billType}
-                        </span>
-                      ) : (
-                        <span style={{ color: 'var(--text-muted)' }}>—</span>
                       )}
                     </td>
                     <td>
