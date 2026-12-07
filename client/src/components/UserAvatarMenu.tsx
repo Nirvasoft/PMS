@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Moon, Sun, Languages, ChevronDown, LogOut, PanelTop, PanelLeft } from 'lucide-react';
+import { User, Moon, Sun, Languages, ChevronDown, LogOut, PanelTop, PanelLeft, Shield, Bell, Inbox } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../store';
+import { isAdminRole } from '../utils/permissions';
+import { useFeatureFlags } from '../hooks/useFeatureFlags';
 import { toggleTheme } from '../store/slices/themeSlice';
 import { useLanguage } from '../i18n/LanguageProvider';
 import type { SupportedLang } from '../i18n/dictionary';
@@ -54,7 +56,19 @@ export default function UserAvatarMenu({
   const dispatch = useAppDispatch();
   const mode = useAppSelector((s) => s.theme.mode);
   const { lang, setLang } = useLanguage();
+  const permissions = useAppSelector((s) => s.auth.user?.permissions ?? []);
+  const roles = useAppSelector((s) => s.auth.user?.roles ?? []);
+  const flags = useFeatureFlags();
+  const isAdmin = isAdminRole(roles);
+  const can = (perm: string) => isAdmin || permissions.includes(perm);
   const [open, setOpen] = useState(false);
+
+  // Personal links (moved here from the Horizontal menu's old Administration › Settings / Workflows)
+  const personalLinks = [
+    { to: '/tasks', label: 'My Tasks', icon: Inbox, visible: Boolean(flags.workflowEnabled) && can('workflows-tasks.read') },
+    { to: '/settings/security', label: 'Security', icon: Shield, visible: can('settings-security.read') },
+    { to: '/settings/notifications', label: 'Notification Prefs', icon: Bell, visible: can('settings-notifications.read') },
+  ].filter((l) => l.visible);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const initials = getUserInitials(displayName, email);
@@ -185,6 +199,24 @@ export default function UserAvatarMenu({
               <span>User Settings</span>
             </button>
           )}
+
+          {personalLinks.map(({ to, label, icon: Icon }) => (
+            <button
+              key={to}
+              type="button"
+              className="uam-item"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                navigate(to);
+              }}
+            >
+              <span className="uam-item-icon">
+                <Icon size={18} strokeWidth={1.75} />
+              </span>
+              <span>{label}</span>
+            </button>
+          ))}
 
           {/* Sign Out */}
           <button

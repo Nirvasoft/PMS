@@ -13,6 +13,8 @@ import { setCredentials, setLoading } from './store/slices/authSlice';
 // Eagerly loaded core shells (Login & Dashboard frame)
 import LoginPage from './pages/LoginPage/LoginPage';
 import DashboardLayout, { DashboardHome } from './pages/DashboardPage/DashboardPage';
+// Small and opened from every Horizontal Menu click — loaded eagerly so tiles appear instantly
+import MenuHubPage from './pages/MenuHubPage/MenuHubPage';
 
 const CHUNK_RELOAD_TS_KEY = 'pms-chunk-reload-ts';
 const CHUNK_RELOAD_COOLDOWN_MS = 10_000;
@@ -331,6 +333,8 @@ function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<DashboardHome />} />
+          {/* Horizontal Menu hub pages (tiles filtered by the user's own permissions) */}
+          <Route path="/hub/:groupId" element={<MenuHubPage />} />
 
           {/* User & Role Management — requires users.read */}
           <Route element={<RequirePermission permission="users.read" />}>
