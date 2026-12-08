@@ -607,13 +607,13 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
               </div>
             </div>
 
-            {/* Live Calculation Rule Strip */}
+            {/* Live Calculation Rule Info Text */}
             <div className="cru-rule-banner">
-              <Info size={14} className="cru-rule-icon" />
-              <div className="cru-rule-text">
+              <Info size={13} className="cru-rule-icon" />
+              <span className="cru-rule-text">
                 <strong>{ruleSummary.scope}:</strong>{' '}
                 <span className="cru-rule-formula">{ruleSummary.formula}</span>
-              </div>
+              </span>
             </div>
 
             {/* Remarks & Footer Actions */}

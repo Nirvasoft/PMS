@@ -300,33 +300,31 @@
   color: #475569;
 }
 
-/* Live Rule Callout */
+/* Live Rule Inline Info Text */
 .cru-rule-banner {
   display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 10px 13px;
-  border-radius: 9px;
-  background: var(--accent-subtle);
-  border: 1px solid rgba(16, 185, 129, 0.25);
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-  line-height: 1.45;
+  align-items: center;
+  gap: 6px;
+  margin-top: -6px;
+  margin-bottom: -4px;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  line-height: 1.4;
 }
 
 .cru-rule-icon {
   color: var(--accent);
   flex-shrink: 0;
-  margin-top: 2px;
 }
 
 .cru-rule-text strong {
-  color: var(--text-primary);
+  color: var(--text-secondary);
+  font-weight: 600;
 }
 
 .cru-rule-formula {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: var(--accent);
   font-weight: 600;
 }
