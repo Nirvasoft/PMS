@@ -53,28 +53,23 @@ function AuthOptionsMenu() {
 
       {open && (
         <div className="auth-menu-dropdown" role="menu">
-          <div className="auth-menu-section-label">Appearance</div>
+          {/* Light / Dark Mode toggle — standard 1-tap row matching UserAvatarMenu */}
           <button
             type="button"
             className="auth-menu-item"
             role="menuitem"
             onClick={() => dispatch(toggleTheme())}
           >
-            <span className="auth-menu-item-left">
-              {mode === 'dark' ? <Moon size={15} /> : <Sun size={15} />}
-              <span>{mode === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
+            <span className="auth-menu-select-icon" aria-hidden="true">
+              {mode === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}
             </span>
-            <span className={`auth-menu-switch${mode === 'dark' ? ' is-on' : ''}`} aria-hidden="true">
-              <span className="auth-menu-switch-thumb" />
-            </span>
+            <span>{mode === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
           </button>
 
-          <div className="auth-menu-divider" />
-
-          <div className="auth-menu-section-label">Language</div>
+          {/* Language select row */}
           <div className="auth-menu-select-row" data-no-translate="true">
             <span className="auth-menu-select-icon" aria-hidden="true">
-              <Languages size={16} strokeWidth={1.75} />
+              <Languages size={18} strokeWidth={1.75} />
             </span>
             <div className="auth-menu-select-wrap">
               <select

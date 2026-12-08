@@ -118,32 +118,26 @@ export default function UserAvatarMenu({
             <span>{mode === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
           </button>
 
-          {/* Navigation Layout select row (Sidebar / Horizontal) */}
+          {/* Navigation Layout 1-tap toggle (Sidebar / Horizontal) */}
           {onChangeNavLayout && navLayout && (
-            <div className="uam-select-row">
+            <button
+              type="button"
+              className="uam-item"
+              role="menuitem"
+              onClick={() => {
+                onChangeNavLayout(navLayout === 'horizontal' ? 'sidebar' : 'horizontal');
+                setOpen(false);
+              }}
+            >
               <span className="uam-item-icon">
                 {navLayout === 'horizontal' ? (
-                  <PanelTop size={18} strokeWidth={1.75} />
-                ) : (
                   <PanelLeft size={18} strokeWidth={1.75} />
+                ) : (
+                  <PanelTop size={18} strokeWidth={1.75} />
                 )}
               </span>
-              <div className="uam-select-wrap">
-                <select
-                  className="uam-select"
-                  value={navLayout}
-                  aria-label="Menu Layout"
-                  onChange={(e) => {
-                    onChangeNavLayout(e.target.value as NavLayoutMode);
-                    setOpen(false);
-                  }}
-                >
-                  <option value="sidebar">Sidebar Menu</option>
-                  <option value="horizontal">Horizontal Menu</option>
-                </select>
-                <ChevronDown size={15} className="uam-select-chevron" aria-hidden="true" />
-              </div>
-            </div>
+              <span>{navLayout === 'horizontal' ? 'Sidebar Menu' : 'Horizontal Menu'}</span>
+            </button>
           )}
 
           {/* Language select row */}

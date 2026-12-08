@@ -1245,8 +1245,8 @@ div:focus-within > .currency-addon {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  padding: 32px 24px;
+  gap: 12px;
+  padding: 12px 24px;
 }
 
 .auth-version {
@@ -1265,7 +1265,7 @@ div:focus-within > .currency-addon {
 
 .auth-card.auth-card--login {
   max-width: 440px;
-  padding: 36px 34px 32px;
+  padding: 24px 34px 22px;
   border-radius: 18px;
   border-color: rgba(143, 181, 162, 0.28);
 }
@@ -1345,29 +1345,11 @@ div:focus-within > .currency-addon {
   animation: fadeInUp 0.14s ease-out;
 }
 
-.auth-menu-section-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted, #94a3b8);
-}
-
-.auth-menu-divider {
-  height: 1px;
-  margin: 6px 4px;
-  background: rgba(143, 181, 162, 0.24);
-}
-
 .auth-menu-select-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 6px 6px;
+  padding: 5px 10px 6px;
 }
 
 .auth-menu-select-icon {
@@ -1429,14 +1411,14 @@ div:focus-within > .currency-addon {
   width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
   border: none;
   border-radius: 9px;
   background: transparent;
   color: var(--text-primary, #f8fafc);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   font-family: inherit;
   text-align: left;
@@ -1448,56 +1430,10 @@ div:focus-within > .currency-addon {
   background: rgba(148, 163, 184, 0.12);
 }
 
-.auth-menu-item.active {
-  background: rgba(16, 185, 129, 0.14);
-  color: var(--accent, #10b981);
-  font-weight: 600;
-}
-
-.auth-menu-item-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.auth-menu-switch {
-  width: 34px;
-  height: 19px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.35);
-  position: relative;
-  flex-shrink: 0;
-  transition: background 0.16s ease;
-}
-
-.auth-menu-switch.is-on {
-  background: var(--accent, #10b981);
-}
-
-.auth-menu-switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  transition: transform 0.16s ease;
-}
-
-.auth-menu-switch.is-on .auth-menu-switch-thumb {
-  transform: translateX(15px);
-}
-
 [data-theme="light"] .auth-menu-dropdown {
   background: #ffffff;
   border-color: #cbd5e1;
   box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14), 0 4px 10px rgba(15, 23, 42, 0.06);
-}
-
-[data-theme="light"] .auth-menu-divider {
-  background: #cbd5e1;
 }
 
 [data-theme="light"] .auth-menu-trigger:hover,
@@ -15702,7 +15638,6 @@ textarea.input-error,
     .cf-field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field
   ) {
     gap: 6px;
@@ -15735,7 +15670,6 @@ textarea.input-error,
     .kyc-req-form-grid .field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field,
     .settings-form
   ) label:not(.mall-form-checkbox):not(.shop-edit-checkbox),
@@ -15779,7 +15713,6 @@ textarea.input-error,
     .kyc-req-form-grid .field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field,
     .settings-form
   ) :is(
@@ -15838,7 +15771,6 @@ textarea.input-error,
     .kyc-req-form-grid .field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field,
     .settings-form
   ) :is(
@@ -15899,7 +15831,6 @@ textarea.input-error,
     .kyc-req-form-grid .field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field,
     .settings-form
   ) textarea,
@@ -15945,7 +15876,6 @@ textarea.input-error,
     .kyc-req-form-grid .field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field,
     .settings-form
   ) :is(
@@ -15994,7 +15924,6 @@ textarea.input-error,
     .kyc-req-form-grid .field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field,
     .settings-form
   ) :is(
@@ -16045,7 +15974,6 @@ textarea.input-error,
     .kyc-req-form-grid .field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field,
     .settings-form
   ) :is(
@@ -16095,7 +16023,6 @@ textarea.input-error,
     .kyc-req-form-grid .field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field,
     .settings-form
   ) :is(input:not(.combobox-input):not(.coa-bound-input), textarea)[readonly] {
@@ -16136,7 +16063,6 @@ textarea.input-error,
     .kyc-req-form-grid .field,
     .share-field,
     .rb-field,
-    .cr-filter-field,
     .config-field,
     .settings-form
   ) select option,
@@ -16596,5 +16522,85 @@ textarea.input-error,
     .edf-charge-add-btn
   ) {
     border-radius: var(--btn-radius, 6px);
+  }
+
+  /* ── Preserve Original Auth / Sign-In Form Design ── */
+  :root[data-theme] .auth-card .form-group label {
+    font-size: 12.5px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
+    color: var(--text-secondary);
+  }
+
+  :root[data-theme] .auth-card .form-group input:not([type="checkbox"]):not([type="radio"]),
+  :root[data-theme] .auth-card .form-group select {
+    height: auto;
+    min-height: 0;
+    padding: 9px 13px;
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-size: 13.5px;
+    line-height: 1.4;
+  }
+
+  :root[data-theme] .auth-card .input-with-icon input:not([type="checkbox"]):not([type="radio"]) {
+    height: auto;
+    min-height: 0;
+    padding: 10px 14px 10px 44px;
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-size: 13.5px;
+    line-height: 1.4;
+  }
+
+  :root[data-theme="light"] .auth-card .form-group input:not([type="checkbox"]):not([type="radio"]),
+  :root[data-theme="light"] .auth-card .input-with-icon input:not([type="checkbox"]):not([type="radio"]) {
+    background-color: #ffffff;
+    border-color: var(--border, #cbd5e1);
+  }
+
+  :root[data-theme] .auth-card .form-group input:not([type="checkbox"]):not([type="radio"]):not([class*="error"]):focus,
+  :root[data-theme] .auth-card .input-with-icon input:not([type="checkbox"]):not([type="radio"]):not([class*="error"]):focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+
+  :root[data-theme] .auth-card.auth-card--login .btn-primary {
+    border-radius: 11px;
+  }
+
+  /* ── Global Browser Autofill Fix (Dark & Light Mode) ── */
+  :root[data-theme] :is(input, select, textarea):-webkit-autofill,
+  :root[data-theme] :is(input, select, textarea):-webkit-autofill:hover,
+  :root[data-theme] :is(input, select, textarea):-webkit-autofill:active {
+    -webkit-text-fill-color: var(--text-primary) !important;
+    caret-color: var(--accent) !important;
+    box-shadow: 0 0 0 1000px var(--bg-secondary) inset !important;
+    -webkit-box-shadow: 0 0 0 1000px var(--bg-secondary) inset !important;
+    transition: background-color 99999s ease-in-out 0s;
+  }
+
+  :root[data-theme="light"] :is(input, select, textarea):-webkit-autofill,
+  :root[data-theme="light"] :is(input, select, textarea):-webkit-autofill:hover,
+  :root[data-theme="light"] :is(input, select, textarea):-webkit-autofill:active {
+    -webkit-text-fill-color: var(--text-primary) !important;
+    box-shadow: 0 0 0 1000px #ffffff inset !important;
+    -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  }
+
+  :root[data-theme] :is(input, select, textarea):-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--text-primary) !important;
+    caret-color: var(--accent) !important;
+    box-shadow: 0 0 0 1000px var(--bg-secondary) inset, var(--form-focus-ring) !important;
+    -webkit-box-shadow: 0 0 0 1000px var(--bg-secondary) inset, var(--form-focus-ring) !important;
+  }
+
+  :root[data-theme="light"] :is(input, select, textarea):-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--text-primary) !important;
+    box-shadow: 0 0 0 1000px #ffffff inset, var(--form-focus-ring) !important;
+    -webkit-box-shadow: 0 0 0 1000px #ffffff inset, var(--form-focus-ring) !important;
   }
 }
