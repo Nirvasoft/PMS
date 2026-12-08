@@ -11,8 +11,6 @@ export interface TenantBrowserItem {
   name: string;
   mobile?: string | null;
   idNumber?: string | null;
-  /** Optional unit badge shown beside name (e.g. active lease tenant selector) */
-  unitNumber?: string | null;
 }
 
 export function tenantToBrowserItem(
@@ -125,8 +123,7 @@ export function TenantBrowser({
           (t.tenantCode || '').toLowerCase().includes(q) ||
           (t.name || '').toLowerCase().includes(q) ||
           (t.mobile || '').toLowerCase().includes(q) ||
-          (t.idNumber || '').toLowerCase().includes(q) ||
-          (t.unitNumber || '').toLowerCase().includes(q)
+          (t.idNumber || '').toLowerCase().includes(q)
         );
       });
       const total = filtered.length;
@@ -169,18 +166,12 @@ export function TenantBrowser({
   }, [value]);
 
   const displayName = selectedItem
-    ? selectedItem.unitNumber
-      ? `${selectedItem.name} (${selectedItem.unitNumber})`
-      : selectedItem.name
+    ? selectedItem.name
     : value
       ? selectedLabel || 'Selected tenant'
       : '';
 
-  const tooltip = selectedItem
-    ? [selectedItem.tenantCode, selectedItem.name, selectedItem.unitNumber ? `Unit ${selectedItem.unitNumber}` : '']
-        .filter(Boolean)
-        .join(' — ')
-    : displayName || placeholder;
+  const tooltip = displayName || placeholder;
 
   const handleOpen = () => {
     if (disabled) return;
@@ -306,7 +297,6 @@ export function TenantBrowser({
                             <td>
                               <div className="tb-name-cell">
                                 <span className="tb-name-main">{t.name}</span>
-                                {t.unitNumber && <span className="tb-unit-pill">{t.unitNumber}</span>}
                                 {isSel && <Check size={14} className="tb-check-icon" />}
                               </div>
                             </td>

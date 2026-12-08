@@ -480,6 +480,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                   className={`cru-lookup-group ${errors.chargeTypeId ? 'cru-input-error' : ''}`}
                   role="button"
                   tabIndex={0}
+                  title={selectedChargeType ? selectedChargeType.name : 'Select a Charge Type…'}
                   onClick={() => {
                     setBrowseSearch('');
                     setBrowseCategory('');
@@ -497,9 +498,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                   <div className="cru-lookup-content">
                     {selectedChargeType ? (
                       <div className="cru-browse-selected">
-                        <span className="cru-code-pill">{selectedChargeType.code}</span>
                         <span className="cru-selected-name">{selectedChargeType.name}</span>
-                        <span className="cru-cat-pill">{selectedChargeType.category}</span>
                       </div>
                     ) : (
                       <span className="cru-browse-placeholder">Select a Charge Type…</span>

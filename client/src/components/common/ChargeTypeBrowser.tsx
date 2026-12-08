@@ -97,7 +97,7 @@ export function ChargeTypeBrowser({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [open]);
 
-  const tooltip = selected ? `${selected.code} — ${selected.name}` : placeholder;
+  const tooltip = selected ? selected.name : placeholder;
 
   const modalNode = open
     ? createPortal(
@@ -271,7 +271,6 @@ export function ChargeTypeBrowser({
           <div className="ctb-input-content">
             {selected ? (
               <div className="ctb-field-selected">
-                <span className="ctb-code-pill">{selected.code}</span>
                 <span className="ctb-field-name">{selected.name}</span>
               </div>
             ) : (

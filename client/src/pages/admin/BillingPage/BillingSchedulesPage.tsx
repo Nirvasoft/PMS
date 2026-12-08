@@ -1126,7 +1126,6 @@ export default function BillingSchedulesPage() {
                               return {
                                 ...tenantToBrowserItem(full),
                                 id: l.id,
-                                unitNumber: l.unit?.unitNumber || null,
                               };
                             }
                             const name = (l.tenant.lastName || l.tenant.companyName || l.tenant.firstName || '').trim();
@@ -1136,21 +1135,19 @@ export default function BillingSchedulesPage() {
                               name: name || '—',
                               mobile: null,
                               idNumber: null,
-                              unitNumber: l.unit?.unitNumber || null,
                             };
                           });
                           if (selectedSchedule && form.leaseId && !filteredLeases.some(l => l.id === form.leaseId)) {
                             const full = tenantsById.get(selectedSchedule.tenant.id);
                             list.unshift(
                               full
-                                ? { ...tenantToBrowserItem(full), id: form.leaseId, unitNumber: selectedSchedule.unit?.unitNumber || null }
+                                ? { ...tenantToBrowserItem(full), id: form.leaseId }
                                 : {
                                     id: form.leaseId,
                                     tenantCode: (selectedSchedule.tenant.firstName || '').trim() || null,
                                     name: (selectedSchedule.tenant.lastName || selectedSchedule.tenant.companyName || selectedSchedule.tenant.firstName || 'Selected tenant').trim(),
                                     mobile: null,
                                     idNumber: null,
-                                    unitNumber: selectedSchedule.unit?.unitNumber || null,
                                   },
                             );
                           }
