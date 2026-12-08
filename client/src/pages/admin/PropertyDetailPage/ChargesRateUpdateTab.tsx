@@ -5,12 +5,12 @@ import {
   Search,
   X,
   Eye,
+  Check,
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
   RefreshCw,
   Info,
-  ListFilter,
   ArrowRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -27,6 +27,7 @@ import {
 import { useGetChargeTypesQuery } from '../../../store/api/billingApi';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import './ChargesRateUpdateTab.css';
 
 interface ChargesRateUpdateTabProps {
@@ -179,11 +180,6 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
   const [remarks, setRemarks] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Browse Charge Type modal state
-  const [showBrowse, setShowBrowse] = useState(false);
-  const [browseSearch, setBrowseSearch] = useState('');
-  const [browseCategory, setBrowseCategory] = useState('');
-
   // Preview & Confirm state
   const [previewData, setPreviewData] = useState<ChargeRateUpdatePreview | null>(null);
   const [previewPage, setPreviewPage] = useState(1);
@@ -216,32 +212,6 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
       .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
   }, [chargeTypesData]);
 
-  const selectedChargeType = useMemo(
-    () => eligibleChargeTypes.find((ct) => ct.id === chargeTypeId) ?? null,
-    [eligibleChargeTypes, chargeTypeId],
-  );
-
-  const browseCategories = useMemo(() => {
-    const set = new Set<string>();
-    eligibleChargeTypes.forEach((ct) => {
-      if (ct.category) set.add(ct.category);
-    });
-    return Array.from(set).sort();
-  }, [eligibleChargeTypes]);
-
-  const filteredBrowseCharges = useMemo(() => {
-    const q = browseSearch.trim().toLowerCase();
-    return eligibleChargeTypes.filter((ct) => {
-      if (browseCategory && ct.category !== browseCategory) return false;
-      if (!q) return true;
-      return (
-        ct.code.toLowerCase().includes(q) ||
-        ct.name.toLowerCase().includes(q) ||
-        (ct.category || '').toLowerCase().includes(q)
-      );
-    });
-  }, [eligibleChargeTypes, browseSearch, browseCategory]);
-
   const floors = useMemo(
     () => [...(floorsData?.data || [])].sort((a, b) => a.floorNumber - b.floorNumber),
     [floorsData],
@@ -256,8 +226,8 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
   const historyList = historyData?.data || [];
   const historyChargeOptions = useMemo(() => {
     const map = new Map<string, string>();
-    historyList.forEach((h) => map.set(h.chargeTypeCode, `${h.chargeTypeCode} — ${h.chargeTypeName}`));
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    historyList.forEach((h) => map.set(h.chargeTypeCode, h.chargeTypeName));
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
   }, [historyList]);
 
   const filteredHistory = useMemo(() => {
@@ -312,14 +282,14 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
 
   const validateForm = (): { rateValue: number; floorNum: number | null } | null => {
     const errs: Record<string, string> = {};
-    if (!chargeTypeId) errs.chargeTypeId = 'Please select a Charge Type';
+    if (!chargeTypeId) errs.chargeTypeId = 'Required';
     const rateValue = parseRateInput(rateInput);
     if (!Number.isFinite(rateValue) || rateValue < 0) {
-      errs.rate = 'Please enter a valid rate';
+      errs.rate = 'Enter a valid rate';
     } else if (updateType !== 'amount_fixed' && rateValue <= 0) {
-      errs.rate = 'Rate must be greater than 0';
+      errs.rate = 'Must be > 0';
     } else if (updateType === 'pct_decrease' && rateValue > 100) {
-      errs.rate = '% Decrease cannot exceed 100%';
+      errs.rate = 'Max 100%';
     }
     setErrors(errs);
     if (Object.keys(errs).length > 0) return null;
@@ -418,7 +388,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
   const rateUnitHint = isPercentUpdateType(updateType)
     ? '%'
     : calculationType === 'per_sqft'
-      ? `${currency} / SqFt`
+      ? `${currency}/SqFt`
       : currency;
 
   const ratePlaceholder = isPercentUpdateType(updateType)
@@ -431,7 +401,6 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
 
   return (
     <div className="tab-section cru-page">
-      {/* Section Header matching sibling PropertyDetailPage tabs */}
       <div className="section-header">
         <h3 className="cru-section-title">
           {viewMode === 'history' ? (
@@ -469,70 +438,26 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
 
       {viewMode === 'form' ? (
         <>
-          {/* Update Form Card */}
+          {/* Compact 2-Row Update Form */}
           <div className="cru-form-card">
-            <div className="cru-grid-target">
+            <div className="cru-grid-main">
               <div className="cru-field">
                 <label>
                   Charges Type <span className="cru-req">*</span>
                 </label>
-                <div
-                  className={`cru-lookup-group ${errors.chargeTypeId ? 'cru-input-error' : ''}`}
-                  role="button"
-                  tabIndex={0}
-                  title={selectedChargeType ? selectedChargeType.name : 'Select a Charge Type…'}
-                  onClick={() => {
-                    setBrowseSearch('');
-                    setBrowseCategory('');
-                    setShowBrowse(true);
+                <ChargeTypeBrowser
+                  variant="field"
+                  chargeTypes={eligibleChargeTypes}
+                  value={chargeTypeId}
+                  onChange={(id) => {
+                    setChargeTypeId(id);
+                    setErrors((prev) => ({ ...prev, chargeTypeId: '' }));
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setBrowseSearch('');
-                      setBrowseCategory('');
-                      setShowBrowse(true);
-                    }
-                  }}
-                >
-                  <div className="cru-lookup-content">
-                    {selectedChargeType ? (
-                      <div className="cru-browse-selected">
-                        <span className="cru-selected-name">{selectedChargeType.name}</span>
-                      </div>
-                    ) : (
-                      <span className="cru-browse-placeholder">Select a Charge Type…</span>
-                    )}
-                    {selectedChargeType && (
-                      <button
-                        type="button"
-                        className="cru-clear-btn"
-                        title="Clear Charge Type"
-                        aria-label="Clear Charge Type"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setChargeTypeId('');
-                        }}
-                      >
-                        <X size={13} />
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="cru-lookup-btn"
-                    title="Search Charge Types"
-                    aria-label="Search Charge Types"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setBrowseSearch('');
-                      setBrowseCategory('');
-                      setShowBrowse(true);
-                    }}
-                  >
-                    <Search size={15} />
-                  </button>
-                </div>
+                  error={Boolean(errors.chargeTypeId)}
+                  clearable
+                  placeholder="Select charge type…"
+                  hintText="excluding Base Rent"
+                />
                 {errors.chargeTypeId && <span className="cru-error-text">{errors.chargeTypeId}</span>}
               </div>
 
@@ -547,9 +472,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                   ))}
                 </select>
               </div>
-            </div>
 
-            <div className="cru-grid-rule">
               <div className="cru-field">
                 <label>
                   Calculation <span className="cru-req">*</span>
@@ -607,7 +530,6 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
               </div>
             </div>
 
-            {/* Live Calculation Rule Info Text */}
             <div className="cru-rule-banner">
               <Info size={13} className="cru-rule-icon" />
               <span className="cru-rule-text">
@@ -616,21 +538,20 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
               </span>
             </div>
 
-            {/* Remarks & Footer Actions */}
             <div className="cru-form-footer">
               <div className="cru-field cru-remarks-field">
                 <label>Remarks (Optional)</label>
                 <input
                   type="text"
                   maxLength={255}
-                  placeholder="e.g. Annual service charge rate adjustment"
+                  placeholder="e.g. Annual service charge adjustment"
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                 />
               </div>
               <div className="cru-action-btns">
                 <button type="button" className="btn-ghost cru-btn" onClick={handleResetForm}>
-                  <RefreshCw size={14} /> Reset
+                  <RefreshCw size={13} /> Reset
                 </button>
                 <button
                   type="button"
@@ -638,7 +559,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                   disabled={previewing}
                   onClick={runPreview}
                 >
-                  <Eye size={14} /> {previewing ? 'Previewing…' : 'Preview'}
+                  <Eye size={13} /> {previewing ? 'Previewing…' : 'Preview'}
                 </button>
                 <PermissionGuard permission={['properties.update', 'unit.update']}>
                   <button
@@ -646,85 +567,81 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                     className="btn btn-primary cru-btn"
                     disabled={!canUpdate || previewing || applying}
                     onClick={handleOpenConfirm}
-                  >{applying ? 'Updating…' : 'Update Charges'}</button>
+                  >
+                    <Check size={13} /> {applying ? 'Updating…' : 'Update Charges'}
+                  </button>
                 </PermissionGuard>
               </div>
             </div>
           </div>
 
-          {/* Live Preview Results */}
+          {/* Compact Preview Results (1-line summary + slim table) */}
           {previewData && (
             <div className="cru-preview-card">
-              <div className="cru-preview-header">
-                <div>
-                  <h4 className="cru-preview-title">
-                    Preview — <span className="cru-code-pill">{previewData.chargeType.code}</span>{' '}
-                    {previewData.chargeType.name}
-                  </h4>
-                  <p className="cru-preview-meta">
-                    {previewData.floorLabel || 'All Floors'} · {CALC_LABEL_MAP[previewData.calculationType]} ·{' '}
-                    {UPDATE_TYPE_LABEL_MAP[previewData.updateType]} ({formatNumber2(previewData.rateValue)}{' '}
-                    {rateUnitHint})
-                  </p>
-                </div>
-              </div>
-
-              {/* Preview Summary Metrics */}
-              <div className="cru-kpi-grid">
-                <div className="cru-kpi-box">
-                  <span className="cru-kpi-label">Matched Units</span>
-                  <span className="cru-kpi-val cru-kpi-val--accent">{previewData.matchedUnitCount}</span>
-                </div>
-                <div className="cru-kpi-box">
-                  <span className="cru-kpi-label">Current Total ({currency})</span>
-                  <span className="cru-kpi-val cru-mono">{formatNumber2(previewTotals.oldTotal)}</span>
-                </div>
-                <div className="cru-kpi-box">
-                  <span className="cru-kpi-label">New Total ({currency})</span>
-                  <span className="cru-kpi-val cru-mono">
-                    {formatNumber2(previewTotals.newTotal)}
-                    <span
-                      className={`cru-delta-inline ${
-                        previewTotals.diff > 0 ? 'up' : previewTotals.diff < 0 ? 'down' : 'flat'
-                      }`}
-                    >
-                      {previewTotals.diff > 0
-                        ? `+${formatNumber2(previewTotals.diff)}`
-                        : previewTotals.diff < 0
-                          ? `−${formatNumber2(Math.abs(previewTotals.diff))}`
-                          : '0.00'}
-                    </span>
+              <div className="cru-preview-bar">
+                <div className="cru-preview-summary">
+                  <strong>{previewData.chargeType.name}</strong>
+                  <span className="cru-sep">·</span>
+                  <span>{previewData.floorLabel || 'All Floors'}</span>
+                  <span className="cru-sep">·</span>
+                  <span className="cru-summary-accent">{previewData.matchedUnitCount} unit(s)</span>
+                  <span className="cru-sep">·</span>
+                  <span className="cru-mono">
+                    {formatNumber2(previewTotals.oldTotal)} → <strong>{formatNumber2(previewTotals.newTotal)}</strong>{' '}
+                    {currency}
                   </span>
-                </div>
-                <div className="cru-kpi-box">
-                  <span className="cru-kpi-label">Active / Confirmed Schedules</span>
-                  <span className="cru-kpi-val cru-kpi-val--info">
-                    {previewData.affectedScheduleCount}
-                    {previewData.confirmedScheduleCount > 0 && (
-                      <span className="cru-kpi-sub">({previewData.confirmedScheduleCount} confirmed)</span>
-                    )}
+                  <span
+                    className={`cru-delta-inline ${
+                      previewTotals.diff > 0 ? 'up' : previewTotals.diff < 0 ? 'down' : 'flat'
+                    }`}
+                  >
+                    {previewTotals.diff > 0
+                      ? `+${formatNumber2(previewTotals.diff)}`
+                      : previewTotals.diff < 0
+                        ? `−${formatNumber2(Math.abs(previewTotals.diff))}`
+                        : '0.00'}
                   </span>
+                  {previewData.affectedScheduleCount > 0 && (
+                    <>
+                      <span className="cru-sep">·</span>
+                      <span className="cru-summary-info">
+                        {previewData.affectedScheduleCount} schedule(s)
+                        {previewData.confirmedScheduleCount > 0
+                          ? ` (${previewData.confirmedScheduleCount} confirmed)`
+                          : ''}
+                      </span>
+                    </>
+                  )}
                 </div>
+                <button
+                  type="button"
+                  className="cru-preview-close"
+                  onClick={() => setPreviewData(null)}
+                  title="Close preview"
+                  aria-label="Close preview"
+                >
+                  <X size={15} />
+                </button>
               </div>
 
               {(previewData.skippedZeroAreaCount > 0 || previewData.otherCalcCount > 0) && (
-                <div className="cru-notices-row">
+                <div className="cru-preview-notes">
                   {previewData.skippedZeroAreaCount > 0 && (
-                    <span className="cru-notice cru-notice--warn">
-                      <AlertTriangle size={13} /> {previewData.skippedZeroAreaCount} unit(s) skipped (Area is 0 SqFt)
+                    <span className="cru-inline-note cru-inline-note--warn">
+                      <AlertTriangle size={12} /> {previewData.skippedZeroAreaCount} skipped (0 SqFt area)
                     </span>
                   )}
                   {previewData.otherCalcCount > 0 && (
-                    <span className="cru-notice cru-notice--muted">
-                      <Info size={13} /> {previewData.otherCalcCount} unit(s) use{' '}
-                      {previewData.calculationType === 'fixed' ? 'Per SqFt' : 'Fixed'} calculation and are excluded
+                    <span className="cru-inline-note">
+                      <Info size={12} /> {previewData.otherCalcCount} unit(s) use{' '}
+                      {previewData.calculationType === 'fixed' ? 'Per SqFt' : 'Fixed'} and are excluded
                     </span>
                   )}
                 </div>
               )}
 
               <div className="cru-table-wrap">
-                <table className="cru-table">
+                <table className="cru-table cru-table--dense">
                   <thead>
                     <tr>
                       <th>Unit #</th>
@@ -802,7 +719,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                 {previewUnits.length > 10 && (
                   <div className="cru-pagination">
                     <div className="cru-page-size">
-                      <label htmlFor="cru-preview-size">Rows per page:</label>
+                      <label htmlFor="cru-preview-size">Rows:</label>
                       <select
                         id="cru-preview-size"
                         value={previewPageSize}
@@ -823,7 +740,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                         onClick={() => setPreviewPage((p) => p - 1)}
                         title="Previous page"
                       >
-                        <ChevronLeft size={15} />
+                        <ChevronLeft size={14} />
                       </button>
                       <span>
                         Page {currentPreviewPage} of {totalPreviewPages}
@@ -834,7 +751,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                         onClick={() => setPreviewPage((p) => p + 1)}
                         title="Next page"
                       >
-                        <ChevronRight size={15} />
+                        <ChevronRight size={14} />
                       </button>
                     </div>
                   </div>
@@ -844,7 +761,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
           )}
         </>
       ) : (
-        /* ── History View (Currency Update History style) ── */
+        /* ── History View ── */
         <>
           <div className="cru-toolbar-row">
             <div className="cru-toolbar">
@@ -872,9 +789,9 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                 onChange={(e) => setHistoryChargeFilter(e.target.value)}
               >
                 <option value="">All Charge Types</option>
-                {historyChargeOptions.map(([code, label]) => (
+                {historyChargeOptions.map(([code, name]) => (
                   <option key={code} value={code}>
-                    {label}
+                    {name}
                   </option>
                 ))}
               </select>
@@ -892,7 +809,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
               </select>
             </div>
             <span className="cru-record-count">
-              {filteredHistory.length} update record{filteredHistory.length === 1 ? '' : 's'}
+              {filteredHistory.length} record{filteredHistory.length === 1 ? '' : 's'}
             </span>
           </div>
 
@@ -932,12 +849,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                     paginatedHistory.map((h) => (
                       <tr key={h.id}>
                         <td className="cru-hist-date">{formatDateTime(h.changedAt)}</td>
-                        <td>
-                          <div className="cru-hist-charge">
-                            <span className="cru-code-pill">{h.chargeTypeCode}</span>
-                            <span className="cru-hist-charge-name">{h.chargeTypeName}</span>
-                          </div>
-                        </td>
+                        <td className="cru-hist-charge-name">{h.chargeTypeName}</td>
                         <td>
                           {h.floorLabel ? (
                             <span>{h.floorLabel}</span>
@@ -978,7 +890,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
             {filteredHistory.length >= 10 && (
               <div className="cru-pagination">
                 <div className="cru-page-size">
-                  <label htmlFor="cru-history-size">Rows per page:</label>
+                  <label htmlFor="cru-history-size">Rows:</label>
                   <select
                     id="cru-history-size"
                     value={historyPageSize}
@@ -1000,7 +912,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                     onClick={() => setHistoryPage((p) => p - 1)}
                     title="Previous page"
                   >
-                    <ChevronLeft size={15} />
+                    <ChevronLeft size={14} />
                   </button>
                   <span>
                     Page {currentHistoryPage} of {totalHistoryPages}
@@ -1011,7 +923,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                     onClick={() => setHistoryPage((p) => p + 1)}
                     title="Next page"
                   >
-                    <ChevronRight size={15} />
+                    <ChevronRight size={14} />
                   </button>
                 </div>
               </div>
@@ -1020,108 +932,13 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
         </>
       )}
 
-      {/* ── Browse Charge Types Modal ── */}
-      {showBrowse && (
-        <div className="modal-overlay" onClick={() => setShowBrowse(false)}>
-          <div className="modal-box cru-browse-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="cru-modal-title">
-                <ListFilter size={16} /> Browse Charge Types
-              </h3>
-              <button type="button" onClick={() => setShowBrowse(false)} aria-label="Close">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="cru-browse-body">
-              <div className="cru-toolbar">
-                <div className="cru-search-box cru-search-box--full">
-                  <Search size={14} />
-                  <input
-                    autoFocus
-                    placeholder="Search by code, name, or category…"
-                    value={browseSearch}
-                    onChange={(e) => setBrowseSearch(e.target.value)}
-                  />
-                  {browseSearch && (
-                    <button
-                      type="button"
-                      className="cru-search-clear"
-                      onClick={() => setBrowseSearch('')}
-                    >
-                      <X size={13} />
-                    </button>
-                  )}
-                </div>
-                <select
-                  className="cru-filter-select"
-                  value={browseCategory}
-                  onChange={(e) => setBrowseCategory(e.target.value)}
-                >
-                  <option value="">All Categories</option>
-                  {browseCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="cru-browse-list">
-                <table className="cru-table cru-table--compact">
-                  <thead>
-                    <tr>
-                      <th style={{ width: '24%' }}>Code</th>
-                      <th>Charge Name</th>
-                      <th style={{ width: '22%' }}>Category</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredBrowseCharges.length === 0 ? (
-                      <tr>
-                        <td colSpan={3} className="cru-empty">
-                          No charge types found
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredBrowseCharges.map((ct) => (
-                        <tr
-                          key={ct.id}
-                          className={`cru-browse-row-item ${ct.id === chargeTypeId ? 'is-selected' : ''}`}
-                          onClick={() => {
-                            setChargeTypeId(ct.id);
-                            setErrors((prev) => ({ ...prev, chargeTypeId: '' }));
-                            setShowBrowse(false);
-                          }}
-                        >
-                          <td>
-                            <span className="cru-code-pill">{ct.code}</span>
-                          </td>
-                          <td className="cru-browse-name">{ct.name}</td>
-                          <td>
-                            <span className="cru-cat-pill">{ct.category}</span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              <div className="cru-browse-hint">
-                Showing {filteredBrowseCharges.length} active charge type{filteredBrowseCharges.length === 1 ? '' : 's'}{' '}
-                (excluding Base Rent)
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── Confirm Apply Modal ── */}
+      {/* ── Simplified Confirm Modal (Compact Summary + Simple Checkbox) ── */}
       {confirmOpen && previewData && (
         <div className="modal-overlay" onClick={() => !applying && setConfirmOpen(false)}>
           <div className="modal-box cru-confirm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 className="cru-modal-title">
-                <SlidersHorizontal size={16} /> Confirm Charges Rate Update
+                <SlidersHorizontal size={15} /> Confirm Charges Rate Update
               </h3>
               <button
                 type="button"
@@ -1133,89 +950,56 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
               </button>
             </div>
             <div className="modal-body">
-              <div className="cru-confirm-grid">
-                <div className="cru-confirm-item">
-                  <span className="cru-confirm-label">Charge Type</span>
-                  <span className="cru-confirm-val">
-                    {previewData.chargeType.code} — {previewData.chargeType.name}
-                  </span>
+              <div className="cru-confirm-list">
+                <div className="cru-confirm-row">
+                  <span>Charge Type</span>
+                  <strong>{previewData.chargeType.name}</strong>
                 </div>
-                <div className="cru-confirm-item">
-                  <span className="cru-confirm-label">Floor</span>
-                  <span className="cru-confirm-val">{previewData.floorLabel || 'All Floors'}</span>
+                <div className="cru-confirm-row">
+                  <span>Scope</span>
+                  <strong>
+                    {previewData.floorLabel || 'All Floors'} · {CALC_LABEL_MAP[previewData.calculationType]}
+                  </strong>
                 </div>
-                <div className="cru-confirm-item">
-                  <span className="cru-confirm-label">Calculation</span>
-                  <span className="cru-confirm-val">{CALC_LABEL_MAP[previewData.calculationType]}</span>
+                <div className="cru-confirm-row">
+                  <span>Adjustment</span>
+                  <strong>
+                    {UPDATE_TYPE_LABEL_MAP[previewData.updateType]} ({formatNumber2(previewData.rateValue)}{' '}
+                    {rateUnitHint})
+                  </strong>
                 </div>
-                <div className="cru-confirm-item">
-                  <span className="cru-confirm-label">Adjustment</span>
-                  <span className="cru-confirm-val">
-                    {UPDATE_TYPE_LABEL_MAP[previewData.updateType]} · {formatNumber2(previewData.rateValue)}{' '}
-                    {rateUnitHint}
-                  </span>
-                </div>
-                <div className="cru-confirm-item">
-                  <span className="cru-confirm-label">Units Affected</span>
-                  <span className="cru-confirm-val">{previewData.matchedUnitCount} unit(s)</span>
-                </div>
-                <div className="cru-confirm-item">
-                  <span className="cru-confirm-label">Total Amount Impact ({currency})</span>
-                  <span className="cru-confirm-val cru-mono cru-impact-line">
-                    {formatNumber2(previewTotals.oldTotal)} <ArrowRight size={12} />{' '}
-                    {formatNumber2(previewTotals.newTotal)}
-                  </span>
+                <div className="cru-confirm-row">
+                  <span>Impact</span>
+                  <strong className="cru-mono cru-impact-line">
+                    {previewData.matchedUnitCount} unit(s) · {formatNumber2(previewTotals.oldTotal)}{' '}
+                    <ArrowRight size={12} /> {formatNumber2(previewTotals.newTotal)} {currency}
+                  </strong>
                 </div>
               </div>
 
               {previewData.affectedScheduleCount > 0 ? (
-                <div className="cru-scope-choices">
-                  <div className="cru-scope-heading">
-                    Billing Schedules Scope ({previewData.affectedScheduleCount} active/confirmed found)
+                <label className="cru-sync-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={syncSchedulesChoice}
+                    onChange={(e) => setSyncSchedulesChoice(e.target.checked)}
+                  />
+                  <div>
+                    <span className="cru-sync-title">
+                      Also sync {previewData.affectedScheduleCount} active/confirmed billing schedule(s)
+                    </span>
+                    {previewData.confirmedScheduleCount > 0 && (
+                      <span className="cru-sync-sub">
+                        {previewData.confirmedScheduleCount} confirmed schedule(s) will reset to Active for re-review.
+                      </span>
+                    )}
                   </div>
-                  <label
-                    className={`cru-choice-card ${syncSchedulesChoice ? 'is-active' : ''}`}
-                  >
-                    <input
-                      type="radio"
-                      name="cru-sync-choice"
-                      checked={syncSchedulesChoice}
-                      onChange={() => setSyncSchedulesChoice(true)}
-                    />
-                    <div className="cru-choice-content">
-                      <span className="cru-choice-title">Update Units &amp; Active Billing Schedules</span>
-                      <span className="cru-choice-desc">
-                        Updates {previewData.matchedUnitCount} unit(s) and syncs {previewData.affectedScheduleCount}{' '}
-                        active/confirmed billing schedule(s).
-                        {previewData.confirmedScheduleCount > 0
-                          ? ` ${previewData.confirmedScheduleCount} confirmed schedule(s) will reset to Active for re-review.`
-                          : ''}
-                      </span>
-                    </div>
-                  </label>
-
-                  <label
-                    className={`cru-choice-card ${!syncSchedulesChoice ? 'is-active' : ''}`}
-                  >
-                    <input
-                      type="radio"
-                      name="cru-sync-choice"
-                      checked={!syncSchedulesChoice}
-                      onChange={() => setSyncSchedulesChoice(false)}
-                    />
-                    <div className="cru-choice-content">
-                      <span className="cru-choice-title">Update Units Only</span>
-                      <span className="cru-choice-desc">
-                        Updates unit charge setup only. Existing active/confirmed billing schedules stay unchanged.
-                      </span>
-                    </div>
-                  </label>
-                </div>
+                </label>
               ) : (
-                <div className="cru-confirm-info">
-                  <Info size={14} /> No active/confirmed billing schedules are affected. This will update{' '}
-                  <strong>{previewData.matchedUnitCount}</strong> unit charge record(s).
-                </div>
+                <p className="cru-confirm-note">
+                  <Info size={13} /> No active billing schedules affected — will update{' '}
+                  <strong>{previewData.matchedUnitCount}</strong> unit charge(s).
+                </p>
               )}
             </div>
             <div className="modal-footer">
@@ -1232,7 +1016,9 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                 className="btn btn-primary"
                 disabled={applying}
                 onClick={handleConfirmApply}
-              >{applying ? 'Updating…' : 'Confirm Update'}</button>
+              >
+                {applying ? 'Updating…' : 'Confirm Update'}
+              </button>
             </div>
           </div>
         </div>
