@@ -1,498 +1,548 @@
+# PRODUCT DEVELOPMENT SPECIFICATION — Property Management System (PMS)
 
-PRODUCT DEVELOPMENT SPECIFICATION
-Property Management System
-PMS
+**Version:** `2.17.0`  
+**Prepared:** May 15, 2026 · **Last Updated:** December 8, 2026  
+**Tech Stack:** Node.js 24 LTS | Express 5 | Prisma 6 | PostgreSQL 16 | Redis 7 | React 19 | Vite 8  
+**Scope:** 6 Phases · 39 Backend Domain Modules · 207 Database Models · 194 Web Routes
 
-Tech Stack: Node.js | React | PostgreSQL | Redis
-6 Phases • 18+ Months • 12 Core Module Groups
-Prepared: May 15, 2026
+> **Document Note:** This specification has been updated from the initial `v1.0` blueprint (May 15, 2026) to reflect the live `v2.17.0` production implementation across `server/`, `client/`, `prisma/`, `.do/`, and `deploy/`. All tables have been placed inline under their respective sections for readability.
 
-# Table of Contents
+## Document Revision History
+
+| Version | Date | Summary of Changes |
+|---|---|---|
+| `1.0` | May 15, 2026 | Initial 6-phase Product Development Specification blueprint. |
+| `2.17.0` | December 8, 2026 | Aligned full specification with production codebase: upgraded runtime to **Node.js 24 LTS**, **Express 5.1**, **React 19.2**, **Vite 8**, **PostgreSQL 16** (207 Prisma models + 3 auto-ensured audit/blob tables), **DigitalOcean App Platform & Spaces**, **Dual-Tier Background Jobs** (12 DB-managed `CronManager` jobs + 10 in-memory workers), **4-Layer Authorization** (13 Feature Flags + RBAC + Property/Floor Scoping + Portal Isolation), **Per-Company Gemini AI Assistant**, **Rental Rate Setup & Bulk Charges Rate Update**, **Postpaid Billing & Strict Invoice Types**, **Shared Lighting Meters (`LT-0001`)**, **V6 ERP & 11 Enterprise Connectors**, **Horizontal Navbar Menu Hubs**, and **Standardized GL-Style Searchable Browse Modals (`ChargeTypeBrowser` & `TenantBrowser`)**. |
+
+---
 
 # 1. Executive Summary
-This document defines the full-scope Product Development Specification for a multi-tenant, cloud-native Property Management System (PMS). The system is designed to serve commercial and residential real estate operators — including office towers, shopping malls, residential condominiums, mixed-use developments, and multi-property portfolios.
-Built on a Node.js (Express) backend with Prisma ORM and a React frontend, the PMS is structured across six sequential development phases spanning approximately 18–24 months. Each phase delivers independently deployable, production-ready modules, allowing stakeholders to realize value progressively while the platform grows toward its full capability.
+
+This document defines the full-scope Product Development Specification for the multi-tenant, cloud-ready **Property Management System (PMS)**. The platform serves commercial and residential real estate operators — including office towers, shopping malls, residential condominiums, mixed-use developments, and multi-property portfolios.
+
+Built on a **Node.js 24 LTS (Express 5)** backend with **Prisma ORM 6**, **PostgreSQL 16**, **Redis 7**, and a **React 19 + Vite 8** frontend, the PMS was architected across six progressive development phases. As of **Version 2.17.0 (December 8, 2026)**, the complete web platform across Phases 1 through 6 is implemented and operational in production, while dedicated React Native mobile apps remain on the post-web roadmap (served in the interim via the responsive Tenant/Resident Portal SPA).
+
+## 1.1 Production Platform Footprint (`v2.17.0`)
+
+| Dimension | Live Implementation Footprint | Reference |
+|---|---|---|
+| **Application Version** | `2.17.0` (Server & Client synchronized) | `client/package.json` |
+| **Backend Domain Modules** | `39` modular Express routers under `/api/v1/*` | `server/src/index.ts` |
+| **Database Schema** | `207` Prisma models (`6,218` lines) + `3` auto-ensured tables (`rental_rate_setup_history`, `charge_rate_update_history`, `unit_photo_blobs`) | `server/prisma/schema.prisma` |
+| **Frontend API Slices** | `38` RTK Query API slices with unified auth & property context | `client/src/store/api/` |
+| **Frontend Routes** | `194` React Router v7 routes (Admin, Tenant Portal, Public Mall, Shared Docs) | `client/src/App.tsx` |
+| **Scheduled Automation** | `12` DB-managed `CronManager` jobs + `10` lightweight in-memory workers | `server/src/common/cronManager.service.ts` |
+| **External Integrations** | `11` connector types (incl. V6 ERP), `30` webhook events, `15` API key scopes | `server/src/modules/integrations/` |
+| **Company Feature Flags** | `13` toggleable per-company module flags with 30-second cache | `server/src/common/featureFlags.ts` |
+
+---
 
 # 2. Product Goals & Objectives
+
 ## 2.1 Primary Goals
-Centralize all property operations — leasing, billing, maintenance, and tenant communication — into a single platform.
-Provide a configurable, multi-company and multi-property architecture suitable for large portfolio operators.
-Deliver mobile-first experiences for residents, technicians, security staff, and managers.
-Enable data-driven decision-making through embedded BI, KPI dashboards, and AI-assisted insights.
-Support integration with third-party systems: payment gateways, smart meters, RFID, CCTV, and ERP/accounting platforms.
+
+- Centralize all property operations — portfolio structure, leasing, utility metering, billing, double-entry accounting, maintenance, and tenant self-service — into one cohesive platform.
+- Provide a configurable, multi-company, multi-branch, multi-property, and floor-scoped architecture suited to large portfolio operators.
+- Deliver fast, accessible, dark/light-themed web experiences for operations teams, finance teams, management, and tenants/residents, with a clear path to purpose-built native mobile applications.
+- Enable data-driven decision-making through customizable KPI dashboards, operational & financial reports, BI anomaly detection, and a permission-gated, multilingual (EN/MY/TH) **Google Gemini AI Assistant**.
+- Support bi-directional enterprise integrations with ERP/accounting systems (including **V6 ERP**, SAP, NetSuite, Dynamics 365, QuickBooks, Xero), payment gateways (Stripe, PayTabs), e-signature platforms (DocuSign, Adobe Sign), Google Calendar, smart meters, RFID, and BMS/BACnet.
+
 ## 2.2 Non-Goals (Out of Scope)
-Property listing / marketplace functionality (MLS integration, public-facing listings site).
-Construction project management or BIM integration.
-Human Resources or full Payroll processing.
-IoT device firmware management.
+
+- Public property listing marketplace / MLS portal syndication.
+- Construction project management or BIM integration.
+- Full Human Resources or Payroll processing.
+- Low-level IoT device firmware flashing or hardware provisioning.
+
+---
 
 # 3. Technology Stack
-The platform follows a layered, microservice-ready architecture. All components are containerized via Docker and deployable to AWS, Azure, or on-premise Kubernetes clusters.
 
-# 4. System Architecture Overview
-## 4.1 Architecture Pattern
-The system adopts a Modular Monolith with a clear path to microservices. Each domain (Leasing, Billing, Maintenance, etc.) is isolated as an Express module with its own routes, service, and Prisma repository layer. Inter-module communication uses internal service interfaces in Phase 1–3, migrating to an event bus (Apache Kafka or AWS SQS) in Phase 4+.
-## 4.2 Multi-Tenancy Strategy
-Row-Level Security (RLS) in PostgreSQL enforces data isolation at the database level across 48 company-scoped tables. Each authenticated JWT carries a `companyId` claim. A global Express middleware sets the PostgreSQL session variable `app.current_company_id` on every request, and RLS policies automatically filter all queries — even if application code omits a `WHERE company_id = ...` clause. The application database role (`pms_app`) is a non-superuser to ensure RLS cannot be bypassed. Users authenticate with a company code + email + password. When only one company exists, the company code field is auto-filled and hidden.
-
-New companies are provisioned via an admin API (`POST /api/v1/admin/companies/provision`) which creates the company, default roles, departments, password policy, and first admin user in a single transaction.
-## 4.3 API Design Principles
-RESTful JSON APIs for CRUD operations; GraphQL for complex reporting queries.
-API versioning via URL prefix (/api/v1/, /api/v2/).
-OpenAPI 3.0 (Swagger) documentation maintained via dedicated spec files.
-Standardized response envelope: { success, data, meta, errors }.
-Cursor-based pagination for all list endpoints.
-
-# 5. Development Phases — Summary
-The PMS is delivered in six phases. Each phase concludes with a formal UAT (User Acceptance Testing) milestone, a staging deployment, and a production release candidate.
-
-Phase 1 establishes the foundational infrastructure that every subsequent module depends on. No functional property or lease workflows can exist without a secure, multi-tenant platform core. This phase ships as a fully deployable SaaS skeleton.
-## 1.1 Authentication & Security
-Implements JWT-based session management with configurable token expiry, refresh token rotation, and device-level tracking. Login requires company code + email + password (company code auto-filled when only one company exists). Supports external SSO via SAML 2.0 and OAuth2 (Google, Microsoft Azure AD).
-## 1.2 User & Role Management
-RBAC with dynamic permission overrides. Roles are templated (Admin, Manager, Finance, Maintenance, Tenant) but fully customizable. Department and position hierarchies control approval routing in later phases.
-## 1.3 Organization Management
-Multi-company (holding + subsidiaries), multi-branch, multi-property hierarchy. All subsequent data is scoped to the organization tree node via PostgreSQL RLS. New companies are provisioned through an admin API that bootstraps roles, departments, and the first admin user with a temporary password.
-## 1.4 Workflow Engine
-Visual BPMN-based workflow designer. Used by Lease Approvals, Maintenance Escalation, Vendor PO Approval, Move-In/Out, and more. Supports parallel and sequential approvals, conditional branching, SLA timers, and auto-escalation.
-## 1.5 Notification Center
-Centralized notification dispatch with channel routing rules. Supports templated messages with merge fields. Users configure their preferred channels per notification category.
-## 1.6 Document Management
-Secure file storage with metadata, versioning, and lifecycle management. OCR via Tesseract/AWS Textract enables full-text search of uploaded documents.
-## 1.7 Dashboard & Analytics (Foundation)
-Configurable KPI widget framework deployed in Phase 1 with stub data providers. Real data populates as each domain module ships in subsequent phases.
-
-Phase 2 introduces the core real estate data model — properties, towers, units, and their attributes — and the complete leasing lifecycle from prospect inquiry through contract execution and renewal.
-## 2.1 Property Management
-## 2.2 Tower, Block & Unit Management
-## 2.3 Tenant Management
-## 2.4 Lease Management
-## 2.5 CRM & Leasing
-## 2.6 Parking Management
-
-Phase 3 delivers the complete financial stack. The Billing Engine automates rent, utility, service charge, and penalty invoicing. Accounts Receivable and Payable modules handle the full cash cycle, feeding into a proper General Ledger and management reporting suite.
-## 3.1 Billing Engine
-## 3.2 Accounts Receivable
-## 3.3 Accounts Payable
-## 3.4 General Ledger
-## 3.5 Budgeting & Fixed Assets
-## 3.6 Banking & Reconciliation
-
-Phase 4 covers all physical operations — reactive maintenance ticketing, preventive maintenance scheduling, facility and equipment management, spare parts inventory, housekeeping, and security incident management.
-## 4.1 Maintenance Management
-## 4.2 Preventive Maintenance
-## 4.3 Facility & Inventory Management
-## 4.4 Housekeeping & Security
-
-Phase 5 puts the platform directly in the hands of end users through self-service portals and purpose-built mobile applications for residents, technicians, security staff, and managers.
-## 5.1 Tenant & Resident Portals
-## 5.2 Visitor Management
-## 5.3 Facility Booking & Community
-## 5.4 Mobile Applications
-Four purpose-built React Native (Expo) applications share a common component library and authentication layer. Each app is published to iOS App Store and Google Play.
-
-Phase 6 delivers vertical-specific modules for Shopping Malls and Residential Condominiums, an advanced BI/AI analytics layer, and enterprise integration connectors. These modules extend the platform from a general PMS into a specialized real estate operations suite.
-## 6.1 Shopping Mall Specific
-## 6.2 Condo & Residential Specific
-## 6.3 Advanced BI & AI Insights
-## 6.4 Enterprise Integrations
-
-# 7. Core Data Model Entities
-Below are the primary database entities and their key relationships. All tables include standard audit columns: created_at, updated_at, created_by, updated_by, is_deleted (soft delete).
-
-# 8. Non-Functional Requirements
-## 8.1 Performance
-API response time: p95 < 300ms for CRUD endpoints under 1,000 concurrent users.
-Dashboard load time: < 2 seconds with full KPI data for up to 500 properties.
-Billing engine: Generate 10,000 invoices in < 5 minutes via Bull queue workers.
-Mobile apps: First Contentful Paint < 1.5 seconds on 4G network.
-## 8.2 Scalability
-Horizontal scaling via Kubernetes HPA (CPU/memory threshold-based autoscaling).
-PostgreSQL read replicas for reporting queries; write on primary only.
-Redis Cluster for distributed caching and session storage.
-S3-backed document storage with CloudFront CDN for global distribution.
-## 8.3 Security
-OWASP Top 10 compliance verified per phase via automated SAST (Snyk / SonarQube).
-All data encrypted at rest (AES-256) and in transit (TLS 1.3+).
-PII data masked in logs and analytics pipelines.
-Annual penetration testing by certified third party.
-GDPR / PDPA compliance: data retention policies, right-to-erasure workflow.
-## 8.4 Availability & Reliability
-Target SLA: 99.9% uptime (< 8.7 hours downtime/year) per environment.
-Zero-downtime deployments via rolling update strategy in Kubernetes.
-Automated daily database backups with 30-day retention; PITR (Point-in-Time Recovery) enabled.
-Multi-AZ deployment for production; DR environment in separate region with 15-minute RTO.
-
-# 9. Testing Strategy
-
-# 10. Suggested Team Structure
-
-Total estimated team size: 14–16 people. Phases 1–2 can be delivered with a core team of 10; scaling to full team for Phases 3–6.
-
-# 11. Risk Register
-
-# 12. Milestones & Delivery Schedule
-
-— End of Product Development Specification —
-Version 1.0 • Confidential • Property Management System
+The platform uses a clean, containerized Node.js + React + PostgreSQL stack deployed to **DigitalOcean App Platform (`sgp1`)** via multi-stage Docker images, with local Docker Compose support and on-premise deployment bundles (`deploy/windows` and `deploy/tomcat`).
 
 | Layer | Technology | Package / Tool | Purpose |
 |---|---|---|---|
-| Frontend | React 18+ | Vite, TypeScript, Tailwind CSS | Main web portal & dashboards |
-| Frontend | React Native | Expo, React Navigation | Resident, Technician & Security apps |
-| State Mgmt | Redux Toolkit | RTK Query, Zustand | Global state, API caching |
-| Backend | Node.js 20+ | Express framework, Prisma ORM, TypeScript | REST APIs |
-| API Gateway | Kong / NGINX | Rate limiting, JWT validation | Routing, load balancing |
-| Database | PostgreSQL 15+ | Prisma ORM | Primary relational data store |
-| Cache | Redis 7+ | ioredis, Bull queues | Session, caching, job queues |
-| Search | Elasticsearch | Kibana, elastic-builder | Full-text search, audit logs |
-| File Storage | AWS S3 / MinIO | multer, sharp, pdf-lib | Documents, images, media |
-| Auth | Passport.js / Keycloak | JWT, OAuth2, TOTP (MFA) | Authentication & SSO |
-| Email/SMS | SendGrid / Twilio | Nodemailer, WhatsApp Business API | Notifications & alerts |
-| Payments | Stripe / PayTabs | Webhooks, reconciliation | Online payment gateway |
-| DevOps | Docker + Kubernetes | Helm, ArgoCD, Terraform | CI/CD, IaC |
-| Monitoring | Prometheus + Grafana | ELK Stack, Sentry | Observability & error tracking |
-| Testing | Jest + Cypress | Supertest, Playwright | Unit, integration, E2E |
+| **Frontend Web** | React `19.2.6` | Vite `8.0.12`, TypeScript `~6.0.2`, React Router `7.15.1` | Admin SPA, Tenant/Resident Portal, Public Mall Wayfinding (`194` routes) |
+| **UI & Styling** | Custom CSS Design System | CSS Custom Properties (`index.css`), `lucide-react 1.16.0`, `react-hot-toast 2.6.0` | Deep Forest Dark (default) & High-Contrast Light themes, Horizontal/Sidebar layouts, GL-style Portal Lookup Modals |
+| **Data Visualization** | Recharts & Flow/Grid | `recharts 3.8.1`, `@xyflow/react 12.10.2`, `react-grid-layout 2.2.4` | Executive BI charts, visual workflow designer, drag-and-drop KPI dashboards |
+| **State & API Cache** | Redux Toolkit `2.11.2` | RTK Query (`38` slices), `react-redux 9.2.6` | Global state, normalized API caching, automatic JWT refresh & `X-Property-Id` injection |
+| **Mobile (Roadmap)** | Responsive Web Portal (Live) / React Native (Planned) | Expo / React Navigation (planned) | Currently served via mobile-responsive Tenant Portal SPA; 4 native apps on post-web roadmap |
+| **Backend Runtime** | Node.js `24.x` LTS | `node:24-slim` (`--max-old-space-size=1536`), Express `5.1.0`, TypeScript `5.8.3`, Zod `3.25.11` | Modular REST APIs (`39` domain modules), strict schema validation |
+| **ORM & Database** | PostgreSQL `16` | Prisma ORM `6.8.2` (`207` models + RLS) | Multi-tenant relational persistence, Row-Level Security (`app.current_company_id`), transactional integrity |
+| **Cache & Rate Limit** | Redis `7` | `ioredis 5.6.1`, `express-rate-limit 7.5.0`, `rate-limit-redis` | Distributed caching, auth/API rate limiting (graceful fallback when Redis is optional) |
+| **Background Jobs** | Dual-Tier Scheduler | `node-cron 4.2.1`, DB-managed `CronManager` (`12` jobs) + `10` in-memory workers | Pool-safe scheduled billing, penalties, escalations, PM tasks, webhook retries, notifications |
+| **Real-Time** | WebSockets | Socket.IO `4.8.3` (`socket.io-client 4.8.3`) | Authenticated `user:{id}` and `company:{id}` live notification & status broadcasts |
+| **Search** | PostgreSQL Live Search | `/api/v1/search` + server-side debounced queries | Global record search across tenants, units, leases, invoices, properties, and work orders |
+| **Documents & Media** | DigitalOcean Spaces (S3) / Local FS | `@aws-sdk/client-s3 3.1053.0`, Puppeteer `25.0.4` + Chromium, Handlebars `4.7.9`, ExcelJS `4.4.0`, Sharp `0.34.5`, QRCode `1.5.4`, Multer `2.1.0` | PDF invoices/leases, Excel imports/exports, SHA-256 checksums, 1-hour pre-signed URLs, PostgreSQL `unit_photo_blobs` floor-plan hydration |
+| **Auth & Security** | Custom Zero-Trust Auth | `jsonwebtoken 9.0.2`, `bcryptjs 3.0.2`, `otplib 12.0.1`, `helmet 8.1.0`, `ua-parser-js` | JWT (15m access / 1d–30d refresh), TOTP MFA, Enterprise SSO, `pms_sk_*` API keys (`15` scopes), device tracking, IP policies, HIBP breach check, AES secret encryption |
+| **AI Assistant** | Google Gemini API | `gemini-flash-lite-latest` (per-company encrypted API key) | Multilingual (EN/MY/TH) conversational assistant with live PMS tool calling & permission gating |
+| **Email & Comms** | SMTP / Messaging | Nodemailer / SMTP (`SMTP_*`), Socket.IO in-app, webhook adapters | Transactional emails, scheduled broadcasts, reminder queues |
+| **Payments** | Stripe & PayTabs | `stripe 22.4.0` + signature-verified webhooks | Online tenant payments and automated receipt reconciliation |
+| **Cloud & On-Prem Deploy** | DigitalOcean App Platform + Docker | Multi-stage Dockerfile (`node:24-slim` + Chromium + Noto/CJK fonts), `.do/app.yaml`, Managed PG 16, `deploy/windows`, `deploy/tomcat` | Cloud CI/CD (`sgp1`), static SPA edge hosting, and Windows/Tomcat on-premise deployment |
+| **Observability** | Winston `3.17.0` | Structured JSON/console logs, Prisma slow-query alerts, `/api/v1/health`, Cron/Webhook/ERP sync logs | Application health, error diagnostics, audit & integration tracking |
 
-| Phase | Name | Timeline | Modules | Key Deliverables |
+---
+
+# 4. System Architecture Overview
+
+## 4.1 Architecture Pattern
+
+The system adopts a **Modular Monolith** engineered for operational simplicity, ACID transactional consistency, and clear domain boundaries:
+
+- **39 Domain Modules:** Each business domain (Auth, Properties, Units, Tenants, Leases, Billing, AR, AP, GL, Maintenance, Mall, Condo, Integrations, AI, etc.) is organized under `server/src/modules/<domain>` with dedicated Express routes, Zod validators, services, and Prisma queries.
+- **Dual-Tier Background Automation:** Rather than introducing heavy external broker infrastructure early, scheduled workloads are split to protect the PostgreSQL connection pool:
+  - **Tier 1 (`CronManager`):** 12 daily/monthly DB-managed business jobs (`billing.daily`, `billing.penalty_check`, `billing.overdue_transition`, `leases.escalation`, `leases.renewal`, `maintenance.pm_generator`, `maintenance.facility_alert`, `mall.cam_billing`, `mall.gto_reminder`, `system.document_expiry`, `system.kyc_expiry`, `parking.pass_expiry`) with configurable cron expressions, timezone (`Asia/Yangon` default), execution logs, and manual triggers via `/api/v1/developer/cron-jobs`.
+  - **Tier 2 (In-Memory Workers):** 10 lightweight high-frequency workers (Workflow SLA & Delay Resume, Maintenance SLA & Ticket Lifecycle, Housekeeping Task Generator, Mall Footfall Sync, Condo Smart Meter Polling, Outbound Webhook Retry Queue, Permission Override Expiry, Notification Queue/Scheduled Dispatch, and CRM Viewing Reminders) running without DB log bloat.
+- **Real-Time Layer:** Socket.IO mounted on `/socket.io` validates JWT tokens during handshake and joins clients automatically into isolated `user:{userId}` and `company:{companyId}` rooms.
+
+## 4.2 Multi-Tenancy Strategy & Four-Layer Authorization
+
+Data isolation is enforced using defense-in-depth across PostgreSQL and Express middleware:
+
+- **PostgreSQL Row-Level Security (RLS):** Every authenticated request executes `tenantContextMiddleware`, binding the PostgreSQL session variable `app.current_company_id` from the verified JWT or `pms_sk_*` API key. Unauthenticated requests leave the session variable unset so RLS-protected tables return zero rows. Service queries also include explicit `companyId` filters, and background cron jobs iterate companies with `setTenantContext(company.id)` and `RESET app.current_company_id` in `finally`.
+- **Company Provisioning:** New companies are created transactionally via `POST /api/v1/admin/companies/provision`, bootstrapping default roles, departments, password policies, sequence definitions, and the initial admin user. Users sign in with company code + email + password (company code auto-fills and hides automatically in single-company deployments).
+- **Four-Layer Authorization Model:**
+  1. **Company Feature Flags (`featureFlags.ts`):** `13` toggleable per-company module flags cached for 30s (`leasingEnabled`, `workflowEnabled`, `documentVaultEnabled`, `crmEnabled`, `parkingEnabled`, `maintenanceEnabled`, `facilityEnabled`, `inventoryEnabled`, `housekeepingEnabled`, `securityEnabled`, `notificationsAdminEnabled`, `mallModuleEnabled`, `condoModuleEnabled`). Disabled modules return `403`.
+  2. **RBAC + Time-Bound Permission Overrides (`roleGuard.ts`):** Granular `requirePermission` checks across role templates plus per-user grant/revoke overrides automatically cleaned up by `permissionOverrideExpiry.job`.
+  3. **Property & Floor Scoping (`propertyAccessGuard.ts`):** Combines `user_roles.property_id`, role-level `role_properties`, and floor-level `role_floors` (`getUserFloorScope`). Admin / Super Admin roles bypass scoping.
+  4. **Tenant Portal Isolation (`tenantPortalGuard.ts`):** Strictly restricts `/api/v1/portal/*` routes to authenticated tenant/resident principals.
+
+## 4.3 API Design Principles
+
+- **Pure RESTful JSON APIs:** All endpoints live under `/api/v1/*` with consistent resource modeling (GraphQL was intentionally omitted to simplify caching, authorization middleware, and RTK Query codegen/maintenance).
+- **Standardized Response Envelope:** `{ success: true, data, meta? }` on success and `{ success: false, errors: [{ code, message, field? }] }` via centralized `AppError` + `asyncHandler` + `errorHandler`.
+- **Pagination & Filtering:** Standardized offset/page-size pagination (`page`, `limit`, `total`, `totalPages`) alongside multi-word search and property/floor/status filters.
+- **Property Context Header:** Operational requests carry `X-Property-Id` injected automatically by the RTK Query `baseQueryWithReauth` interceptor.
+- **Programmatic Access:** Scoped `pms_sk_*` API keys support 15 fine-grained permissions (`leases:read`, `invoices:write`, `payments:read`, etc.) for external systems.
+
+## 4.4 Frontend UX & Design System Standards
+
+- **Dual Theme Tokens:** Defined in `client/src/index.css` supporting **Deep Forest Dark Mode** (default) and **High-Contrast Light Mode** (`[data-theme="light"]`), with unified table header tokens (`--table-header-bg`, `--table-header-text`, `--table-header-border`), 2-decimal monetary alignment, and compact page headers.
+- **Flexible Navigation Modes:** Supports both the classic vertical collapsible sidebar and an optional **Horizontal Navbar Layout** with **Menu Hub Pages** (`NavHubPage`, Settings & Tasks hub), **Global Live Record Search**, **Active Property Switcher** (`/api/v1/properties/my-scope`), and an avatar menu.
+- **Standardized GL-Style Searchable Browse Modals:** Replaced large native `<select>` dropdowns across the platform with a unified **GL Account Search Style** input control (flush right-edge emerald magnifying-glass button + inline clear `×` + `780px` React Portal modal at `z-index: 1500` with Escape-key isolation):
+  - **`ChargeTypeBrowser`:** `line`, `field`, and `filter` variants (`Code | Charge Name | Category | Tax %`) deployed across Create Invoice, Credit Note, AP Invoice, Payment Voucher, Record Receipts, Meter Setup (Form & Filter), Billing Schedules, Unit Charges, Penalty Config, and Charges Rate Update.
+  - **`TenantBrowser` & `TenantComboBox`:** Dual-mode (server-side debounced search/pagination and client-side paginated browse) displaying `Tenant ID | Name | Mobile | ID Number` across all 11 tenant-selection pages (Create Invoice, Billing Schedules, Create Lease, Record Receipts, Tenant Credits, Refunds, Tenant Statement, Merge Tenants, Parking Allocations, Vehicle Registry, and Reports).
+
+---
+
+# 5. Development Phases — Summary
+
+The PMS was designed and delivered across six progressive phases. Each phase concludes with verification, UAT sign-off, and production release readiness.
+
+| Phase | Name | Target Timeline | Core Modules | Status (`v2.17.0`) |
 |---|---|---|---|---|
-| Phase 1 | Core Platform Foundation | Months 1–3 | 7 Modules | Auth, Users, Org, Workflow, Notifications, Documents, Dashboard |
-| Phase 2 | Property & Leasing | Months 4–6 | 5 Modules | Property structure, Units, Lease management, CRM, Parking |
-| Phase 3 | Billing & Finance | Months 7–9 | 6 Modules | Billing engine, AR/AP, General Ledger, Budgeting, Assets, Banking |
-| Phase 4 | Maintenance & Facility | Months 10–12 | 6 Modules | Ticketing, Preventive Maint., Facility Mgmt, Inventory, Housekeeping, Security |
-| Phase 5 | Tenant Experience & Mobile | Months 13–15 | 5 Modules | Tenant/Resident Portal, Visitor Mgmt, Facility Booking, Community, Mobile Apps |
-| Phase 6 | Vertical Specializations & BI | Months 16–18+ | 8 Modules | Mall-specific, Condo-specific, Advanced BI, AI Insights, Integrations |
+| **Phase 1** | Core Platform Foundation | Months 1–3 | Auth & Security, Users/RBAC, Organization & Sequences, Workflow Engine, Notifications, Document Vault, Dashboard/Reports/Search, Gemini AI Assistant | **Implemented & Live** |
+| **Phase 2** | Property Structure & Leasing | Months 4–6 | Properties, Floor/Rental/Charge Rate Setup, Towers/Units/Meters, Bulk Excel Import, Tenants/KYC/Merge, Leases, CRM & Google Calendar, Parking | **Implemented & Live** |
+| **Phase 3** | Billing & Financial Management | Months 7–9 | Billing Engine (Postpaid & Strict Types), Charge Categories/Types, Meter Setup (`LT-xxxx`), Multi-Currency, AR, AP, GL, Budgets & Assets, Banking | **Implemented & Live** |
+| **Phase 4** | Maintenance & Facility Operations | Months 10–12 | Maintenance Ticketing & Work Orders, Preventive Maintenance, Facility & CAM Pools, Inventory & Stores, Housekeeping, Security & Patrols | **Implemented & Live** |
+| **Phase 5** | Tenant Experience & Mobility | Months 13–15 | Tenant/Resident Portal, Branding & Access Cards, Visitor QR Passes & Blacklist, Facility Booking, Community; Native Mobile Apps | **Web Portal Live** · Native Mobile Apps Roadmap |
+| **Phase 6** | Vertical Specializations, BI & Integrations | Months 16–18+ | Shopping Mall (GTO/CAM/Footfall/Wayfinding), Condo (Smart Meters/Funds/AGM/Bylaws), BI & Anomaly Detection, 11 Integrations (incl. V6 ERP), Developer Portal & Cron Admin | **Implemented & Live** |
 
-| Phase 1: Core Platform Foundation Authentication • Users & Roles • Organization • Workflow Engine • Notifications • Documents • Dashboard | Timeline Months 1 – 3 |
-|---|---|
+---
 
-| Module | Key Features | API Endpoints (Sample) |
-|---|---|---|
-| Login / Logout | Company code + email + password, remember-me, session invalidation, concurrent session limits | POST /auth/login, POST /auth/logout, POST /auth/refresh, GET /auth/company/info, GET /auth/company/validate |
-| SSO & OAuth2 | SAML 2.0, Google OAuth, Azure AD, JWT issuance | GET /auth/sso/:provider, POST /auth/sso/callback |
-| MFA / 2FA | TOTP (Google Authenticator), SMS OTP, backup codes | POST /auth/mfa/enable, POST /auth/mfa/verify |
-| Device Management | Registered devices, trusted devices, revocation | GET /auth/devices, DELETE /auth/devices/:id |
-| IP Restrictions | Whitelist/blacklist CIDRs per organization | POST /admin/ip-policy, GET /admin/ip-policy |
-| Audit Login History | Full login/logout audit with IP, device, geo | GET /auth/audit-logs |
-| Password Policy | Min length, complexity, expiry, breach detection (HaveIBeenPwned) | PUT /auth/password-policy |
+# 6. Detailed Module Specifications (Phases 1–6)
 
-| Module | Key Features | API Endpoints (Sample) |
-|---|---|---|
-| User Management | CRUD, invite by email, bulk import CSV, photo upload, deactivation | GET /users, POST /users, PUT /users/:id |
-| RBAC | Role creation, permission matrix, role assignment to users/groups | GET /roles, POST /roles, PUT /roles/:id/permissions |
-| Dynamic Permissions | Override role permission per user, time-bound access | POST /users/:id/permissions/override |
-| Department Structure | Org chart tree, department CRUD, employee assignment | GET /departments, POST /departments |
-| Position Hierarchy | Position levels, reporting line, approval authority tiers | GET /positions, POST /positions |
-| Role Templates | Pre-built templates: Admin, Finance, Maintenance, Security, Tenant | GET /role-templates, POST /roles/from-template |
-| Access Policies | IP-based, time-based, property-scoped access rules | POST /access-policies |
-| Approval Permissions | Define who can approve what (linked to Workflow Engine) | GET /approval-permissions |
+## Phase 1: Core Platform Foundation
+
+**Scope:** Authentication · Users & Roles · Organization & Sequences · Workflow Engine · Notifications · Document Vault · Dashboard/Reports/Search · AI Assistant
+
+Phase 1 establishes the multi-tenant security, access control, organization hierarchy, workflow orchestration, notification dispatch, document storage, reporting, and AI infrastructure relied upon by every domain module.
+
+### 6.1.1 Authentication & Security
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Multi-Company | Company CRUD, parent-child company hierarchy, tax IDs, logos, unique company code for login, admin provisioning API | GET /companies, POST /companies, POST /admin/companies/provision, GET /admin/companies |
-| Multi-Branch | Branch offices, address, contact, branch manager | GET /branches, POST /companies/:id/branches |
-| Multi-Property | Property entities linked to company, property-level settings | GET /properties, POST /properties |
-| Business Units | P&L-level units within a company | GET /business-units, POST /business-units |
-| Region Management | Geographic groupings (City, Zone, Region) for reporting | GET /regions, POST /regions |
+| **Login / Logout & Auth Layout** | Company code + email + password (auto-filled when single company), unified `AuthLayout`, 15m JWT access token + rotating 1d/30d refresh token, concurrent session controls | `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `POST /api/v1/auth/refresh`, `GET /api/v1/auth/company/info` |
+| **Enterprise SSO & OAuth2** | Per-company SSO provider configuration, callback completion (`/sso/complete`), JWT issuance | `GET /api/v1/auth/sso/:provider`, `POST /api/v1/auth/sso/callback` |
+| **MFA / 2FA** | TOTP authenticator (`otplib`) with dedicated 5-minute MFA challenge token (`JWT_MFA_SECRET`) and backup codes | `POST /api/v1/auth/mfa/enable`, `POST /api/v1/auth/mfa/verify` |
+| **Device Management** | Trusted device fingerprinting (`ua-parser-js`), active session inspection, remote revocation | `GET /api/v1/auth/devices`, `DELETE /api/v1/auth/devices/:id` |
+| **IP Restrictions** | Organization-level CIDR allow/block policies enforced at login and API entry | `POST /api/v1/admin/ip-policy`, `GET /api/v1/admin/ip-policy` |
+| **Audit & User Activity** | Comprehensive login/logout and domain action audit trails with IP, device, and user activity viewer | `GET /api/v1/auth/audit-logs`, `GET /api/v1/admin/audit-logs` |
+| **Password & Secret Security** | Password policy rules, optional HaveIBeenPwned check (`HIBP_CHECK_ENABLED`), AES encryption (`ENCRYPTION_KEY`) for stored credentials | `PUT /api/v1/auth/password-policy` |
+
+### 6.1.2 User & Role Management
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| BPMN Workflow Designer | Drag-and-drop flow builder (React Flow), step types: approval, notification, condition, delay | GET /workflows, POST /workflows, PUT /workflows/:id |
-| Approval Routing | Sequential/parallel approvers, delegate on absence, skip rules | POST /workflows/:id/instances, PUT /workflow-instances/:id/approve |
-| Conditional Approval | Dynamic condition builder (e.g., Amount > 50,000 → CFO required) | POST /workflows/:id/conditions |
-| SLA Management | SLA per step (hours/days), SLA breach alerts | GET /workflows/:id/sla, PUT /workflows/:id/sla |
-| Escalation | Auto-escalate on SLA breach, escalation chains | POST /workflows/:id/escalation-rules |
-| Form Designer | Custom form fields per workflow step, field validation rules | GET /forms, POST /forms, PUT /forms/:id |
-| State Machine | Entity lifecycle states (Draft→Submitted→Approved→Active→Closed) | GET /state-machines, POST /state-machines |
+| **User Management** | User CRUD, email invitations (`/invitations`), bulk import, avatar upload, activation/deactivation | `GET /api/v1/users`, `POST /api/v1/users`, `POST /api/v1/invitations` |
+| **RBAC & Role Templates** | Role CRUD, granular permission matrix, pre-built templates (Admin, Manager, Finance, Maintenance, Security, Tenant) | `GET /api/v1/roles`, `PUT /api/v1/roles/:id/permissions`, `GET /api/v1/role-templates` |
+| **Dynamic Permission Overrides** | Per-user grant/revoke overrides with optional expiration automatically cleaned by `permissionOverrideExpiry.job` | `POST /api/v1/users/:id/permissions/override` |
+| **Property & Floor Role Scoping** | Restricts user visibility to assigned properties (`user_roles.property_id`, `role_properties`) and specific floors (`role_floors`) | `GET /api/v1/properties/my-scope`, `PUT /api/v1/roles/:id` |
+| **Departments & Positions** | Organizational tree, department CRUD, position levels, reporting lines, and approval routing tiers | `GET /api/v1/departments`, `GET /api/v1/positions` |
+
+### 6.1.3 Organization, Feature Flags & Sequences
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Email Notifications | SendGrid/SES, HTML templates, attachment support, open tracking | POST /notifications/email |
-| SMS Notifications | Twilio, template library, character counting, delivery status | POST /notifications/sms |
-| Push Notifications | Firebase FCM for Android/iOS mobile apps | POST /notifications/push |
-| In-App Notifications | Real-time via WebSocket (Socket.IO), notification bell, read/unread | GET /notifications, PUT /notifications/:id/read |
-| WhatsApp/Telegram/Viber | Business API integration, media messages, quick reply buttons | POST /notifications/whatsapp, POST /notifications/telegram |
-| Reminder Engine | Cron-based scheduled reminders (rent due, contract expiry, inspection) | POST /reminders, GET /reminders |
-| Scheduled Notifications | Future-dated bulk notifications, recurring schedules | POST /notifications/schedule |
+| **Multi-Company & Provisioning** | Company settings, parent-child structure, branding/logos, unique company code, transactional company provisioning | `GET /api/v1/company`, `POST /api/v1/admin/companies/provision`, `GET /api/v1/admin/companies` |
+| **Company Feature Flags** | 13 per-company module switches (Leasing, Workflow, Vault, CRM, Parking, Maintenance, Facility, Inventory, Housekeeping, Security, Notifications, Mall, Condo) | `GET /api/v1/company/features`, `PUT /api/v1/company/features` |
+| **Branches, Regions & Business Units** | Branch offices, geographic regions, and P&L business units for multi-entity reporting | `GET /api/v1/branches`, `GET /api/v1/regions`, `GET /api/v1/business-units` |
+| **Document Sequences** | Configurable prefix, padding, and auto-increment counters for invoices, receipts, leases, vouchers, and meters | `GET /api/v1/sequences`, `PUT /api/v1/sequences/:id` |
+
+### 6.1.4 Workflow Engine
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| File Upload | Multi-file upload, drag-drop, S3/MinIO backend, 500MB limit, virus scan | POST /documents/upload, GET /documents/:id |
-| OCR & Full-Text Search | Tesseract OCR pipeline, Elasticsearch indexing, search API | POST /documents/:id/ocr, GET /documents/search |
-| Versioning | Auto-versioning on re-upload, version history, rollback | GET /documents/:id/versions |
-| Tagging & Metadata | Custom tags, categories, linked entity (lease, tenant, vendor) | PUT /documents/:id/tags |
-| Folder Structure | Nested folders per property/entity, access control per folder | GET /folders, POST /folders |
-| PDF Preview | In-browser PDF rendering (PDF.js), no download required | GET /documents/:id/preview |
-| Document Approval | Approval workflow integration, electronic approval stamp | POST /documents/:id/submit-for-approval |
-| Expiration Tracking | Expiry date field, auto-alerts 30/60/90 days before expiry | GET /documents/expiring |
+| **Visual Workflow Designer** | Drag-and-drop node graph builder (`@xyflow/react`) supporting approval, notification, condition, and delay nodes | `GET /api/v1/workflow-definitions`, `POST /api/v1/workflow-definitions` |
+| **Instances & Approval Tasks** | Sequential/parallel routing, conditional branching, delegation, and centralized My Tasks inbox | `POST /api/v1/workflow-instances`, `GET /api/v1/workflow-tasks`, `POST /api/v1/workflow-tasks/:id/action` |
+| **SLA & Delay Workers** | In-memory SLA escalation and delay-timer resume workers triggering alerts and auto-escalation | Background workers (`workflowSlaEscalation`, `workflowDelayResume`) |
+
+### 6.1.5 Notification Center
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| KPI Dashboard | Drag-drop layout (per user), real-time database queries via realProvider, drill-down capabilities from widgets | GET /dashboard/widgets, GET /dashboard/widget-data/:code/drilldown, POST /dashboard/layout |
-| BI Widget Framework | Recharts-based chart widgets: bar, line, pie, gauge, heatmap | GET /widgets/:type/data |
-| Export to Excel/PDF | Server-side Excel (ExcelJS) and PDF (Puppeteer) export for all reports | POST /reports/:id/export |
+| **In-App & Real-Time Alerts** | Socket.IO live push to `user:{id}` and `company:{id}`, notification bell, read/unread tracking | `GET /api/v1/notifications`, `PUT /api/v1/notifications/:id/read` |
+| **Templates & Email Delivery** | Merge-field HTML templates, SMTP delivery with retry queue worker, scheduled broadcasts | `GET /api/v1/notification-templates`, `POST /api/v1/notifications/schedule` |
 
-| Phase 2: Property Structure & Leasing Property Mgmt • Units • Lease & Contracts • Tenant Mgmt • CRM • Parking | Timeline Months 4 – 6 |
-|---|---|
+### 6.1.6 Document Vault
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Property Profile | Property name, type (Commercial/Residential/Mixed), address, registration, geo-location | GET /properties/:id, PUT /properties/:id |
-| Building Structure | Multi-tower, floors per tower, unit count per floor, common areas | GET /properties/:id/structure |
-| Facilities & Amenities | Facility catalog (Pool, Gym, Parking, etc.), property-level assignments | GET /properties/:id/amenities |
-| Map Integration | Google Maps embed, geo-fencing for mobile staff, property pin | GET /properties/:id/map |
-| Property Status | Active, Under Construction, Decommissioned — status change workflow | PUT /properties/:id/status |
+| **File Storage & Versioning** | Multi-file upload to DigitalOcean Spaces (S3) or local FS, SHA-256 checksums, 1-hour pre-signed URLs, version history | `POST /api/v1/documents/upload`, `GET /api/v1/documents/:id/versions` |
+| **Folders, Sharing & Expiry** | Nested folders, entity linkage (tenant/lease/property), public share links (`/shared/documents`), automated daily expiry scanner (`system.document_expiry`) | `GET /api/v1/document-folders`, `GET /api/v1/shared/documents/:token`, `GET /api/v1/documents/expiring` |
+
+### 6.1.7 Dashboard, Reports, Search & AI Assistant
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Tower/Block Structure | Tower CRUD, section grouping, floor plan attachment | GET /towers, POST /properties/:id/towers |
-| Unit Profile | Unit number, type (Studio/1BR/Office/Retail), area (sqft/sqm), floor plan | GET /units/:id, POST /towers/:id/units |
-| Unit Availability | Available/Occupied/Reserved/Maintenance — with history log | GET /units?status=available |
-| Ownership Tracking | Owner name, ownership type (Freehold/Leasehold), purchase date | PUT /units/:id/ownership |
-| Utility Meter Assignment | Link water/electricity meters to units, meter serial numbers | POST /units/:id/meters |
+| **KPI Dashboard & Widgets** | User-customizable drag-and-drop layout (`react-grid-layout`), Recharts visualizations, live drill-downs | `GET /api/v1/dashboard/widgets`, `POST /api/v1/dashboard/layout` |
+| **Operational & Financial Reports** | Cross-module reports (Invoice, Lease, Tenant, Unit Report, Meter Record Report, AR Aging, Trial Balance) with server-side ExcelJS & Puppeteer PDF exports and clean modal validation notices | `GET /api/v1/reports/*`, `POST /api/v1/reports/:id/export` |
+| **Global Live Record Search** | Instant topbar search across tenants, units, leases, invoices, properties, and tickets scoped by company/property/floor | `GET /api/v1/search` |
+| **Per-Company Gemini AI Assistant** | Conversational assistant (`gemini-flash-lite-latest`) supporting English, Myanmar, and Thai; live PMS tool calling; menu & domain permission gating (`ai-assistant.use`); `20 req/min` rate limit; encrypted per-company API key | `POST /api/v1/ai/chat`, `GET /api/v1/ai/config`, `PUT /api/v1/ai/config` |
+
+---
+
+## Phase 2: Property Structure & Leasing
+
+**Scope:** Properties & Rate Setup · Towers, Units & Meters · Bulk Import · Tenants & KYC · Lease Management · CRM · Parking
+
+Phase 2 delivers the physical real estate hierarchy, pricing & bulk charge administration, tenant onboarding, complete lease lifecycle, CRM pipeline, and parking operations.
+
+### 6.2.1 Property Management & Rate Setup
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Tenant Profile | Individual/company tenant, contact info, identification docs, photo | GET /tenants/:id, POST /tenants |
-| KYC | Document checklist (ID, trade license, bank statement), verification status, expiry alerts | POST /tenants/:id/kyc, GET /tenants/:id/kyc/status |
-| Emergency Contacts | Multiple emergency contacts per tenant, relationship, priority order | POST /tenants/:id/emergency-contacts |
-| Blacklist Management | Blacklist reason, date, global/property-scoped, re-inquiry block | POST /tenants/:id/blacklist, GET /tenants/blacklisted |
-| Document Attachments | Tenant document vault, linked to Document Management module | POST /tenants/:id/documents |
+| **Property Profile & Structure** | Property CRUD (Commercial, Residential, Mall, Condo, Mixed-Use), geo-location, active property context switcher, facility types, multi-tower & floor hierarchy | `GET /api/v1/properties`, `GET /api/v1/properties/:id`, `GET /api/v1/facility-types` |
+| **Floor Setup** | Standardized per-property floor numbering, display labels, sort order, validation, and synchronization with units & floor scoping | `GET /api/v1/floor-setup`, `POST /api/v1/floor-setup`, `PUT /api/v1/floor-setup/:id` |
+| **Rental Rate Setup** | Property/floor/unit-level pricing tiers with inline rate change history (`rental_rate_setup_history`) and auto-apply to matching existing and newly created units | `GET /api/v1/rental-rate-setup`, `POST /api/v1/rental-rate-setup` |
+| **Bulk Charges Rate Update** | Property-level **Charges Rate Update** tab targeting existing `unit_charges` by Charge Type (via `ChargeTypeBrowser`, excl. `RENT`), strict Calculation Method (`Fixed` vs `Per SqFt`), and optional Floor filter; 5 operators (`amount_fixed`, `pct_increase`, `pct_decrease`, `amount_increase`, `amount_decrease`); Preview summary + Confirm mode (Units Only vs Sync Schedules resetting `confirmed → active`); atomic transaction writing `unit_charge_history` and batch `charge_rate_update_history` | `GET /api/v1/properties/:id/charge-rate-updates/history`, `POST /api/v1/properties/:id/charge-rate-updates/preview`, `POST /api/v1/properties/:id/charge-rate-updates/apply` |
+
+### 6.2.2 Tower, Block, Unit & Meter Management
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Lease Contract | Full lease data model: unit, tenant, dates, rent, escalation, clauses | GET /leases/:id, POST /leases |
-| Lease Templates | Configurable templates per property type (Residential, Commercial, Retail) | GET /lease-templates, POST /leases/from-template |
-| Renewal Workflow | Auto-alert 90/60/30 days before expiry, renewal offer, counter-offer, acceptance | POST /leases/:id/renewal |
-| Amendment | Rent revision, unit change, term extension — amendment log with document | POST /leases/:id/amendment |
-| Termination | Early termination request, penalty calculation, deposit refund trigger | POST /leases/:id/terminate |
-| Rent Escalation | Fixed %, CPI-linked, or fixed-amount annual escalation rules on lease | PUT /leases/:id/escalation |
-| E-Signature | DocuSign / HelloSign integration, signature request, status tracking | POST /leases/:id/esign/send, GET /leases/:id/esign/status |
+| **Towers, Unit Types & Unit Profiles** | Tower CRUD, unit types, area (`sqft`/`sqm`), unit level, status lifecycle (`available`/`occupied`/`reserved`/`maintenance`), persistent floor-plan photos backed by PostgreSQL `unit_photo_blobs` | `GET /api/v1/properties/:propertyId/towers`, `GET /api/v1/units`, `GET /api/v1/unit-types` |
+| **Unit Charges & Occupied Sync** | Per-unit recurring charges (`Fixed` or `Per SqFt`) selected via `ChargeTypeBrowser` with full change history (`unit_charge_history`). Adding a charge to an occupied unit creates a standalone billing schedule; editing syncs draft leases and optionally syncs `active`/`confirmed` schedules (resetting `confirmed → active`) | `GET /api/v1/units/:id/charges`, `POST /api/v1/units/:id/charges`, `PUT /api/v1/units/:id/charges/:chargeId` |
+| **Meter Setup & Meter Records** | Utility meter assignment (Electricity, Water, Shared Lighting with auto-generated `LT-0001` codes & watt-based calculation), periodic reading entry, repeat import updating existing meter billing schedules | `GET /api/v1/billing/meter-setup`, `GET /api/v1/meter-records`, `POST /api/v1/meter-records/import` |
+| **General Bulk Excel Import** | Property-scoped Excel import for towers, units, tenants (with currency, NRC, and KYC fields), leases, invoices, and leads with property-scoped tenant code deduplication | `POST /api/v1/properties/:propertyId/general-import` |
+
+### 6.2.3 Tenant Management
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Lead Management | Inquiry capture (web form, phone, walk-in), lead source, status pipeline | GET /leads, POST /leads |
-| Viewing Appointments | Schedule unit viewing, Google Calendar sync, follow-up reminders | POST /leads/:id/viewings |
-| Leasing Agent Assignment | Round-robin or manual assignment, conversion tracking per agent | PUT /leads/:id/assign |
-| Lead Pipeline | Kanban view: New → Contacted → Viewing → Offer → Signed → Lost | GET /leads/pipeline |
-| Marketing Campaigns | Vacancy listings syndication, campaign ROI, cost-per-lead | GET /campaigns, POST /campaigns |
+| **Tenant Profile & Multi-Word Search** | Individual & corporate tenants, NRC/ID/tax details, preferred currency, emergency contacts, multi-word search, and standardized **GL-style `TenantBrowser`** (`Tenant ID | Name | Mobile | ID Number`) across all 11 tenant-picking screens | `GET /api/v1/tenants`, `POST /api/v1/tenants`, `PUT /api/v1/tenants/:id` |
+| **KYC & Expiry Automation** | Configurable KYC checklist (`kyc-requirements`), verification status auto-recalculation, daily expiry scanner (`system.kyc_expiry`) | `GET /api/v1/kyc-requirements`, `POST /api/v1/tenants/:id/kyc` |
+| **Blacklist & Duplicate Merge** | Tenant blacklist log with re-inquiry warnings, plus safe **Merge Tenants** workflow consolidating duplicate tenant records, leases, invoices, and receipts | `POST /api/v1/tenants/:id/blacklist`, `POST /api/v1/tenants/merge` |
+
+### 6.2.4 Lease Management
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Parking Slot Management | Slot catalog: covered/uncovered, level, type (Car/Bike/EV), status | GET /parking/slots, POST /parking/slots |
-| Parking Allocation | Allocate slots to tenants/residents, allocation period, linked to lease | POST /parking/allocations |
-| Visitor Parking | Temporary allocation, visitor registration, duration limit, QR pass | POST /parking/visitor |
-| Parking Billing | Monthly billing, hourly/daily rate, overstay penalties, invoice generation | GET /parking/invoices |
-| Vehicle Registration | Vehicle make, model, plate, tenant linkage, vehicle stickers | POST /tenants/:id/vehicles |
-| RFID Integration | RFID tag assignment to vehicles, gate access control API | POST /parking/rfid/register |
+| **Lease Wizard & Templates** | Full contract lifecycle (`draft → active → renewed/terminated/expired`), concurrent lease conflict prevention, configurable Handlebars PDF contract templates & clause library, deposit charges shown in lease terms | `GET /api/v1/leases`, `POST /api/v1/leases`, `GET /api/v1/lease-templates`, `GET /api/v1/lease-clauses` |
+| **Activation, Partial Payments & Escalations** | Lease activation with direct upfront invoices (removing corresponding draft schedules cleanly), partial payment tracking with 2-decimal precision, automated rent escalations (`leases.escalation`) | `POST /api/v1/leases/:id/activate`, `PUT /api/v1/leases/:id/escalation` |
+| **Renewals, Amendments, Terminations & eSign** | 90/60/30-day renewal alerts (`leases.renewal`), lease amendments, inline-validated termination modal with deposit settlement, DocuSign/Adobe Sign status tracking | `POST /api/v1/leases/:id/renew`, `POST /api/v1/leases/:id/amend`, `POST /api/v1/leases/:id/terminate` |
 
-| Phase 3: Billing & Financial Management Billing Engine • AR • AP • General Ledger • Budgeting • Fixed Assets • Banking | Timeline Months 7 – 9 |
-|---|---|
+### 6.2.5 CRM & Leasing
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Rent Billing | Auto-generation from lease terms on billing date, prorated billing for partial periods | POST /billing/rent/generate, GET /billing/rent |
-| Utility Billing | Consumption-based billing from meter readings, tariff configuration | POST /billing/utilities/generate |
-| Service Charges | Recurring monthly service/maintenance charges per unit type | GET /billing/service-charges |
-| Recurring Billing | Bull queue–based scheduled invoice jobs, retry on failure, audit log | GET /billing/schedules, POST /billing/schedules |
-| Penalty Calculation | Late payment penalty: fixed amount or % per day, grace period, compound/simple | POST /billing/penalties/calculate |
-| Credit Notes & Adjustments | Manual adjustments, credit note issuance, write-off approval workflow | POST /invoices/:id/credit-note |
+| **Lead Pipeline & Campaigns** | Inquiry capture, Kanban/list stages, agent assignment, marketing campaigns, lead-to-lease conversion | `GET /api/v1/leads`, `POST /api/v1/leads`, `GET /api/v1/marketing-campaigns` |
+| **Viewing Appointments & Google Calendar** | Scheduled viewings, automated in-memory viewing reminders, two-way Google Calendar OAuth sync | `POST /api/v1/leads/:id/viewings`, `GET /api/v1/crm/google-calendar/auth-url` |
+
+### 6.2.6 Parking Management
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Invoice Generation | PDF invoices (Puppeteer), branded template, auto-email to tenant | GET /invoices/:id, POST /invoices/:id/send |
-| Collection Tracking | Collection dashboard: paid, overdue, partially paid, disputed | GET /ar/collection-summary |
-| Aging Report | AR aging buckets: Current, 1–30, 31–60, 61–90, 90+ days | GET /reports/ar-aging |
-| Receipt Management | Payment receipt, multi-payment method (bank transfer, cash, online), reconciliation | POST /receipts, GET /receipts/:id |
-| Refunds | Refund request, approval workflow, bank transfer trigger, refund receipt | POST /invoices/:id/refund |
-| Statements | Tenant account statement (period-based), emailed on request | GET /tenants/:id/statement |
+| **Zones, Slots & Allocations** | Parking types, zones, slots (Car/Bike/EV), lease-linked tenant allocations with daily pass expiry (`parking.pass_expiry`) | `GET /api/v1/properties/:propertyId/parking/slots`, `POST /api/v1/parking/allocations` |
+| **Vehicles, Visitor Passes & RFID** | Tenant vehicle registry (using `TenantBrowser`), visitor QR parking passes, RFID gate access event webhooks | `GET /api/v1/tenants/:tenantId/vehicles`, `POST /api/v1/parking/rfid-events` |
+
+---
+
+## Phase 3: Billing & Financial Management
+
+**Scope:** Billing Engine · Charge Categories & Types · Multi-Currency · Accounts Receivable · Accounts Payable · General Ledger · Budgeting & Fixed Assets · Banking
+
+Phase 3 delivers an enterprise financial stack from flexible charge configuration and postpaid recurring billing through collections, vendor disbursements, double-entry General Ledger, budgeting, fixed assets, and bank reconciliation.
+
+### 6.3.1 Billing Engine
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Vendor Invoices | Manual or auto-matched (from PO), 3-way match: PO × GRN × Invoice | POST /ap/invoices, GET /ap/invoices/:id |
-| Payment Vouchers | Voucher creation, approval workflow, bank payment scheduling | POST /ap/payment-vouchers |
-| Approval Workflow | Multi-tier approval by amount threshold, integration with Workflow Engine | POST /ap/invoices/:id/submit |
-| Expense Tracking | Department expense allocation, cost center coding, budget vs actual | GET /expenses, POST /expenses |
+| **Charge Categories & Charge Types** | Locked system categories (`rent`, `deposit`, `utility`) plus custom categories (`monthly` flag), dynamic Charge Types mapped to GL accounts, Department, Cost Center, and V6 charge accounts, selectable via `ChargeTypeBrowser` | `GET /api/v1/billing/charge-categories`, `GET /api/v1/billing/charge-types` |
+| **Strict Invoice Type Enforcement** | Persisted `billType` (`monthly`, `rental`, `deposit`, `other`) strictly derived from Charge Category rules; automated billing runs group sale invoices strictly by resolved `billType` | `POST /api/v1/invoices`, `POST /api/v1/billing/run` |
+| **Postpaid Billing Schedules & Review Lock** | Postpaid in-arrears monthly `nextBillingDate` computation; single-cycle non-monthly dates clamped to `lease.endDate`; partial rent qty maintained at `1` across cycles; Schedule Review & Confirm gate warns/blocks Run Billing if unconfirmed schedules remain | `GET /api/v1/billing/schedules`, `POST /api/v1/billing/schedules/:id/confirm`, `POST /api/v1/billing/run` |
+| **Automated Daily Billing, Penalties & Overdue** | `CronManager` jobs `billing.daily`, `billing.penalty_check` (using `ChargeTypeBrowser` in penalty config), and `billing.overdue_transition` | `GET /api/v1/billing/penalty-config`, `POST /api/v1/billing/penalties/run` |
+| **Multi-Currency Rates & History** | Property base currency, exchange rates (`multiply`/`divide`), two-hop valuation (`source → base → target`), full audit trail (`currency_rate_history`) | `GET /api/v1/billing/currency-rates`, `GET /api/v1/billing/currency-rates/history` |
+| **Tax Config & Credit Notes** | Configurable tax codes/percentages, credit note issuance with `ChargeTypeBrowser` line selection, invoice recap modal | `GET /api/v1/billing/tax-configs`, `POST /api/v1/invoices/:id/credit-note` |
+
+### 6.3.2 Accounts Receivable (AR)
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Chart of Accounts | COA hierarchy (Assets, Liabilities, Equity, Income, Expense), property-scoped | GET /gl/accounts, POST /gl/accounts |
-| Journal Entries | Manual JE, auto-posting from AR/AP, double-entry validation, reversal | POST /gl/journal-entries, PUT /gl/journal-entries/:id/post |
-| Trial Balance | Real-time trial balance by fiscal period, drill-down to JE | GET /reports/trial-balance |
-| Financial Statements | P&L, Balance Sheet, Cash Flow Statement (direct & indirect method) | GET /reports/pnl, GET /reports/balance-sheet |
-| Fiscal Periods | Month/quarter/year close, re-open with authorization, period locking | POST /gl/fiscal-periods/:id/close |
+| **Invoices (List, Form & Redesigned Detail)** | Branded Puppeteer PDF invoices (Noto/CJK font support), redesigned Invoice Detail layout, Invoice List streamlined (Invoice Type shown in Form/Detail/Filter rather than list clutter), batch send/print | `GET /api/v1/invoices`, `GET /api/v1/invoices/:id`, `GET /api/v1/invoices/:id/pdf` |
+| **Receipts & Cash Receipts** | Multi-method payment receipts, partial & multi-invoice allocations, standalone cash receipts (with `ChargeTypeBrowser` & `TenantBrowser`), automatic overpayment credit creation | `POST /api/v1/receipts`, `GET /api/v1/receipts/:id` |
+| **Credits, Refunds, Aging & Statements** | Tenant credit balance ledger, refund requests & approvals, AR aging buckets (Current, 1–30, 31–60, 61–90, 90+ days), period-based Tenant Statements | `GET /api/v1/ar/aging`, `GET /api/v1/tenants/:id/credits`, `POST /api/v1/refunds`, `GET /api/v1/tenants/:id/statement` |
+
+### 6.3.3 Accounts Payable (AP)
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Property Budgets | Annual budget entry per property/department, monthly breakdown | GET /budgets/:year, POST /budgets |
-| Budget Variance | Actuals vs budget by period, variance % alert thresholds | GET /reports/budget-variance |
-| Asset Registry | Asset catalog, acquisition date, cost, location, responsible person | GET /assets, POST /assets |
-| Depreciation | SL / Declining Balance methods, auto monthly depreciation posting to GL | POST /assets/:id/depreciation/run |
-| Asset Transfer | Inter-property transfer, transfer document, asset history | POST /assets/:id/transfer |
+| **Vendor Invoices & Approval** | Vendor bill recording with `ChargeTypeBrowser` line lookup, multi-tier approval workflow integration, AP aging | `GET /api/v1/ap/invoices`, `POST /api/v1/ap/invoices`, `GET /api/v1/ap/aging` |
+| **Payment Vouchers & Expenses** | Cash and invoice-allocated payment vouchers, departmental expense tracking, budget-vs-actual checks | `POST /api/v1/ap/payment-vouchers`, `GET /api/v1/expenses` |
+
+### 6.3.4 General Ledger (GL)
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Bank Accounts | Multiple bank accounts per property, opening balance, currency | GET /bank-accounts, POST /bank-accounts |
-| Bank Reconciliation | Import bank statement (CSV/OFX/MT940), auto-match vs receipts/vouchers | POST /bank-accounts/:id/reconcile |
-| Online Payment Gateway | Stripe / PayTabs integration, tenant self-pay portal, webhook reconciliation | POST /payments/gateway/initiate, POST /payments/gateway/webhook |
-| Cash Flow Report | Operating/investing/financing cash flows by period | GET /reports/cash-flow |
+| **Chart of Accounts, Dept & Cost Centers** | Hierarchical COA (Assets, Liabilities, Equity, Income, Expense), Department & Cost Center dimensions, GL lookup modal | `GET /api/v1/gl/accounts`, `GET /api/v1/gl/departments`, `GET /api/v1/gl/cost-centers` |
+| **Journal Entries, Fiscal Periods & Statements** | Manual & auto-posted double-entry JEs, reversals, fiscal period locking, Trial Balance, P&L, Balance Sheet, Cash Flow | `POST /api/v1/gl/journal-entries`, `GET /api/v1/gl/trial-balance`, `POST /api/v1/gl/fiscal-periods/:id/close` |
 
-| Phase 4: Maintenance & Facility Operations Maintenance • Preventive Maint. • Facility Mgmt • Inventory • Housekeeping • Security | Timeline Months 10 – 12 |
-|---|---|
+### 6.3.5 Budgeting & Fixed Assets
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Ticketing System | Tenant/staff-created tickets, category, priority (P1–P4), photo upload | POST /maintenance/tickets, GET /maintenance/tickets/:id |
-| Work Orders | Auto-generated from tickets, labor/material estimation, technician assignment | POST /maintenance/work-orders, PUT /work-orders/:id/assign |
-| SLA Tracking | Response & resolution SLA per category/priority, SLA breach alerts | GET /maintenance/sla-report |
-| Technician Scheduling | Calendar view, skill-based assignment, workload balancing | GET /technicians/:id/schedule |
-| Priority Handling | Priority escalation rules, emergency work order fast-track flow | PUT /maintenance/tickets/:id/escalate |
-| Completion & Feedback | Technician sign-off with photo, tenant satisfaction rating (1–5 stars) | PUT /work-orders/:id/complete |
+| **Property & Dept Budgets** | Annual/monthly budgets per property and department, variance tracking and alerts | `GET /api/v1/budgets`, `GET /api/v1/budgets/variance` |
+| **Fixed Asset Register & Depreciation** | Asset lifecycle, straight-line / declining balance monthly depreciation posting to GL, inter-property transfers | `GET /api/v1/assets`, `POST /api/v1/assets/:id/depreciate`, `POST /api/v1/assets/:id/transfer` |
+
+### 6.3.6 Banking & Reconciliation
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Maintenance Schedules | Asset-linked schedules: monthly AC servicing, annual fire system inspection | GET /pm/schedules, POST /pm/schedules |
-| Checklist Management | Inspection checklists per asset type, pass/fail/NA per item | GET /pm/checklists, POST /pm/checklists |
-| Recurring Job Generation | Auto-create work orders from PM schedules via Bull scheduler | POST /pm/schedules/:id/generate |
-| Asset Servicing History | Full service history per asset, next service due date calculation | GET /assets/:id/service-history |
+| **Bank Accounts & Reconciliation** | Multi-currency bank accounts per property, statement import (CSV/OFX/MT940), receipt/voucher matching | `GET /api/v1/banking/accounts`, `POST /api/v1/banking/accounts/:id/reconcile` |
+| **Online Payment Gateways** | Stripe (`stripe 22.4.0`) and PayTabs integration with signature-verified webhooks (`/api/v1/webhooks`) and automated receipt posting | `POST /api/v1/banking/payments/initiate`, `POST /api/v1/webhooks/stripe` |
+
+---
+
+## Phase 4: Maintenance & Facility Operations
+
+**Scope:** Maintenance Ticketing · Preventive Maintenance · Facility & CAM Pools · Spare Parts Inventory · Housekeeping · Security & Patrols
+
+### 6.4.1 Maintenance Management
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Facility Inventory | Equipment catalog, serial numbers, warranty dates, location assignment | GET /facility/equipment, POST /facility/equipment |
-| Common Area Maintenance | CAM task scheduling, cost tracking, report for CAM billing (Phase 6) | GET /facility/common-areas, POST /cam/tasks |
-| Spare Parts Inventory | Parts catalog, bin locations, current stock, unit of measure | GET /inventory/parts, POST /inventory/parts |
-| Stock Movement | Goods receipt, issue to work order, transfer, write-off, movement log | POST /inventory/movements |
-| Reorder Levels | Min/max stock levels, auto-generate purchase requisition on reorder breach | PUT /inventory/parts/:id/reorder-levels |
+| **Tickets & Work Orders** | Tenant/staff ticket intake (P1–P4), photo attachments, technician dispatch, material/labor costing, 1–5 star tenant rating | `POST /api/v1/maintenance/tickets`, `POST /api/v1/maintenance/work-orders` |
+| **SLA Tracking & Lifecycle Automation** | Category/priority SLA policies monitored by in-memory workers (`maintenanceSlaMonitor`, `maintenanceTicketLifecycle`) | `GET /api/v1/maintenance/sla-policies`, `GET /api/v1/maintenance/sla-report` |
+
+### 6.4.2 Preventive Maintenance (PM)
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Cleaning Schedules | Zone-based schedules, staff assignment, frequency (daily/weekly/monthly) | GET /housekeeping/schedules, POST /housekeeping/schedules |
-| Inspection | Supervisor inspection forms, photo evidence, issue tagging | POST /housekeeping/inspections |
-| Incident Reporting | Security incident type, severity, involved parties, photos, police report ref | POST /security/incidents |
-| Patrol Logs | Checkpoint scanning (QR/NFC), guard tour schedule, missed checkpoint alerts | POST /security/patrol-logs, GET /security/patrol-logs |
-| Access Control Integration | API hooks for HID/Suprema/Dahua ACU, entry/exit log sync | POST /security/access-events (webhook) |
-| CCTV Integration | Camera inventory, NVR/DVR API integration, incident-linked clip request | GET /security/cameras, POST /security/incidents/:id/clip-request |
+| **Schedules, Checklists & Auto-Jobs** | Asset-linked recurring schedules, pass/fail inspection checklists, daily auto-generation via `maintenance.pm_generator` | `GET /api/v1/pm/schedules`, `GET /api/v1/pm/checklists`, `GET /api/v1/pm/calendar` |
 
-| Phase 5: Tenant Experience & Mobile Applications Tenant Portal • Resident Portal • Visitor Mgmt • Facility Booking • Community • 4 Mobile Apps | Timeline Months 13 – 15 |
-|---|---|
+### 6.4.3 Facility & Inventory Management
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Tenant Portal | Profile management, outstanding invoices, payment history, lease documents, maintenance requests | GET /portal/tenant/dashboard |
-| Online Payment | Pay rent/utilities via Stripe integration, auto-receipt download | POST /portal/payments |
-| Resident Management | Family member / occupant registration, resident directory, resident card issuance | GET /portal/residents, POST /portal/residents |
-| Resident Directory | Opt-in directory by unit number, contact sharing controls | GET /portal/directory |
-| Move-In / Move-Out | Move-in date scheduling, deposit confirmation, elevator booking, inspection checklist sign-off | POST /portal/move-requests |
+| **Equipment & Facility Alerts** | Equipment registry, serials, warranties, CAM cost pools, daily warranty/inspection alerts (`maintenance.facility_alert`) | `GET /api/v1/facility/equipment`, `GET /api/v1/facility/cam-pools` |
+| **Multi-Store Spare Parts Inventory** | Stores, part catalog, bin locations, stock receipts/issues to work orders, reorder thresholds, purchase requisitions | `GET /api/v1/inventory/items`, `POST /api/v1/inventory/movements`, `POST /api/v1/inventory/requisitions` |
+
+### 6.4.4 Housekeeping & Security
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Visitor Pre-Registration | Tenant pre-registers guest with name, photo, expected date/time, host unit | POST /visitors/pre-register |
-| QR Pass Generation | One-time QR code emailed/WhatsApp'd to visitor, valid for time window | GET /visitors/:id/qr-pass |
-| Check-In / Check-Out | Security scans QR at gate, photo capture, auto log time | POST /visitors/:id/checkin, POST /visitors/:id/checkout |
-| Security Approval | Walk-in visitors require security to call tenant for verbal approval | POST /visitors/walkin/request-approval |
-| Visitor Logs | Full visitor history per unit, export to Excel, overstay alerts | GET /visitors/logs |
+| **Housekeeping** | Zone definitions, recurring cleaning schedules, in-memory daily task generator, supervisor quality inspections | `GET /api/v1/housekeeping/zones`, `POST /api/v1/housekeeping/schedules`, `POST /api/v1/housekeeping/inspections` |
+| **Security & Patrols** | Incident reporting with severity/photos, QR/NFC patrol checkpoints & logs, access control & CCTV event webhooks | `POST /api/v1/security/incidents`, `POST /api/v1/security/patrol-logs`, `POST /api/v1/security/access-events` |
+
+---
+
+## Phase 5: Tenant Experience & Mobility
+
+**Scope:** Tenant & Resident Portal · Visitor Management · Facility Booking & Community · Mobile Applications (Roadmap)
+
+### 6.5.1 Tenant & Resident Portals
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Facility Booking | Book amenities (gym, pool, BBQ, meeting room) with availability calendar, capacity limits | GET /bookings/availability, POST /bookings |
-| Booking Rules | Max hours per day/week, advance booking window, cancellation policy | GET /booking-rules, PUT /booking-rules/:facilityId |
-| Announcements | Management-to-resident broadcast, pinned notices, read receipts | POST /community/announcements |
-| Polls & Surveys | Community polls with result analytics, survey distribution via notification | POST /community/polls |
-| Complaints & Feedback | Resident complaints with status tracking, management response, satisfaction score | POST /community/complaints, PUT /community/complaints/:id/respond |
+| **Self-Service Portal & Branding** | Branded per-company portal with quick actions, invoices, online payments, lease documents, maintenance requests, access cards, and move-in/move-out scheduling | `GET /api/v1/portal/dashboard`, `GET /api/v1/portal/branding`, `POST /api/v1/portal/move-requests` |
+| **Occupant & Access Card Management** | Resident directory, family/occupant registry, digital/physical access card requests | `GET /api/v1/portal/residents`, `GET /api/v1/portal/access-cards` |
+
+### 6.5.2 Visitor Management
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Resident App | Bill payments, maintenance requests, facility booking, visitor pass issuance, community feed | Consumes /portal/*, /bookings/*, /visitors/* APIs |
-| Technician App | Assigned work orders, update status, photo upload, checklist completion, GPS location sharing | Consumes /work-orders/*, /pm/* APIs |
-| Security App | QR visitor scan, walk-in approval, incident reporting, patrol checkpoint scan with NFC | Consumes /visitors/*, /security/* APIs |
-| Manager App | KPI dashboard, pending approvals, maintenance status map, push notification alerts, reports | Consumes /dashboard/*, /approvals/*, /reports/* APIs |
+| **Pre-Registration, QR Passes & Blacklist** | Tenant visitor pre-registration, one-time QR pass generation, gate check-in/check-out, walk-in approval, visitor blacklist & overstay alerts | `POST /api/v1/visitors/pre-register`, `GET /api/v1/visitors/:id/qr`, `POST /api/v1/visitors/:id/checkin` |
 
-| Phase 6: Vertical Specializations, BI & Integrations Shopping Mall • Condo-Specific • Advanced BI & AI • ERP Integrations • Smart Building | Timeline Months 16 – 18+ |
-|---|---|
+### 6.5.3 Facility Booking & Community
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Commercial Lease (Mall) | Percentage rent clauses, Gross Turnover (GTO) based rent, fit-out period management, anchor tenant controls | GET /commercial-leases/:id, POST /commercial-leases |
-| Shop Management | Shop profiles, brand/category assignment, tenant mix analysis, layout map | GET /shops, POST /shops |
-| Retail Sales Reporting | Daily sales submission portal for tenants, POS API integration (Square, Lightspeed), variance alerts | POST /shops/:id/sales-reports, GET /shops/:id/sales-summary |
-| CAM Management | Common area cost pool definition, cost allocation rules (GLA basis), monthly CAM billing, year-end reconciliation | GET /cam/cost-pools, POST /cam/billing/generate |
-| Promotion/Event Management | Mall event calendar, campaign setup, booth/kiosk rental, marketing collateral uploads | GET /events, POST /events, POST /events/:id/booths |
-| Footfall Analytics | People counter sensor integration (AXIS, Xovis), hourly/daily visitor counts, heatmap visualization, peak hour analysis | GET /footfall/daily, GET /footfall/heatmap |
+| **Amenity Booking** | Availability calendar, capacity & advance-window rules, deposit/fee billing | `GET /api/v1/facilities/availability`, `POST /api/v1/facilities/bookings` |
+| **Community Hub** | Management announcements, polls & surveys, resident complaints/feedback with SLA responses | `GET /api/v1/admin/community/announcements`, `POST /api/v1/admin/community/polls`, `POST /api/v1/portal/complaints` |
+
+### 6.5.4 Mobile Applications (Roadmap)
+
+All tenant, technician, security, and manager workflows are currently live via the mobile-responsive Web SPA. Four dedicated React Native (Expo) applications consuming the same `/api/v1/*` APIs are planned as a subsequent delivery track:
+
+| Planned App | Target Persona | Consumed APIs |
+|---|---|---|
+| **Resident App** | Tenants & Residents | `/api/v1/portal/*`, `/api/v1/facilities/*`, `/api/v1/visitors/*` |
+| **Technician App** | Maintenance Engineers | `/api/v1/maintenance/*`, `/api/v1/pm/*`, `/api/v1/inventory/*` |
+| **Security App** | Gate & Patrol Guards | `/api/v1/visitors/*`, `/api/v1/security/*`, `/api/v1/parking/*` |
+| **Manager App** | Property & Portfolio Managers | `/api/v1/dashboard/*`, `/api/v1/workflow-tasks/*`, `/api/v1/reports/*` |
+
+---
+
+## Phase 6: Vertical Specializations, BI & Enterprise Integrations
+
+**Scope:** Shopping Mall · Condominium · Advanced BI & AI · Enterprise Integrations & Developer Portal
+
+### 6.6.1 Shopping Mall Specific
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Utility Meter Management | Smart meter integration (Modbus TCP/MQTT), automated readings, consumption billing auto-trigger | GET /meters/:id/readings, POST /meters/:id/readings/sync |
-| Sinking Fund / Management Fund | Fund ledger, contribution collection, expenditure approval, fund balance reporting | GET /funds/sinking-fund/balance |
-| AGM / EGM Management | Meeting notice distribution, proxy form management, resolution voting, minutes publishing | POST /meetings/agm, GET /meetings/agm/:id/results |
-| By-Laws Management | By-law document repository, violation ticketing, fine issuance, appeal workflow | GET /bylaws, POST /violations |
+| **Shops, GTO Sales & Public Wayfinding** | Shop directory, tenant mix, GTO percentage-rent leases, monthly submission reminders (`mall.gto_reminder`), public mall directory & wayfinding (`/public/mall`) | `GET /api/v1/mall/shops`, `POST /api/v1/mall/gto-sales`, `GET /api/v1/public/mall/:slug` |
+| **CAM Billing, Events & Footfall** | Common area cost pools & GLA allocation with monthly auto-billing (`mall.cam_billing`), mall events/booths, people-counter footfall sync worker | `POST /api/v1/mall/cam/generate`, `GET /api/v1/mall/events`, `GET /api/v1/mall/footfall` |
+
+### 6.6.2 Condo & Residential Specific
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Executive BI Dashboard | Multi-property KPI consolidation, drill-down from portfolio → property → unit, custom date ranges | GET /bi/executive-summary |
-| Occupancy & Revenue Forecasting | Time-series ML model (Prophet / LSTM), occupancy rate forecast 6/12 months ahead | GET /bi/forecasts/occupancy, GET /bi/forecasts/revenue |
-| AI Lease Recommendations | GPT-4 API integration for lease clause analysis, rent benchmarking vs market data | POST /ai/lease-review |
-| Anomaly Detection | Unusual billing patterns, maintenance spike alerts, late payment prediction scoring | GET /ai/anomalies |
-| Natural Language Reports | Ask-in-English query interface ("What is Q2 revenue for Tower A?"), powered by LLM + SQL agent | POST /ai/query |
+| **Smart Meters & Funds** | Automated smart meter polling worker, Sinking Fund & Management Fund ledgers, contribution tracking | `GET /api/v1/condo/smart-meters`, `GET /api/v1/condo/funds` |
+| **AGM / EGM & Bylaws** | Meeting notices, proxy voting, resolutions, minutes publishing, bylaw repository, violations & fines | `POST /api/v1/condo/meetings`, `GET /api/v1/condo/bylaws`, `POST /api/v1/condo/violations` |
+
+### 6.6.3 Advanced BI & AI Insights
 
 | Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| ERP Integration | SAP / Oracle NetSuite / Microsoft Dynamics connector — sync GL entries, vendor invoices, assets | POST /integrations/erp/sync |
-| Accounting Software | QuickBooks / Xero sync via OAuth2, real-time journal push | GET /integrations/accounting/status, POST /integrations/accounting/sync |
-| Smart Building / BMS | BACnet/IP & Modbus gateway for BMS — HVAC, elevators, energy meters, fault alerts | GET /bms/devices, GET /bms/devices/:id/readings |
-| eSign Providers | DocuSign & Adobe Sign — contract send, envelope status webhook, completed PDF storage | POST /integrations/esign/send, POST /integrations/esign/webhook |
-| Open API & Webhooks | Public REST API with developer portal, API key management, outbound webhooks for all entity events | GET /developer/api-keys, POST /developer/webhooks |
+| **Executive BI & Anomaly Detection** | Multi-property KPI consolidation, occupancy/revenue trend charts, anomaly detection dashboard for billing and maintenance spikes | `GET /api/v1/bi/executive-summary`, `GET /api/v1/bi/anomalies` |
+| **Multilingual AI Insights (Gemini)** | Natural-language operational queries in English, Myanmar, and Thai powered by Google Gemini with permission-checked live PMS tools | `POST /api/v1/ai/chat` |
 
-| Entity | Key Fields | Relationships |
+### 6.6.4 Enterprise Integrations & Developer Platform
+
+| Module | Key Features | API Endpoints (Sample) |
 |---|---|---|
-| Company | id, code, name, parent_company_id, tax_id, type | Has many: Properties, Users, BankAccounts |
-| Property | id, company_id, name, type, address, geo_lat, geo_lng | Has many: Towers, Units, Leases |
-| Unit | id, property_id, tower_id, floor, unit_number, type, area_sqft, status | Belongs to: Property, Tower; Has many: Leases, Meters |
-| Tenant | id, company_id, type (individual/company), name, kyc_status, blacklisted | Has many: Leases, Documents, Vehicles |
-| Lease | id, unit_id, tenant_id, start_date, end_date, rent_amount, status, escalation_rule | Belongs to: Unit, Tenant; Has many: Invoices, Amendments |
-| Invoice | id, tenant_id, lease_id, invoice_date, due_date, total_amount, status | Has many: InvoiceLines, Receipts |
-| MaintenanceTicket | id, unit_id, category, priority, status, assigned_to, sla_due_at | Has many: WorkOrders, Attachments |
-| WorkOrder | id, ticket_id, technician_id, scheduled_at, status, materials_used | Belongs to: Ticket, Technician |
-| Asset | id, property_id, name, category, serial_no, purchase_date, current_value | Has many: ServiceHistory, PMSchedules |
-| User | id, company_id, email, role_id, department_id, is_active, mfa_enabled | Belongs to: Company, Role, Department |
-| Visitor | id, host_unit_id, name, qr_token, valid_from, valid_to, status | Belongs to: Unit; Has many: VisitorLogs |
-| Booking | id, facility_id, resident_id, start_time, end_time, status, payment_status | Belongs to: Facility, Resident |
+| **V6 ERP Integration** | Per-property integration gating (`v6Status.helper.ts`), cached API/web tokens, charge account binding on invoices, automated & batch invoice push (`issued → sent`, qty-1 normalized lines), receipt push, entity mapping (`integration_entity_maps`), and paginated sync logs | `GET /api/v1/integrations`, `POST /api/v1/integrations/:id/sync`, `GET /api/v1/integrations/:id/logs` |
+| **Multi-ERP, Accounting, eSign & BMS** | 11 connector types total: `v6erp`, `sap`, `netsuite`, `dynamics365`, `quickbooks`, `xero`, `docusign`, `adobesign`, `stripe`, `paytabs`, `bacnet_bms` | `GET /api/v1/integrations`, `GET /api/v1/bms/devices` |
+| **Developer Portal, Webhooks & Cron Admin** | Scoped `pms_sk_*` API keys (`15` scopes), `30` outbound webhook events with exponential retry worker (`webhookRetry.ts`), and DB-managed Cron Job Admin UI | `GET /api/v1/developer/api-keys`, `POST /api/v1/developer/webhooks`, `GET /api/v1/developer/cron-jobs` |
 
-| Test Type | Tool | Coverage Target | When |
+---
+
+# 7. Core Data Model Entities
+
+The PostgreSQL 16 schema (`server/prisma/schema.prisma`) comprises **207 Prisma models** (`6,218` lines) plus **3 self-ensured operational tables** (`rental_rate_setup_history`, `charge_rate_update_history`, `unit_photo_blobs`) created idempotently on first access to prevent Prisma Client generation locks during zero-downtime updates.
+
+**Persistence Conventions:**
+- **Primary Keys:** UUID v4 (`@db.Uuid`, `gen_random_uuid()`).
+- **Monetary & Area Precision:** `DECIMAL(15, 2)` for currency/rates, `DECIMAL(5, 4)` for tax rates, `DECIMAL(10, 2)` for unit area (`area_sqft`, `area_sqm`).
+- **Soft Deletes & Audit Trails:** Standard `created_at`, `updated_at`, `deleted_at` columns across core models, backed by dedicated history tables (`unit_charge_history`, `currency_rate_history`, `meter_setup_history`, `rental_rate_setup_history`, `charge_rate_update_history`).
+
+| Entity | Key Fields | Core Relationships |
+|---|---|---|
+| **Company** | `id`, `code`, `name`, `settings` (JSON feature flags), `tax_id`, `logo_url` | Has many: Properties, Users, Tenants, ChargeTypes, Sequences |
+| **Property** | `id`, `company_id`, `code`, `name`, `type`, `base_currency`, `address` | Has many: Towers, FloorSetups, RentalRateSetups, Units, MeterSetups, CurrencyRates, Leases |
+| **FloorSetup** | `id`, `property_id`, `floor_number`, `floor_label`, `sort_order` | Belongs to: Property; Referenced by: Units, RoleFloors |
+| **RentalRateSetup** | `id`, `property_id`, `floor`, `unit_level`, `rate_per_sqft`, `effective_date` | Belongs to: Property; Logs to: `rental_rate_setup_history` |
+| **Unit** | `id`, `property_id`, `tower_id`, `floor`, `unit_number`, `unit_type_id`, `area_sqft`, `status` | Belongs to: Property, Tower; Has many: UnitCharges, Leases, MeterSetups, PhotoBlobs |
+| **ChargeType** | `id`, `company_id`, `code`, `name`, `category_id`, `tax_rate`, `gl_account_id`, `v6_account_code` | Belongs to: Company, ChargeCategory; Used by: UnitCharges, BillingSchedules, InvoiceLines |
+| **UnitCharge** | `id`, `unit_id`, `charge_type_id`, `calc_method` (`fixed`/`per_sqft`), `rate`, `amount`, `currency` | Belongs to: Unit, ChargeType; Logs to: `unit_charge_history`, `charge_rate_update_history` |
+| **Tenant** | `id`, `company_id`, `tenant_code`, `type`, `name`, `mobile`, `id_number`, `currency`, `kyc_status`, `is_blacklisted` | Has many: Leases, Invoices, Receipts, Credits, Vehicles, Documents |
+| **Lease** | `id`, `property_id`, `unit_id`, `tenant_id`, `lease_number`, `start_date`, `end_date`, `rent_amount`, `status` | Belongs to: Property, Unit, Tenant; Has many: BillingSchedules, Invoices, Amendments |
+| **BillingSchedule** | `id`, `property_id`, `lease_id`, `unit_id`, `tenant_id`, `charge_type_id`, `amount`, `next_billing_date`, `status` (`draft`/`active`/`confirmed`) | Belongs to: Lease (optional for occupied unit standalone charges), Unit, Tenant, ChargeType |
+| **Invoice** | `id`, `property_id`, `tenant_id`, `lease_id`, `invoice_number`, `bill_type` (`monthly`/`rental`/`deposit`/`other`), `total_amount`, `balance_due`, `status` | Has many: InvoiceLines, ReceiptAllocations, CreditNotes |
+| **Receipt** | `id`, `property_id`, `tenant_id`, `receipt_number`, `payment_method`, `amount`, `currency` | Belongs to: Tenant; Has many: ReceiptAllocations |
+| **MaintenanceTicket / WorkOrder** | `id`, `property_id`, `unit_id`, `priority`, `status`, `sla_due_at`, `technician_id` | Belongs to: Property, Unit; Has many: WorkOrders, Attachments |
+| **User / Role / Scope** | `id`, `company_id`, `email`, `mfa_enabled`, `role_id`, `role_properties`, `role_floors` | Belongs to: Company, Department; Controls 4-layer authorization |
+| **IntegrationConfig** | `id`, `company_id`, `property_id`, `provider` (`v6erp`, `stripe`, etc.), `encrypted_credentials`, `is_active` | Has many: IntegrationEntityMaps, IntegrationSyncLogs |
+
+---
+
+# 8. Non-Functional Requirements
+
+## 8.1 Performance
+
+- **API Latency:** p95 `< 300ms` for standard paginated CRUD endpoints with indexed `company_id` + `property_id` filters.
+- **Large Selector Scalability:** Zero client DOM lag on properties with thousands of tenants or charge types via debounced server-side pagination in `TenantBrowser` and `ChargeTypeBrowser`.
+- **Bulk Operations:** Atomic interactive transactions (`maxWait: 15s`, `timeout: 60s`) with batch `createMany` audit writes for Bulk Charges Rate Updates and automated billing runs.
+- **Connection Pool Protection:** Dual-tier job scheduler isolates high-frequency checks in memory so background workers never starve live HTTP requests.
+
+## 8.2 Scalability & Deployment
+
+- **Cloud Hosting:** DigitalOcean App Platform (`sgp1`) with static CDN SPA delivery (`client`), containerized Node 24 API (`server`), Managed PostgreSQL 16, and DigitalOcean Spaces S3 + CDN.
+- **On-Premise Support:** Reproducible deployment packages maintained in `deploy/windows` and `deploy/tomcat`, plus `docker-compose.yml` (PostgreSQL 16 + Redis 7) for local/private hosting.
+- **Proxy & Container Tuning:** Non-blocking server boot binds HTTP port `3000` immediately for `/api/v1/health` readiness probes; `keepAliveTimeout = 65s`, `headersTimeout = 66s`, `requestTimeout = 300s`; ephemeral container floor-plan loss eliminated via `unit_photo_blobs` startup hydration.
+
+## 8.3 Security
+
+- **Transport & Storage Encryption:** TLS 1.3+ in transit; AES encryption (`ENCRYPTION_KEY`) for stored third-party API keys (V6 ERP, Gemini, SMTP, Stripe); `bcryptjs` password hashes; `SHA-256` file checksums and 1-hour S3 pre-signed URLs.
+- **Tenant & Access Hardening:** PostgreSQL RLS (`app.current_company_id`), Helmet HTTP headers, CORS allowlisting (`FRONTEND_URL`), Redis/memory rate limiting (`10 req/60s` on auth, `20 req/min` on AI), TOTP MFA, device tracking, CIDR IP policies, HIBP breach checks, and strict `pms_sk_*` API key scoping.
+
+## 8.4 Availability, Reliability & Observability
+
+- **Target SLA:** `99.9%` availability across managed cloud deployments with automated daily PostgreSQL backups and Point-in-Time Recovery (PITR).
+- **Graceful Lifecycle:** Handles `SIGTERM` / `SIGINT` cleanly by halting background notification workers, draining Prisma connections, and closing Redis sockets.
+- **Observability:** Winston structured JSON/console logging, Prisma slow-query warnings, versioned `/api/v1/health` endpoint, Cron Job execution history, Webhook delivery audit logs, and ERP Sync logs.
+
+---
+
+# 9. Testing & Quality Assurance Strategy
+
+| Test Type | Tooling / Method | Target Scope | Execution Cadence |
 |---|---|---|---|
-| Unit Tests | Jest | > 80% code coverage | Every PR / CI |
-| Integration Tests | Supertest + Test DB | All API endpoints | Every PR / CI |
-| E2E Tests | Cypress / Playwright | Critical user flows | Pre-deployment |
-| Performance Tests | k6 / Artillery | Load: 1,000 VUs | Pre-release |
-| Security Scan | Snyk, OWASP ZAP | Zero High findings | Weekly + Pre-release |
-| Mobile Tests | Detox (E2E) | Core app flows | Pre-store submission |
-| UAT | Manual + stakeholder | 100% acceptance criteria | End of each Phase |
+| **Static Type Safety** | TypeScript strict (`tsc --noEmit` on `server/` & `client/`) | 100% clean compile across backend & frontend | Every PR & pre-commit |
+| **Unit & Service Tests** | Jest / ts-jest | Core financial calculations (billing, penalties, multi-currency, bulk rate operators) | Every PR / CI |
+| **API Integration Tests** | Supertest + isolated PostgreSQL test DB | Multi-tenant RLS isolation, RBAC/property/floor guards, Zod validation, critical endpoints | Every PR / CI |
+| **Live Browser E2E Verification** | Playwright / Live Staging Browser Flows | Critical workflows (Lease activation, Billing Run, Charges Rate Update, Receipts, Portal, Lookups) | Pre-release |
+| **Performance & Pool Testing** | k6 / Load scripts | Concurrent CRUD + bulk billing run + DB pool stability under load | Pre-major release |
+| **Security & Dependency Audit** | `npm audit`, OWASP checklist, RLS verification | Zero Critical/High vulnerabilities; zero cross-tenant leakage | Weekly + Pre-release |
+| **User Acceptance Testing (UAT)** | Stakeholder walkthrough on staging tenants | 100% business sign-off on operational & ERP flows | End of each release cycle |
+
+---
+
+# 10. Suggested Team Structure
+
+Total recommended full-scale delivery & operations team: **10–14 people** (core web & backend delivery achieved with a lean 6–10 person squad; expand with 2 mobile engineers when executing the native mobile track).
 
 | Role | Headcount | Responsibilities |
 |---|---|---|
-| Product Manager | 1 | Roadmap, stakeholder management, sprint planning, UAT coordination |
-| Technical Lead / Architect | 1 | System design, code review, API contracts, DevOps oversight |
-| Backend Developers (Node.js) | 3–4 | Express services, Prisma schema, API development, cron jobs |
-| Frontend Developers (React) | 2–3 | Web portal, component library, dashboard, Tailwind UI |
-| Mobile Developers (React Native) | 2 | 4 mobile apps, push notifications, offline sync |
-| QA Engineers | 2 | Test plan authorship, Jest/Cypress automation, UAT facilitation |
-| DevOps / Cloud Engineer | 1 | Kubernetes, CI/CD pipelines, monitoring, security patching |
-| UI/UX Designer | 1 | Design system, Figma prototypes, usability testing, accessibility |
-| Business Analyst | 1 | Requirements elicitation, workflow documentation, data migration planning |
+| **Product Manager** | 1 | Roadmap, stakeholder alignment, sprint prioritization, UAT sign-off |
+| **Technical Lead / Architect** | 1 | Modular architecture, Prisma schema governance, security/RLS review, release oversight |
+| **Backend Engineers (Node.js / TS)** | 2–3 | Express 5 modules, Prisma transactions, billing/accounting logic, ERP integrations, cron jobs |
+| **Frontend Engineers (React / TS)** | 2–3 | React 19 + Vite 8 SPA, RTK Query slices, custom CSS design tokens, lookup modals, dashboards |
+| **Mobile Engineers (React Native)** | 2 *(Roadmap)* | Native Resident, Technician, Security, and Manager apps consuming `/api/v1/*` |
+| **QA Engineer** | 1–2 | Automated E2E/integration suites, financial reconciliation checks, UAT facilitation |
+| **DevOps / Cloud Engineer** | 1 | DigitalOcean App Platform / Docker, Managed PostgreSQL/Redis, on-prem Windows/Tomcat builds |
+| **UI/UX Designer** | 1 | Design system tokens (Dark/Light), responsive layouts, usability & accessibility |
+| **Business Analyst** | 1 | Domain accounting rules, Excel migration templates, V6 ERP mapping, user manuals |
 
-| Risk | Probability | Impact | Mitigation |
-|---|---|---|---|
-| Scope creep from stakeholder change requests | High | High | Lock scope per phase. Use change request form with cost/time impact assessment. |
-| Data migration complexity from legacy systems | Medium | High | Dedicate BA + developer for data mapping. Build ETL scripts with validation reports. |
-| Third-party API changes (payment gateway, e-sign) | Medium | Medium | Abstraction layer (adapter pattern) for all third-party integrations. Monitor changelogs. |
-| Performance degradation at scale | Low | High | Load testing from Phase 3 onwards. Introduce caching and query optimization proactively. |
-| Key developer attrition | Medium | High | Knowledge base (Confluence), pair programming, avoid single points of knowledge. |
-| Mobile app store review delays | Low | Medium | Submit to stores 2 weeks before target release. Maintain TestFlight/internal track. |
+---
 
-| Phase | Milestone | Target Month | Exit Criteria |
+# 11. Risk Register
+
+| Risk | Probability | Impact | Current Status & Mitigation |
 |---|---|---|---|
-| Phase 1 | Core Platform Live | Month 3 | Auth, Users, Org, Workflow, Notifications, Documents deployed to staging. UAT signed off. |
-| Phase 2 | Leasing Operations Live | Month 6 | Full lease lifecycle functional. CRM lead-to-contract flow tested. E-signature integrated. |
-| Phase 3 | Finance Module Live | Month 9 | Rent billing auto-generated. AR aging report accurate. GL trial balance balanced. Payments gateway tested. |
-| Phase 4 | Maintenance Ops Live | Month 12 | Maintenance ticket-to-completion flow live. PM schedules running. Inventory tracked. |
-| Phase 5 | Tenant Apps Live | Month 15 | Resident & Tenant portals launched. All 4 mobile apps published to app stores. |
-| Phase 6 | Full Platform Launch | Month 18+ | Mall + Condo modules live. BI dashboards operational. ERP integration tested and signed off. |
+| **PostgreSQL connection pool saturation from scheduled jobs** | Medium | High | **Mitigated (`v2.17.0`):** Split automation into 12 daily/monthly `CronManager` jobs + 10 lightweight in-memory workers with explicit tenant context reset. |
+| **Ephemeral container storage loss on cloud redeploys** | Medium | High | **Mitigated (`v2.17.0`):** Documents stored in DigitalOcean Spaces S3; unit floor plans persisted in PostgreSQL `unit_photo_blobs` and auto-hydrated on startup/cache miss. |
+| **Cross-tenant or cross-property data leakage** | Low | Critical | **Mitigated (`v2.17.0`):** Enforced 4-layer defense — PostgreSQL RLS (`app.current_company_id`), explicit `companyId` predicates, `propertyAccessGuard`, and `role_floors` scoping. |
+| **Legacy spreadsheet data migration inconsistencies** | Medium | High | **Mitigated (`v2.17.0`):** Dedicated General Excel Import endpoint with property-scoped tenant code checks, NRC/currency/KYC handling, and Merge Tenants utility. |
+| **Third-party ERP / gateway API changes (V6 ERP, Stripe, eSign)** | Medium | Medium | **Mitigated (`v2.17.0`):** Adapter/connector abstraction across 11 providers, encrypted credential storage, entity maps, and full sync/webhook retry logs. |
+| **Scope creep from ad-hoc property customizations** | High | Medium | Controlled via 13 per-company Feature Flags, configurable Charge Categories/Types, and versioned release milestones. |
+| **Native mobile app store review delays** | Low | Medium | Responsive Tenant/Resident Web Portal already covers immediate self-service needs; submit native builds 2 weeks ahead of target launch. |
+
+---
+
+# 12. Milestones & Delivery Schedule
+
+| Phase | Milestone | Original Target | Current Status (`v2.17.0` · Dec 2026) | Verified Exit Criteria |
+|---|---|---|---|---|
+| **Phase 1** | Core Platform Live | Month 3 | **Delivered** | Multi-tenant RLS, JWT/MFA/SSO, 4-layer RBAC + Property/Floor scoping, Feature Flags, Workflow Designer, Notifications, Document Vault, Global Search, Gemini AI Assistant live. |
+| **Phase 2** | Leasing Operations Live | Month 6 | **Delivered** | Properties, Floor/Rental/Bulk Charges Rate Setup, Units & Shared Lighting Meters (`LT-0001`), General Excel Import, Tenants/KYC/Merge, Leases, CRM + Google Calendar, Parking, GL-style `TenantBrowser` & `ChargeTypeBrowser` live. |
+| **Phase 3** | Finance Module Live | Month 9 | **Delivered** | Strict Invoice Types, Postpaid In-Arrears Schedules + Review/Confirm Lock, Automated Billing/Penalties/Overdue Crons, Multi-Currency, AR/Receipts/Credits/Refunds, AP, GL, Budgets/Assets, Banking & Stripe webhooks live. |
+| **Phase 4** | Maintenance Ops Live | Month 12 | **Delivered** | Maintenance Tickets/Work Orders & SLA Monitor, Preventive Maintenance schedules & generator, Facility/CAM pools, Multi-store Inventory, Housekeeping, Security & Patrols live. |
+| **Phase 5** | Tenant Experience & Mobility | Month 15 | **Web Portal Delivered** · Mobile Roadmap | Responsive Tenant/Resident Portal, Branding, Quick Actions, Access Cards, Visitor QR Passes/Blacklist, Facility Booking, and Community live; 4 React Native apps queued on roadmap. |
+| **Phase 6** | Full Platform & Integrations | Month 18+ | **Delivered** | Shopping Mall (GTO/CAM/Footfall/Wayfinding), Condo (Smart Meters/Funds/AGM/Bylaws), BI & Anomaly Detection, 11 Enterprise Connectors (incl. V6 ERP), 30 Webhooks, 15 API Key Scopes, Cron Jobs Admin UI live. |
+
+---
+
+*— End of Product Development Specification —*  
+*Version `2.17.0` · Updated December 8, 2026 · Confidential · Property Management System (PMS)*
