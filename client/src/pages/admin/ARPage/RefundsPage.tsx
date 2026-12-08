@@ -6,8 +6,17 @@ import {
 import TenantComboBox from '../../../components/TenantComboBox';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  RotateCcw, Plus, Search, ChevronLeft, ChevronRight, X,
-  Check, XCircle, Banknote, Shield, AlertTriangle,
+  Plus,
+  RotateCcw,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Check,
+  XCircle,
+  Banknote,
+  Shield,
+  AlertTriangle,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -73,9 +82,7 @@ export default function RefundsPage() {
               alignItems: 'center',
               gap: 6,
             }}
-          >
-            <Plus size={14} /> New Refund
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 

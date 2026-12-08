@@ -9,8 +9,16 @@ import {
 } from '../../../store/api/securityApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import {
-  MapPin, Plus, Inbox, XCircle, Building2, Users, Clock,
-  Shield, CheckCircle2, QrCode,
+  Plus,
+  MapPin,
+  Inbox,
+  XCircle,
+  Building2,
+  Users,
+  Clock,
+  Shield,
+  CheckCircle2,
+  QrCode,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -107,12 +115,8 @@ export default function PatrolScheduleManagement() {
         </div>
         <PermissionGuard permission="security-patrol-schedules.write">
           <div className="header-actions">
-            <button className="btn btn-secondary btn-sm" onClick={() => { setCheckpointErrors({}); setShowCreateCheckpoint(true); }}>
-              <QrCode size={14} /> Add Checkpoint
-            </button>
-            <button className="btn btn-primary btn-sm" onClick={() => { setScheduleErrors({}); setShowCreateSchedule(true); }}>
-              <Plus size={14} /> New Schedule
-            </button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setCheckpointErrors({}); setShowCreateCheckpoint(true); }}><Plus size={14} /> New Checkpoint</button>
+            <button className="btn btn-primary btn-sm" onClick={() => { setScheduleErrors({}); setShowCreateSchedule(true); }}><Plus size={14} /> New Schedule</button>
           </div>
         </PermissionGuard>
       </div>
@@ -294,7 +298,7 @@ export default function PatrolScheduleManagement() {
               </div>
               <div className="maint-modal-footer">
                 <button type="button" className="btn btn-ghost" onClick={() => setShowCreateSchedule(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary"><Shield size={16} /> Create</button>
+                <button type="submit" className="btn btn-primary">Create</button>
               </div>
             </form>
           </div>
@@ -335,7 +339,7 @@ export default function PatrolScheduleManagement() {
               </div>
               <div className="maint-modal-footer">
                 <button type="button" className="btn btn-ghost" onClick={() => setShowCreateCheckpoint(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary"><QrCode size={16} /> Create</button>
+                <button type="submit" className="btn btn-primary">Create</button>
               </div>
             </form>
           </div>

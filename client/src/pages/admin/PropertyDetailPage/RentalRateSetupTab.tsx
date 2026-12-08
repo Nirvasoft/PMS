@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Tag, Plus, History, List, X, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Tag, History, List, X, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   useGetRentalRateSetupsQuery,
@@ -339,9 +339,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
             </button>
           )}
           <PermissionGuard permission={['properties.update', 'unit.update']}>
-            <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={14} /> New Rental Rate
-            </button>
+            <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

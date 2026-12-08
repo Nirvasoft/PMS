@@ -11,9 +11,20 @@ import {
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Sparkles, Loader2, Plus, Play, CheckCircle2,
-  Calendar, Users, MapPin, ClipboardList, XCircle,
-  Clock, Timer, TrendingUp, Star,
+  Plus,
+  Sparkles,
+  Loader2,
+  Play,
+  CheckCircle2,
+  Calendar,
+  Users,
+  MapPin,
+  ClipboardList,
+  XCircle,
+  Clock,
+  Timer,
+  TrendingUp,
+  Star,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -189,10 +200,10 @@ export default function HousekeepingTasksPage() {
             Generate Today's Tasks
           </button>
           <PermissionGuard permission="housekeeping-zones.write">
-            <button className="btn btn-secondary btn-sm" onClick={() => { setZoneErrors({}); setShowZoneModal(true); }}><MapPin size={14} /> Add Zone</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setZoneErrors({}); setShowZoneModal(true); }}><Plus size={14} /> New Zone</button>
           </PermissionGuard>
           <PermissionGuard permission="housekeeping-schedules.write">
-            <button className="btn btn-primary btn-sm" onClick={() => { setScheduleErrors({}); setShowScheduleModal(true); }}><Plus size={14} /> Add Schedule</button>
+            <button className="btn btn-primary btn-sm" onClick={() => { setScheduleErrors({}); setShowScheduleModal(true); }}><Plus size={14} /> New Schedule</button>
           </PermissionGuard>
         </div>
       </div>

@@ -155,9 +155,7 @@ export default function TenantCreditsPage() {
                 alignItems: 'center',
                 gap: 6,
               }}
-            >
-              <Plus size={14} /> Issue Credit
-            </button>
+            ><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

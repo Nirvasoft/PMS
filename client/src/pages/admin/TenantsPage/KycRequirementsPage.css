@@ -266,7 +266,7 @@
   font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; margin-bottom: 0;
 }
 .kyc-req-form-grid .checkbox-field input[type="checkbox"] { accent-color: var(--accent, #10b981); width: auto; }
-.kyc-req-form-actions { display: flex; gap: 8px; margin-top: 16px; }
+.kyc-req-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 @media (max-width: 640px) {
   .kyc-req-form-grid {

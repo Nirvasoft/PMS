@@ -17,10 +17,30 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  List, User, Calendar, Mail, FileText, Eye, Activity,
-  CheckCircle, Clock, MessageSquare, PhoneCall, Send, Target, ChevronRight,
-  Edit3, Save, X, Trash2, Repeat, Search, UserPlus, AlertTriangle, RefreshCw,
-  ShieldOff, Shield,
+  List,
+  User,
+  Calendar,
+  Mail,
+  FileText,
+  Eye,
+  Activity,
+  CheckCircle,
+  Clock,
+  MessageSquare,
+  PhoneCall,
+  Send,
+  Target,
+  ChevronRight,
+  Edit3,
+  X,
+  Trash2,
+  Repeat,
+  Search,
+  UserPlus,
+  AlertTriangle,
+  RefreshCw,
+  ShieldOff,
+  Shield,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import './CRMPage.css';
@@ -477,12 +497,8 @@ function InfoTab({ lead, leadId }: { lead: any; leadId: string }) {
     <div>
       <div className="info-tab-header">
         <div className="edit-actions">
-          <button className="btn-secondary" onClick={handleCancel} disabled={isSaving}>
-            <X size={14} /> Cancel
-          </button>
-          <button className="btn-primary" onClick={handleSave} disabled={isSaving}>
-            <Save size={14} /> {isSaving ? 'Saving…' : 'Save Changes'}
-          </button>
+          <button className="btn-secondary" onClick={handleCancel} disabled={isSaving}>Cancel</button>
+          <button className="btn-primary" onClick={handleSave} disabled={isSaving}>{isSaving ? 'Saving…' : 'Save Changes'}</button>
         </div>
       </div>
       <div className="lead-edit-grid">
@@ -930,7 +946,7 @@ function ScheduleViewingModal({ onClose, onSubmit }: { onClose: () => void; onSu
           <input className="form-input" type="number" value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} min="15" max="240" />
         </div>
         <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}><X size={14} /> Cancel</button>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
           <button className="btn-primary" disabled={!scheduledAt} onClick={() => onSubmit({ scheduledAt: new Date(scheduledAt).toISOString(), durationMinutes: Number(durationMinutes) })}>
             <Calendar size={14} /> Schedule
           </button>
@@ -1001,7 +1017,7 @@ function RescheduleViewingModal({ viewing, onClose, onSubmit }: {
         </div>
 
         <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}><X size={14} /> Cancel</button>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
           <button className="btn-primary" disabled={isSubmitting || !scheduledAt || !hasChanges} onClick={handleSubmit}>
             <RefreshCw size={14} /> {isSubmitting ? 'Rescheduling…' : 'Reschedule'}
           </button>

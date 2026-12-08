@@ -228,9 +228,7 @@ export default function PortalCommunity() {
       {tab === 'complaints' && (
         <>
           <div style={{ marginBottom: '16px' }}>
-            <button className="btn btn-primary" onClick={() => setShowComplaintForm(!showComplaintForm)}>
-              <MessageSquare size={16} /> Submit Complaint
-            </button>
+            <button className="btn btn-primary" onClick={() => setShowComplaintForm(!showComplaintForm)}>Submit Complaint</button>
           </div>
 
           {showComplaintForm && (
@@ -322,7 +320,7 @@ export default function PortalCommunity() {
 
       {/* Rating Modal */}
       {ratingId && (
-        <div className="modal-backdrop">
+        <div className="modal-overlay">
           <div className="modal-content portal-rating-modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Rate Response</h3>

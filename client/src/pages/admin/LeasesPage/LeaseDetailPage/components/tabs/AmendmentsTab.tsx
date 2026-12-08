@@ -17,7 +17,7 @@ export function AmendmentsTab({ leaseId, lease, onAddAmendment }: { leaseId: str
       {lease.status === 'active' && (
         <div className="tab-toolbar">
           <PermissionGuard permission="leases.update">
-            <button className="btn-add-amendment" onClick={onAddAmendment}><Plus size={13}/> Add Amendment</button>
+            <button className="btn-add-amendment" onClick={onAddAmendment}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       )}

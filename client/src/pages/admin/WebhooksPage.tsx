@@ -6,8 +6,19 @@ import {
   useTestWebhookMutation, useGetDeliveriesQuery, useRetryDeliveryMutation,
 } from '../../store/api/integrationsApi';
 import {
-  Webhook, Plus, Trash2, Send, Copy, Eye, ExternalLink,
-  CheckCircle2, AlertCircle, Clock, RefreshCw, XCircle, Edit,
+  Plus,
+  Webhook,
+  Trash2,
+  Send,
+  Copy,
+  Eye,
+  ExternalLink,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  RefreshCw,
+  XCircle,
+  Edit,
 } from 'lucide-react';
 import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
@@ -100,9 +111,7 @@ export default function WebhooksPage() {
           </div>
         </div>
         <PermissionGuard permission="developer-webhooks.write">
-          <button className="btn btn-primary" onClick={() => { setShowCreate(true); setCreateSubmitted(false); }}>
-            <Plus size={16} /> Add Webhook
-          </button>
+          <button className="btn btn-primary" onClick={() => { setShowCreate(true); setCreateSubmitted(false); }}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -228,9 +237,7 @@ export default function WebhooksPage() {
             </div>
             <div className="mall-modal-footer">
               <button className="btn btn-ghost" onClick={() => { setShowCreate(false); setCreateSubmitted(false); }}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleCreate}>
-                <Plus size={14} /> Create Webhook
-              </button>
+              <button className="btn btn-primary" onClick={handleCreate}>Create</button>
             </div>
           </div>
         </div>
@@ -326,9 +333,7 @@ export default function WebhooksPage() {
             </div>
             <div className="mall-modal-footer">
               <button className="btn btn-ghost" onClick={() => { setShowEdit(null); setEditSubmitted(false); }}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleEdit}>
-                <Edit size={14} /> Save Changes
-              </button>
+              <button className="btn btn-primary" onClick={handleEdit}>Save Changes</button>
             </div>
           </div>
         </div>

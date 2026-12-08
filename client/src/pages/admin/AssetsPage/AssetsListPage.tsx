@@ -1,7 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Package, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   useGetAssetsQuery, useCreateAssetMutation, useRunDepreciationMutation,
 } from '../../../store/api/assetsApi';
@@ -63,9 +63,7 @@ export default function AssetsListPage() {
             <button
               className="btn-primary"
               onClick={() => setShowCreate(true)}
-            >
-              + Add Asset
-            </button>
+            ><Plus size={14} /> New</button>
           </div>
         </PermissionGuard>
       </div>

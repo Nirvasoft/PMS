@@ -4,9 +4,22 @@ import { useGetLeasesQuery, useDeleteLeaseMutation } from '../../../store/api/le
 import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  FileText, ClipboardList, Plus, Search, Filter, X, AlertTriangle, Trash2,
-  Clock, CheckCircle, XCircle, PenLine, Archive, Import,
-  ChevronLeft, ChevronRight,
+  Plus,
+  FileText,
+  ClipboardList,
+  Search,
+  Filter,
+  X,
+  AlertTriangle,
+  Trash2,
+  Clock,
+  CheckCircle,
+  XCircle,
+  PenLine,
+  Archive,
+  Import,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -121,9 +134,7 @@ export default function LeaseListPage() {
             </button>
           </PermissionGuard>
           <PermissionGuard permission="leases.create">
-            <button className="btn-primary" onClick={() => navigate('/admin/leases/new')}>
-              <Plus size={15} /> New Lease
-            </button>
+            <button className="btn-primary" onClick={() => navigate('/admin/leases/new')}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

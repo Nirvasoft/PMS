@@ -11,9 +11,24 @@ import { useAppSelector, useAppDispatch } from '../../../store';
 import { setListView, setListFilter, resetFilters } from '../../../store/slices/propertiesSlice';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Plus, LayoutGrid, List, Search, Filter, X, MapPin,
-  Building2, Wrench, MoreVertical, Trash2, Eye, BarChart2, Home, Edit3, Save, Upload,
-  ChevronLeft, ChevronRight,
+  Plus,
+  LayoutGrid,
+  List,
+  Search,
+  Filter,
+  X,
+  MapPin,
+  Building2,
+  Wrench,
+  MoreVertical,
+  Trash2,
+  Eye,
+  BarChart2,
+  Home,
+  Edit3,
+  Upload,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -472,9 +487,7 @@ function EditDrawer({ property, onClose }: { property: PropertyListItem; onClose
         <div className="edit-drawer-footer">
           <button className="btn-ghost" onClick={onClose}>Cancel</button>
           <PermissionGuard permission="properties.update">
-            <button className="btn-primary" onClick={handleSave} disabled={isLoading}>
-              <Save size={14} /> {isLoading ? 'Saving…' : 'Save Changes'}
-            </button>
+            <button className="btn-primary" onClick={handleSave} disabled={isLoading}>{isLoading ? 'Saving…' : 'Save Changes'}</button>
           </PermissionGuard>
         </div>
       </div>
@@ -671,9 +684,7 @@ export default function PropertiesPage() {
             <button className={listView === 'list' ? 'active' : ''} onClick={() => dispatch(setListView('list'))}><List size={16} /></button>
           </div>
           <PermissionGuard permission="properties.create">
-            <button className="btn-primary" onClick={() => navigate('/admin/properties/create')}>
-              <Plus size={16} /> Add Property
-            </button>
+            <button className="btn-primary" onClick={() => navigate('/admin/properties/create')}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -728,9 +739,7 @@ export default function PropertiesPage() {
           <h3>No properties found</h3>
           <p>Add your first property to get started</p>
           <PermissionGuard permission="properties.create">
-            <button className="btn-primary" onClick={() => navigate('/admin/properties/create')}>
-              <Plus size={16} /> Add Property
-            </button>
+            <button className="btn-primary" onClick={() => navigate('/admin/properties/create')}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       ) : listView === 'grid' ? (

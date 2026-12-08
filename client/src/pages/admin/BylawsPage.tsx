@@ -7,7 +7,7 @@ import {
   useAppealViolationMutation,
 } from '../../store/api/condoApi';
 import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
-import { Gavel, Plus, Edit, MessageCircle, Shield } from 'lucide-react';
+import { Plus, Gavel, Edit, MessageCircle, Shield } from 'lucide-react';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
 
@@ -136,9 +136,7 @@ export default function BylawsPage() {
         <>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
             <PermissionGuard permission="condo-bylaws.write">
-              <button className="btn btn-primary btn-sm" onClick={() => { setBylawSubmitted(false); setShowCreateBylaw(true); }}>
-                <Plus size={14} style={{ marginRight: 4 }} />New By-Law
-              </button>
+              <button className="btn btn-primary btn-sm" onClick={() => { setBylawSubmitted(false); setShowCreateBylaw(true); }}><Plus size={14} /> New</button>
             </PermissionGuard>
           </div>
           {loadingBylaws ? (
@@ -196,9 +194,7 @@ export default function BylawsPage() {
               <button key={s} className={`condo-filter-chip ${statusFilter === s ? 'active' : ''}`} onClick={() => setStatusFilter(s)}>{s}</button>
             ))}
             <PermissionGuard permission="condo-bylaws.write">
-              <button className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }} onClick={() => { setViolationSubmitted(false); setShowCreateViolation(true); }}>
-                <Plus size={14} style={{ marginRight: 4 }} />Report Violation
-              </button>
+              <button className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }} onClick={() => { setViolationSubmitted(false); setShowCreateViolation(true); }}><Plus size={14} /> New</button>
             </PermissionGuard>
           </div>
           {loadingViolations ? (
@@ -439,9 +435,7 @@ export default function BylawsPage() {
             </div>
             <div className="condo-modal-footer">
               <button className="btn btn-ghost" onClick={() => { setShowAppeal(null); setAppealSubmitted(false); }}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleAppeal}>
-                <MessageCircle size={14} style={{ marginRight: 4 }} /> Submit Appeal
-              </button>
+              <button className="btn btn-primary" onClick={handleAppeal}>Submit Appeal</button>
             </div>
           </div>
         </div>
@@ -496,9 +490,7 @@ export default function BylawsPage() {
             </div>
             <div className="condo-modal-footer">
               <button className="btn btn-ghost" onClick={() => { setShowEditBylaw(null); setEditSubmitted(false); }}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleEditBylaw}>
-                <Edit size={14} style={{ marginRight: 4 }} /> Save Changes
-              </button>
+              <button className="btn btn-primary" onClick={handleEditBylaw}>Save Changes</button>
             </div>
           </div>
         </div>

@@ -8,8 +8,18 @@ import {
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Gauge, Plus, Loader2, XCircle, Inbox, Pencil, Trash2,
-  Zap, Droplets, Flame, Snowflake, Activity,
+  Plus,
+  Gauge,
+  Loader2,
+  XCircle,
+  Inbox,
+  Pencil,
+  Trash2,
+  Zap,
+  Droplets,
+  Flame,
+  Snowflake,
+  Activity,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -66,9 +76,7 @@ export default function UtilitySystemsPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="facility-assets.write">
-            <button className="btn btn-primary" onClick={() => { setEditSystem(null); setShowModal(true); }}>
-              <Plus size={16} /> Add System
-            </button>
+            <button className="btn btn-primary" onClick={() => { setEditSystem(null); setShowModal(true); }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -99,9 +107,7 @@ export default function UtilitySystemsPage() {
           <Inbox size={40} />
           <p>No utility systems found</p>
           <PermissionGuard permission="facility-assets.write">
-            <button className="btn btn-primary btn-sm" onClick={() => { setEditSystem(null); setShowModal(true); }}>
-              <Plus size={14} /> Add First System
-            </button>
+            <button className="btn btn-primary btn-sm" onClick={() => { setEditSystem(null); setShowModal(true); }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       ) : (
@@ -344,11 +350,9 @@ function UtilitySystemModal({ system, properties, onClose }: {
 
           <div className="maint-modal-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={isLoading}>
-              {isLoading ? "Saving…" : isEdit ? <><Pencil size={16} /> Update System</>
-                : <><Plus size={16} /> Add System</>
-              }
-            </button>
+            <button type="submit" className="btn btn-primary" disabled={isLoading}>{isLoading ? "Saving…" : isEdit ? 'Update System'
+ : 'Add System'
+ }</button>
           </div>
         </form>
       </div>

@@ -7,8 +7,15 @@ import { useSelectedPropertyId, useSelectedPropertyFilter } from '../../../hooks
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import { skipToken } from '@reduxjs/toolkit/query/react';
 import {
-  Banknote, Plus, Search, ChevronLeft, ChevronRight,
-  DollarSign, CheckCircle, RotateCcw, UploadCloud,
+  Plus,
+  Banknote,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  DollarSign,
+  CheckCircle,
+  RotateCcw,
+  UploadCloud,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -174,9 +181,7 @@ export default function ReceiptsPage() {
                 alignItems: 'center',
                 gap: 6,
               }}
-            >
-              <Plus size={14} /> Record Receipts
-            </button>
+            ><Plus size={14} /> New</button>
           </div>
         </PermissionGuard>
       </div>

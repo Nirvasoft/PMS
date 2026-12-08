@@ -20,7 +20,7 @@ export default function PortalLease() {
   if (error || !lease) {
     return (
       <div className="page-content portal-page">
-        <div className="page-header"><h1>My Lease</h1></div>
+        <div className="portal-page-header"><div><h1>My Lease</h1></div></div>
         <div className="portal-card-empty" style={{ padding: '40px' }}>
           <FileText size={40} style={{ opacity: 0.3 }} />
           <p>No active lease found</p>
@@ -38,9 +38,11 @@ export default function PortalLease() {
 
   return (
     <div className="page-content portal-page">
-      <div className="page-header">
-        <h1>My Lease</h1>
-        <p className="page-subtitle">{lease.leaseNumber}</p>
+      <div className="portal-page-header">
+        <div>
+          <h1>My Lease</h1>
+          <p className="text-muted">{lease.leaseNumber}</p>
+        </div>
       </div>
 
       {/* Lease Highlights */}

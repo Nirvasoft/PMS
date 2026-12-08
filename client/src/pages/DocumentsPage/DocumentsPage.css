@@ -95,13 +95,13 @@
 
 .tabs-bar .tab:hover { color: var(--text-primary, #e2e8f0); }
 .tabs-bar .tab.active {
-  color: var(--accent, #6c5ce7);
-  border-bottom-color: var(--accent, #6c5ce7);
+  color: var(--accent, #10b981);
+  border-bottom-color: var(--accent, #10b981);
 }
 
 .tab-count {
-  background: rgba(108, 92, 231, 0.15);
-  color: var(--accent, #6c5ce7);
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--accent, #10b981);
   padding: 1px 8px;
   border-radius: 10px;
   font-size: 0.75rem;
@@ -131,7 +131,7 @@
 }
 
 .search-box:focus-within {
-  border-color: var(--accent, #6c5ce7);
+  border-color: var(--accent, #10b981);
 }
 
 .search-box input {
@@ -226,9 +226,9 @@
 }
 
 .folder-item.active {
-  background: rgba(108, 92, 231, 0.08);
-  color: var(--accent, #6c5ce7);
-  border-left-color: var(--accent, #6c5ce7);
+  background: rgba(16, 185, 129, 0.08);
+  color: var(--accent, #10b981);
+  border-left-color: var(--accent, #10b981);
 }
 
 .folder-expand {
@@ -286,15 +286,15 @@
 }
 
 .document-card:hover {
-  border-color: rgba(108, 92, 231, 0.3);
+  border-color: rgba(16, 185, 129, 0.3);
   background: rgba(255,255,255,0.05);
   transform: translateY(-1px);
   box-shadow: 0 4px 16px rgba(0,0,0,0.15);
 }
 
 .document-card.selected {
-  border-color: var(--accent, #6c5ce7);
-  background: rgba(108, 92, 231, 0.06);
+  border-color: var(--accent, #10b981);
+  background: rgba(16, 185, 129, 0.06);
 }
 
 .card-header {
@@ -314,7 +314,7 @@
 .file-icon.pdf { color: #e74c3c; background: rgba(231,76,60,0.1); }
 .file-icon.image { color: #2ecc71; background: rgba(46,204,113,0.1); }
 .file-icon.spreadsheet { color: #27ae60; background: rgba(39,174,96,0.1); }
-.file-icon.default { color: #6c5ce7; background: rgba(108,92,231,0.1); }
+.file-icon.default { color: #10b981; background: rgba(16, 185, 129,0.1); }
 
 .card-info {
   flex: 1;
@@ -406,8 +406,8 @@
 }
 
 .badge.category {
-  background: rgba(108, 92, 231, 0.12);
-  color: var(--accent, #6c5ce7);
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent, #10b981);
 }
 
 .badge.tag {
@@ -514,7 +514,7 @@
 }
 
 .share-url-box button {
-  background: var(--accent, #6c5ce7);
+  background: var(--accent, #10b981);
   border: none;
   color: white;
   padding: 6px 10px;
@@ -578,7 +578,7 @@
   width: 32px;
   height: 32px;
   border: 3px solid var(--border-light, rgba(255,255,255,0.08));
-  border-top-color: var(--accent, #6c5ce7);
+  border-top-color: var(--accent, #10b981);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -611,8 +611,8 @@
 }
 
 .pagination button:not(:disabled):hover {
-  background: rgba(108, 92, 231, 0.1);
-  border-color: var(--accent, #6c5ce7);
+  background: rgba(16, 185, 129, 0.1);
+  border-color: var(--accent, #10b981);
 }
 
 .page-info {
@@ -696,14 +696,14 @@
 }
 
 .drop-zone:hover, .drop-zone.active {
-  border-color: var(--accent, #6c5ce7);
-  background: rgba(108, 92, 231, 0.04);
+  border-color: var(--accent, #10b981);
+  background: rgba(16, 185, 129, 0.04);
 }
 
 .drop-zone.has-file {
   border-style: solid;
-  border-color: var(--accent, #6c5ce7);
-  background: rgba(108, 92, 231, 0.04);
+  border-color: var(--accent, #10b981);
+  background: rgba(16, 185, 129, 0.04);
   text-align: left;
   padding: 12px 16px;
 }
@@ -773,7 +773,7 @@
 .form-group select:focus,
 .form-group textarea:focus {
   outline: none;
-  border-color: var(--accent, #6c5ce7);
+  border-color: var(--accent, #10b981);
 }
 
 /* ─── Versions ───────────────────────────────── */
@@ -791,7 +791,7 @@
 }
 
 .version-item.current {
-  background: rgba(108, 92, 231, 0.04);
+  background: rgba(16, 185, 129, 0.04);
   margin: 0 -12px;
   padding: 12px;
   border-radius: 8px;
@@ -810,8 +810,8 @@
 .current-badge {
   font-size: 0.65rem;
   font-weight: 600;
-  background: rgba(108, 92, 231, 0.15);
-  color: var(--accent, #6c5ce7);
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--accent, #10b981);
   padding: 1px 6px;
   border-radius: 4px;
 }
@@ -870,8 +870,8 @@
 }
 
 .version-download-btn:hover {
-  background: rgba(108, 92, 231, 0.1);
-  color: var(--accent, #6c5ce7);
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--accent, #10b981);
 }
 
 /* ─── Access Log Section ─────────────────────── */
@@ -903,8 +903,8 @@
 }
 
 .access-log-count {
-  background: rgba(108, 92, 231, 0.12);
-  color: var(--accent, #6c5ce7);
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent, #10b981);
   padding: 1px 7px;
   border-radius: 8px;
   font-size: 0.7rem;
@@ -963,7 +963,7 @@
 
 .action-download { background: rgba(52, 152, 219, 0.12); color: #3498db; }
 .action-preview  { background: rgba(46, 204, 113, 0.12); color: #2ecc71; }
-.action-share    { background: rgba(108, 92, 231, 0.12); color: #6c5ce7; }
+.action-share    { background: rgba(16, 185, 129, 0.12); color: #10b981; }
 .action-view     { background: rgba(241, 196, 15, 0.12); color: #f1c40f; }
 .action-default  { background: rgba(149, 165, 166, 0.12); color: #95a5a6; }
 
@@ -998,8 +998,8 @@
 
 .load-more-btn:hover {
   background: rgba(255,255,255,0.03);
-  border-color: var(--accent, #6c5ce7);
-  color: var(--accent, #6c5ce7);
+  border-color: var(--accent, #10b981);
+  color: var(--accent, #10b981);
 }
 
 /* ─── Buttons ────────────────────────────────── */
@@ -1011,7 +1011,7 @@
   font-size: 0.85rem;
   font-weight: 600;
   color: white;
-  background: var(--accent, #6c5ce7);
+  background: var(--accent, #10b981);
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -1021,7 +1021,7 @@
 .btn-primary:hover:not(:disabled) {
   background: #5a4bd6;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(108, 92, 231, 0.3);
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
 }
 
 .btn-primary:disabled {
@@ -1133,7 +1133,7 @@
 
 /* ─── Share Config Panel ─────────────────────── */
 .share-config-panel {
-  background: rgba(108, 92, 231, 0.04);
+  background: rgba(16, 185, 129, 0.04);
   border: 1px solid var(--border-light, rgba(255,255,255,0.06));
   border-radius: 12px;
   margin-bottom: 16px;
@@ -1154,7 +1154,7 @@
   border-bottom: 1px solid var(--border-light, rgba(255,255,255,0.06));
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--accent, #6c5ce7);
+  color: var(--accent, #10b981);
 }
 
 .share-config-header .icon-btn {
@@ -1208,7 +1208,7 @@
 .share-field input:focus,
 .share-field select:focus {
   outline: none;
-  border-color: var(--accent, #6c5ce7);
+  border-color: var(--accent, #10b981);
 }
 
 .share-type-toggle {
@@ -1234,14 +1234,14 @@
 }
 
 .toggle-btn:hover {
-  border-color: rgba(108, 92, 231, 0.3);
+  border-color: rgba(16, 185, 129, 0.3);
   color: var(--text-primary, #e2e8f0);
 }
 
 .toggle-btn.active {
-  background: rgba(108, 92, 231, 0.12);
-  border-color: var(--accent, #6c5ce7);
-  color: var(--accent, #6c5ce7);
+  background: rgba(16, 185, 129, 0.12);
+  border-color: var(--accent, #10b981);
+  color: var(--accent, #10b981);
   font-weight: 600;
 }
 
@@ -1315,7 +1315,7 @@
   gap: 12px;
   padding: 12px 24px;
   margin: 0;
-  background: rgba(108, 92, 231, 0.04);
+  background: rgba(16, 185, 129, 0.04);
   border-bottom: 1px solid var(--border-light, rgba(255,255,255,0.06));
 }
 
@@ -1365,7 +1365,7 @@
 }
 
 .detail-preview-thumb:hover {
-  border-color: var(--accent, #6c5ce7);
+  border-color: var(--accent, #10b981);
 }
 
 .preview-thumb-img {

@@ -8,8 +8,16 @@ import {
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Receipt, Plus, Loader2, XCircle, PieChart, DollarSign,
-  Pencil, Trash2, ChevronLeft, ChevronRight,
+  Plus,
+  Receipt,
+  Loader2,
+  XCircle,
+  PieChart,
+  DollarSign,
+  Pencil,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -99,9 +107,7 @@ export default function CamCostPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="facility-cam.write">
-            <button className="btn btn-primary" onClick={openCreate}>
-              <Plus size={16} /> Add Entry
-            </button>
+            <button className="btn btn-primary" onClick={openCreate}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -196,9 +202,7 @@ export default function CamCostPage() {
             <div className="empty-icon"><Receipt size={28} /></div>
             <p>No CAM cost entries for this period</p>
             <PermissionGuard permission="facility-cam.write">
-              <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={openCreate}>
-                <Plus size={16} /> Add Entry
-              </button>
+              <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={openCreate}><Plus size={14} /> New</button>
             </PermissionGuard>
           </div>
         ) : (
@@ -505,11 +509,9 @@ function CamEntryModal({ entry, properties, defaultMonth, defaultYear, onClose }
 
           <div className="maint-modal-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={isLoading}>
-              {isLoading ? "Saving…" : isEdit ? <><Pencil size={16} /> Update Entry</>
-                : <><Plus size={16} /> Add Entry</>
-              }
-            </button>
+            <button type="submit" className="btn btn-primary" disabled={isLoading}>{isLoading ? "Saving…" : isEdit ? 'Update Entry'
+ : 'Add Entry'
+ }</button>
           </div>
         </form>
       </div>

@@ -8,7 +8,7 @@ import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useConfirm } from '../../../components/DialogProvider';
 import { TenantBrowser } from '../../../components/common/TenantBrowser';
-import { Link2, Plus, Trash2, Car, Edit3, Save, X, Calendar, DollarSign, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Link2, Trash2, Car, Edit3, X, Calendar, DollarSign, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
@@ -80,9 +80,7 @@ export default function AllocationManager() {
             className="btn btn-primary"
             onClick={() => setShowCreate(true)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Plus size={15} /> New Allocation
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -335,12 +333,8 @@ function EditAllocationModal({ allocation, onClose }: { allocation: ParkingAlloc
         </div>
 
         <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>
-            <X size={14} /> Cancel
-          </button>
-          <button className="btn-primary" onClick={handleSubmit} disabled={isLoading}>
-            <Save size={14} /> {isLoading ? 'Saving…' : 'Save Changes'}
-          </button>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary" onClick={handleSubmit} disabled={isLoading}>{isLoading ? 'Saving…' : 'Save Changes'}</button>
         </div>
       </div>
     </div>

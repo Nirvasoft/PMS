@@ -51,7 +51,7 @@
 }
 
 .form-field select:focus, .form-field input:focus {
-  border-color: rgba(108,92,231,0.5);
+  border-color: rgba(16, 185, 129,0.5);
 }
 
 .form-field optgroup { background: #1a1f2e; font-weight: 700; }
@@ -98,11 +98,11 @@
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  background: rgba(108,92,231,0.1);
+  background: rgba(16, 185, 129,0.1);
   border-radius: 8px;
-  border: 1px solid rgba(108,92,231,0.2);
+  border: 1px solid rgba(16, 185, 129,0.2);
   font-size: 0.82rem;
-  color: #a29bfe;
+  color: var(--accent, #34d399);
 }
 
 .total-summary.over-limit {
@@ -141,13 +141,13 @@
 
 .preview-cell {
   padding: 5px 4px;
-  background: rgba(108,92,231,0.1);
-  border: 1px solid rgba(108,92,231,0.2);
+  background: rgba(16, 185, 129,0.1);
+  border: 1px solid rgba(16, 185, 129,0.2);
   border-radius: 5px;
   font-size: 0.72rem;
   font-weight: 600;
   text-align: center;
-  color: #a29bfe;
+  color: var(--accent, #34d399);
   font-family: monospace;
 }
 
@@ -237,9 +237,9 @@
   background: #ffffff;
 }
 [data-theme="light"] .total-summary {
-  background: rgba(108,92,231,0.06);
-  border-color: rgba(108,92,231,0.15);
-  color: #6c5ce7;
+  background: rgba(16, 185, 129,0.06);
+  border-color: rgba(16, 185, 129,0.15);
+  color: var(--accent, #059669);
 }
 [data-theme="light"] .total-summary.over-limit,
 [data-theme="light"] .conflict-warning {
@@ -248,9 +248,9 @@
   color: var(--warning, #d97706);
 }
 [data-theme="light"] .preview-cell {
-  background: rgba(108,92,231,0.06);
-  border-color: rgba(108,92,231,0.15);
-  color: #6c5ce7;
+  background: rgba(16, 185, 129,0.06);
+  border-color: rgba(16, 185, 129,0.15);
+  color: var(--accent, #059669);
 }
 @media (max-width: 600px) {
   [data-theme="light"] .bulk-preview {

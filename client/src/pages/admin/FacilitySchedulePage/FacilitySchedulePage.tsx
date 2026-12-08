@@ -167,7 +167,7 @@ export default function FacilitySchedulePage() {
             <div className="form-group">
               <label>Reason <span style={{ color: '#f87171' }}>*</span></label>
               <textarea
-                className={rejectAttempted && !rejectReason.trim() ? 'maint-input-error' : ''}
+                className={rejectAttempted && !rejectReason.trim() ? 'input-error' : ''}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
                 rows={3}
@@ -175,7 +175,7 @@ export default function FacilitySchedulePage() {
                 style={{ width: '100%' }}
               />
               {rejectAttempted && !rejectReason.trim() && (
-                <span className="maint-error-text">Reason is required</span>
+                <span className="field-error-text">Reason is required</span>
               )}
             </div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>

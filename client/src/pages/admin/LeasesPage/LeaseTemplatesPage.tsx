@@ -5,7 +5,9 @@ import {
   type LeaseTemplate,
 } from '../../../store/api/leasesApi';
 import {
-  FileText, List, Plus,
+  Plus,
+  FileText,
+  List,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -78,9 +80,7 @@ export default function LeaseTemplatesPage() {
             <List size={14} /> List
           </button>
           <PermissionGuard permission="leases.update">
-            <button className="btn-primary" onClick={() => { setShowForm(!showForm); setAttempted(false); }}>
-              <Plus size={14} /> New Template
-            </button>
+            <button className="btn-primary" onClick={() => { setShowForm(!showForm); setAttempted(false); }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -137,10 +137,10 @@ export default function LeaseTemplatesPage() {
             </div>
           </div>
           <div className="lt-form-actions">
+            <button className="btn-ghost" onClick={() => { setShowForm(false); setAttempted(false); }}>Cancel</button>
             <button className="btn-primary" onClick={handleCreate} disabled={creating}>
               {creating ? 'Creating…' : 'Create Template'}
             </button>
-            <button className="btn-ghost" onClick={() => { setShowForm(false); setAttempted(false); }}>Cancel</button>
           </div>
         </div>
       )}

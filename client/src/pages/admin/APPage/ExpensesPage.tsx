@@ -115,9 +115,7 @@ export default function ExpensesPage() {
             }}
             disabled={!selectedProperty}
             title={!selectedProperty ? 'Select a property from the sidebar first' : undefined}
-          >
-            <Plus size={16} /> Submit Expense
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 

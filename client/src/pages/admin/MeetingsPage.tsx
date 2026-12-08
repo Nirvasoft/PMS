@@ -9,9 +9,25 @@ import {
 import { useGetUnitsQuery } from '../../store/api/unitsApi';
 import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
 import {
-  Users, Plus, MapPin, Building2, Calendar, Vote, FileText,
-  CheckCircle, AlertCircle, ThumbsUp, ThumbsDown, MinusCircle, Loader2,
-  Bell, Upload, UserCheck, Shield, BarChart3, PieChart,
+  Plus,
+  Users,
+  MapPin,
+  Building2,
+  Calendar,
+  Vote,
+  FileText,
+  CheckCircle,
+  AlertCircle,
+  ThumbsUp,
+  ThumbsDown,
+  MinusCircle,
+  Loader2,
+  Bell,
+  Upload,
+  UserCheck,
+  Shield,
+  BarChart3,
+  PieChart,
 } from 'lucide-react';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
@@ -161,9 +177,7 @@ export default function MeetingsPage() {
           </div>
         </div>
         <PermissionGuard permission="condo-meetings.write">
-          <button className="btn btn-primary btn-sm" onClick={() => { setMeetingSubmitted(false); setShowCreate(true); }}>
-            <Plus size={14} style={{ marginRight: 4 }} />New Meeting
-          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => { setMeetingSubmitted(false); setShowCreate(true); }}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -298,7 +312,7 @@ export default function MeetingsPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, marginTop: 16 }}>
                   <h4 style={{ margin: 0, color: 'var(--text-primary)' }}>Resolutions</h4>
                   <PermissionGuard permission="condo-meetings.write">
-                    <button className="condo-btn-sm" onClick={() => { setResSubmitted(false); setShowAddRes(true); }}>+ Add Resolution</button>
+                    <button className="condo-btn-sm" onClick={() => { setResSubmitted(false); setShowAddRes(true); }}><Plus size={14} /> New</button>
                   </PermissionGuard>
                 </div>
 
@@ -674,9 +688,7 @@ export default function MeetingsPage() {
               <button
                 className="btn btn-primary"
                 onClick={handleCastVote}
-              >
-                <Vote size={14} style={{ marginRight: 4 }} /> Submit Vote
-              </button>
+              >Submit Vote</button>
             </div>
           </div>
         </div>
@@ -787,9 +799,7 @@ export default function MeetingsPage() {
               <button
                 className="btn btn-primary"
                 onClick={handleSubmitProxy}
-              >
-                <UserCheck size={14} style={{ marginRight: 4 }} /> Submit Proxy
-              </button>
+              >Submit Proxy</button>
             </div>
           </div>
         </div>

@@ -1,5 +1,5 @@
 /* ─── Lease Clauses Page ───────────────────── */
-.lc-page { display: flex; flex-direction: column; gap: 20px; padding: 24px 28px; max-width: 1000px; }
+.lc-page { display: flex; flex-direction: column; gap: 20px; padding: 24px 28px; max-width: 1000px; margin: 0 auto; }
 .lc-header { margin-bottom: 0; }
 .lc-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
@@ -54,7 +54,7 @@
   font-size: .82rem; color: var(--text-secondary); cursor: pointer;
 }
 .lc-form-fields .checkbox-field input[type="checkbox"] { accent-color: var(--accent, #10b981); width: auto; }
-.lc-form-actions { display: flex; gap: 8px; margin-top: 14px; }
+.lc-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 /* Category sections */
 .lc-category { display: flex; flex-direction: column; gap: 8px; }

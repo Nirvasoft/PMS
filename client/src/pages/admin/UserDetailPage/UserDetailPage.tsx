@@ -15,10 +15,32 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { useRefreshAuth } from '../../../hooks/useRefreshAuth';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import {
-  User, KeyRound, Shield, Activity, Lock, Unlock, Clock,
-  CheckCircle2, XCircle, Ban, AlertTriangle, Copy, Camera,
-  Loader2, LogOut, RefreshCw, Mail, Laptop, Link2, ShieldAlert,
-  FileText, X, List, ChevronLeft, ChevronRight,
+  Plus,
+  User,
+  KeyRound,
+  Shield,
+  Activity,
+  Lock,
+  Unlock,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  Ban,
+  AlertTriangle,
+  Copy,
+  Camera,
+  Loader2,
+  LogOut,
+  RefreshCw,
+  Mail,
+  Laptop,
+  Link2,
+  ShieldAlert,
+  FileText,
+  X,
+  List,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { formatUserAgent, formatIpAddress } from '../../../utils/userAgent';
@@ -387,7 +409,7 @@ function RolesTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => void
       <div className="section-header" style={{ marginTop: 24 }}>
         <h3>Permission Overrides ({user.permissionOverrides.length})</h3>
         <PermissionGuard permission="users.manage-permissions">
-          <button className="btn btn-sm btn-primary" onClick={() => setShowOverrideModal(true)}>+ Add Override</button>
+          <button className="btn btn-sm btn-primary" onClick={() => setShowOverrideModal(true)}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
       <div className="role-list">

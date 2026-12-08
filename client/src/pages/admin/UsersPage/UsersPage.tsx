@@ -14,7 +14,7 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Mail, Undo2, Clock, CheckCircle, UserPlus, Users, Search, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
+import { Plus, Mail, Undo2, Clock, CheckCircle, Users, Search, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
 import { BulkImportTab } from './BulkImportTab';
 
 export default function UsersPage() {
@@ -77,9 +77,7 @@ export default function UsersPage() {
               onClick={() => setShowCreate(true)}
               id="create-user-btn"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            >
-              <UserPlus size={16} /> New User
-            </button>
+            ><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState, useEffect } from 'react';
-import { GitBranch, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, GitBranch, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   useGetDepartmentTreeQuery, useCreateDepartmentMutation,
   useDeleteDepartmentMutation,
@@ -88,9 +88,7 @@ export default function DepartmentsPage() {
             </div>
           </div>
           <PermissionGuard permission="departments.create">
-            <button className="btn btn-primary" onClick={() => { setCreateParentId(undefined); setShowCreate(true); }}>
-              + New Division
-            </button>
+            <button className="btn btn-primary" onClick={() => { setCreateParentId(undefined); setShowCreate(true); }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

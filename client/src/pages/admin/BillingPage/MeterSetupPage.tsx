@@ -7,7 +7,7 @@ import {
 } from '../../../store/api/billingApi';
 import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
-import { Gauge, Plus, X, Trash2, Search, Zap, Layers, Droplets, Lightbulb, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
+import { Plus, Gauge, X, Trash2, Search, Zap, Layers, Droplets, Lightbulb, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -324,9 +324,7 @@ export default function MeterSetupPage() {
             </p>
           </div>
           <PermissionGuard permission="meter.create">
-            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={14} /> New Meter
-            </button>
+            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

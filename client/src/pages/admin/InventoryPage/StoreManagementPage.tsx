@@ -5,10 +5,22 @@ import { useGetStoresQuery, useCreateStoreMutation, useUpdateStoreMutation, useG
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Store, Plus, Loader2, XCircle, Building2, Package,
-  MapPin, Edit3, Search, Warehouse,
-  DollarSign, ArrowUpDown, Filter,
-  Layers, ShieldCheck, Clock,
+  Plus,
+  Store,
+  Loader2,
+  XCircle,
+  Building2,
+  Package,
+  MapPin,
+  Edit3,
+  Search,
+  Warehouse,
+  DollarSign,
+  ArrowUpDown,
+  Filter,
+  Layers,
+  ShieldCheck,
+  Clock,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
@@ -153,9 +165,7 @@ export default function StoreManagementPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="inventory-stores.write">
-            <button className="btn btn-primary btn-sm" onClick={() => { setCreateErrors({}); setShowCreate(true); }} style={{ borderRadius: 10 }}>
-              <Plus size={14} /> New Store
-            </button>
+            <button className="btn btn-primary btn-sm" onClick={() => { setCreateErrors({}); setShowCreate(true); }} style={{ borderRadius: 10 }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -294,9 +304,7 @@ export default function StoreManagementPage() {
           </span>
           {!searchTerm && (
             <PermissionGuard permission="inventory-stores.write">
-              <button className="btn btn-primary btn-sm" onClick={() => { setCreateErrors({}); setShowCreate(true); }} style={{ marginTop: 8, borderRadius: 10 }}>
-                <Plus size={14} /> Create First Store
-              </button>
+              <button className="btn btn-primary btn-sm" onClick={() => { setCreateErrors({}); setShowCreate(true); }} style={{ marginTop: 8, borderRadius: 10 }}><Plus size={14} /> New</button>
             </PermissionGuard>
           )}
         </div>
@@ -509,9 +517,7 @@ export default function StoreManagementPage() {
               <div className="maint-modal-footer">
                 <button type="button" className="btn btn-ghost" onClick={() => setShowCreate(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={creating}
-                  style={{ borderRadius: 10 }}>
-                  {creating ? <Loader2 size={14} className="spin" /> : <Plus size={14} />} Create Store
-                </button>
+                  style={{ borderRadius: 10 }}>{creating && <Loader2 size={14} className="spin" />} Create Store</button>
               </div>
             </form>
           </div>
@@ -642,9 +648,7 @@ export default function StoreManagementPage() {
               <div className="maint-modal-footer">
                 <button type="button" className="btn btn-ghost" onClick={() => setEditStore(null)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={updating}
-                  style={{ borderRadius: 10 }}>
-                  {updating ? <Loader2 size={14} className="spin" /> : <Edit3 size={14} />} Save Changes
-                </button>
+                  style={{ borderRadius: 10 }}>{updating && <Loader2 size={14} className="spin" />} Save Changes</button>
               </div>
             </form>
           </div>

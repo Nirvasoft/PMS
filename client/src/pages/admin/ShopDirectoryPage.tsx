@@ -13,10 +13,33 @@ import {
 } from '../../store/api/unitsApi';
 import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
 import {
-  Store, Search, X, Maximize2, Calendar, DollarSign,
-  Star, Tag, Building2, ChevronRight, Grid3x3, List, Map as MapIcon, Edit3,
-  TrendingUp, Percent, ExternalLink, Layers, Package, Plus,
-  FileText, Shield, Wrench, Receipt, Upload, Trash2, FileImage,
+  Plus,
+  Store,
+  Search,
+  X,
+  Maximize2,
+  Calendar,
+  DollarSign,
+  Star,
+  Tag,
+  Building2,
+  ChevronRight,
+  Grid3x3,
+  List,
+  Map as MapIcon,
+  Edit3,
+  TrendingUp,
+  Percent,
+  ExternalLink,
+  Layers,
+  Package,
+  FileText,
+  Shield,
+  Wrench,
+  Receipt,
+  Upload,
+  Trash2,
+  FileImage,
 } from 'lucide-react';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { CachedUnitPhoto } from '../../components/common/CachedUnitPhoto';
@@ -515,9 +538,7 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
             </div>
           </div>
           <PermissionGuard permission="mall-shops.write">
-            <button className="btn btn-primary" onClick={() => { setCreateSubmitted(false); setUnitFloorFilter(''); setUnitStatusFilter(''); setUnitSearch(''); setShowCreateShop(true); }}>
-              <Plus size={16} /> Add Shop
-            </button>
+            <button className="btn btn-primary" onClick={() => { setCreateSubmitted(false); setUnitFloorFilter(''); setUnitStatusFilter(''); setUnitSearch(''); setShowCreateShop(true); }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
 
@@ -1676,9 +1697,7 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
                 className="btn btn-primary"
                 onClick={handleCreateShop}
                 disabled={isSaving || isUploadingPhoto}
-              >
-                {isSaving || isUploadingPhoto ? 'Creating...' : '+ Create Shop'}
-              </button>
+              >{isSaving || isUploadingPhoto ? 'Creating...' : 'Create Shop'}</button>
             </div>
           </div>
         </div>

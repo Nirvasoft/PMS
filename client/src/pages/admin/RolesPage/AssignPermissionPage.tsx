@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowUpDown, MinusSquare, PlusSquare, List } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, MinusSquare, PlusSquare } from 'lucide-react';
 import {
   useGetRolesQuery, useGetRoleQuery, useGetPermissionsQuery, useUpdateRoleMutation,
   type PermissionsByModule,
@@ -550,16 +550,15 @@ export default function AssignPermissionPage() {
 
   return (
     <div className="page-content">
-      <div className="page-header">
-        <h1 style={{ margin: 0 }}>{isViewOnly ? 'View Permissions' : 'Assign Permission'}</h1>
+      <div className="pms-form-header">
         <button
           type="button"
-          className="btn btn-secondary"
-          style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+          className="back-btn"
           onClick={() => navigate('/admin/roles')}
         >
-          <List size={14} /> List
+          <ArrowLeft size={16} /> Roles
         </button>
+        <h1>{isViewOnly ? 'View Permissions' : 'Assign Permission'}</h1>
       </div>
 
       <form onSubmit={handleSubmit} className="detail-form">

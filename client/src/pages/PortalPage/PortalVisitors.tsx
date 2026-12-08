@@ -8,8 +8,19 @@ import { useGetPortalDashboardQuery } from '../../store/api/portalApi';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../components/DialogProvider';
 import {
-  UserPlus, QrCode, Clock, CheckCircle2, XCircle, AlertTriangle,
-  Copy, X, Filter, ChevronLeft, ChevronRight, Car,
+  Plus,
+  UserPlus,
+  QrCode,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Copy,
+  X,
+  Filter,
+  ChevronLeft,
+  ChevronRight,
+  Car,
 } from 'lucide-react';
 
 const STATUS_CFG: Record<string, { icon: any; color: string; label: string }> = {
@@ -96,9 +107,7 @@ export default function PortalVisitors() {
           <h1>Visitors</h1>
           <p className="text-muted">Pre-register visitors and manage QR passes</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>
-          <UserPlus size={16} /> Register Visitor
-        </button>
+        <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}><Plus size={14} /> New</button>
       </div>
 
       {/* Register Form */}
@@ -236,7 +245,7 @@ export default function PortalVisitors() {
 
       {/* QR Modal */}
       {qrModal && (
-        <div className="modal-backdrop">
+        <div className="modal-overlay">
           <div className="modal-content portal-qr-modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Visitor QR Pass</h3>

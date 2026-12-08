@@ -716,17 +716,13 @@ export default function CronJobsPage() {
                 className="cron-btn primary cron-btn-save"
                 onClick={handleSaveEdit}
                 disabled={isUpdating}
-              >
-                {isUpdating ? (
-                  <>
-                    <RefreshCw size={14} className="animate-spin" /> Saving Changes...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 size={14} /> Save Schedule
-                  </>
-                )}
-              </button>
+              >{isUpdating ? (
+ <>
+ <RefreshCw size={14} className="animate-spin" /> Saving Changes...
+ </>
+ ) : (
+ 'Save Schedule'
+ )}</button>
             </div>
           </div>
         </div>

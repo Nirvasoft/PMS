@@ -11,9 +11,19 @@ import {
 } from '../../../store/api/inventoryApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import {
-  Package, Plus, Search, AlertTriangle, Filter,
-  Warehouse, TrendingDown, DollarSign, BarChart3, Edit3, XCircle,
-  ChevronLeft, ChevronRight,
+  Plus,
+  Package,
+  Search,
+  AlertTriangle,
+  Filter,
+  Warehouse,
+  TrendingDown,
+  DollarSign,
+  BarChart3,
+  Edit3,
+  XCircle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -153,14 +163,10 @@ export default function ItemCatalogPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="inventory-stores.write">
-            <button className="btn btn-secondary btn-sm" onClick={() => { setStoreErrors({}); setShowStoreModal(true); }}>
-              <Warehouse size={14} /> Add Store
-            </button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setStoreErrors({}); setShowStoreModal(true); }}><Plus size={14} /> New Store</button>
           </PermissionGuard>
           <PermissionGuard permission="inventory-items.write">
-            <button className="btn btn-primary btn-sm" onClick={openCreate}>
-              <Plus size={14} /> Add Item
-            </button>
+            <button className="btn btn-primary btn-sm" onClick={openCreate}><Plus size={14} /> New Item</button>
           </PermissionGuard>
         </div>
       </div>

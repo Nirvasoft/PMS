@@ -5,8 +5,17 @@ import { useGetHkZonesQuery, useCreateHkZoneMutation } from '../../../store/api/
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  MapPin, Plus, Loader2, XCircle, Building2,
-  Search, Filter, Layers, Ruler, StickyNote, Map,
+  Plus,
+  MapPin,
+  Loader2,
+  XCircle,
+  Building2,
+  Search,
+  Filter,
+  Layers,
+  Ruler,
+  StickyNote,
+  Map,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -101,9 +110,7 @@ export default function ZoneManagementPage() {
           </div>
         </div>
         <PermissionGuard permission="housekeeping-zones.write">
-          <button className="btn btn-primary btn-sm" onClick={() => { setFormErrors({}); setShowCreate(true); }}>
-            <Plus size={14} /> New Zone
-          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => { setFormErrors({}); setShowCreate(true); }}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -305,9 +312,7 @@ export default function ZoneManagementPage() {
               </div>
               <div className="maint-modal-footer">
                 <button type="button" className="btn btn-ghost" onClick={() => setShowCreate(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={creating} style={{ borderRadius: 10 }}>
-                  {creating ? <Loader2 size={14} className="spin" /> : <Plus size={14} />} Create Zone
-                </button>
+                <button type="submit" className="btn btn-primary" disabled={creating} style={{ borderRadius: 10 }}>{creating && <Loader2 size={14} className="spin" />} Create Zone</button>
               </div>
             </form>
           </div>

@@ -146,9 +146,7 @@ function AnnouncementsTab() {
             className="btn btn-primary"
             onClick={() => { setForm((f) => ({ ...f, propertyId: activeProperty })); setSubmitted(false); setShowForm(true); }}
             id="create-announcement-btn"
-          >
-            <Plus size={14} /> New Announcement
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -166,7 +164,7 @@ function AnnouncementsTab() {
                   value={form.propertyId}
                   disabled={propertyLocked}
                   onChange={(e) => setForm({ ...form, propertyId: e.target.value })}
-                  className={`form-select ${submitted && !form.propertyId ? 'maint-input-error' : ''}`}
+                  className={`form-select ${submitted && !form.propertyId ? 'input-error' : ''}`}
                 >
                   {propertyLocked ? (
                     <option value={form.propertyId}>{lockedPropertyName || 'Loading…'}</option>
@@ -177,16 +175,16 @@ function AnnouncementsTab() {
                     </>
                   )}
                 </select>
-                {submitted && !form.propertyId && <span className="maint-error-text">Property is required</span>}
+                {submitted && !form.propertyId && <span className="field-error-text">Property is required</span>}
               </div>
               <div className="form-group">
                 <label>Title *</label>
                 <input
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  className={submitted && !form.title.trim() ? 'maint-input-error' : ''}
+                  className={submitted && !form.title.trim() ? 'input-error' : ''}
                 />
-                {submitted && !form.title.trim() && <span className="maint-error-text">Title is required</span>}
+                {submitted && !form.title.trim() && <span className="field-error-text">Title is required</span>}
               </div>
               <div className="form-group">
                 <label>Category</label>
@@ -208,9 +206,9 @@ function AnnouncementsTab() {
                 onChange={(e) => setForm({ ...form, content: e.target.value })}
                 rows={4}
                 style={{ width: '100%' }}
-                className={submitted && !form.content.trim() ? 'maint-input-error' : ''}
+                className={submitted && !form.content.trim() ? 'input-error' : ''}
               />
-              {submitted && !form.content.trim() && <span className="maint-error-text">Content is required</span>}
+              {submitted && !form.content.trim() && <span className="field-error-text">Content is required</span>}
             </div>
             <div style={{ display: 'flex', gap: 16, marginTop: 12 }}>
               <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
@@ -370,9 +368,7 @@ function PollsTab() {
             className="btn btn-primary"
             onClick={() => { setForm((f) => ({ ...f, propertyId: activeProperty })); setSubmitted(false); setShowForm(true); }}
             id="create-poll-btn"
-          >
-            <Plus size={14} /> New Poll
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -390,7 +386,7 @@ function PollsTab() {
                   value={form.propertyId}
                   disabled={propertyLocked}
                   onChange={(e) => setForm({ ...form, propertyId: e.target.value })}
-                  className={`form-select ${submitted && !form.propertyId ? 'maint-input-error' : ''}`}
+                  className={`form-select ${submitted && !form.propertyId ? 'input-error' : ''}`}
                 >
                   {propertyLocked ? (
                     <option value={form.propertyId}>{lockedPropertyName || 'Loading…'}</option>
@@ -401,16 +397,16 @@ function PollsTab() {
                     </>
                   )}
                 </select>
-                {submitted && !form.propertyId && <span className="maint-error-text">Property is required</span>}
+                {submitted && !form.propertyId && <span className="field-error-text">Property is required</span>}
               </div>
               <div className="form-group">
                 <label>Title *</label>
                 <input
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  className={submitted && !form.title.trim() ? 'maint-input-error' : ''}
+                  className={submitted && !form.title.trim() ? 'input-error' : ''}
                 />
-                {submitted && !form.title.trim() && <span className="maint-error-text">Title is required</span>}
+                {submitted && !form.title.trim() && <span className="field-error-text">Title is required</span>}
               </div>
               <div className="form-group">
                 <label>Start Date *</label>
@@ -418,9 +414,9 @@ function PollsTab() {
                   type="datetime-local"
                   value={form.startAt}
                   onChange={(e) => setForm({ ...form, startAt: e.target.value })}
-                  className={submitted && !form.startAt ? 'maint-input-error' : ''}
+                  className={submitted && !form.startAt ? 'input-error' : ''}
                 />
-                {submitted && !form.startAt && <span className="maint-error-text">Start date is required</span>}
+                {submitted && !form.startAt && <span className="field-error-text">Start date is required</span>}
               </div>
               <div className="form-group">
                 <label>End Date *</label>
@@ -428,9 +424,9 @@ function PollsTab() {
                   type="datetime-local"
                   value={form.endAt}
                   onChange={(e) => setForm({ ...form, endAt: e.target.value })}
-                  className={submitted && !form.endAt ? 'maint-input-error' : ''}
+                  className={submitted && !form.endAt ? 'input-error' : ''}
                 />
-                {submitted && !form.endAt && <span className="maint-error-text">End date is required</span>}
+                {submitted && !form.endAt && <span className="field-error-text">End date is required</span>}
               </div>
             </div>
             <div className="form-group" style={{ marginTop: 12 }}>
@@ -442,7 +438,7 @@ function PollsTab() {
               {form.options.map((opt, i) => (
                 <div key={opt.id} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
                   <input
-                    className={`input-full ${submitted && form.options.filter(o => o.text.trim()).length < 2 && !opt.text.trim() ? 'maint-input-error' : ''}`}
+                    className={`input-full ${submitted && form.options.filter(o => o.text.trim()).length < 2 && !opt.text.trim() ? 'input-error' : ''}`}
                     value={opt.text}
                     onChange={(e) => {
                       const opts = [...form.options];
@@ -460,7 +456,7 @@ function PollsTab() {
                 </div>
               ))}
               {submitted && form.options.filter(o => o.text.trim()).length < 2 && (
-                <span className="maint-error-text" style={{ display: 'block', marginBottom: 8 }}>At least 2 options are required</span>
+                <span className="field-error-text" style={{ display: 'block', marginBottom: 8 }}>At least 2 options are required</span>
               )}
               <button type="button" className="btn btn-sm" onClick={addOption}><Plus size={12} /> Add Option</button>
             </div>
@@ -475,9 +471,7 @@ function PollsTab() {
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'flex-end' }}>
               <button type="button" className="btn" onClick={() => { setShowForm(false); setSubmitted(false); }}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={creating}>
-                {creating ? <><Loader2 size={14} className="spin" /> Creating...</> : <><BarChart3 size={14} /> Create Poll</>}
-              </button>
+              <button type="submit" className="btn btn-primary" disabled={creating}>{creating ? <><Loader2 size={14} className="spin" /> Creating...</> : 'Create Poll'}</button>
             </div>
           </form>
         </div>
@@ -612,10 +606,10 @@ function ComplaintsTab() {
             rows={3}
             placeholder="Enter your response to the complainant..."
             style={{ width: '100%', marginBottom: 4 }}
-            className={respondSubmitted && !responseText.trim() ? 'maint-input-error' : ''}
+            className={respondSubmitted && !responseText.trim() ? 'input-error' : ''}
           />
           {respondSubmitted && !responseText.trim() && (
-            <span className="maint-error-text" style={{ display: 'block', marginBottom: 8 }}>Response is required</span>
+            <span className="field-error-text" style={{ display: 'block', marginBottom: 8 }}>Response is required</span>
           )}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8 }}>
             <button className="btn" onClick={() => { setRespondingId(null); setResponseText(''); setRespondSubmitted(false); }}>Cancel</button>

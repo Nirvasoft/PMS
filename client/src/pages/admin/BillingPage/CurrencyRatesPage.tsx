@@ -9,7 +9,7 @@ import {
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 
-import { Coins, Plus, X, Trash2, Search, ChevronLeft, ChevronRight, List, Save, History } from 'lucide-react';
+import { Plus, Coins, X, Trash2, Search, ChevronLeft, ChevronRight, List, History } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -321,9 +321,7 @@ export default function CurrencyRatesPage() {
                 <History size={14} /> History
               </button>
               <PermissionGuard permission="currency-rate.create">
-                <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Plus size={14} /> New
-                </button>
+                <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
               </PermissionGuard>
             </div>
           ) : viewMode === 'history' ? (
@@ -332,9 +330,7 @@ export default function CurrencyRatesPage() {
                 <List size={14} /> List
               </button>
               <PermissionGuard permission="currency-rate.create">
-                <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Plus size={14} /> New
-                </button>
+                <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
               </PermissionGuard>
             </div>
           ) : (
@@ -346,13 +342,9 @@ export default function CurrencyRatesPage() {
                 <History size={14} /> History
               </button>
               <PermissionGuard permission="currency-rate.create">
-                <button type="button" className="btn btn-secondary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Plus size={14} /> New
-                </button>
+                <button type="button" className="btn btn-secondary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
               </PermissionGuard>
-              <button type="submit" form="currency-rate-form" className="btn btn-primary" disabled={creating || updating} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Save size={14} /> {creating || updating ? 'Saving…' : 'Save'}
-              </button>
+              <button type="submit" form="currency-rate-form" className="btn btn-primary" disabled={creating || updating} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{creating || updating ? 'Saving…' : 'Save'}</button>
             </div>
           )}
         </div>

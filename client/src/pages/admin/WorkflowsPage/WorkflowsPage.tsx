@@ -13,8 +13,17 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import {
-  Settings, Layers, RefreshCw, Plus, Palette, Eye, Pencil,
-  Rocket, Play, ArchiveX, Trash2,
+  Plus,
+  Settings,
+  Layers,
+  RefreshCw,
+  Palette,
+  Eye,
+  Pencil,
+  Rocket,
+  Play,
+  ArchiveX,
+  Trash2,
 } from 'lucide-react';
 
 type Tab = 'definitions' | 'instances';
@@ -72,9 +81,7 @@ function DefinitionsTab() {
         <span className="users-count-badge">{defs.length} workflow{defs.length !== 1 ? 's' : ''}</span>
         <div style={{ marginLeft: 'auto' }}>
           <PermissionGuard permission="workflows-engine.write">
-            <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
-              <Plus size={16} /> New Workflow
-            </button>
+            <button className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Landmark } from 'lucide-react';
+import { Plus, Landmark } from 'lucide-react';
 import { useGetBankAccountsQuery, useCreateBankAccountMutation } from '../../../store/api/bankingApi';
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
@@ -67,9 +67,7 @@ export default function BankAccountsPage() {
           <button
             className="btn-primary"
             onClick={() => setShowCreate(true)}
-          >
-            + Add Bank Account
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 

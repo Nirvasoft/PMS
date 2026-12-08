@@ -4,7 +4,7 @@ import {
   useGetLeadStatsQuery, useGetLeadsQuery,
   type LeadListItem,
 } from '../../../store/api/crmApi';
-import { Target, Plus, Search, X, Filter, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Target, Search, X, Filter, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
@@ -90,9 +90,7 @@ export default function LeadPipelinePage() {
           </div>
         </div>
         <PermissionGuard permission="crm-leads.write">
-          <button className="btn-primary" onClick={() => navigate('/admin/crm/leads/new')}>
-            <Plus size={15} /> New Lead
-          </button>
+          <button className="btn-primary" onClick={() => navigate('/admin/crm/leads/new')}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 

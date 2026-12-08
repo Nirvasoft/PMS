@@ -1100,7 +1100,7 @@
   flex: 1; min-width: 0;
   border: none !important;
   background: transparent !important;
-  padding: 8px 11px 8px 4px;
+  padding: 8px 11px 8px 4px !important;
   width: 100% !important;
   box-sizing: border-box;
 }

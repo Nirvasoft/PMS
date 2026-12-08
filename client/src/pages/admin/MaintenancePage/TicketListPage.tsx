@@ -141,10 +141,7 @@ export default function TicketListPage() {
             </button>
           </div>
           <PermissionGuard permission="maintenance-tickets.write">
-            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-              <Plus size={16} />
-              <span>Create Ticket</span>
-            </button>
+            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -629,10 +626,8 @@ function CreateTicketModal({ categories, properties, initialPropertyId, onClose 
           </div>
           <div className="maint-modal-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={isLoading}>
-              {isLoading ? <Loader2 size={16} className="spin" /> : <Plus size={16} />}
-              Create Ticket{pendingPhotos.length > 0 ? ` + ${pendingPhotos.length} photo${pendingPhotos.length > 1 ? 's' : ''}` : ''}
-            </button>
+            <button type="submit" className="btn btn-primary" disabled={isLoading}>{isLoading && <Loader2 size={16} className="spin" />}
+ Create Ticket{pendingPhotos.length > 0 ? ` + ${pendingPhotos.length} photo${pendingPhotos.length > 1 ? 's' : ''}` : ''}</button>
           </div>
         </form>
       </div>

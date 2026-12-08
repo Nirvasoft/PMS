@@ -1,7 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState, useEffect } from 'react';
 import { useGetPositionsQuery, useCreatePositionMutation, useDeletePositionMutation, useGetDepartmentTreeQuery } from '../../../store/api/usersApi';
-import { Briefcase, Trash2, Plus, ChevronLeft, ChevronRight, Search, Filter, X } from 'lucide-react';
+import { Plus, Briefcase, Trash2, ChevronLeft, ChevronRight, Search, Filter, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -158,9 +158,7 @@ export default function PositionsPage() {
           </div>
           <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <PermissionGuard permission="positions.create">
-              <button className="btn btn-primary" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Plus size={16} /> New Position
-              </button>
+              <button className="btn btn-primary" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
             </PermissionGuard>
           </div>
         </div>

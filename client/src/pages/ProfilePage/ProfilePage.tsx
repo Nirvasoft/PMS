@@ -4,7 +4,7 @@ import { useGetMeQuery } from '../../store/api/authApi';
 import { useGetUserQuery, useUpdateUserMutation } from '../../store/api/usersApi';
 import { useAppSelector } from '../../store';
 import toast from 'react-hot-toast';
-import { User, Mail, Phone, Building2, MapPin, Clock, Loader2, Save, Camera, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { User, Mail, Phone, Building2, MapPin, Clock, Loader2, Camera, ShieldCheck, ShieldAlert } from 'lucide-react';
 
 export default function ProfilePage() {
   const { user, accessToken } = useAppSelector((s) => s.auth);
@@ -215,20 +215,20 @@ export default function ProfilePage() {
             <div className="form-group">
               <label><User size={14} /> First Name *</label>
               <input
-                className={`input-full${submitted && !form.firstName.trim() ? ' maint-input-error' : ''}`}
+                className={`input-full${submitted && !form.firstName.trim() ? ' input-error' : ''}`}
                 value={form.firstName}
                 onChange={(e) => setForm({ ...form, firstName: e.target.value })}
               />
-              {submitted && !form.firstName.trim() && <span className="maint-error-text">First name is required</span>}
+              {submitted && !form.firstName.trim() && <span className="field-error-text">First name is required</span>}
             </div>
             <div className="form-group">
               <label><User size={14} /> Last Name *</label>
               <input
-                className={`input-full${submitted && !form.lastName.trim() ? ' maint-input-error' : ''}`}
+                className={`input-full${submitted && !form.lastName.trim() ? ' input-error' : ''}`}
                 value={form.lastName}
                 onChange={(e) => setForm({ ...form, lastName: e.target.value })}
               />
-              {submitted && !form.lastName.trim() && <span className="maint-error-text">Last name is required</span>}
+              {submitted && !form.lastName.trim() && <span className="field-error-text">Last name is required</span>}
             </div>
           </div>
 
@@ -261,9 +261,7 @@ export default function ProfilePage() {
               style={{ opacity: 0.6 }} />
           </div>
 
-          <button type="submit" className="btn btn-primary" disabled={saving} style={{ marginTop: 16 }}>
-            {saving ? <><Loader2 size={16} className="spin" /> Saving...</> : <><Save size={16} /> Save Changes</>}
-          </button>
+          <button type="submit" className="btn btn-primary" disabled={saving} style={{ marginTop: 16 }}>{saving ? <><Loader2 size={16} className="spin" /> Saving...</> : 'Save Changes'}</button>
         </form>
       </div>
     </div>

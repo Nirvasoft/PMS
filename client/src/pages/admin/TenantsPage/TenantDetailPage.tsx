@@ -14,10 +14,30 @@ import {
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import {
-  List, User, Building2, Shield, ShieldOff, Phone, Mail,
-  Plus, Trash2, Pin, PinOff, CheckCircle, XCircle, Clock,
-  AlertCircle, FileText, Edit2, X, Save,
-  FolderOpen, Upload, Download, Camera, Pencil, CalendarClock,
+  List,
+  User,
+  Building2,
+  Shield,
+  ShieldOff,
+  Phone,
+  Mail,
+  Plus,
+  Trash2,
+  Pin,
+  PinOff,
+  CheckCircle,
+  XCircle,
+  Clock,
+  AlertCircle,
+  FileText,
+  Edit2,
+  X,
+  FolderOpen,
+  Upload,
+  Download,
+  Camera,
+  Pencil,
+  CalendarClock,
 } from 'lucide-react';
 import { useGetDocumentsQuery, useUploadDocumentMutation, useDeleteDocumentMutation, type DocumentItem } from '../../../store/api/documentsApi';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -347,8 +367,8 @@ function ProfileTab({ tenant, tenantId }: { tenant: any; tenantId: string }) {
           <div className="card-header-row">
             <h4>{tenant.tenantType === 'individual' ? 'Personal Info' : 'Company Info'}</h4>
             <div className="edit-actions">
-              <button className="btn-ghost-sm" onClick={() => setEditing(false)}><X size={13} /> Cancel</button>
-              <button className="btn-primary-sm" onClick={handleSave} disabled={saving}><Save size={13} /> {saving ? 'Saving…' : 'Save'}</button>
+              <button className="btn-ghost-sm" onClick={() => setEditing(false)}>Cancel</button>
+              <button className="btn-primary-sm" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
             </div>
           </div>
 
@@ -686,8 +706,8 @@ function EmergencyContactsSection({ tenantId }: { tenantId: string }) {
           </div>
           <div className="form-actions-sm">
             <label><input type="checkbox" checked={form.isPrimary} onChange={(e) => setForm({ ...form, isPrimary: e.target.checked })} /> Primary</label>
-            <button className="btn-primary-sm" onClick={handleAdd}>Save</button>
             <button className="btn-ghost-sm" onClick={() => setShowForm(false)}>Cancel</button>
+            <button className="btn-primary-sm" onClick={handleAdd}>Save</button>
           </div>
         </div>
       )}
@@ -709,8 +729,8 @@ function EmergencyContactsSection({ tenantId }: { tenantId: string }) {
                 </div>
                 <div className="form-actions-sm">
                   <label><input type="checkbox" checked={editForm.isPrimary} onChange={(e) => setEditForm({ ...editForm, isPrimary: e.target.checked })} /> Primary</label>
-                  <button className="btn-primary-sm" onClick={handleEditSave}><Save size={11} /> Save</button>
                   <button className="btn-ghost-sm" onClick={() => setEditingId(null)}>Cancel</button>
+                  <button className="btn-primary-sm" onClick={handleEditSave}>Save</button>
                 </div>
               </div>
             ) : (

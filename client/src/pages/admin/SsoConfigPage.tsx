@@ -7,8 +7,18 @@ import {
 } from '../../store/api/authApi';
 import type { SsoConfigSummary } from '../../store/api/authApi';
 import {
-  Shield, Plus, Pencil, Trash2, ToggleLeft, ToggleRight,
-  Loader2, AlertTriangle, Globe, Key, X, CheckCircle,
+  Plus,
+  Shield,
+  Pencil,
+  Trash2,
+  ToggleLeft,
+  ToggleRight,
+  Loader2,
+  AlertTriangle,
+  Globe,
+  Key,
+  X,
+  CheckCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../components/DialogProvider';
@@ -109,9 +119,7 @@ export default function SsoConfigPage() {
           <p className="text-muted">Manage Single Sign-On providers for your organization</p>
         </div>
         <PermissionGuard permission="company.manage">
-          <button className="btn btn-primary" onClick={handleNew}>
-            <Plus size={16} /> Add Provider
-          </button>
+          <button className="btn btn-primary" onClick={handleNew}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -121,9 +129,7 @@ export default function SsoConfigPage() {
           <h3>No SSO Providers Configured</h3>
           <p className="text-muted">Add an OIDC provider like Azure AD, Google, or Okta to enable SSO for your users.</p>
           <PermissionGuard permission="company.manage">
-            <button className="btn btn-primary" onClick={handleNew} style={{ marginTop: 16 }}>
-              <Plus size={16} /> Add First Provider
-            </button>
+            <button className="btn btn-primary" onClick={handleNew} style={{ marginTop: 16 }}>Create</button>
           </PermissionGuard>
         </div>
       ) : (
@@ -246,7 +252,7 @@ function SsoConfigModal({
 
   if (editId && loadingExisting) {
     return (
-      <div className="modal-backdrop">
+      <div className="modal-overlay">
         <div className="modal-content" onClick={(e) => e.stopPropagation()}>
           <TableSkeleton columns={5} rows={5} />
         </div>
@@ -255,7 +261,7 @@ function SsoConfigModal({
   }
 
   return (
-    <div className="modal-backdrop">
+    <div className="modal-overlay">
       <div className="modal-content modal-lg" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 680 }}>
         <div className="modal-header">
           <h2><Key size={20} /> {editId ? 'Edit' : 'Add'} SSO Provider</h2>

@@ -8,9 +8,25 @@ import {
   useGetEntityMapQuery, useDeleteEntityMapMutation,
 } from '../../store/api/integrationsApi';
 import {
-  Plug, Plus, RefreshCw, Zap, Trash2, Activity,
-  CheckCircle2, AlertCircle, Clock, ChevronDown, ChevronUp,
-  Edit, Map, Database, Loader2, Search, Eye, EyeOff, Lock,
+  Plus,
+  Plug,
+  RefreshCw,
+  Zap,
+  Trash2,
+  Activity,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  Edit,
+  Map,
+  Database,
+  Loader2,
+  Search,
+  Eye,
+  EyeOff,
+  Lock,
 } from 'lucide-react';
 import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
@@ -288,9 +304,7 @@ export default function IntegrationsPage() {
           </div>
         </div>
         <PermissionGuard permission="developer-integrations.write">
-          <button className="btn btn-primary" onClick={() => { setShowCreate(true); setCreateSubmitted(false); }}>
-            <Plus size={16} /> Add Integration
-          </button>
+          <button className="btn btn-primary" onClick={() => { setShowCreate(true); setCreateSubmitted(false); }}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -556,9 +570,7 @@ export default function IntegrationsPage() {
             </div>
             <div className="mall-modal-footer">
               <button className="btn btn-ghost" onClick={() => { setShowCreate(false); setCreateSubmitted(false); }}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleCreate} disabled={isCreating}>
-                <Plus size={14} /> {isCreating ? 'Creating...' : 'Create'}
-              </button>
+              <button className="btn btn-primary" onClick={handleCreate} disabled={isCreating}>{isCreating ? 'Creating...' : 'Create'}</button>
             </div>
           </div>
         </div>
@@ -874,10 +886,8 @@ export default function IntegrationsPage() {
                 onClick={handleEdit}
                 disabled={isUpdating}
                 style={{ opacity: isUpdating ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                {isUpdating ? <RefreshCw size={14} className="spin" /> : <Edit size={14} />}
-                {isUpdating ? 'Saving...' : 'Save Changes'}
-              </button>
+              >{isUpdating && <RefreshCw size={14} className="spin" />}
+ {isUpdating ? 'Saving...' : 'Save Changes'}</button>
             </div>
           </div>
         </div>

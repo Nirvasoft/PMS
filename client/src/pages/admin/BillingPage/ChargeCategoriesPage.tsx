@@ -6,7 +6,7 @@ import {
   type ChargeCategory,
 } from '../../../store/api/billingApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { Tag, Plus, X, Pencil, Trash2, Check, Lock, Search, RotateCcw, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
+import { Plus, Tag, X, Pencil, Trash2, Check, Lock, Search, RotateCcw, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -139,9 +139,7 @@ export default function ChargeCategoriesPage() {
             </p>
           </div>
           <PermissionGuard permission="charge-category.create">
-            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={14} /> New Charge Category
-            </button>
+            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

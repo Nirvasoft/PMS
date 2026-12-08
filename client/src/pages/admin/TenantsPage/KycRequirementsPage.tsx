@@ -7,7 +7,16 @@ import {
   type KycRequirement,
 } from '../../../store/api/tenantsApi';
 import {
-  List, Shield, Plus, Trash2, FileCheck, Users2, Building2, Search, Filter, X,
+  Plus,
+  List,
+  Shield,
+  Trash2,
+  FileCheck,
+  Users2,
+  Building2,
+  Search,
+  Filter,
+  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -178,9 +187,7 @@ export default function KycRequirementsPage() {
               type="button"
               className="kyc-btn-primary"
               onClick={() => { setShowForm(!showForm); setAttempted(false); }}
-            >
-              <Plus size={15} /> Add Requirement
-            </button>
+            ><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -324,15 +331,15 @@ export default function KycRequirementsPage() {
             </div>
           </div>
           <div className="kyc-req-form-actions">
-            <button type="button" className="kyc-btn-primary" onClick={handleCreate} disabled={creating}>
-              {creating ? 'Creating…' : 'Create Requirement'}
-            </button>
             <button
               type="button"
               className="kyc-btn-secondary"
               onClick={() => { setShowForm(false); setAttempted(false); }}
             >
               Cancel
+            </button>
+            <button type="button" className="kyc-btn-primary" onClick={handleCreate} disabled={creating}>
+              {creating ? 'Creating…' : 'Create Requirement'}
             </button>
           </div>
         </div>

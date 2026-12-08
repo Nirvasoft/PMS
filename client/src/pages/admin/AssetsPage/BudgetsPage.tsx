@@ -1,6 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { PieChart } from 'lucide-react';
+import { Plus, PieChart } from 'lucide-react';
 import {
   useGetBudgetsQuery, useCreateBudgetMutation, useUpdateBudgetMutation,
   useDeleteBudgetMutation, useApproveBudgetMutation, useGetBudgetVarianceQuery,
@@ -43,9 +43,7 @@ export default function BudgetsPage() {
             <button
               className="btn-primary"
               onClick={() => setShowCreate(true)}
-            >
-              + New Budget
-            </button>
+            ><Plus size={14} /> New</button>
           </PermissionGuard>
         )}
       </div>

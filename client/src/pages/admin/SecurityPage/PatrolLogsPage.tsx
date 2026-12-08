@@ -7,9 +7,20 @@ import {
 } from '../../../store/api/securityApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import {
-  MapPin, Plus, Clock, CheckCircle2, XCircle, QrCode,
-  Shield, Copy, Navigation, TrendingUp, Users, Radio,
-  ChevronLeft, ChevronRight,
+  Plus,
+  MapPin,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  QrCode,
+  Shield,
+  Copy,
+  Navigation,
+  TrendingUp,
+  Users,
+  Radio,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -75,9 +86,7 @@ export default function PatrolLogsPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="security-patrol.write">
-            <button className="btn btn-primary btn-sm" onClick={() => { setFormErrors({}); setShowModal(true); }}>
-              <Plus size={14} /> Add Checkpoint
-            </button>
+            <button className="btn btn-primary btn-sm" onClick={() => { setFormErrors({}); setShowModal(true); }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

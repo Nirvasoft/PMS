@@ -5,7 +5,11 @@ import {
   type LeaseClause,
 } from '../../../store/api/leasesApi';
 import {
-  BookOpen, List, Plus, Trash2, Star,
+  Plus,
+  BookOpen,
+  List,
+  Trash2,
+  Star,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -77,9 +81,7 @@ export default function LeaseClausesPage() {
             <List size={14} /> List
           </button>
           <PermissionGuard permission="leases.update">
-            <button className="btn-primary" onClick={() => { setShowForm(!showForm); setAttempted(false); }}>
-              <Plus size={14} /> New Clause
-            </button>
+            <button className="btn-primary" onClick={() => { setShowForm(!showForm); setAttempted(false); }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -135,10 +137,10 @@ export default function LeaseClausesPage() {
             </div>
           </div>
           <div className="lc-form-actions">
+            <button className="btn-ghost" onClick={() => { setShowForm(false); setAttempted(false); }}>Cancel</button>
             <button className="btn-primary" onClick={handleCreate} disabled={creating}>
               {creating ? 'Creating…' : 'Create Clause'}
             </button>
-            <button className="btn-ghost" onClick={() => { setShowForm(false); setAttempted(false); }}>Cancel</button>
           </div>
         </div>
       )}

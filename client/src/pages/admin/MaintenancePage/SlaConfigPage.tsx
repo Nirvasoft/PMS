@@ -8,7 +8,13 @@ import {
 import type { SlaConfigItem } from '../../../store/api/maintenanceApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import {
-  Shield, Plus, Loader2, XCircle, Clock, Pencil, Trash2,
+  Plus,
+  Shield,
+  Loader2,
+  XCircle,
+  Clock,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -68,9 +74,7 @@ export default function SlaConfigPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="maintenance-sla.write">
-            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-              <Plus size={16} /> Add SLA Config
-            </button>
+            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -108,9 +112,7 @@ export default function SlaConfigPage() {
           <p>No custom SLA configurations yet</p>
           <p style={{ fontSize: '12px', marginTop: '4px' }}>System defaults are active for all priorities</p>
           <PermissionGuard permission="maintenance-sla.write">
-            <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={() => setShowCreateModal(true)}>
-              <Plus size={16} /> Create First Config
-            </button>
+            <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={() => setShowCreateModal(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       ) : (

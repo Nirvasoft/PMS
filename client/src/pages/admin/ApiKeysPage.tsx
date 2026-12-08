@@ -6,7 +6,12 @@ import {
   useCreateApiKeyMutation, useDeleteApiKeyMutation, useRevokeApiKeyMutation,
 } from '../../store/api/integrationsApi';
 import {
-  Key, Plus, Trash2, Copy, ShieldOff, Loader2,
+  Plus,
+  Key,
+  Trash2,
+  Copy,
+  ShieldOff,
+  Loader2,
 } from 'lucide-react';
 import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
@@ -79,9 +84,7 @@ export default function ApiKeysPage() {
           </div>
         </div>
         <PermissionGuard permission="developer-api-keys.write">
-          <button className="btn btn-primary" onClick={() => { setShowCreate(true); setCreateSubmitted(false); }}>
-            <Plus size={16} /> Create API Key
-          </button>
+          <button className="btn btn-primary" onClick={() => { setShowCreate(true); setCreateSubmitted(false); }}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 

@@ -15,9 +15,20 @@ import { CATEGORIES as METER_CATEGORIES, METER_TYPES } from '../BillingPage/Mete
 import { ZONE_OPTIONS } from './zoneOptions';
 import { UNIT_LEVEL_OPTIONS, formatUnitLevel, formatCMethod } from './unitLevelOptions';
 import {
-  X, Zap, Droplets, Wind,
-  Activity, Thermometer, Plus, Trash2, Pencil, Check,
-  Upload, FileImage, ExternalLink, CalendarDays, AlertCircle,
+  X,
+  Zap,
+  Droplets,
+  Wind,
+  Activity,
+  Thermometer,
+  Plus,
+  Trash2,
+  Pencil,
+  Upload,
+  FileImage,
+  ExternalLink,
+  CalendarDays,
+  AlertCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -836,10 +847,8 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
               <div className="edit-toggle-bar">
                 {editing ? (
                   <>
-                    <button className="btn-save-edit" onClick={handleSave} disabled={saving}>
-                      <Check size={13} /> {saving ? 'Saving…' : 'Save'}
-                    </button>
                     <button className="btn-cancel-edit" onClick={cancelEditing}>Cancel</button>
+                    <button className="btn-save-edit" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
                   </>
                 ) : (
                   <PermissionGuard permission="unit.update">
@@ -1198,9 +1207,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
           {activeTab === 'meters' && (
             <div className="drawer-meters">
               <PermissionGuard permission="meter.create">
-                <button className="btn-add-meter" onClick={() => { setAddingMeter(!addingMeter); setMeterFormErrors({}); }}>
-                  <Plus size={13} /> Add Meter
-                </button>
+                <button className="btn-add-meter" onClick={() => { setAddingMeter(!addingMeter); setMeterFormErrors({}); }}><Plus size={14} /> New</button>
               </PermissionGuard>
 
               {addingMeter && (
@@ -1288,8 +1295,8 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                     </div>
                   )}
                   <div className="form-row">
-                    <button className="btn-primary-sm" onClick={handleAddMeter}>Save</button>
                     <button className="btn-ghost-sm" onClick={() => { setAddingMeter(false); setMeterFormErrors({}); }}>Cancel</button>
+                    <button className="btn-primary-sm" onClick={handleAddMeter}>Save</button>
                   </div>
                 </div>
               )}
@@ -1373,8 +1380,8 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                             </div>
                           )}
                           <div className="form-row">
-                            <button className="btn-primary-sm" onClick={handleMeterEditSave}><Check size={12} /> Save</button>
                             <button className="btn-ghost-sm" onClick={() => { setEditingMeterId(null); setMeterEditFormErrors({}); }}>Cancel</button>
+                            <button className="btn-primary-sm" onClick={handleMeterEditSave}>Save</button>
                           </div>
                         </div>
                       ) : readingMeterId === m.id ? (
@@ -1405,8 +1412,8 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                             {readingFormErrors.readingEndDate && <span className="field-warn">{readingFormErrors.readingEndDate}</span>}
                           </div>
                           <div className="form-row">
-                            <button className="btn-primary-sm" onClick={handleRecordReading}><Check size={12} /> Save</button>
                             <button className="btn-ghost-sm" onClick={() => { setReadingMeterId(null); setReadingFormErrors({}); }}>Cancel</button>
+                            <button className="btn-primary-sm" onClick={handleRecordReading}>Save</button>
                           </div>
                         </div>
                       ) : (
@@ -1533,9 +1540,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                     setChargeFormErrors({});
                     setChargeForm({ chargeTypeId: '', calculationType: 'fixed', rate: '', amount: '', startDate: '' });
                   }}
-                >
-                  <Plus size={13} /> Add Charge
-                </button>
+                ><Plus size={14} /> New</button>
               </PermissionGuard>
 
               {/* Add Charge form */}
@@ -1656,14 +1661,12 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                     </div>
                   )}
                   <div className="charge-inline-actions">
+                    <button className="btn-ghost-sm" onClick={() => { setAddingCharge(false); setChargeFormErrors({}); }}>Cancel</button>
                     <button
                       className="btn-primary-sm"
                       onClick={handleAddCharge}
                       disabled={savingCharge}
-                    >
-                      <Check size={12} /> {savingCharge ? 'Saving…' : 'Save'}
-                    </button>
-                    <button className="btn-ghost-sm" onClick={() => { setAddingCharge(false); setChargeFormErrors({}); }}>Cancel</button>
+                    >{savingCharge ? 'Saving…' : 'Save'}</button>
                   </div>
                 </div>
               )}
@@ -1765,14 +1768,12 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                           </div>
                         )}
                         <div className="charge-inline-actions">
+                          <button className="btn-ghost-sm" onClick={() => { setEditingChargeId(null); setChargeEditFormErrors({}); }}>Cancel</button>
                           <button
                             className="btn-primary-sm"
                             onClick={handleChargeEditSave}
                             disabled={savingChargeEdit}
-                          >
-                            <Check size={12} /> {savingChargeEdit ? 'Saving…' : 'Save'}
-                          </button>
-                          <button className="btn-ghost-sm" onClick={() => { setEditingChargeId(null); setChargeEditFormErrors({}); }}>Cancel</button>
+                          >{savingChargeEdit ? 'Saving…' : 'Save'}</button>
                         </div>
                       </div>
                     ) : (

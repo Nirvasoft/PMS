@@ -6,7 +6,7 @@ import {
   useCreateTemplateMutation, useUpdateTemplateMutation, useDeleteTemplateMutation,
   type NotificationLogItem, type NotificationTemplate,
 } from '../../../store/api/notificationsApi';
-import { FileText, RotateCw, Loader2, Mail, Bell, Smartphone, MessageSquare, Plus, Trash2, Save, X, Eye, Code, ChevronLeft, ChevronRight } from 'lucide-react';
+import { FileText, RotateCw, Loader2, Mail, Bell, Smartphone, MessageSquare, Plus, Trash2, Eye, Code, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
@@ -287,9 +287,7 @@ function TemplatesTab() {
         <div className="toolbar" style={{ marginBottom: 12 }}>
           <span className="text-secondary">{templates.length} template(s)</span>
           <PermissionGuard permission="notifications.manage">
-            <button className="btn btn-sm btn-primary" onClick={startCreate}>
-              <Plus size={14} /> New
-            </button>
+            <button className="btn btn-sm btn-primary" onClick={startCreate}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
         {templates.length === 0 && !isNew ? (
@@ -351,10 +349,8 @@ function TemplatesTab() {
                 <button className="btn btn-sm" onClick={() => setPreviewMode(!previewMode)}>
                   {previewMode ? <><Code size={14} /> Editor</> : <><Eye size={14} /> Preview</>}
                 </button>
-                <button className="btn btn-sm" onClick={cancelEdit}><X size={14} /> Cancel</button>
-                <button className="btn btn-sm btn-primary" disabled={saving} onClick={handleSave}>
-                  {saving ? <Loader2 size={14} className="spin" /> : <Save size={14} />} Save
-                </button>
+                <button className="btn btn-sm" onClick={cancelEdit}>Cancel</button>
+                <button className="btn btn-sm btn-primary" disabled={saving} onClick={handleSave}>{saving && <Loader2 size={14} className="spin" />} Save</button>
               </div>
             </div>
 
@@ -385,16 +381,16 @@ function TemplatesTab() {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div>
                     <label className="text-small text-muted">Code *</label>
-                    <input className={`input-full ${submitted && !form.code?.trim() ? 'maint-input-error' : ''}`} value={form.code || ''} placeholder="e.g. lease_approved"
+                    <input className={`input-full ${submitted && !form.code?.trim() ? 'input-error' : ''}`} value={form.code || ''} placeholder="e.g. lease_approved"
                       disabled={!isNew}
                       onChange={e => setForm({ ...form, code: e.target.value })} />
-                    {submitted && !form.code?.trim() && <span className="maint-error-text">Code is required</span>}
+                    {submitted && !form.code?.trim() && <span className="field-error-text">Code is required</span>}
                   </div>
                   <div>
                     <label className="text-small text-muted">Name *</label>
-                    <input className={`input-full ${submitted && !form.name?.trim() ? 'maint-input-error' : ''}`} value={form.name || ''} placeholder="e.g. Lease Approved"
+                    <input className={`input-full ${submitted && !form.name?.trim() ? 'input-error' : ''}`} value={form.name || ''} placeholder="e.g. Lease Approved"
                       onChange={e => setForm({ ...form, name: e.target.value })} />
-                    {submitted && !form.name?.trim() && <span className="maint-error-text">Name is required</span>}
+                    {submitted && !form.name?.trim() && <span className="field-error-text">Name is required</span>}
                   </div>
                 </div>
 
@@ -454,11 +450,11 @@ function TemplatesTab() {
                       </div>
                     )}
                   </div>
-                  <textarea className={`input-full ${submitted && !form.bodyText?.trim() ? 'maint-input-error' : ''}`} rows={6} value={form.bodyText || ''}
+                  <textarea className={`input-full ${submitted && !form.bodyText?.trim() ? 'input-error' : ''}`} rows={6} value={form.bodyText || ''}
                     placeholder="Dear {{tenantName}}, your lease for Unit {{unitCode}} has been approved."
                     style={{ fontFamily: 'monospace', fontSize: 13, resize: 'vertical' }}
                     onChange={e => setForm({ ...form, bodyText: e.target.value })} />
-                  {submitted && !form.bodyText?.trim() && <span className="maint-error-text">Body text is required</span>}
+                  {submitted && !form.bodyText?.trim() && <span className="field-error-text">Body text is required</span>}
                 </div>
 
                 <div>

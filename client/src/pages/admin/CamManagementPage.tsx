@@ -85,9 +85,7 @@ export default function CamManagementPage() {
           </select>
           {activeTab === 0 && (
             <PermissionGuard permission="mall-cam.write">
-              <button className="btn btn-primary btn-sm" onClick={() => { setCreateSubmitted(false); setShowCreate(true); }}>
-                <Plus size={14} style={{ marginRight: 4 }} />New Pool
-              </button>
+              <button className="btn btn-primary btn-sm" onClick={() => { setCreateSubmitted(false); setShowCreate(true); }}><Plus size={14} /> New</button>
             </PermissionGuard>
           )}
         </div>

@@ -1,6 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState } from 'react';
-import { GitBranch, Search, X, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, GitBranch, Search, X, Pencil, Trash2 } from 'lucide-react';
 import {
   useGetDepartmentCentersQuery,
   useCreateDepartmentCenterMutation,
@@ -81,9 +81,7 @@ export default function DepartmentCentersPage() {
               alignItems: 'center',
               gap: 6,
             }}
-          >
-            <Plus size={16} /> Add Department
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 

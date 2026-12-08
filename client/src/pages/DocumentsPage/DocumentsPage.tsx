@@ -112,9 +112,7 @@ export default function DocumentsPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="documents.write">
-            <button className="btn-secondary" onClick={() => setShowNewFolder(true)}>
-              <FolderPlus size={16} /> New Folder
-            </button>
+            <button className="btn-secondary" onClick={() => setShowNewFolder(true)}><Plus size={14} /> New Folder</button>
             <button className="btn-primary" onClick={() => setShowUpload(true)}>
               <Upload size={16} /> Upload Document
             </button>
@@ -993,9 +991,7 @@ function EditDocumentModal({ doc, onClose, onUpdated }: {
 
           <div className="modal-footer">
             <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn-primary" disabled={isLoading}>
-              <Save size={14} /> {isLoading ? 'Saving...' : 'Save Changes'}
-            </button>
+            <button type="submit" className="btn-primary" disabled={isLoading}>{isLoading ? 'Saving...' : 'Save Changes'}</button>
           </div>
         </form>
       </div>

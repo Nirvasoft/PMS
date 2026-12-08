@@ -7,8 +7,15 @@ import {
 import { useGetPropertiesQuery, useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Zap, Plus, X, Trash2, ToggleLeft, ToggleRight,
-  Loader2, ExternalLink, ArrowUpDown,
+  Plus,
+  Zap,
+  X,
+  Trash2,
+  ToggleLeft,
+  ToggleRight,
+  Loader2,
+  ExternalLink,
+  ArrowUpDown,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -138,9 +145,7 @@ export default function QuickActionsAdminPage() {
             className="btn btn-primary"
             onClick={() => { setForm((f) => ({ ...f, propertyId: propertyFilter })); setSubmitted(false); setShowForm(true); }}
             id="add-quick-action-btn"
-          >
-            <Plus size={14} /> Add Quick Action
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -159,7 +164,7 @@ export default function QuickActionsAdminPage() {
                   value={form.propertyId}
                   disabled={propertyLocked}
                   onChange={(e) => setForm({ ...form, propertyId: e.target.value })}
-                  className={`form-select ${submitted && !form.propertyId ? 'maint-input-error' : ''}`}
+                  className={`form-select ${submitted && !form.propertyId ? 'input-error' : ''}`}
                 >
                   {propertyLocked ? (
                     <option value={form.propertyId}>{lockedPropertyName || 'Loading…'}</option>
@@ -172,7 +177,7 @@ export default function QuickActionsAdminPage() {
                     </>
                   )}
                 </select>
-                {submitted && !form.propertyId && <span className="maint-error-text">Property is required</span>}
+                {submitted && !form.propertyId && <span className="field-error-text">Property is required</span>}
               </div>
               <div className="form-group">
                 <label>Label *</label>
@@ -180,9 +185,9 @@ export default function QuickActionsAdminPage() {
                   value={form.label}
                   onChange={(e) => setForm({ ...form, label: e.target.value })}
                   placeholder="e.g. Pay Invoice"
-                  className={submitted && !form.label.trim() ? 'maint-input-error' : ''}
+                  className={submitted && !form.label.trim() ? 'input-error' : ''}
                 />
-                {submitted && !form.label.trim() && <span className="maint-error-text">Label is required</span>}
+                {submitted && !form.label.trim() && <span className="field-error-text">Label is required</span>}
               </div>
               <div className="form-group">
                 <label>Icon</label>
@@ -241,9 +246,7 @@ export default function QuickActionsAdminPage() {
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'flex-end' }}>
               <button type="button" className="btn" onClick={() => { setShowForm(false); setSubmitted(false); }}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={creating}>
-                {creating ? <><Loader2 size={14} className="spin" /> Creating...</> : <><Zap size={14} /> Create</>}
-              </button>
+              <button type="submit" className="btn btn-primary" disabled={creating}>{creating ? <><Loader2 size={14} className="spin" /> Creating...</> : 'Create'}</button>
             </div>
           </form>
         </div>

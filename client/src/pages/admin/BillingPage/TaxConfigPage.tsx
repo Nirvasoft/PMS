@@ -2,7 +2,7 @@ import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { useState } from 'react';
 import { useGetTaxConfigsQuery, useCreateTaxConfigMutation, useGetChargeTypesQuery } from '../../../store/api/billingApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { Calculator, Plus, X, Tag, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Calculator, X, Tag, ChevronLeft, ChevronRight } from 'lucide-react';
 import { format } from 'date-fns';
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -92,9 +92,7 @@ export default function TaxConfigPage() {
             </p>
           </div>
           <PermissionGuard permission="billing-settings.write">
-            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={14} /> New Tax Config
-            </button>
+            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

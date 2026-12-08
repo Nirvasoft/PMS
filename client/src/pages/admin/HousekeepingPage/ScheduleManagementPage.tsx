@@ -110,9 +110,7 @@ export default function ScheduleManagementPage() {
           </div>
         </div>
         <PermissionGuard permission="housekeeping-schedules.write">
-          <button className="btn btn-primary btn-sm" onClick={() => { resetForm(); setShowCreate(true); }}>
-            <Plus size={14} /> New Schedule
-          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => { resetForm(); setShowCreate(true); }}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -367,9 +365,7 @@ export default function ScheduleManagementPage() {
               </div>
               <div className="maint-modal-footer">
                 <button type="button" className="btn btn-ghost" onClick={() => { setShowCreate(false); resetForm(); }}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={creating} style={{ borderRadius: 10 }}>
-                  {creating ? <Loader2 size={14} className="spin" /> : <Plus size={14} />} Create Schedule
-                </button>
+                <button type="submit" className="btn btn-primary" disabled={creating} style={{ borderRadius: 10 }}>{creating && <Loader2 size={14} className="spin" />} Create Schedule</button>
               </div>
             </form>
           </div>

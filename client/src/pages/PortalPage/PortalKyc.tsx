@@ -49,8 +49,10 @@ export default function PortalKyc() {
 
   return (
     <div className="page-content portal-page">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1><FileCheck size={24} /> KYC Verification</h1>
+      <div className="portal-page-header">
+        <div>
+          <h1><FileCheck size={24} /> KYC Verification</h1>
+        </div>
         <button className="btn btn-sm" onClick={() => refetch()} title="Refresh">
           <RefreshCw size={14} /> Refresh
         </button>
@@ -187,10 +189,8 @@ export default function PortalKyc() {
                         className="btn btn-primary btn-sm"
                         onClick={() => handleSubmit(doc.requirementId)}
                         disabled={submitting}
-                      >
-                        {submitting ? <Loader2 size={12} className="spin" /> : <CheckCircle2 size={12} />}
-                        {' '}Submit
-                      </button>
+                      >{submitting && <Loader2 size={12} className="spin" />}
+ {' '}Submit</button>
                       <button className="btn btn-sm" onClick={() => setUploadingFor(null)}>Cancel</button>
                     </div>
                   )}

@@ -15,7 +15,7 @@ import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
 import { useGetLeasesQuery } from '../../../store/api/leasesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
-import { ArrowLeft, Plus, Trash2, Receipt, ClipboardList, Building2, Send, Table2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, ClipboardList, Building2, Table2 } from 'lucide-react';
 import { InvoiceRecapModal } from './components/InvoiceRecapModal';
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -481,26 +481,19 @@ export default function CreateInvoicePage() {
 
   return (
     <div className="billing-page">
-      <button className="inv-back-btn" onClick={() => navigate('/admin/billing/invoices')}>
-        <ArrowLeft size={14} /> Back to Invoices
-      </button>
-
-      <div className="page-header" style={{ marginBottom: 28, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
-            <Receipt size={22} />
-          </div>
-          <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Create Invoice</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>Create a manual ad-hoc invoice for a tenant</p>
-          </div>
+      <div className="pms-form-header">
+        <button type="button" className="back-btn" onClick={() => navigate('/admin/billing/invoices')}>
+          <ArrowLeft size={16} /> Invoices
+        </button>
+        <div className="pms-form-header-title">
+          <h1>Create Invoice</h1>
+          <p>Create a manual ad-hoc invoice for a tenant</p>
         </div>
         {isAccountingIntegrationActive && (
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary pms-form-header-right"
             onClick={() => setShowRecapModal(true)}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
             <Table2 size={14} /> Recap
           </button>
@@ -824,10 +817,7 @@ export default function CreateInvoicePage() {
               </button>
             )}
             <PermissionGuard permission="billing-invoices.write">
-            <button type="submit" className="inv-submit-btn" disabled={isLoading}>
-              <Send size={16} />
-              {isLoading ? 'Creating…' : 'Create Invoice'}
-            </button>
+            <button type="submit" className="inv-submit-btn" disabled={isLoading}>{isLoading ? 'Creating…' : 'Create Invoice'}</button>
             </PermissionGuard>
           </div>
         </div>

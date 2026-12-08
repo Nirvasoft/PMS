@@ -7,8 +7,14 @@ import {
 import { useGetPropertiesQuery, useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Palette, Save, Eye, Image, Type, Mail, Phone,
-  ToggleLeft, Building2,
+  Palette,
+  Eye,
+  Image,
+  Type,
+  Mail,
+  Phone,
+  ToggleLeft,
+  Building2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -253,10 +259,8 @@ function BrandingEditor({ propertyId }: { propertyId: string }) {
             onClick={handleSave}
             disabled={saving || !hasChanges}
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            {saving ? <div className="loading-spinner" style={{ width: 14, height: 14 }} /> : <Save size={14} />}
-            {saving ? 'Saving...' : 'Save Branding'}
-          </button>
+          >{saving && <div className="loading-spinner" style={{ width: 14, height: 14 }} />}
+ {saving ? 'Saving...' : 'Save Branding'}</button>
         </PermissionGuard>
       </div>
 

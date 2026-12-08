@@ -55,8 +55,10 @@ export default function PortalInvoices() {
 
   return (
     <div className="page-content portal-page">
-      <div className="page-header">
-        <h1>Invoices & Payments</h1>
+      <div className="portal-page-header">
+        <div>
+          <h1>Invoices & Payments</h1>
+        </div>
       </div>
 
       {/* Tab Toggle */}

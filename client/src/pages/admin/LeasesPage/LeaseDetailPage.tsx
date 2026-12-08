@@ -9,8 +9,18 @@ import { useGetUsersQuery } from '../../../store/api/usersApi';
 import { useGetLeadsQuery } from '../../../store/api/crmApi';
 import ComboBox, { type ComboBoxOption } from '../../../components/ComboBox';
 import {
-  List, CheckCircle, XCircle, PenLine, AlertTriangle,
-  Send, RefreshCw, Scissors, ChevronRight, Edit2, Save, X, FileText,
+  List,
+  CheckCircle,
+  XCircle,
+  PenLine,
+  AlertTriangle,
+  Send,
+  RefreshCw,
+  Scissors,
+  ChevronRight,
+  Edit2,
+  X,
+  FileText,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -564,7 +574,7 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
           </div>
           <div className="ld-modal-footer">
             <button className="btn-ghost" onClick={onClose}>Cancel</button>
-            <button className="btn-primary" onClick={handleSave} disabled={isLoading}><Save size={14}/> {isLoading ? 'Saving…' : 'Save Changes'}</button>
+            <button className="btn-primary" onClick={handleSave} disabled={isLoading}>{isLoading ? 'Saving…' : 'Save Changes'}</button>
           </div>
         </div>
       </div>

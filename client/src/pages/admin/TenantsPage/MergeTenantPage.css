@@ -4,9 +4,10 @@
 
 .merge-page { padding: 24px 28px; max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
 
-.merge-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.merge-title-row { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 240px; }
-.merge-header h1 { display: flex; align-items: center; gap: 8px; font-size: 1.4rem; font-weight: 800; margin: 0; }
+.merge-header { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 38px; }
+.merge-header .back-btn { position: absolute; left: 0; }
+.merge-title-row { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 0 110px; }
+.merge-header h1 { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 1.4rem; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
 .merge-subtitle { font-size: 0.84rem; color: var(--text-muted); margin: 0; }
 
 /* ─── Select Step ─────────────────────────────── */
@@ -55,6 +56,7 @@
 }
 
 @media (max-width: 640px) {
+  .merge-title-row { padding: 0; }
   .merge-select { flex-direction: column; align-items: stretch; }
   .merge-arrow { flex-direction: row; justify-content: center; gap: 6px; padding-top: 0; }
 }

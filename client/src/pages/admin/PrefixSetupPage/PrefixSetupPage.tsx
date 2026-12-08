@@ -1,8 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import {
-  Tag,
-  Save,
   Plus,
+  Tag,
   RotateCcw,
   Search,
   Filter,
@@ -492,9 +491,7 @@ export default function PrefixSetupPage() {
                 className="btn btn-secondary"
                 onClick={handleAddRow}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <Plus size={14} /> Add Prefix
-              </button>
+              ><Plus size={14} /> New</button>
             )}
             <button
               type="button"
@@ -503,10 +500,7 @@ export default function PrefixSetupPage() {
               disabled={isSaving || !isDirty}
               title={isDirty ? 'Save changes' : 'No unsaved changes'}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            >
-              <Save size={15} />
-              <span>{isSaving ? 'Saving...' : 'Save Changes'}</span>
-            </button>
+            ><span>{isSaving ? 'Saving...' : 'Save Changes'}</span></button>
           </div>
         </div>
       </div>

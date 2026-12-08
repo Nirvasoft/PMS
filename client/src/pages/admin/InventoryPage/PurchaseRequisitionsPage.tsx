@@ -401,9 +401,7 @@ export default function PurchaseRequisitionsPage() {
                     <button className="btn btn-primary" disabled={submitting} onClick={() => {
                       handleSubmit(detailPr.id);
                       setDetailPr(null);
-                    }}>
-                      <Send size={16} /> Submit for Approval
-                    </button>
+                    }}>Submit for Approval</button>
                   )}
                   {detailPr.status === 'submitted' && (
                     <>

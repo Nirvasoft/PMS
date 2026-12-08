@@ -8,7 +8,11 @@ import {
 } from '../../store/api/portalApi';
 import toast from 'react-hot-toast';
 import {
-  Wrench, Plus, X, Send, Star, Clock,
+  Plus,
+  Wrench,
+  X,
+  Star,
+  Clock,
 } from 'lucide-react';
 
 const PRIORITY_LABELS: Record<string, string> = {
@@ -78,12 +82,12 @@ export default function PortalMaintenance() {
 
   return (
     <div className="page-content portal-page">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>Maintenance Requests</h1>
+      <div className="portal-page-header">
+        <div>
+          <h1>Maintenance Requests</h1>
+        </div>
         {!showForm && (
-          <button className="btn btn-primary" onClick={() => setShowForm(true)} id="portal-new-request-btn">
-            <Plus size={16} /> New Request
-          </button>
+          <button className="btn btn-primary" onClick={() => setShowForm(true)} id="portal-new-request-btn"><Plus size={14} /> New</button>
         )}
       </div>
 
@@ -121,9 +125,7 @@ export default function PortalMaintenance() {
             </div>
             <div className="portal-form-actions">
               <button type="button" className="btn" onClick={() => setShowForm(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={submitting || !title || !description}>
-                <Send size={14} /> {submitting ? 'Submitting...' : 'Submit Request'}
-              </button>
+              <button type="submit" className="btn btn-primary" disabled={submitting || !title || !description}>{submitting ? 'Submitting...' : 'Submit Request'}</button>
             </div>
           </form>
         </div>
@@ -136,9 +138,7 @@ export default function PortalMaintenance() {
         <div className="portal-card-empty" style={{ padding: '40px' }}>
           <Wrench size={40} style={{ opacity: 0.3 }} />
           <p>No maintenance requests yet</p>
-          <button className="btn btn-sm btn-primary" onClick={() => setShowForm(true)}>
-            Submit Your First Request
-          </button>
+          <button className="btn btn-sm btn-primary" onClick={() => setShowForm(true)}><Plus size={14} /> New</button>
         </div>
       ) : (
         <div className="portal-ticket-grid" id="portal-ticket-list">

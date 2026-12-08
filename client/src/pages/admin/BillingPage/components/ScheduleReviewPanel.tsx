@@ -257,9 +257,7 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
                         </button>
                       )}
                       {canWrite && cat.activeCount > 0 && (
-                        <button type="button" className="btn btn-primary btn-sm" disabled={busyKey !== null} onClick={() => handleCategory(cat, 'confirm')}>
-                          <CheckCircle2 size={13} /> {busyKey === `cat:${key}` ? 'Confirming…' : `Confirm All (${cat.activeCount})`}
-                        </button>
+                        <button type="button" className="btn btn-primary btn-sm" disabled={busyKey !== null} onClick={() => handleCategory(cat, 'confirm')}>{busyKey === `cat:${key}` ? 'Confirming…' : `Confirm All (${cat.activeCount})`}</button>
                       )}
                     </>
                   )}

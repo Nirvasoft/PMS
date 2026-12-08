@@ -14,7 +14,7 @@ import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQue
 import { useGetUnitsQuery } from '../../../store/api/unitsApi';
 import { useGetLeasesQuery } from '../../../store/api/leasesApi';
 import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
-import { CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight, CircleDot, Plus, Search, Filter, ClipboardCheck } from 'lucide-react';
+import { Plus, CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight, CircleDot, Search, Filter, ClipboardCheck } from 'lucide-react';
 import { format } from 'date-fns';
 import { useConfirm, useAlertDialog } from '../../../components/DialogProvider';
 import { useSelectedPropertyFilter, useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
@@ -582,9 +582,7 @@ export default function BillingSchedulesPage() {
             </p>
           </div>
           <PermissionGuard permission="billing-schedules.write">
-            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={14} /> New Schedule
-            </button>
+            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

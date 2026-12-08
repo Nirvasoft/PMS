@@ -5,8 +5,20 @@ import {
   type TenantListItem,
 } from '../../../store/api/tenantsApi';
 import {
-  Users, Plus, Search, Filter, X, Building2, User, Shield, ShieldOff, ShieldCheck,
-  Trash2, GitMerge, ChevronLeft, ChevronRight,
+  Plus,
+  Users,
+  Search,
+  Filter,
+  X,
+  Building2,
+  User,
+  Shield,
+  ShieldOff,
+  ShieldCheck,
+  Trash2,
+  GitMerge,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -120,9 +132,7 @@ export default function TenantListPage() {
             </button>
           </PermissionGuard>
           <PermissionGuard permission="tenants.create">
-            <button className="btn-primary" onClick={() => navigate('/admin/tenants/new')}>
-              <Plus size={15} /> New Tenant
-            </button>
+            <button className="btn-primary" onClick={() => navigate('/admin/tenants/new')}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

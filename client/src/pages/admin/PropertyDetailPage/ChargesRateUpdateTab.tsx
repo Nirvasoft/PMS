@@ -5,7 +5,6 @@ import {
   Search,
   X,
   Eye,
-  Check,
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
@@ -648,9 +647,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                     className="btn btn-primary cru-btn"
                     disabled={!canUpdate || previewing || applying}
                     onClick={handleOpenConfirm}
-                  >
-                    <Check size={14} /> {applying ? 'Updating…' : 'Update Charges'}
-                  </button>
+                  >{applying ? 'Updating…' : 'Update Charges'}</button>
                 </PermissionGuard>
               </div>
             </div>
@@ -1236,9 +1233,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                 className="btn btn-primary"
                 disabled={applying}
                 onClick={handleConfirmApply}
-              >
-                <Check size={14} /> {applying ? 'Updating…' : 'Confirm Update'}
-              </button>
+              >{applying ? 'Updating…' : 'Confirm Update'}</button>
             </div>
           </div>
         </div>

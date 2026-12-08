@@ -13,9 +13,26 @@ import { useConfirm, useAlertDialog } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
 import {
-  Users, TrendingUp, TrendingDown, Clock, BarChart3, MapPin, Activity,
-  ArrowUpRight, ArrowDownRight, Wifi, WifiOff, Radio, Calendar,
-  ChevronLeft, ChevronRight, Plus, Edit3, Trash2, Power, RefreshCw,
+  Plus,
+  Users,
+  TrendingUp,
+  TrendingDown,
+  Clock,
+  BarChart3,
+  MapPin,
+  Activity,
+  ArrowUpRight,
+  ArrowDownRight,
+  Wifi,
+  WifiOff,
+  Radio,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Edit3,
+  Trash2,
+  Power,
+  RefreshCw,
 } from 'lucide-react';
 
 const TABS = [
@@ -606,9 +623,7 @@ export default function FootfallAnalyticsPage() {
                     padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600,
                     background: 'hsl(200, 75%, 55%)', color: '#fff', border: 'none', cursor: 'pointer',
                   }}
-                >
-                  <Plus size={14} /> Add Sensor
-                </button>
+                ><Plus size={14} /> New</button>
               </div>
             </PermissionGuard>
           </div>

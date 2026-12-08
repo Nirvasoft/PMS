@@ -23,9 +23,29 @@ import { PermissionGuard, usePermission } from '../../../components/guards/Permi
 import { useAppSelector } from '../../../store';
 import { isSuperAdminRole } from '../../../utils/permissions';
 import {
-  Building2, MapPin, Globe, Briefcase, SlidersHorizontal, UploadCloud, Camera, Loader2,
-  Phone, Mail, Home, User, Pencil, Trash2, Sparkles, Eye, EyeOff, KeyRound, CheckCircle2,
-  XCircle, Zap, ShieldCheck,
+  Plus,
+  Building2,
+  MapPin,
+  Globe,
+  Briefcase,
+  SlidersHorizontal,
+  UploadCloud,
+  Camera,
+  Loader2,
+  Phone,
+  Mail,
+  Home,
+  User,
+  Pencil,
+  Trash2,
+  Sparkles,
+  Eye,
+  EyeOff,
+  KeyRound,
+  CheckCircle2,
+  XCircle,
+  Zap,
+  ShieldCheck,
 } from 'lucide-react';
 
 type Tab = 'general' | 'branches' | 'regions' | 'business-units' | 'features';
@@ -329,7 +349,7 @@ function BranchesTab() {
       <div className="toolbar">
         <span className="text-secondary">{branches.length} branch(es)</span>
         <PermissionGuard permission="company.manage">
-          <button className="btn btn-primary" onClick={() => setShowModal('create')}>+ New Branch</button>
+          <button className="btn btn-primary" onClick={() => setShowModal('create')}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -429,7 +449,7 @@ function RegionsTab() {
       <div className="toolbar">
         <span className="text-secondary">{regions.length} region(s)</span>
         <PermissionGuard permission="company.manage">
-          <button className="btn btn-primary" onClick={() => setShowModal('create')}>+ New Region</button>
+          <button className="btn btn-primary" onClick={() => setShowModal('create')}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -609,7 +629,7 @@ function BusinessUnitsTab() {
       <div className="toolbar">
         <span className="text-secondary">{units.length} business unit(s)</span>
         <PermissionGuard permission="company.manage">
-          <button className="btn btn-primary" onClick={() => setShowModal('create')}>+ New Unit</button>
+          <button className="btn btn-primary" onClick={() => setShowModal('create')}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 

@@ -6,8 +6,15 @@ import {
   type NotificationPref,
 } from '../../store/api/notificationsApi';
 import {
-  Bell, Mail, MessageSquare, Smartphone, Monitor,
-  Moon, Sun, Save, CheckCircle, Shield,
+  Bell,
+  Mail,
+  MessageSquare,
+  Smartphone,
+  Monitor,
+  Moon,
+  Sun,
+  CheckCircle,
+  Shield,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
@@ -126,10 +133,8 @@ export default function NotificationPreferencesPage() {
           onClick={handleSave}
           disabled={saving || !hasChanges}
           style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-        >
-          {saving ? <div className="loading-spinner" style={{ width: 14, height: 14 }} /> : <Save size={14} />}
-          {saving ? 'Saving...' : 'Save Changes'}
-        </button>
+        >{saving && <div className="loading-spinner" style={{ width: 14, height: 14 }} />}
+ {saving ? 'Saving...' : 'Save Changes'}</button>
       </div>
 
       {/* Master Channel Controls */}
@@ -316,9 +321,7 @@ export default function NotificationPreferencesPage() {
               alignItems: 'center',
               gap: 4,
             }}
-          >
-            <Save size={13} /> Save
-          </button>
+          >Save</button>
         </div>
       )}
     </div>

@@ -2,7 +2,7 @@ import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
-import { BookOpen, Search, X, Check, GitBranch, Layers, Pencil, Eye, Lock } from 'lucide-react';
+import { Plus, BookOpen, Search, X, Check, GitBranch, Layers, Pencil, Eye, Lock } from 'lucide-react';
 import {
   useGetGlAccountsQuery,
   useCreateGlAccountMutation,
@@ -391,9 +391,7 @@ export default function ChartOfAccountsPage() {
             <button
               className="btn-primary"
               onClick={handleNew}
-            >
-              + Add Account
-            </button>
+            ><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

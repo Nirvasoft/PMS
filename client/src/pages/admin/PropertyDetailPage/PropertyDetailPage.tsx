@@ -424,9 +424,7 @@ function FacilitiesTab({ propertyId }: { propertyId: string }) {
       <div className="section-header">
         <h3>Facilities &amp; Amenities</h3>
         <PermissionGuard permission="properties.update">
-          <button className="btn btn-primary" onClick={() => { setAdding(!adding); if (adding) resetForm(); }}>
-            <Plus size={14} /> Add Facility
-          </button>
+          <button className="btn btn-primary" onClick={() => { setAdding(!adding); if (adding) resetForm(); }}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -478,11 +476,9 @@ function FacilitiesTab({ propertyId }: { propertyId: string }) {
               </div>
             )}
           </div>
-          <div className="form-actions">
-            <button className="btn-primary" onClick={handleAdd} disabled={isSubmitting}>
-              <Plus size={14} /> {isSubmitting ? 'Adding…' : 'Add Facility'}
-            </button>
+          <div className="form-actions" style={{ justifyContent: 'flex-end' }}>
             <button className="btn-ghost" onClick={() => { setAdding(false); resetForm(); }}>Cancel</button>
+            <button className="btn-primary" onClick={handleAdd} disabled={isSubmitting}>{isSubmitting ? 'Adding…' : 'Add Facility'}</button>
           </div>
         </div>
       )}
@@ -734,9 +730,7 @@ function ContactsTab({ propertyId }: { propertyId: string }) {
       <div className="section-header">
         <h3>Key Contacts</h3>
         <PermissionGuard permission="properties.update">
-          <button className="btn btn-primary" onClick={() => { if (showForm) { setShowForm(false); setEditingId(null); resetValidation(); } else openNewForm(); }}>
-            <Plus size={14} /> {showForm ? 'Cancel' : 'Add Contact'}
-          </button>
+          <button className="btn btn-primary" onClick={() => { if (showForm) { setShowForm(false); setEditingId(null); resetValidation(); } else openNewForm(); }}>{showForm ? 'Cancel' : <><Plus size={14} /> New</>}</button>
         </PermissionGuard>
       </div>
 
@@ -840,10 +834,10 @@ function ContactsTab({ propertyId }: { propertyId: string }) {
           </label>
 
           <div className="form-actions cf-actions">
+            <button className="btn-ghost" onClick={() => { setShowForm(false); setEditingId(null); resetValidation(); }}>Cancel</button>
             <button className="btn-primary" onClick={handleSave} disabled={isAdding}>
               {isAdding ? 'Saving…' : editingId ? 'Update Contact' : 'Save Contact'}
             </button>
-            <button className="btn-ghost" onClick={() => { setShowForm(false); setEditingId(null); resetValidation(); }}>Cancel</button>
           </div>
         </div>
       )}

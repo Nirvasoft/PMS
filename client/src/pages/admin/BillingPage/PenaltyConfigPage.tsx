@@ -2,7 +2,7 @@ import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { useState, useEffect, useMemo } from 'react';
 import { useGetPenaltyConfigsQuery, useCreatePenaltyConfigMutation, useGetChargeTypesQuery } from '../../../store/api/billingApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { Shield, Plus, AlertTriangle, Clock, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Shield, AlertTriangle, Clock, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -150,9 +150,7 @@ export default function PenaltyConfigPage() {
               onClick={openCreate}
               disabled={!selectedPropertyId}
               style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <Plus size={14} /> New Config
-            </button>
+            ><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

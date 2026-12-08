@@ -215,9 +215,7 @@ export default function ApInvoiceListPage() {
               setHasAttemptedCreate(false);
               setShowCreate(true);
             }}
-          >
-            <Plus size={16} /> New AP Invoice
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -485,7 +483,7 @@ export default function ApInvoiceListPage() {
                 `}</style>
                 <div className="ap-line-items-header">
                   <h3><FileText size={16} /> Line Items</h3>
-                  <button type="button" className="ap-btn sm ghost" onClick={addLine}><Plus size={14} /> Add Line</button>
+                  <button type="button" className="ap-btn sm ghost" onClick={addLine}>Add Line</button>
                 </div>
                 <table className="ap-lines-table">
                   <thead>

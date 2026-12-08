@@ -361,7 +361,7 @@ export default function CreateLeasePage() {
 
       {/* Footer */}
       <div className="cl-footer">
-        {step > 1 && <button className="btn-ghost" onClick={() => setStep((s) => (s - 1) as Step)}><ArrowLeft size={14} /> Back</button>}
+        {step > 1 && <button className="btn-ghost" onClick={() => setStep((s) => (s - 1) as Step)}>Back</button>}
         <div className="footer-right">
           {step < 6 ? (
             <button className="btn-primary" disabled={!canProceed()} onClick={() => setStep((s) => (s + 1) as Step)}>

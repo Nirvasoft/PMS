@@ -6,8 +6,19 @@ import {
   useUpdateBlacklistEntryMutation, useDeleteBlacklistEntryMutation,
 } from '../../../store/api/visitorsApi';
 import {
-  ShieldBan, Plus, X, Trash2, ToggleLeft, ToggleRight,
-  Search, Loader2, User, Phone, CreditCard, ChevronLeft, ChevronRight,
+  Plus,
+  ShieldBan,
+  X,
+  Trash2,
+  ToggleLeft,
+  ToggleRight,
+  Search,
+  Loader2,
+  User,
+  Phone,
+  CreditCard,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -99,9 +110,7 @@ export default function VisitorBlacklistPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="security-blacklist.write">
-            <button className="btn btn-primary btn-sm" onClick={() => { setFormErrors({}); setShowForm(true); }} id="add-blacklist-btn">
-              <Plus size={14} /> Add to Blacklist
-            </button>
+            <button className="btn btn-primary btn-sm" onClick={() => { setFormErrors({}); setShowForm(true); }} id="add-blacklist-btn"><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -187,9 +196,7 @@ export default function VisitorBlacklistPage() {
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'flex-end' }}>
               <button type="button" className="btn" onClick={() => setShowForm(false)}>Cancel</button>
-              <button type="submit" className="btn btn-danger" disabled={creating}>
-                {creating ? <><Loader2 size={14} className="spin" /> Adding...</> : <><ShieldBan size={14} /> Add to Blacklist</>}
-              </button>
+              <button type="submit" className="btn btn-danger" disabled={creating}>{creating ? <><Loader2 size={14} className="spin" /> Adding...</> : 'Add to Blacklist'}</button>
             </div>
           </form>
         </div>

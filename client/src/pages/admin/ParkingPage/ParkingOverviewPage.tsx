@@ -827,7 +827,7 @@ function ZonesManager({ propertyId, unitId }: { propertyId: string; unitId: stri
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
         <h3 style={{ fontSize: 15, fontWeight: 600 }}>Parking Zones ({zones.length})</h3>
         <PermissionGuard permission="parking-overview.write">
-          <button className="btn-primary" onClick={() => setShowCreate(true)}><Plus size={14} /> Add Zone</button>
+          <button className="btn-primary" onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
       <div className="zone-cards-grid">

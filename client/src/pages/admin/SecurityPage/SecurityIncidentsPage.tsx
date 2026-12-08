@@ -8,9 +8,20 @@ import {
 } from '../../../store/api/securityApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import {
-  Shield, Plus, AlertTriangle, Eye, CheckCircle2,
-  FileWarning, AlertOctagon, MapPin, Clock, User,
-  TrendingUp, DoorOpen, ChevronLeft, ChevronRight,
+  Plus,
+  Shield,
+  AlertTriangle,
+  Eye,
+  CheckCircle2,
+  FileWarning,
+  AlertOctagon,
+  MapPin,
+  Clock,
+  User,
+  TrendingUp,
+  DoorOpen,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -120,9 +131,7 @@ export default function SecurityIncidentsPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="security-incidents.write">
-            <button className="btn btn-primary btn-sm" onClick={() => { setCreateErrors({}); setShowCreate(true); }}>
-              <Plus size={14} /> Report Incident
-            </button>
+            <button className="btn btn-primary btn-sm" onClick={() => { setCreateErrors({}); setShowCreate(true); }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

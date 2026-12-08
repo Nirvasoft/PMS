@@ -559,9 +559,7 @@ export default function CreateReceiptModal({ onClose }: Props) {
         <div className="ar-modal-actions">
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" onClick={handleSubmit} disabled={isLoading}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Banknote size={14} /> {isLoading ? 'Recording…' : 'Record Receipts'}
-          </button>
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{isLoading ? 'Recording…' : 'Record Receipts'}</button>
         </div>
       </div>
     </div>

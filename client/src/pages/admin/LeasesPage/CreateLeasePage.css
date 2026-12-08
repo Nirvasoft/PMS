@@ -87,8 +87,8 @@
 }
 .charge-amount-row input { flex: 1; min-width: 0; }
 .charge-type-select { flex: 1; min-width: 0; }
-.charge-type-select option { background: #1e1d2e; color: #e2e0ef; }
-.charge-type-select optgroup { background: #161525; color: #8b8aae; font-weight: 700; }
+.charge-type-select option { background: var(--surface); color: var(--text-primary); }
+.charge-type-select optgroup { background: var(--bg-secondary); color: var(--text-muted); font-weight: 700; }
 [data-theme="light"] .charge-type-select option { background: #ffffff; color: var(--text-primary); }
 [data-theme="light"] .charge-type-select optgroup { background: #f8fafc; color: var(--text-muted); }
 .charge-amount-input { width: 120px; flex-shrink: 0; }

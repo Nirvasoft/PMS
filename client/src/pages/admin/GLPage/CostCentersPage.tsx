@@ -1,6 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState } from 'react';
-import { Layers, Search, X, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Layers, Search, X, Pencil, Trash2 } from 'lucide-react';
 import {
   useGetCostCentersQuery,
   useCreateCostCenterMutation,
@@ -81,9 +81,7 @@ export default function CostCentersPage() {
               alignItems: 'center',
               gap: 6,
             }}
-          >
-            <Plus size={16} /> Add Cost Center
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 

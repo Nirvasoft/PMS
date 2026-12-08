@@ -8,8 +8,19 @@ import {
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  CreditCard, Search, Plus, ShieldCheck, ShieldOff, ShieldAlert,
-  Tag, User, Building2, AlertTriangle, X, ChevronLeft, ChevronRight,
+  Plus,
+  CreditCard,
+  Search,
+  ShieldCheck,
+  ShieldOff,
+  ShieldAlert,
+  Tag,
+  User,
+  Building2,
+  AlertTriangle,
+  X,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -84,9 +95,7 @@ export default function AccessCardsPage() {
           </div>
         </div>
         <PermissionGuard permission="community-access-cards.write">
-          <button className="btn btn-primary" onClick={() => setShowIssueForm(true)}>
-            <Plus size={14} /> Issue Card
-          </button>
+          <button className="btn btn-primary" onClick={() => setShowIssueForm(true)}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -303,12 +312,12 @@ function IssueCardModal({ properties, onClose, onSubmit }: {
           <select
             value={form.propertyId}
             onChange={(e) => setForm({ ...form, propertyId: e.target.value, residentId: '' })}
-            className={`form-select ${submitted && !form.propertyId ? 'maint-input-error' : ''}`}
+            className={`form-select ${submitted && !form.propertyId ? 'input-error' : ''}`}
           >
             <option value="">Select property...</option>
             {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          {submitted && !form.propertyId && <span className="maint-error-text">Property is required</span>}
+          {submitted && !form.propertyId && <span className="field-error-text">Property is required</span>}
         </div>
 
         {(form.propertyId || submitted) && (
@@ -324,14 +333,14 @@ function IssueCardModal({ properties, onClose, onSubmit }: {
             <select
               value={form.residentId}
               onChange={(e) => setForm({ ...form, residentId: e.target.value })}
-              className={`form-select ${submitted && !form.residentId ? 'maint-input-error' : ''}`}
+              className={`form-select ${submitted && !form.residentId ? 'input-error' : ''}`}
             >
               <option value="">Select resident...</option>
               {filteredResidents.map((r: any) => (
                 <option key={r.id} value={r.id}>{r.firstName} {r.lastName} ({r.residentType})</option>
               ))}
             </select>
-            {submitted && !form.residentId && <span className="maint-error-text">Resident is required</span>}
+            {submitted && !form.residentId && <span className="field-error-text">Resident is required</span>}
           </div>
         )}
 
@@ -343,9 +352,9 @@ function IssueCardModal({ properties, onClose, onSubmit }: {
               value={form.cardNumber}
               onChange={(e) => setForm({ ...form, cardNumber: e.target.value })}
               placeholder="e.g. RF-00123"
-              className={submitted && !form.cardNumber.trim() ? 'maint-input-error' : ''}
+              className={submitted && !form.cardNumber.trim() ? 'input-error' : ''}
             />
-            {submitted && !form.cardNumber.trim() && <span className="maint-error-text">Card number is required</span>}
+            {submitted && !form.cardNumber.trim() && <span className="field-error-text">Card number is required</span>}
           </div>
           <div className="form-group">
             <label>Card Type</label>

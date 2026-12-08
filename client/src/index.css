@@ -1658,12 +1658,16 @@ div:focus-within > .currency-addon {
 }
 
 .input-with-icon input.input-error,
-.form-group input.input-error {
+.form-group input.input-error,
+.form-group select.input-error,
+.form-group textarea.input-error {
   border-color: var(--error, #ef4444) !important;
 }
 
 .input-with-icon input.input-error:focus,
-.form-group input.input-error:focus {
+.form-group input.input-error:focus,
+.form-group select.input-error:focus,
+.form-group textarea.input-error:focus {
   border-color: var(--error, #ef4444) !important;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2) !important;
 }
@@ -3310,7 +3314,12 @@ input.input-full:focus {
 }
 
 .page-header {
-  margin-bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .page-header h1 {
@@ -3407,10 +3416,10 @@ input.input-full:focus {
 }
 
 .info-card {
-  padding: 24px;
+  padding: 16px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
 }
 .info-card h3 {
   font-size: 1rem;
@@ -3999,7 +4008,7 @@ input.input-full:focus {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: rgba(108, 92, 231, 0.15);
+  background: rgba(16, 185, 129, 0.15);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4371,7 +4380,8 @@ input.input-full:focus {
 }
 
 /* ─── Modal ─────────────────────────────────── */
-.modal-overlay {
+.modal-overlay,
+.modal-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.6);
@@ -4380,7 +4390,12 @@ input.input-full:focus {
   align-items: center;
   justify-content: center;
   z-index: 1000;
+  padding: 16px;
   animation: fadeIn 0.2s ease-out;
+}
+[data-theme="light"] .modal-overlay,
+[data-theme="light"] .modal-backdrop {
+  background: rgba(15, 23, 42, 0.45);
 }
 
 .modal-card,
@@ -4399,6 +4414,19 @@ input.input-full:focus {
 
 .modal-content {
   padding: 28px;
+}
+.modal-content:has(> .modal-header) {
+  padding: 0;
+}
+.modal-content:has(> .modal-header) .modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px;
+  margin-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface);
 }
 .modal-content h2 {
   font-size: 1.15rem;
@@ -6556,7 +6584,7 @@ select.input-full:focus {
 }
 
 .btn-delegate-confirm {
-  background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+  background: var(--gradient-primary);
   color: #fff;
   border: none;
   font-weight: 600;
@@ -6567,8 +6595,8 @@ select.input-full:focus {
 }
 
 .btn-delegate-confirm:hover:not(:disabled) {
-  background: linear-gradient(135deg, #6d28d9, #7c3aed);
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);
+  background: linear-gradient(135deg, #047857, #059669);
+  box-shadow: 0 4px 12px var(--accent-glow);
   transform: translateY(-1px);
 }
 
@@ -6616,7 +6644,7 @@ select.input-full:focus {
 .user-avatar-lg {
   width: 64px; height: 64px;
   border-radius: 16px;
-  background: rgba(108, 92, 231, 0.15);
+  background: rgba(16, 185, 129, 0.15);
   display: flex; align-items: center; justify-content: center;
   font-size: 1.6rem; font-weight: 800;
   color: var(--text-primary);
@@ -6839,13 +6867,6 @@ select.input-full:focus {
   margin-top: 8px;
   word-break: break-all;
 }
-
-.info-card {
-  padding: 16px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-}
-
 
 .filter-group {
   display: flex;
@@ -7488,7 +7509,7 @@ select.input-full:focus {
   background: rgba(0,0,0,0.08);
 }
 [data-theme="light"] .step-info {
-  background: rgba(108,92,231,0.06);
+  background: rgba(16, 185, 129, 0.06);
   color: var(--text-muted);
 }
 [data-theme="light"] .dates-summary {
@@ -7697,7 +7718,7 @@ select.input-full:focus {
   box-shadow: 0 1px 4px rgba(0,0,0,0.06);
 }
 [data-theme="light"] .property-card:hover {
-  border-color: rgba(108,92,231,0.35);
+  border-color: rgba(16, 185, 129, 0.35);
   box-shadow: 0 6px 20px rgba(0,0,0,0.1);
 }
 
@@ -8816,14 +8837,6 @@ textarea.form-input {
 }
 
 /* ── Page header & title row (standard across all modules) ── */
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  gap: 12px;
-  flex-wrap: wrap;
-}
 .page-title-row {
   display: flex;
   align-items: center;
@@ -10333,17 +10346,21 @@ textarea.form-input {
 .portal-page-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   margin-bottom: 24px;
   gap: 16px;
 }
 
 .portal-page-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 1.35rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-primary);
-  margin-bottom: 2px;
+  margin: 0 0 2px;
 }
 
 .portal-page-header .text-muted {
@@ -15341,7 +15358,7 @@ textarea.input-error,
 .file-icon.pdf { color: #e74c3c; background: rgba(231, 76, 60, 0.1); }
 .file-icon.image { color: #2ecc71; background: rgba(46, 204, 113, 0.1); }
 .file-icon.spreadsheet { color: #27ae60; background: rgba(39, 174, 96, 0.1); }
-.file-icon.default { color: #6c5ce7; background: rgba(108, 92, 231, 0.1); }
+.file-icon.default { color: var(--accent-solid, #10b981); background: rgba(16, 185, 129, 0.1); }
 .btn-icon-sm,
 .icon-btn {
   display: inline-flex;
@@ -15543,5 +15560,1041 @@ textarea.input-error,
   .parking-page,
   .reports-page {
     padding: 12px 14px 20px !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   UNIFIED ENTERPRISE FORM DESIGN SYSTEM (Compact Drawer Default)
+   Matches Unit Detail Drawer's sleek compact input aesthetic:
+   0.82rem (~13px) inputs, 8px radius, 8px 10px padding, subtle
+   Dark glass / Light Emerald-tinted borders, and soft focus rings.
+   ═══════════════════════════════════════════════════════════ */
+:root,
+[data-theme="dark"] {
+  --form-control-height: 34px;
+  --form-control-radius: 8px;
+  --btn-radius: 6px;
+  --form-control-size: 0.82rem;
+  --form-label-size: 0.7rem;
+  --form-card-radius: 14px;
+  --form-card-bg: var(--surface, #12231d);
+  --form-card-border: rgba(143, 181, 162, 0.16);
+  --form-card-divider: rgba(143, 181, 162, 0.12);
+  --form-input-bg: rgba(255, 255, 255, 0.04);
+  --form-input-border: rgba(255, 255, 255, 0.08);
+  --form-input-hover-border: rgba(255, 255, 255, 0.16);
+  --form-focus-border: rgba(16, 185, 129, 0.5);
+  --form-focus-ring: 0 0 0 2px rgba(16, 185, 129, 0.12);
+  --form-disabled-bg: rgba(255, 255, 255, 0.02);
+  --form-disabled-border: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="light"] {
+  --form-card-bg: #ffffff;
+  --form-card-border: #cbd5e1;
+  --form-card-divider: #e2e8f0;
+  --form-input-bg: #ffffff;
+  --form-input-border: #d1e6d9;
+  --form-input-hover-border: #9fc9b1;
+  --form-focus-border: var(--accent);
+  --form-focus-ring: 0 0 0 3px var(--accent-glow);
+  --form-disabled-bg: #f1f5f9;
+  --form-disabled-border: #d1e6d9;
+}
+
+@media screen {
+  /* ── Balanced Form Page Widths ── */
+  .create-property-page {
+    max-width: 900px;
+  }
+  .create-tenant-page,
+  .create-lead-page {
+    max-width: 960px;
+  }
+
+  /* ── Unified Form Section Cards ── */
+  .cp-body,
+  .ct-section,
+  .cl-section,
+  .inv-form-section,
+  .cr-detail-form-card,
+  .unit-charges-panel,
+  .lc-form,
+  .lt-form,
+  .kyc-req-form,
+  .cru-form-card,
+  .gi-card {
+    background: var(--form-card-bg);
+    border: 1px solid var(--form-card-border);
+    border-radius: var(--form-card-radius);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
+  }
+
+  [data-theme="light"] .cp-body,
+  [data-theme="light"] .ct-section,
+  [data-theme="light"] .cl-section,
+  [data-theme="light"] .inv-form-section,
+  [data-theme="light"] .cr-detail-form-card,
+  [data-theme="light"] .unit-charges-panel,
+  [data-theme="light"] .lc-form,
+  [data-theme="light"] .lt-form,
+  [data-theme="light"] .kyc-req-form,
+  [data-theme="light"] .cru-form-card,
+  [data-theme="light"] .gi-card {
+    background: var(--form-card-bg);
+    border-color: var(--form-card-border);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+
+  .cp-body,
+  .ct-section,
+  .cl-section {
+    padding: 22px 24px;
+  }
+
+  /* ── Section Headings ── */
+  .cp-section h3,
+  .ct-section h3,
+  .cl-section h3 {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    padding-bottom: 12px;
+    margin: 0 0 18px;
+    border-bottom: 1px solid var(--form-card-divider);
+  }
+
+  .inv-form-section-header {
+    border-bottom-color: var(--form-card-divider);
+  }
+
+  /* ── Comfortable Form Grids ── */
+  .cp-grid,
+  .create-tenant-page .form-grid,
+  .create-lead-page .form-grid,
+  .create-lease-page .form-grid,
+  .condo-form-grid {
+    gap: 14px 18px;
+  }
+
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .shop-edit-field,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .cf-field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field
+  ) {
+    gap: 6px;
+  }
+
+  /* ── Unified Field Labels (30+ Module Field Families) ── */
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .mall-form-grid,
+    .condo-form-grid,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .lc-form-fields .field,
+    .lt-form-grid .field,
+    .kyc-req-form-grid .field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field,
+    .settings-form
+  ) label:not(.mall-form-checkbox):not(.shop-edit-checkbox),
+  :root[data-theme] .shop-edit-field > span,
+  :root[data-theme] .cf-field > span {
+    font-size: var(--form-label-size);
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+    line-height: 1.35;
+  }
+
+  /* ── Unified Text, Number, Date & Select Controls (Geometry + Typography) ── */
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .mall-form-grid,
+    .condo-form-grid,
+    .shop-edit-field,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .cf-field,
+    .settings-field,
+    .lc-form-fields .field,
+    .lt-form-grid .field,
+    .kyc-req-form-grid .field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field,
+    .settings-form
+  ) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not(.combobox-input):not(.coa-bound-input),
+    select:not([multiple])
+  ),
+  :root[data-theme] .gi-file-text,
+  :root[data-theme] .gi-select,
+  :root[data-theme] .settings-input,
+  :root[data-theme] .settings-select,
+  :root[data-theme] .config-input {
+    height: var(--form-control-height);
+    min-height: var(--form-control-height);
+    padding: 6px 10px;
+    border-radius: var(--form-control-radius);
+    color: var(--text-primary);
+    caret-color: var(--accent);
+    font-size: var(--form-control-size);
+    line-height: 1.35;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+
+  /* Preserve custom right-side chevron clearance on General Import select */
+  :root[data-theme] .gi-select {
+    padding-right: 34px;
+  }
+
+  /* Unified Surface & Border (preserves validation error borders & custom select background-image chevrons) */
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .mall-form-grid,
+    .condo-form-grid,
+    .shop-edit-field,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .cf-field,
+    .settings-field,
+    .lc-form-fields .field,
+    .lt-form-grid .field,
+    .kyc-req-form-grid .field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field,
+    .settings-form
+  ) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not(.combobox-input):not(.coa-bound-input),
+    select,
+    textarea
+  ):not([class*="error"]):not(.is-invalid),
+  :root[data-theme] .ct-notes:not([class*="error"]):not(.is-invalid),
+  :root[data-theme] .gi-file-text:not([class*="error"]):not(.is-invalid),
+  :root[data-theme] .gi-select:not([class*="error"]):not(.is-invalid),
+  :root[data-theme] .settings-input:not([class*="error"]):not(.is-invalid),
+  :root[data-theme] .settings-select:not([class*="error"]):not(.is-invalid),
+  :root[data-theme] .config-input:not([class*="error"]):not(.is-invalid),
+  :root[data-theme] .prefix-field-input:not([class*="error"]):not(.is-invalid),
+  :root[data-theme] .prefix-field-select:not([class*="error"]):not(.is-invalid) {
+    background-color: var(--form-input-bg);
+    border: 1px solid var(--form-input-border);
+  }
+
+  /* Compact Table Inputs (Prefix Setup) — preserve 34px table height, unify radius/colors/focus */
+  :root[data-theme] .prefix-field-input,
+  :root[data-theme] .prefix-field-select {
+    height: 34px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    color: var(--text-primary);
+    caret-color: var(--accent);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+
+  /* ── Unified Textarea Controls ── */
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .mall-form-grid,
+    .condo-form-grid,
+    .shop-edit-field,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .cf-field,
+    .settings-field,
+    .lc-form-fields .field,
+    .lt-form-grid .field,
+    .kyc-req-form-grid .field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field,
+    .settings-form
+  ) textarea,
+  :root[data-theme] .ct-notes {
+    min-height: 60px;
+    padding: 8px 10px;
+    border-radius: var(--form-control-radius);
+    color: var(--text-primary);
+    caret-color: var(--accent);
+    font-size: var(--form-control-size);
+    line-height: 1.5;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+
+  /* Hover state (editable, non-error controls only) */
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .mall-form-grid,
+    .condo-form-grid,
+    .shop-edit-field,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .cf-field,
+    .settings-field,
+    .lc-form-fields .field,
+    .lt-form-grid .field,
+    .kyc-req-form-grid .field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field,
+    .settings-form
+  ) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not(.combobox-input):not(.coa-bound-input),
+    select,
+    textarea
+  ):not(:disabled):not([readonly]):not(:focus):not([class*="error"]):not(.is-invalid):hover,
+  :root[data-theme] .ct-notes:not(:disabled):not([readonly]):not(:focus):hover,
+  :root[data-theme] .gi-file-text:not(:disabled):not(:focus):not([class*="error"]):hover,
+  :root[data-theme] .gi-select:not(:disabled):not(:focus):hover,
+  :root[data-theme] .settings-input:not(:disabled):not([readonly]):not(:focus):hover,
+  :root[data-theme] .settings-select:not(:disabled):not(:focus):hover,
+  :root[data-theme] .config-input:not(:disabled):not([readonly]):not(:focus):hover,
+  :root[data-theme] .prefix-field-input:not(:disabled):not(:focus):hover,
+  :root[data-theme] .prefix-field-select:not(:disabled):not(:focus):hover {
+    border-color: var(--form-input-hover-border);
+  }
+
+  /* Unified Emerald Focus Ring (non-error controls) */
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .mall-form-grid,
+    .condo-form-grid,
+    .shop-edit-field,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .cf-field,
+    .settings-field,
+    .lc-form-fields .field,
+    .lt-form-grid .field,
+    .kyc-req-form-grid .field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field,
+    .settings-form
+  ) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not(.combobox-input):not(.coa-bound-input),
+    select,
+    textarea
+  ):not([class*="error"]):not(.is-invalid):focus,
+  :root[data-theme] .ct-notes:not([class*="error"]):not(.is-invalid):focus,
+  :root[data-theme] .gi-file-text:not([class*="error"]):not(.is-invalid):focus,
+  :root[data-theme] .gi-select:not([class*="error"]):not(.is-invalid):focus,
+  :root[data-theme] .settings-input:not([class*="error"]):not(.is-invalid):focus,
+  :root[data-theme] .settings-select:not([class*="error"]):not(.is-invalid):focus,
+  :root[data-theme] .config-input:not([class*="error"]):not(.is-invalid):focus,
+  :root[data-theme] .prefix-field-input:not([class*="error"]):not(.is-invalid):focus,
+  :root[data-theme] .prefix-field-select:not([class*="error"]):not(.is-invalid):focus {
+    outline: none;
+    border-color: var(--form-focus-border);
+    box-shadow: var(--form-focus-ring);
+  }
+
+  /* Clear Disabled & Read-Only Contrast */
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .mall-form-grid,
+    .condo-form-grid,
+    .shop-edit-field,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .cf-field,
+    .settings-field,
+    .lc-form-fields .field,
+    .lt-form-grid .field,
+    .kyc-req-form-grid .field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field,
+    .settings-form
+  ) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not(.combobox-input):not(.coa-bound-input),
+    select,
+    textarea
+  ):disabled,
+  :root[data-theme] .settings-input:disabled,
+  :root[data-theme] .settings-select:disabled,
+  :root[data-theme] .config-input:disabled,
+  :root[data-theme] .prefix-field-input:disabled,
+  :root[data-theme] .prefix-field-select:disabled {
+    background-color: var(--form-disabled-bg);
+    border-style: dashed;
+    border-color: var(--form-disabled-border);
+    color: var(--text-muted);
+    opacity: 0.85;
+    cursor: not-allowed;
+  }
+
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .mall-form-grid,
+    .condo-form-grid,
+    .shop-edit-field,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .cf-field,
+    .settings-field,
+    .lc-form-fields .field,
+    .lt-form-grid .field,
+    .kyc-req-form-grid .field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field,
+    .settings-form
+  ) :is(input:not(.combobox-input):not(.coa-bound-input), textarea)[readonly] {
+    background-color: var(--form-disabled-bg);
+    border-style: dashed;
+    border-color: var(--form-disabled-border);
+    color: var(--text-secondary);
+    cursor: default;
+  }
+
+  /* Consistent Select Dropdown Options (Dark + Light Theme) */
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .dt-field-group,
+    .maint-field,
+    .camp-field,
+    .cron-field-group,
+    .mall-form-grid,
+    .condo-form-grid,
+    .shop-edit-field,
+    .edit-field,
+    .tw-field,
+    .cu-field,
+    .cru-field,
+    .rrs-field,
+    .rff-field,
+    .cf-field,
+    .settings-field,
+    .lc-form-fields .field,
+    .lt-form-grid .field,
+    .kyc-req-form-grid .field,
+    .share-field,
+    .rb-field,
+    .cr-filter-field,
+    .config-field,
+    .settings-form
+  ) select option,
+  :root[data-theme] .gi-select option,
+  :root[data-theme] .settings-select option,
+  :root[data-theme] .prefix-field-select option {
+    background-color: var(--surface);
+    color: var(--text-primary);
+  }
+
+  :root[data-theme] :is(
+    .cp-field,
+    .form-field,
+    .form-group,
+    .inv-field,
+    .ra-field,
+    .ap-form-group,
+    .ar-field,
+    .gl-form-group,
+    .maint-field,
+    .edit-field
+  ) select optgroup {
+    background-color: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-weight: 700;
+  }
+
+  /* Unified Full-Page Create/Action Form Header (Option A: Left Back + Centered Title) */
+  .pms-form-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    min-height: 38px;
+    margin-bottom: 20px;
+  }
+  .pms-form-header .back-btn {
+    position: absolute;
+    left: 0;
+  }
+  .pms-form-header .pms-form-header-right {
+    position: absolute;
+    right: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pms-form-header h1 {
+    font-size: 1.4rem;
+    font-weight: 800;
+    margin: 0;
+    text-align: center;
+    letter-spacing: -0.02em;
+  }
+  .pms-form-header-title {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 2px;
+  }
+  .pms-form-header-title p {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    margin: 0;
+  }
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--btn-radius, 6px);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .back-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-primary);
+  }
+
+  /* Unified Form Action Footers */
+  .cp-footer,
+  .ct-footer,
+  .create-lead-page .cl-footer,
+  .create-lease-page .cl-footer {
+    border-top: 1px solid var(--form-card-divider);
+    padding-top: 16px;
+    margin-top: 4px;
+  }
+
+  /* Responsive single-column collapse on small screens */
+  @media (max-width: 640px) {
+    .cp-header,
+    .ct-header,
+    .create-lead-page .cl-header,
+    .create-lease-page .cl-header,
+    .merge-header,
+    .pms-form-header {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+    }
+    .cp-header .back-btn,
+    .ct-header .back-btn,
+    .create-lead-page .cl-header .back-btn,
+    .create-lease-page .cl-header .back-btn,
+    .merge-header .back-btn,
+    .pms-form-header .back-btn,
+    .pms-form-header .pms-form-header-right {
+      position: static;
+    }
+    .pms-form-header .pms-form-header-right {
+      margin-left: auto;
+    }
+    .cp-header h1,
+    .ct-header h1,
+    .create-lead-page .cl-header h1,
+    .create-lease-page .cl-header h1,
+    .merge-header h1,
+    .merge-title-row,
+    .pms-form-header h1,
+    .pms-form-header-title {
+      text-align: left;
+      align-items: flex-start;
+    }
+    .cp-grid,
+    .create-tenant-page .form-grid,
+    .create-lead-page .form-grid,
+    .create-lease-page .form-grid,
+    .ra-grid,
+    .condo-form-grid {
+      grid-template-columns: 1fr;
+    }
+    .cp-field.full {
+      grid-column: span 1;
+    }
+  }
+
+  /* ── Unified Global Validation Error System (All 14 Error Families) ── */
+  :root[data-theme] :is(input, select, textarea):is(
+    .input-error,
+    .ap-input-error,
+    .ar-input-error,
+    .gl-input-error,
+    .inv-input-error,
+    .maint-input-error,
+    .mall-input-error,
+    .doc-input-error,
+    .cu-input-error,
+    .ct-input-error,
+    .cl-input-error,
+    .cru-input-error,
+    .field-error,
+    .alloc-field-error,
+    .is-invalid
+  ),
+  :root[data-theme] :is(
+    .inv-field-error,
+    .ar-field-error,
+    .alloc-field-error
+  ) .combobox-control {
+    border-color: #ef4444 !important;
+    background-color: rgba(239, 68, 68, 0.08) !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16) !important;
+  }
+
+  :root[data-theme="light"] :is(input, select, textarea):is(
+    .input-error,
+    .ap-input-error,
+    .ar-input-error,
+    .gl-input-error,
+    .inv-input-error,
+    .maint-input-error,
+    .mall-input-error,
+    .doc-input-error,
+    .cu-input-error,
+    .ct-input-error,
+    .cl-input-error,
+    .cru-input-error,
+    .field-error,
+    .alloc-field-error,
+    .is-invalid
+  ),
+  :root[data-theme="light"] :is(
+    .inv-field-error,
+    .ar-field-error,
+    .alloc-field-error
+  ) .combobox-control {
+    border-color: #dc2626 !important;
+    background-color: #fef2f2 !important;
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.14) !important;
+  }
+
+  :root[data-theme] :is(input, select, textarea):is(
+    .input-error,
+    .ap-input-error,
+    .ar-input-error,
+    .gl-input-error,
+    .inv-input-error,
+    .maint-input-error,
+    .mall-input-error,
+    .doc-input-error,
+    .cu-input-error,
+    .ct-input-error,
+    .cl-input-error,
+    .cru-input-error,
+    .field-error,
+    .alloc-field-error,
+    .is-invalid
+  ):focus {
+    outline: none;
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22) !important;
+  }
+
+  :root[data-theme] :is(
+    .field-error-text,
+    .ap-error-text,
+    .ar-error-text,
+    .gl-error-text,
+    .inv-error-text,
+    .maint-error-text,
+    .mall-error-text,
+    .doc-error-text,
+    .cu-error-text,
+    .ct-error-text,
+    .cl-error-text,
+    .cru-error-text,
+    .field-error-msg,
+    .cf-error,
+    .rrs-field-error
+  ) {
+    display: block;
+    margin-top: 3px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--error, #f87171);
+  }
+  :root[data-theme="light"] :is(
+    .field-error-text,
+    .ap-error-text,
+    .ar-error-text,
+    .gl-error-text,
+    .inv-error-text,
+    .maint-error-text,
+    .mall-error-text,
+    .doc-error-text,
+    .cu-error-text,
+    .ct-error-text,
+    .cl-error-text,
+    .cru-error-text,
+    .field-error-msg,
+    .cf-error,
+    .rrs-field-error
+  ) {
+    color: #dc2626;
+  }
+
+  /* Consistent Required Asterisk (*) */
+  :root[data-theme] :is(.req, .cp-req, .ra-req, .req-star) {
+    color: #f87171;
+    font-weight: 700;
+  }
+  :root[data-theme="light"] :is(.req, .cp-req, .ra-req, .req-star) {
+    color: #dc2626;
+  }
+
+  /* ── Harmonized Modal & Overlay Shells across Modules ── */
+  :root[data-theme] :is(
+    .modal-overlay,
+    .modal-backdrop,
+    .ap-modal-overlay,
+    .ar-modal-backdrop,
+    .gl-modal-overlay,
+    .maint-modal-backdrop,
+    .mall-modal-overlay,
+    .condo-modal-overlay,
+    .crm-modal-overlay,
+    .cron-modal-backdrop,
+    .ld-modal-overlay,
+    .tw-overlay,
+    .cu-overlay,
+    .il-overlay
+  ) {
+    backdrop-filter: blur(4px);
+  }
+
+  :root[data-theme="light"] :is(
+    .modal-overlay,
+    .modal-backdrop,
+    .ap-modal-overlay,
+    .ar-modal-backdrop,
+    .gl-modal-overlay,
+    .maint-modal-backdrop,
+    .mall-modal-overlay,
+    .condo-modal-overlay,
+    .crm-modal-overlay,
+    .cron-modal-backdrop,
+    .ld-modal-overlay,
+    .tw-overlay,
+    .cu-overlay,
+    .il-overlay
+  ) {
+    background: rgba(15, 23, 42, 0.45);
+  }
+
+  :root[data-theme] :is(
+    .modal-card,
+    .modal-content,
+    .modal-box,
+    .ap-modal,
+    .ar-modal,
+    .gl-modal,
+    .maint-modal,
+    .mall-modal,
+    .condo-modal,
+    .crm-modal,
+    .cron-modal,
+    .ld-modal-box,
+    .bulk-modal,
+    .tw-modal,
+    .cu-modal,
+    .il-modal
+  ) {
+    border-radius: 16px;
+    border: 1px solid var(--form-card-border);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+  }
+
+  :root[data-theme="light"] :is(
+    .modal-card,
+    .modal-content,
+    .modal-box,
+    .ap-modal,
+    .ar-modal,
+    .gl-modal,
+    .maint-modal,
+    .mall-modal,
+    .condo-modal,
+    .crm-modal,
+    .cron-modal,
+    .ld-modal-box,
+    .bulk-modal,
+    .tw-modal,
+    .cu-modal,
+    .il-modal
+  ) {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 20px 48px -12px rgba(15, 23, 42, 0.22), 0 4px 14px -2px rgba(15, 23, 42, 0.08);
+  }
+
+  /* ── Unified Button Border Radius (6px Enterprise Standard) ── */
+  :root[data-theme] :is(
+    .btn,
+    .btn-primary,
+    .btn.btn-primary,
+    .btn-secondary,
+    .btn-secondary-sm,
+    .btn-ghost,
+    .btn-ghost-sm,
+    .btn-danger,
+    .btn-danger-outline,
+    .btn-danger-ghost,
+    .btn-success,
+    .btn-success-ghost,
+    .btn-sm,
+    .btn-icon,
+    .btn-icon-sm,
+    .icon-btn,
+    .back-btn,
+    .inv-back-btn,
+    .inv-submit-btn,
+    .btn-primary-sm,
+    .btn-delegate-confirm,
+    .btn-kyc-submit,
+    .kyc-btn-primary,
+    .kyc-btn-secondary,
+    .cp-btn-back,
+    .cp-btn-cancel,
+    .cp-btn-next,
+    .cp-btn-submit,
+    .cp-btn-locate,
+    .ap-btn,
+    .cron-btn,
+    .cron-btn-save,
+    .cron-btn-cancel,
+    .tw-btn-submit,
+    .tw-btn-cancel,
+    .tw-btn-delete,
+    .cu-btn-submit,
+    .cu-btn-cancel,
+    .cru-btn,
+    .cru-lookup-btn,
+    .cru-clear-btn,
+    .btn-save-edit,
+    .btn-cancel-edit,
+    .btn-start-edit,
+    .btn-edit,
+    .btn-edit-profile,
+    .btn-reschedule,
+    .btn-cancel-viewing,
+    .btn-convert,
+    .btn-convert-confirm,
+    .btn-blacklist,
+    .btn-send-esign,
+    .btn-add-amendment,
+    .btn-approve-amendment,
+    .btn-add-meter,
+    .btn-add-sm,
+    .btn-action-activate,
+    .btn-action-amend,
+    .btn-action-cancel,
+    .btn-action-edit,
+    .btn-action-preview,
+    .btn-action-renew,
+    .btn-action-report,
+    .btn-action-submit,
+    .btn-action-terminate,
+    .shared-btn-primary,
+    .shared-btn-secondary,
+    .shared-btn-icon,
+    .share-create-btn,
+    .share-new-btn,
+    .add-line-btn,
+    .action-btn,
+    .row-btn-edit,
+    .row-btn-delete,
+    .ut-btn-add,
+    .ut-btn-bulk,
+    .tower-add-btn,
+    .tower-edit-btn,
+    .designer-btn,
+    .designer-btn-primary,
+    .mall-btn-sm,
+    .condo-btn-sm,
+    .public-ad-btn,
+    .rp-notice-btn-ok,
+    .rp-notice-btn-reset,
+    .cl-list-btn,
+    .edit-btn,
+    .coa-lookup-btn,
+    .dt-preview-btn,
+    .dt-reset-btn,
+    .dt-viewer-btn,
+    .dt-lookup-btn,
+    .meter-action-btn,
+    .load-more-btn,
+    .scan-btn,
+    .charge-add-btn,
+    .edf-charge-add-btn
+  ) {
+    border-radius: var(--btn-radius, 6px);
   }
 }

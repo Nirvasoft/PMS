@@ -12,7 +12,18 @@ import type { PortalResidentFull } from '../../store/api/portalApi';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../components/DialogProvider';
 import {
-  Users, Plus, X, User, Edit2, Trash2, ShieldCheck, Car, Phone, Mail, Calendar, Send,
+  Plus,
+  Users,
+  X,
+  User,
+  Edit2,
+  Trash2,
+  ShieldCheck,
+  Car,
+  Phone,
+  Mail,
+  Calendar,
+  Send,
 } from 'lucide-react';
 
 const TYPE_LABELS: Record<string, string> = {
@@ -131,12 +142,12 @@ export default function PortalResidents() {
 
   return (
     <div className="page-content portal-page">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>Residents</h1>
+      <div className="portal-page-header">
+        <div>
+          <h1>Residents</h1>
+        </div>
         {isPrimaryTenant && !showForm && (
-          <button className="btn btn-primary" onClick={() => setShowForm(true)} id="portal-add-resident-btn">
-            <Plus size={16} /> Add Resident
-          </button>
+          <button className="btn btn-primary" onClick={() => setShowForm(true)} id="portal-add-resident-btn"><Plus size={14} /> New</button>
         )}
       </div>
 

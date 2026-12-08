@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import {
   useGetAdminCompaniesQuery, useProvisionCompanyMutation,
@@ -64,9 +65,7 @@ export default function AdminCompaniesPage() {
 
       <div className="toolbar">
         <span className="text-secondary">{companies.length} company(ies)</span>
-        <button className="btn btn-primary" onClick={() => { setShowProvision(!showProvision); setResult(null); }}>
-          {showProvision ? '✕ Close' : '+ Provision New Company'}
-        </button>
+        <button className="btn btn-primary" onClick={() => { setShowProvision(!showProvision); setResult(null); }}>{showProvision ? 'Close' : <><Plus size={14} /> New</>}</button>
       </div>
 
       {/* Provision Form */}

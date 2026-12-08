@@ -15,8 +15,18 @@ import {
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import {
-  CreditCard, Plus, X, Check, Pencil, Trash2, Search, RotateCcw,
-  ChevronLeft, ChevronRight, BookOpen, Filter,
+  Plus,
+  CreditCard,
+  X,
+  Check,
+  Pencil,
+  Trash2,
+  Search,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  BookOpen,
+  Filter,
 } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -259,9 +269,7 @@ export default function PaymentMethodSetupPage() {
                 alignItems: 'center',
                 gap: 6,
               }}
-            >
-              <Plus size={14} /> New Payment Method
-            </button>
+            ><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

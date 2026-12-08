@@ -1,5 +1,5 @@
 /* ─── Lease Templates Page ──────────────────── */
-.lt-page { display: flex; flex-direction: column; gap: 20px; padding: 24px 28px; max-width: 1000px; }
+.lt-page { display: flex; flex-direction: column; gap: 20px; padding: 24px 28px; max-width: 1000px; margin: 0 auto; }
 .lt-header { margin-bottom: 0; }
 .lt-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
@@ -35,7 +35,7 @@
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
 }
 .field-group-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); padding-top: 8px; letter-spacing: .05em; border-top: 1px solid rgba(255,255,255,.08); }
-.lt-form-actions { display: flex; gap: 8px; margin-top: 14px; }
+.lt-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 /* Card grid */
 .lt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }

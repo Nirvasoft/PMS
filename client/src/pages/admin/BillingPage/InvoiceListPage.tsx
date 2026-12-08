@@ -12,9 +12,23 @@ import { useGetPropertiesQuery, useGetMyPropertyScopeQuery, useGetFloorSetupsQue
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import {
-  Plus, Play, Search, ChevronLeft, ChevronRight,
-  DollarSign, AlertTriangle, CheckCircle, Receipt,
-  Send, Ban, Download, XCircle, X, Building2, UploadCloud, Filter,
+  Plus,
+  Play,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  DollarSign,
+  AlertTriangle,
+  CheckCircle,
+  Receipt,
+  Send,
+  Ban,
+  Download,
+  XCircle,
+  X,
+  Building2,
+  UploadCloud,
+  Filter,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -473,9 +487,7 @@ export default function InvoiceListPage() {
           </div>
           <PermissionGuard permission="billing-invoices.write">
             <button className="btn btn-primary" onClick={() => navigate('/admin/billing/invoices/new')}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={14} /> New Invoice
-            </button>
+              style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>

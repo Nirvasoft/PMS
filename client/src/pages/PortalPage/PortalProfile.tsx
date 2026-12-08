@@ -2,7 +2,7 @@ import { TableSkeleton } from '../../components/common/SkeletonLoaders';
 import { useState, useEffect } from 'react';
 import { useGetPortalProfileQuery, useUpdatePortalProfileMutation } from '../../store/api/portalApi';
 import toast from 'react-hot-toast';
-import { User, Phone, Globe, Save, Mail, Car, Shield } from 'lucide-react';
+import { User, Phone, Globe, Mail, Car, Shield } from 'lucide-react';
 
 const TIMEZONES = [
   'UTC', 'Asia/Singapore', 'Asia/Yangon', 'Asia/Tokyo', 'Asia/Shanghai',
@@ -47,7 +47,7 @@ export default function PortalProfile() {
   if (!profile) {
     return (
       <div className="page-content portal-page">
-        <div className="page-header"><h1>My Profile</h1></div>
+        <div className="portal-page-header"><div><h1>My Profile</h1></div></div>
         <div className="portal-card-empty" style={{ padding: '40px' }}>
           <User size={40} style={{ opacity: 0.3 }} />
           <p>Profile not available</p>
@@ -60,8 +60,10 @@ export default function PortalProfile() {
 
   return (
     <div className="page-content portal-page">
-      <div className="page-header">
-        <h1>My Profile</h1>
+      <div className="portal-page-header">
+        <div>
+          <h1>My Profile</h1>
+        </div>
       </div>
 
       {/* Profile Card */}
@@ -119,9 +121,7 @@ export default function PortalProfile() {
             <div className="form-group" style={{ flex: 1 }} />
           </div>
           <div className="portal-form-actions">
-            <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-              <Save size={14} /> {saving ? 'Saving...' : 'Save Changes'}
-            </button>
+            <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button>
           </div>
         </div>
       </div>

@@ -375,9 +375,7 @@ export default function PaymentVouchersPage() {
             }}
             disabled={!selectedProperty}
             title={!selectedProperty ? 'Select a property from the sidebar first' : undefined}
-          >
-            <Plus size={16} /> New Voucher
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -969,7 +967,7 @@ export default function PaymentVouchersPage() {
                   `}</style>
                   <div className="ap-line-items-header">
                     <h3><FileText size={16} /> Line Items</h3>
-                    <button type="button" className="ap-btn sm ghost" onClick={addLine}><Plus size={14} /> Add Line</button>
+                    <button type="button" className="ap-btn sm ghost" onClick={addLine}>Add Line</button>
                   </div>
                   <table className="ap-lines-table">
                     <thead>

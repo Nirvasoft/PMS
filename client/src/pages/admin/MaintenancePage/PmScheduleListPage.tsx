@@ -105,9 +105,7 @@ export default function PmScheduleListPage() {
             <Calendar size={16} /> Calendar
           </button>
           <PermissionGuard permission="maintenance-pm.write">
-            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-              <Plus size={16} /> New Schedule
-            </button>
+            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -172,9 +170,7 @@ export default function PmScheduleListPage() {
           <div className="empty-icon"><CalendarClock size={28} /></div>
           <p>No PM schedules found</p>
           <PermissionGuard permission="maintenance-pm.write">
-            <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={() => setShowCreateModal(true)}>
-              <Plus size={16} /> Create First Schedule
-            </button>
+            <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={() => setShowCreateModal(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       ) : (
@@ -524,10 +520,8 @@ function CreateScheduleModal({ categories, properties, onClose }: {
 
           <div className="maint-modal-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={isLoading}>
-              {isLoading ? <Loader2 size={16} className="spin" /> : <Plus size={16} />}
-              Create Schedule
-            </button>
+            <button type="submit" className="btn btn-primary" disabled={isLoading}>{isLoading && <Loader2 size={16} className="spin" />}
+ Create Schedule</button>
           </div>
         </form>
       </div>

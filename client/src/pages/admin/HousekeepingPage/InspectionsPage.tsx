@@ -135,9 +135,7 @@ export default function InspectionsPage() {
           </div>
         </div>
         <PermissionGuard permission="housekeeping-inspections.write">
-          <button className="btn btn-primary btn-sm" onClick={() => { resetForm(); setShowCreate(true); }}>
-            <Plus size={14} /> New Inspection
-          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => { resetForm(); setShowCreate(true); }}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -529,9 +527,7 @@ export default function InspectionsPage() {
 
             <div className="maint-modal-footer">
               <button className="btn btn-ghost" onClick={() => { setShowCreate(false); resetForm(); }}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleCreate} disabled={creating} style={{ borderRadius: 10 }}>
-                {creating ? <Loader2 size={14} className="spin" /> : <ClipboardCheck size={14} />} Record Inspection
-              </button>
+              <button className="btn btn-primary" onClick={handleCreate} disabled={creating} style={{ borderRadius: 10 }}>{creating && <Loader2 size={14} className="spin" />} Record Inspection</button>
             </div>
           </div>
         </div>

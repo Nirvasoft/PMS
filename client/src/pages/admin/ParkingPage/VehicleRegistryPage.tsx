@@ -8,8 +8,18 @@ import { useGetTenantsQuery, type TenantListItem } from '../../../store/api/tena
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { TenantBrowser } from '../../../components/common/TenantBrowser';
 import {
-  Car, Plus, Search, Edit3, Trash2, Save, Wifi,
-  AlertTriangle, Truck, Bike, X, ChevronLeft, ChevronRight,
+  Plus,
+  Car,
+  Search,
+  Edit3,
+  Trash2,
+  Wifi,
+  AlertTriangle,
+  Truck,
+  Bike,
+  X,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -142,9 +152,7 @@ export default function VehicleRegistryPage() {
             disabled={!selectedTenantId}
             onClick={() => { setEditingVehicle(null); setShowAddModal(true); }}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Plus size={15} /> Add Vehicle
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -463,10 +471,7 @@ function VehicleFormModal({
 
         <div className="modal-actions">
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" onClick={handleSubmit} disabled={isSaving}>
-            <Save size={14} />
-            {isSaving ? 'Saving…' : isEdit ? 'Update Vehicle' : 'Register Vehicle'}
-          </button>
+          <button className="btn-primary" onClick={handleSubmit} disabled={isSaving}>{isSaving ? 'Saving…' : isEdit ? 'Update Vehicle' : 'Register Vehicle'}</button>
         </div>
       </div>
     </div>

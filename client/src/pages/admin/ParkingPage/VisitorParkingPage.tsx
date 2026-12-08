@@ -7,7 +7,7 @@ import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { QRCode, useQRDownload } from '../../../components/QRCode';
 import { useConfirm } from '../../../components/DialogProvider';
-import { Ticket, Plus, X, Clock, CheckCircle, AlertCircle, QrCode, Download, Printer, Maximize2 } from 'lucide-react';
+import { Plus, Ticket, X, Clock, CheckCircle, AlertCircle, QrCode, Download, Printer, Maximize2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import './ParkingPage.css';
@@ -78,9 +78,7 @@ export default function VisitorParkingPage() {
             className="btn btn-primary"
             onClick={() => setShowIssue(true)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Plus size={15} /> Issue Pass
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -139,9 +137,7 @@ export default function VisitorParkingPage() {
                 </button>
                 {['pending', 'active'].includes(pass.status) && (
                   <PermissionGuard permission="parking-visitors.write">
-                    <button className="btn-sm btn-ghost" style={{ color: '#ef4444' }} onClick={() => handleCancel(pass.id)}>
-                      <X size={12} /> Cancel
-                    </button>
+                    <button className="btn-sm btn-ghost" style={{ color: '#ef4444' }} onClick={() => handleCancel(pass.id)}>Cancel</button>
                   </PermissionGuard>
                 )}
               </div>

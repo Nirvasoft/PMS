@@ -10,10 +10,31 @@ import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
 import {
-  Server, Plus, RefreshCw, Trash2, Wifi, AlertTriangle,
-  Thermometer, Zap, Droplets, Shield, ArrowUpDown, X,
-  Search, LayoutGrid, List, ChevronRight, Clock, Signal,
-  CheckCircle, XCircle, Eye, BarChart3, AlertCircle, Power, Check,
+  Plus,
+  Server,
+  RefreshCw,
+  Trash2,
+  Wifi,
+  AlertTriangle,
+  Thermometer,
+  Zap,
+  Droplets,
+  Shield,
+  ArrowUpDown,
+  X,
+  Search,
+  LayoutGrid,
+  List,
+  ChevronRight,
+  Clock,
+  Signal,
+  CheckCircle,
+  XCircle,
+  Eye,
+  BarChart3,
+  AlertCircle,
+  Power,
+  Check,
 } from 'lucide-react';
 
 /* ═══════════════════════════════════════════
@@ -116,9 +137,7 @@ export default function BmsPage() {
               disabled={polling} style={outlineBtn}>
               <RefreshCw size={15} className={polling ? 'spin' : ''} /> Poll All
             </button>
-            <button onClick={() => setShowAdd(true)} style={primaryBtn}>
-              <Plus size={16} /> Add Device
-            </button>
+            <button onClick={() => setShowAdd(true)} style={primaryBtn}><Plus size={14} /> New</button>
           </div>
         </PermissionGuard>
       </div>
@@ -292,9 +311,7 @@ function EmptyState({ hasDevices, onAdd }: { hasDevices: boolean; onAdd: () => v
       </p>
       {!hasDevices && (
         <PermissionGuard permission="developer-bms.write">
-          <button onClick={onAdd} style={primaryBtn}>
-            <Plus size={16} /> Add First Device
-          </button>
+          <button onClick={onAdd} style={primaryBtn}><Plus size={14} /> New</button>
         </PermissionGuard>
       )}
     </div>
@@ -729,9 +746,7 @@ function AddDeviceWizard({ properties, activeProperty, meta, onClose }: { proper
               Next <ChevronRight size={15} />
             </button>
           ) : (
-            <button onClick={handleSubmit} disabled={isLoading} style={primaryBtn}>
-              {isLoading ? <><RefreshCw size={14} className="spin" /> Creating…</> : <><Plus size={15} /> Add Device</>}
-            </button>
+            <button onClick={handleSubmit} disabled={isLoading} style={primaryBtn}>{isLoading ? <><RefreshCw size={14} className="spin" /> Creating…</> : 'Add Device'}</button>
           )}
         </div>
       </div>

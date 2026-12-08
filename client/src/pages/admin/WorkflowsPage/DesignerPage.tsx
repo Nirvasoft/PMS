@@ -10,7 +10,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useGetDefinitionQuery, useUpdateDefinitionMutation } from '../../../store/api/workflowApi';
 import type { GraphNode, GraphEdge } from '../../../store/api/workflowApi';
 import toast from 'react-hot-toast';
-import { Save, X, Plus, ChevronRight, Settings } from 'lucide-react';
+import { X, Plus, ChevronRight, Settings } from 'lucide-react';
 import { WorkflowNode } from './components/WorkflowNode';
 import { NodeConfigPanel } from './components/NodeConfigPanel';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -222,9 +222,7 @@ export default function DesignerPage() {
                 className="designer-btn designer-btn-primary"
                 onClick={handleSave}
                 disabled={saving || !dirty}
-              >
-                <Save size={15} /> {saving ? 'Saving…' : 'Save'}
-              </button>
+              >{saving ? 'Saving…' : 'Save'}</button>
             </PermissionGuard>
           )}
         </div>

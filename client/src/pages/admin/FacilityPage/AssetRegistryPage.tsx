@@ -9,9 +9,21 @@ import {
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Box, Plus, Search, Loader2, XCircle, Wrench, AlertTriangle,
-  CheckCircle2, ShieldAlert, Clock, Shield, ChevronDown, ChevronUp,
-  ChevronLeft, ChevronRight,
+  Plus,
+  Box,
+  Search,
+  Loader2,
+  XCircle,
+  Wrench,
+  AlertTriangle,
+  CheckCircle2,
+  ShieldAlert,
+  Clock,
+  Shield,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -92,9 +104,7 @@ export default function AssetRegistryPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="facility-assets.write">
-            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-              <Plus size={16} /> Register Asset
-            </button>
+            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -223,9 +233,7 @@ export default function AssetRegistryPage() {
           <div className="empty-icon"><Box size={28} /></div>
           <p>No assets registered</p>
           <PermissionGuard permission="facility-assets.write">
-            <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={() => setShowCreateModal(true)}>
-              <Plus size={16} /> Register First Asset
-            </button>
+            <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={() => setShowCreateModal(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       ) : (
@@ -540,10 +548,8 @@ function CreateAssetModal({ properties, onClose }: {
 
           <div className="maint-modal-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={isLoading}>
-              {isLoading ? <Loader2 size={16} className="spin" /> : <Plus size={16} />}
-              Register Asset
-            </button>
+            <button type="submit" className="btn btn-primary" disabled={isLoading}>{isLoading && <Loader2 size={16} className="spin" />}
+ Register Asset</button>
           </div>
         </form>
       </div>

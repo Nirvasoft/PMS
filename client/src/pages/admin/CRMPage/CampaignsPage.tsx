@@ -6,7 +6,16 @@ import {
 } from '../../../store/api/crmApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Megaphone, Plus, Edit3, Save, X, Calendar, DollarSign, Trash2, AlertTriangle, ChevronLeft, ChevronRight,
+  Plus,
+  Megaphone,
+  Edit3,
+  X,
+  Calendar,
+  DollarSign,
+  Trash2,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -59,9 +68,7 @@ export default function CampaignsPage() {
           </div>
         </div>
         <PermissionGuard permission="crm-campaigns.write">
-          <button className="btn-primary" onClick={() => setShowCreate(true)}>
-            <Plus size={15} /> New Campaign
-          </button>
+          <button className="btn-primary" onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -220,9 +227,7 @@ function CampaignRow({ campaign, onEdit }: { campaign: CampaignItem; onEdit: () 
               )}
             </p>
             <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>
-                <X size={14} /> Cancel
-              </button>
+              <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
               <button className="btn-danger" onClick={handleDelete} disabled={isDeleting}>
                 <Trash2 size={14} /> {isDeleting ? 'Deleting…' : 'Delete Campaign'}
               </button>
@@ -402,12 +407,8 @@ function CampaignFormModal({ campaign, activePropertyId, onClose }: {
           )}
 
           <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>
-              <X size={14} /> Cancel
-            </button>
-            <button type="submit" className="btn-primary" disabled={isSaving}>
-              <Save size={14} /> {isSaving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Campaign'}
-            </button>
+            <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn-primary" disabled={isSaving}>{isSaving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Campaign'}</button>
           </div>
         </form>
       </div>

@@ -2,8 +2,15 @@ import { useState } from 'react';
 import { useGetMoveRequestsQuery, useSubmitMoveRequestMutation } from '../../store/api/communityApi';
 import toast from 'react-hot-toast';
 import {
-  Truck, ArrowRightCircle, ArrowLeftCircle, Clock, CheckCircle2,
-  XCircle, CalendarDays, DollarSign,
+  Plus,
+  Truck,
+  ArrowRightCircle,
+  ArrowLeftCircle,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  CalendarDays,
+  DollarSign,
 } from 'lucide-react';
 
 const STATUS_CFG: Record<string, { color: string; icon: any }> = {
@@ -53,9 +60,7 @@ export default function PortalMoveRequests() {
           <h1>Move Requests</h1>
           <p className="text-muted">Request move-in or move-out scheduling</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>
-          <Truck size={16} /> New Request
-        </button>
+        <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}><Plus size={14} /> New</button>
       </div>
 
       {/* Submit Form */}

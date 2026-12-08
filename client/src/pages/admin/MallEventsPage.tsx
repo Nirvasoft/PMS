@@ -5,7 +5,7 @@ import {
   useGetMallEventDetailQuery, useCreateBoothMutation, useUpdateBoothMutation, useInvoiceBoothMutation,
 } from '../../store/api/mallApi';
 import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
-import { Calendar, Plus, MapPin, Tag, Edit3, Receipt, CheckCircle } from 'lucide-react';
+import { Plus, Calendar, MapPin, Tag, Edit3, Receipt, CheckCircle } from 'lucide-react';
 import { useAlertDialog } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
@@ -135,9 +135,7 @@ export default function MallEventsPage() {
           </div>
         </div>
         <PermissionGuard permission="mall-events.write">
-          <button className="btn btn-primary btn-sm" onClick={() => { setEventSubmitted(false); setShowCreate(true); }}>
-            <Plus size={14} style={{ marginRight: 4 }} />New Event
-          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => { setEventSubmitted(false); setShowCreate(true); }}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -203,9 +201,7 @@ export default function MallEventsPage() {
           <div className="mall-card-header">
             <h3>{detail.title}</h3>
             <PermissionGuard permission="mall-events.write">
-              <button className="mall-btn-sm" onClick={() => { setBoothSubmitted(false); setShowBooth(true); }}>
-                <Plus size={12} style={{ marginRight: 4 }} />Add Booth
-              </button>
+              <button className="mall-btn-sm" onClick={() => { setBoothSubmitted(false); setShowBooth(true); }}><Plus size={14} /> New</button>
             </PermissionGuard>
           </div>
           <div className="mall-card-body">

@@ -115,34 +115,34 @@ function ChangePasswordSection() {
           <label>Current Password *</label>
           <input
             type="password"
-            className={submitted && !currentPassword ? 'maint-input-error' : ''}
+            className={submitted && !currentPassword ? 'input-error' : ''}
             value={currentPassword}
             onChange={(e) => { setCurrentPassword(e.target.value); setError(''); }}
           />
-          {submitted && !currentPassword && <span className="maint-error-text">Current password is required</span>}
+          {submitted && !currentPassword && <span className="field-error-text">Current password is required</span>}
         </div>
         <div className="form-group">
           <label>New Password *</label>
           <input
             type="password"
-            className={submitted && (!newPassword || newPassword.length < 8) ? 'maint-input-error' : ''}
+            className={submitted && (!newPassword || newPassword.length < 8) ? 'input-error' : ''}
             value={newPassword}
             onChange={(e) => { setNewPassword(e.target.value); setError(''); }}
           />
-          {submitted && !newPassword && <span className="maint-error-text">New password is required</span>}
-          {submitted && newPassword && newPassword.length < 8 && <span className="maint-error-text">New password must be at least 8 characters</span>}
+          {submitted && !newPassword && <span className="field-error-text">New password is required</span>}
+          {submitted && newPassword && newPassword.length < 8 && <span className="field-error-text">New password must be at least 8 characters</span>}
           <PasswordStrengthMeter password={newPassword} />
         </div>
         <div className="form-group">
           <label>Confirm New Password *</label>
           <input
             type="password"
-            className={submitted && (!confirmPassword || newPassword !== confirmPassword) ? 'maint-input-error' : ''}
+            className={submitted && (!confirmPassword || newPassword !== confirmPassword) ? 'input-error' : ''}
             value={confirmPassword}
             onChange={(e) => { setConfirmPassword(e.target.value); setError(''); }}
           />
-          {submitted && !confirmPassword && <span className="maint-error-text">Please confirm your new password</span>}
-          {submitted && confirmPassword && newPassword !== confirmPassword && <span className="maint-error-text">Passwords do not match</span>}
+          {submitted && !confirmPassword && <span className="field-error-text">Please confirm your new password</span>}
+          {submitted && confirmPassword && newPassword !== confirmPassword && <span className="field-error-text">Passwords do not match</span>}
         </div>
         <button type="submit" className="btn btn-primary" disabled={isLoading}>
           {isLoading ? <><Loader2 size={16} className="spin" /> Changing...</> : 'Change Password'}
@@ -477,7 +477,7 @@ function MfaSetupSection() {
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input
                 type="text"
-                className={disableSubmitted && disableCode.trim().length < 6 ? 'maint-input-error' : ''}
+                className={disableSubmitted && disableCode.trim().length < 6 ? 'input-error' : ''}
                 value={disableCode}
                 onChange={(e) => setDisableCode(e.target.value)}
                 placeholder="6-digit code"
@@ -487,7 +487,7 @@ function MfaSetupSection() {
               <button type="submit" className="btn btn-danger" disabled={disabling}>{disabling ? 'Disabling...' : 'Disable MFA'}</button>
             </div>
             {disableSubmitted && disableCode.trim().length < 6 && (
-              <span className="maint-error-text">6-digit authenticator code is required</span>
+              <span className="field-error-text">6-digit authenticator code is required</span>
             )}
           </div>
         </form>
@@ -583,10 +583,10 @@ function MfaSetupSection() {
                 placeholder="000000"
                 maxLength={6}
                 autoFocus
-                className={`mfa-code-input${verifySubmitted && code.length < 6 ? ' maint-input-error' : ''}`}
+                className={`mfa-code-input${verifySubmitted && code.length < 6 ? ' input-error' : ''}`}
               />
               {verifySubmitted && code.length < 6 && (
-                <span className="maint-error-text" style={{ display: 'block', marginTop: 6 }}>6-digit verification code is required</span>
+                <span className="field-error-text" style={{ display: 'block', marginTop: 6 }}>6-digit verification code is required</span>
               )}
             </div>
             {verifyError && (
@@ -682,12 +682,12 @@ function IpPolicySection() {
       <form onSubmit={handleAdd} noValidate style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 20 }}>
         <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 200, width: '100%' }}>
           <input
-            className={`input-full${ipSubmitted && !form.ipAddress.trim() ? ' maint-input-error' : ''}`}
+            className={`input-full${ipSubmitted && !form.ipAddress.trim() ? ' input-error' : ''}`}
             value={form.ipAddress}
             onChange={(e) => setForm({ ...form, ipAddress: e.target.value })}
             placeholder="e.g. 192.168.1.0/24 *"
           />
-          {ipSubmitted && !form.ipAddress.trim() && <span className="maint-error-text">IP / CIDR is required</span>}
+          {ipSubmitted && !form.ipAddress.trim() && <span className="field-error-text">IP / CIDR is required</span>}
         </div>
         <select className="input-full" style={{ maxWidth: 120 }} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
           <option value="allow">Allow</option>

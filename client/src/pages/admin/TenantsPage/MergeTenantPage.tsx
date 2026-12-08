@@ -5,7 +5,7 @@ import {
   type TenantDetail,
 } from '../../../store/api/tenantsApi';
 import {
-  List, GitMerge, User, Building2,
+  ArrowLeft, GitMerge, User, Building2,
   ShieldOff, ArrowRight, CheckCircle, AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -52,20 +52,19 @@ export default function MergeTenantPage() {
   return (
     <div className="merge-page">
       <div className="merge-header">
+        <button
+          type="button"
+          className="back-btn"
+          onClick={() => navigate('/admin/tenants')}
+        >
+          <ArrowLeft size={16} /> Tenants
+        </button>
         <div className="merge-title-row">
-          <h1><GitMerge size={22} /> Merge Tenants</h1>
+          <h1>Merge Tenants</h1>
           <p className="merge-subtitle">
             Select a primary tenant (kept) and a duplicate tenant (merged into primary, then soft-deleted).
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
-          onClick={() => navigate('/admin/tenants')}
-        >
-          <List size={14} /> List
-        </button>
       </div>
 
       {step === 'select' && (

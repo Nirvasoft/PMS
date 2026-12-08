@@ -1,6 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState, useEffect } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Eye, Search, X } from 'lucide-react';
+import { Plus, BookOpen, ChevronLeft, ChevronRight, Eye, Search, X } from 'lucide-react';
 import {
   useGetJournalEntriesQuery, useCreateJournalEntryMutation,
   usePostJournalEntryMutation, useReverseJournalEntryMutation,
@@ -119,9 +119,7 @@ export default function JournalEntriesPage() {
           <button
             className="btn-primary"
             onClick={() => setShowCreate(true)}
-          >
-            + New Journal Entry
-          </button>
+          ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 

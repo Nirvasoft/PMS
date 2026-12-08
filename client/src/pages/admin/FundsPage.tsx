@@ -6,7 +6,7 @@ import {
 } from '../../store/api/condoApi';
 import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
 import { useAlertDialog } from '../../components/DialogProvider';
-import { Wallet, Plus, CheckCircle, XCircle, Clock, ShieldCheck } from 'lucide-react';
+import { Plus, Wallet, CheckCircle, XCircle, Clock, ShieldCheck } from 'lucide-react';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
 import { formatCompactAmount } from '../../utils/formatCurrency';
@@ -103,9 +103,7 @@ export default function FundsPage() {
             {[currentYear - 1, currentYear, currentYear + 1].map(y => <option key={y} value={y}>{y}</option>)}
           </select>
           <PermissionGuard permission="condo-funds.write">
-            <button className="btn btn-primary btn-sm" onClick={() => { setFundSubmitted(false); setShowCreateFund(true); }}>
-              <Plus size={14} style={{ marginRight: 4 }} />New Fund
-            </button>
+            <button className="btn btn-primary btn-sm" onClick={() => { setFundSubmitted(false); setShowCreateFund(true); }}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -166,9 +164,7 @@ export default function FundsPage() {
               )}
             </h3>
             <PermissionGuard permission="condo-funds.write">
-              <button className="btn btn-primary btn-sm" onClick={() => { setTxnSubmitted(false); setShowAddTxn(true); }}>
-                <Plus size={14} style={{ marginRight: 4 }} />Add Transaction
-              </button>
+              <button className="btn btn-primary btn-sm" onClick={() => { setTxnSubmitted(false); setShowAddTxn(true); }}><Plus size={14} /> New</button>
             </PermissionGuard>
           </div>
           <div className="condo-table-wrap">

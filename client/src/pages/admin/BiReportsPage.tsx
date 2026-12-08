@@ -103,9 +103,7 @@ export default function BiReportsPage() {
           </div>
         </div>
         <PermissionGuard permission="reports-bi.write">
-          <button style={styles.createBtn} onClick={() => setShowCreate(true)}>
-            <Plus size={16} /> New Report
-          </button>
+          <button style={styles.createBtn} onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
@@ -153,9 +151,7 @@ export default function BiReportsPage() {
             {typeFilter ? `No ${getTypeMeta(typeFilter).label} reports found.` : 'Create a report to start analyzing your portfolio data.'}
           </p>
           <PermissionGuard permission="reports-bi.write">
-            <button style={{ ...styles.createBtn, marginTop: 16 }} onClick={() => setShowCreate(true)}>
-              <Plus size={16} /> Create Your First Report
-            </button>
+            <button style={{ ...styles.createBtn, marginTop: 16 }} onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       ) : (

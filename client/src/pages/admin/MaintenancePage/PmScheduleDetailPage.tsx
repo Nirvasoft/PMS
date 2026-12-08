@@ -742,9 +742,7 @@ function EditScheduleModal({ schedule, categories, properties, onClose }: {
 
           <div className="maint-modal-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={isLoading}>
-              {isLoading ? <Loader2 size={16} className="spin" /> : <><Pencil size={16} /> Update Schedule</>}
-            </button>
+            <button type="submit" className="btn btn-primary" disabled={isLoading}>{isLoading ? <Loader2 size={16} className="spin" /> : 'Update Schedule'}</button>
           </div>
         </form>
       </div>

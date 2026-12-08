@@ -11,7 +11,7 @@
    --text-tertiary silently falls back to an inherited color. */
 :root {
   --accent-primary: var(--accent);
-  --accent-secondary: #8b5cf6;
+  --accent-secondary: var(--accent-solid, #10b981);
   --surface-base: var(--surface);
   --text-tertiary: var(--text-muted);
 }
@@ -211,7 +211,7 @@
 .crm-stat-card .stat-value {
   font-size: 28px;
   font-weight: 700;
-  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary, #8b5cf6));
+  background: var(--gradient-primary, linear-gradient(135deg, #10b981, #34d399));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -737,12 +737,12 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: color-mix(in srgb, #6c5ce7 10%, transparent);
-  color: #6c5ce7;
-  border: 1px solid color-mix(in srgb, #6c5ce7 20%, transparent);
+  background: color-mix(in srgb, var(--accent, #10b981) 10%, transparent);
+  color: var(--accent, #10b981);
+  border: 1px solid color-mix(in srgb, var(--accent, #10b981) 20%, transparent);
 }
 .btn-reschedule:hover {
-  background: color-mix(in srgb, #6c5ce7 18%, transparent);
+  background: color-mix(in srgb, var(--accent, #10b981) 18%, transparent);
 }
 .btn-cancel-viewing {
   display: inline-flex;
@@ -768,13 +768,13 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-primary) 15%, transparent), color-mix(in srgb, #8b5cf6 10%, transparent));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-primary) 15%, transparent), color-mix(in srgb, var(--accent-solid, #10b981) 10%, transparent));
   color: var(--accent-primary);
   margin: 0 auto 12px;
 }
 .viewing-modal-icon.reschedule-icon {
-  background: linear-gradient(135deg, color-mix(in srgb, #6c5ce7 15%, transparent), color-mix(in srgb, #a78bfa 12%, transparent));
-  color: #6c5ce7;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #10b981) 15%, transparent), color-mix(in srgb, #34d399 12%, transparent));
+  color: var(--accent, #10b981);
 }
 
 /* Reschedule modal */
@@ -1822,7 +1822,7 @@ select.camp-input option {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent-primary), #8b5cf6);
+  background: var(--gradient-primary, linear-gradient(135deg, #10b981, #34d399));
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1809,7 +1809,7 @@
 }
 .cf-primary svg { color: #f39c12; flex-shrink: 0; }
 .cf-primary input { accent-color: #f39c12; width: 15px; height: 15px; margin: 0; }
-.cf-actions { display: flex; gap: 10px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.06); }
+.cf-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.06); }
 .cf-actions button { height: 38px; padding: 0 20px; margin: 0; display: inline-flex; align-items: center; justify-content: center; }
 
 /* Channel chips on the contact card */

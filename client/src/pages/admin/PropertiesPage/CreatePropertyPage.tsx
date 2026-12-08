@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { Fragment, useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useCreatePropertyMutation, useGetPropertyTypesQuery,
@@ -371,12 +371,17 @@ export default function CreatePropertyPage() {
       {/* Step bar */}
       <div className="cp-steps">
         {STEPS.map((s) => (
-          <div key={s.n} className={`cp-step ${step === s.n ? 'active' : step > s.n ? 'done' : ''}`}
-            onClick={() => step > s.n && setStep(s.n as Step)} style={{ cursor: step > s.n ? 'pointer' : 'default' }}>
-            <div className="cp-step-dot">{step > s.n ? <Check size={13} /> : s.icon}</div>
-            <span className="cp-step-label">{s.label}</span>
+          <Fragment key={s.n}>
+            <div
+              className={`cp-step ${step === s.n ? 'active' : step > s.n ? 'done' : ''}`}
+              onClick={() => step > s.n && setStep(s.n as Step)}
+              style={{ cursor: step > s.n ? 'pointer' : 'default' }}
+            >
+              <div className="cp-step-dot">{step > s.n ? <Check size={13} /> : s.icon}</div>
+              <span className="cp-step-label">{s.label}</span>
+            </div>
             {s.n < 6 && <div className="cp-step-line" />}
-          </div>
+          </Fragment>
         ))}
       </div>
 
@@ -387,15 +392,15 @@ export default function CreatePropertyPage() {
             <h3>Basic Information</h3>
             <div className="cp-grid">
               <div className="cp-field full">
-                <label>Property Name *</label>
+                <label>Property Name <span className="cp-req">*</span></label>
                 <input placeholder="e.g. Marina Bay Residences" value={form.name} onChange={e => set('name', e.target.value)} />
               </div>
               <div className="cp-field">
-                <label>Property Code *</label>
+                <label>Property Code <span className="cp-req">*</span></label>
                 <input placeholder="e.g. MBR-001" value={form.code} onChange={e => set('code', e.target.value)} />
               </div>
               <div className="cp-field">
-                <label>Property Type *</label>
+                <label>Property Type <span className="cp-req">*</span></label>
                 <select value={form.propertyType} onChange={e => set('propertyType', e.target.value)}>
                   <option value="">Select type…</option>
                   {types.length > 0
@@ -422,22 +427,22 @@ export default function CreatePropertyPage() {
 
         {step === 2 && (
           <div className="cp-section">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-              <h3 style={{ margin: 0 }}>Address &amp; Location</h3>
+            <div className="cp-section-head-row">
+              <h3>Address &amp; Location</h3>
               <button type="button" className="cp-btn-locate" onClick={detectLocation} disabled={locating}>
                 <Navigation size={13} /> {locating ? 'Locating…' : 'Use My Address & Location'}
               </button>
             </div>
             <div className="cp-grid">
-              <div className="cp-field full">
+              <div className="cp-field">
                 <label>Address Line 1</label>
                 <input placeholder="Street address, building name" value={form.addressLine1} onChange={e => set('addressLine1', e.target.value)} />
               </div>
-              <div className="cp-field full">
+              <div className="cp-field">
                 <label>Address Line 2</label>
                 <input placeholder="Floor, unit number, block" value={form.addressLine2} onChange={e => set('addressLine2', e.target.value)} />
               </div>
-              {/* Row 1: Country | State / Province */}
+              {/* Row 2: Country | State / Province */}
               <div className="cp-field">
                 <label>Country</label>
                 <select value={form.country} onChange={e => set('country', e.target.value)}>
@@ -449,7 +454,7 @@ export default function CreatePropertyPage() {
                 <label>State / Province</label>
                 <input placeholder="e.g. Central Region" value={form.state} onChange={e => set('state', e.target.value)} />
               </div>
-              {/* Row 2: City | Postal Code */}
+              {/* Row 3: City | Postal Code */}
               <div className="cp-field">
                 <label>City</label>
                 <input placeholder="e.g. Singapore" value={form.city} onChange={e => set('city', e.target.value)} />
@@ -458,7 +463,7 @@ export default function CreatePropertyPage() {
                 <label>Postal Code</label>
                 <input placeholder="e.g. 018956" value={form.postalCode} onChange={e => set('postalCode', e.target.value)} />
               </div>
-              <div className="cp-field">
+              <div className="cp-field full">
                 <label>Branch <span className="opt">(optional)</span></label>
                 <select value={form.branchId} onChange={e => set('branchId', e.target.value)}>
                   <option value="">No Branch</option>
@@ -535,7 +540,7 @@ export default function CreatePropertyPage() {
                 )}
               </div>
               <div className="cp-field">
-                <label>Total Floors *</label>
+                <label>Total Floors <span className="cp-req">*</span></label>
                 <input
                   type="number"
                   min={1}
@@ -624,7 +629,7 @@ export default function CreatePropertyPage() {
             <h3>Financial &amp; Review</h3>
             <div className="cp-grid">
               <div className="cp-field">
-                <label>Currency *</label>
+                <label>Currency <span className="cp-req">*</span></label>
                 <button
                   type="button"
                   className="cp-currency-btn"
@@ -660,17 +665,24 @@ export default function CreatePropertyPage() {
             </div>
             <div className="cp-review">
               <div className="cp-review-title">Review before creating</div>
-              <div className="cp-review-grid">
-                <ReviewRow label="Name" value={form.name} />
-                <ReviewRow label="Type" value={form.propertyType} />
-                <ReviewRow label="Code" value={form.code || '—'} />
-                <ReviewRow label="Total Floors" value={form.totalFloors} />
-                <ReviewRow label="Location" value={[form.city, form.country].filter(Boolean).join(', ') || '—'} />
-                <ReviewRow label="Branch" value={branches.find(b => b.id === form.branchId)?.name || '—'} />
-                <ReviewRow label="Facilities" value={`${selectedFacilities.length} selected`} />
-                <ReviewRow label="Photos" value={`${photoFiles.length} uploaded`} />
-                <ReviewRow label="Currency" value={form.currency} />
-                <ReviewRow label="Billing" value={`${form.billingCycle}, day ${form.billingDay}`} />
+              <div className="cp-review-cols">
+                <div className="cp-review-col">
+                  <div className="cp-review-colhead">Property &amp; Details</div>
+                  <ReviewRow label="Name" value={form.name} />
+                  <ReviewRow label="Code" value={form.code || '—'} />
+                  <ReviewRow label="Type" value={form.propertyType} />
+                  <ReviewRow label="Total Floors" value={form.totalFloors} />
+                  <ReviewRow label="Facilities" value={`${selectedFacilities.length} selected`} />
+                </div>
+                <div className="cp-review-divider" />
+                <div className="cp-review-col">
+                  <div className="cp-review-colhead">Location &amp; Financial</div>
+                  <ReviewRow label="Location" value={[form.city, form.country].filter(Boolean).join(', ') || '—'} />
+                  <ReviewRow label="Branch" value={branches.find(b => b.id === form.branchId)?.name || '—'} />
+                  <ReviewRow label="Photos" value={`${photoFiles.length} uploaded`} />
+                  <ReviewRow label="Currency" value={form.currency} />
+                  <ReviewRow label="Billing" value={`${form.billingCycle.replace(/_/g, ' ')}, day ${form.billingDay}`} />
+                </div>
               </div>
             </div>
           </div>
@@ -680,9 +692,7 @@ export default function CreatePropertyPage() {
       {/* Footer */}
       <div className="cp-footer">
         {step > 1 && (
-          <button className="cp-btn-back" onClick={() => setStep(s => (s - 1) as Step)}>
-            <ArrowLeft size={14} /> Back
-          </button>
+          <button className="cp-btn-back" onClick={() => setStep(s => (s - 1) as Step)}>Back</button>
         )}
         <div className="cp-footer-right">
           <button className="cp-btn-cancel" onClick={() => navigate('/admin/properties')}>Cancel</button>
@@ -692,9 +702,7 @@ export default function CreatePropertyPage() {
             </button>
           ) : (
             <PermissionGuard permission="properties.create">
-              <button className="cp-btn-submit" onClick={handleSubmit} disabled={isLoading || !form.name.trim() || !form.code.trim() || !form.propertyType || !form.currency}>
-                {isLoading ? 'Creating…' : '+ Create Property'}
-              </button>
+              <button className="cp-btn-submit" onClick={handleSubmit} disabled={isLoading || !form.name.trim() || !form.code.trim() || !form.propertyType || !form.currency}>{isLoading ? 'Creating…' : 'Create Property'}</button>
             </PermissionGuard>
           )}
         </div>

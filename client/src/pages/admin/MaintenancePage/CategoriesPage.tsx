@@ -7,9 +7,25 @@ import {
 } from '../../../store/api/maintenanceApi';
 import type { MaintenanceCategory } from '../../../store/api/maintenanceApi';
 import {
-  Tags, Plus, Loader2, XCircle, Pencil, Trash2, Lock,
-  Droplet, Zap, Thermometer, ArrowUpDown, Building, Bug,
-  Sparkles, Shield, Microwave, Wifi, Armchair, Wrench,
+  Plus,
+  Tags,
+  Loader2,
+  XCircle,
+  Pencil,
+  Trash2,
+  Lock,
+  Droplet,
+  Zap,
+  Thermometer,
+  ArrowUpDown,
+  Building,
+  Bug,
+  Sparkles,
+  Shield,
+  Microwave,
+  Wifi,
+  Armchair,
+  Wrench,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -83,9 +99,7 @@ export default function CategoriesPage() {
         </div>
         <div className="header-actions">
           <PermissionGuard permission="maintenance-tickets.write">
-            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-              <Plus size={16} /> Add Category
-            </button>
+            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}><Plus size={14} /> New</button>
           </PermissionGuard>
         </div>
       </div>
@@ -98,9 +112,7 @@ export default function CategoriesPage() {
           <div className="empty-icon"><Tags size={28} /></div>
           <p>No categories found</p>
           <PermissionGuard permission="maintenance-tickets.write">
-            <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={() => setShowCreateModal(true)}>
-              <Plus size={16} /> Create First Category
-            </button>
+            <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={() => setShowCreateModal(true)}>Create</button>
           </PermissionGuard>
         </div>
       ) : (

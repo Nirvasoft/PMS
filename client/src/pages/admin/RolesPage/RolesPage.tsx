@@ -1,7 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { List, LayoutGrid, ChevronLeft, ChevronRight, Pencil, Trash2, Search, Key } from 'lucide-react';
+import { Plus, List, LayoutGrid, ChevronLeft, ChevronRight, Pencil, Trash2, Search, Key } from 'lucide-react';
 import {
   useGetRolesQuery, useCreateRoleMutation, useUpdateRoleMutation, useDeleteRoleMutation, type RoleItem,
 } from '../../../store/api/usersApi';
@@ -152,7 +152,7 @@ export default function RolesPage() {
               </button>
             </div>
             <PermissionGuard permission="roles.create">
-              <button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ New Role</button>
+              <button className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
             </PermissionGuard>
           </div>
         </div>

@@ -434,9 +434,7 @@ export default function UnitsTab() {
               <button className="ut-btn-bulk" onClick={() => dispatch(setBulkCreateOpen(true))}>
                 <Layers size={13} /> Bulk Create
               </button>
-              <button className="ut-btn-add" onClick={() => dispatch(selectUnit('new'))}>
-                <Plus size={14} /> Add P-Unit
-              </button>
+              <button className="ut-btn-add" onClick={() => dispatch(selectUnit('new'))}><Plus size={14} /> New</button>
             </PermissionGuard>
           </div>
         </div>
@@ -1437,9 +1435,7 @@ function CreateUnitModal({
             className="cu-btn-submit"
             onClick={handleSubmit}
             disabled={isLoading}
-          >
-            {isLoading ? 'Creating…' : '+ Add P-Unit'}
-          </button>
+          >{isLoading ? 'Creating…' : 'Add P-Unit'}</button>
         </div>
       </div>
     </div>

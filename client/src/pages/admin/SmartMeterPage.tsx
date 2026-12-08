@@ -9,8 +9,20 @@ import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
 import { useAlertDialog } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import {
-  Zap, Wifi, WifiOff, Activity, Gauge, Plus, X, AlertTriangle, Wrench,
-  RefreshCw, Loader2, Settings, FileText, Receipt,
+  Plus,
+  Zap,
+  Wifi,
+  WifiOff,
+  Activity,
+  Gauge,
+  X,
+  AlertTriangle,
+  Wrench,
+  RefreshCw,
+  Loader2,
+  Settings,
+  FileText,
+  Receipt,
 } from 'lucide-react';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
 
@@ -375,9 +387,7 @@ export default function SmartMeterPage() {
                     >
                       <Receipt size={14} /> Generate Invoice
                     </button>
-                    <button className="btn btn-primary btn-sm" onClick={() => { setReadingSubmitted(false); setShowAddReading(true); }}>
-                      <Plus size={14} style={{ marginRight: 4 }} />Add Reading
-                    </button>
+                    <button className="btn btn-primary btn-sm" onClick={() => { setReadingSubmitted(false); setShowAddReading(true); }}><Plus size={14} /> New</button>
                   </div>
                 </PermissionGuard>
               </div>
@@ -603,9 +613,7 @@ export default function SmartMeterPage() {
                 </div>
                 <div className="condo-modal-footer">
                   <button className="btn btn-ghost" onClick={() => setShowDeviceConfigModal(null)}>Cancel</button>
-                  <button className="btn btn-primary" onClick={handleSaveDeviceConfig}>
-                    <Settings size={14} style={{ marginRight: 4 }} /> Save Configuration
-                  </button>
+                  <button className="btn btn-primary" onClick={handleSaveDeviceConfig}>Save Configuration</button>
                 </div>
               </div>
             </div>
