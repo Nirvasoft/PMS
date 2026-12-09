@@ -1,9 +1,17 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
 import { permissionResolver } from '../helpers/permission-resolver';
 
-const USER_SORT_FIELDS: Record<string, (order: 'asc' | 'desc') => Record<string, unknown>> = {
-  fullName: (order) => ({ profile: { firstName: order } }),
+const USER_SORT_FIELDS: Record<
+  string,
+  (order: 'asc' | 'desc') => Prisma.UserOrderByWithRelationInput | Prisma.UserOrderByWithRelationInput[]
+> = {
+  fullName: (order) => [
+    { profile: { firstName: order } },
+    { profile: { lastName: order } },
+    { email: order },
+  ],
   email: (order) => ({ email: order }),
   jobTitle: (order) => ({ profile: { jobTitle: order } }),
   department: (order) => ({ profile: { department: { name: order } } }),
