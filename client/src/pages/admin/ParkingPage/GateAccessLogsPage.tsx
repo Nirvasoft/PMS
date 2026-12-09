@@ -3,6 +3,7 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import { useGetGateLogsQuery } from '../../../store/api/parkingApi';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { FilterButton } from '../../../components/common/FilterButton';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { Activity, ShieldCheck, ShieldAlert, LogIn, LogOut, ChevronLeft, ChevronRight, Car, X } from 'lucide-react';
 import '../BillingPage/BillingPage.css';
 import './ParkingPage.css';
@@ -124,11 +125,13 @@ export default function GateAccessLogsPage() {
               </tr>
             </thead>
             <tbody>
-              {logs.length === 0 ? (
+              {isFetching && rawLogs.length === 0 ? (
+                <TableSkeletonRows columns={6} rows={6} />
+              ) : logs.length === 0 ? (
                 <tr>
                   <td colSpan={6}>
                     <div className="billing-empty">
-                      {isFetching ? 'Loading gate logs…' : hasFilters ? 'No gate events match your filters.' : 'No gate events found for this property.'}
+                      {hasFilters ? 'No gate events match your filters.' : 'No gate events found for this property.'}
                     </div>
                   </td>
                 </tr>

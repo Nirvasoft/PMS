@@ -9,6 +9,7 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { TenantBrowser } from '../../../components/common/TenantBrowser';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { FilterButton } from '../../../components/common/FilterButton';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { Plus, Link2, Trash2, Car, Edit3, X, Calendar, DollarSign, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -147,7 +148,7 @@ export default function AllocationManager() {
               <span>Rate/mo</span><span>Status</span><span></span>
             </div>
             {isLoading ? (
-              <div className="table-loading"><div className="lp" /><div className="lp" /><div className="lp" /></div>
+              <TableSkeleton columns={6} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : allocations.length === 0 ? (
               <div className="table-empty"><Car size={40} /><p>No allocations found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (

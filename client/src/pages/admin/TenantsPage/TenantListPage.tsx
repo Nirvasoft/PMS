@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import {
   useGetTenantsQuery, useDeleteTenantMutation,
   type TenantListItem,
@@ -314,7 +315,7 @@ export default function TenantListPage() {
             </div>
 
             {isLoading ? (
-              <div className="table-loading"><div className="loading-pulse" /><div className="loading-pulse" /><div className="loading-pulse" /></div>
+              <TableSkeleton columns={6} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : tenants.length === 0 ? (
               <div className="table-empty"><Users size={40} /><p>No tenants found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (

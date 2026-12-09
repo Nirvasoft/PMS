@@ -1,5 +1,6 @@
 import { useState, useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
 import {
   useGetKycRequirementsQuery,
   useCreateKycRequirementMutation,
@@ -354,7 +355,7 @@ export default function KycRequirementsPage({
         </div>
       )}
 
-      {isLoading && <div className="loading-center">Loading…</div>}
+      {isLoading && <CardGridSkeleton count={6} />}
 
       {/* Requirements grouped by type */}
       {individualReqs.length > 0 && (

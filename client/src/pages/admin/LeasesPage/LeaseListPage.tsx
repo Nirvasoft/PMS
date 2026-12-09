@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { useGetLeasesQuery, useDeleteLeaseMutation } from '../../../store/api/leasesApi';
 import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
@@ -288,11 +289,7 @@ export default function LeaseListPage() {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr>
-                  <td colSpan={8}>
-                    <div className="table-loading"><div className="lp" /><div className="lp" /><div className="lp" /></div>
-                  </td>
-                </tr>
+                <TableSkeletonRows columns={8} rows={6} />
               ) : leases.length === 0 ? (
                 <tr>
                   <td colSpan={8}>

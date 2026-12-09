@@ -7,6 +7,7 @@ import {
 import { Plus, Target, X, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { FilterButton } from '../../../components/common/FilterButton';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
@@ -143,7 +144,7 @@ export default function LeadPipelinePage() {
             </div>
 
             {isFetching && leads.length === 0 ? (
-              <div className="table-loading"><div className="lp" /><div className="lp" /><div className="lp" /></div>
+              <TableSkeleton columns={6} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : leads.length === 0 ? (
               <div className="table-empty">
                 <Target size={40} />

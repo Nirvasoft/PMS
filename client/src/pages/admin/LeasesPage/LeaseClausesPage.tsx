@@ -14,6 +14,7 @@ import {
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
 import './LeaseClausesPage.css';
 
 const CATEGORIES = ['general', 'payment', 'termination', 'use', 'maintenance', 'insurance', 'other'];
@@ -165,7 +166,7 @@ export default function LeaseClausesPage({
         </div>
       )}
 
-      {isLoading && <div className="loading-center">Loading…</div>}
+      {isLoading && <CardGridSkeleton count={6} />}
 
       {!isLoading && clauses.length === 0 && (
         <div className="empty-state">

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
 import './LeaseTemplatesPage.css';
 
 const PROPERTY_TYPES = ['residential', 'commercial', 'industrial', 'mixed_use', 'retail'];
@@ -165,7 +166,7 @@ export default function LeaseTemplatesPage({
         </div>
       )}
 
-      {isLoading && <div className="loading-center">Loading…</div>}
+      {isLoading && <CardGridSkeleton count={6} />}
 
       {!isLoading && templates.length === 0 && (
         <div className="empty-state">

@@ -8,6 +8,7 @@ import { QRCode, useQRDownload } from '../../../components/QRCode';
 import { useConfirm } from '../../../components/DialogProvider';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { FilterButton } from '../../../components/common/FilterButton';
+import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
 import { Plus, Ticket, X, Clock, CheckCircle, AlertCircle, QrCode, Download, Printer, Maximize2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -132,7 +133,7 @@ export default function VisitorParkingPage() {
       )}
 
       {isLoading ? (
-        <div className="table-loading"><div className="lp" /><div className="lp" /></div>
+        <CardGridSkeleton count={6} />
       ) : passes.length === 0 ? (
         <div className="table-empty"><Ticket size={40} /><p>No visitor passes found{hasFilters ? ' — try clearing filters' : ''}</p></div>
       ) : (

@@ -22,6 +22,7 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { FilterButton } from '../../../components/common/FilterButton';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import './CRMPage.css';
 
@@ -152,7 +153,7 @@ export default function CampaignsPage() {
               <span>Dates</span><span>Leads</span><span>Conversions</span><span>ROI</span><span></span>
             </div>
             {isLoading ? (
-              <div className="table-loading"><div className="lp" /><div className="lp" /><div className="lp" /></div>
+              <TableSkeleton columns={8} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : campaigns.length === 0 ? (
               <div className="table-empty"><Megaphone size={40} /><p>No campaigns found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (
