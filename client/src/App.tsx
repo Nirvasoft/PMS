@@ -117,9 +117,13 @@ const PropertyDetailPage = lazy(() => import('./pages/admin/PropertyDetailPage/P
 const TenantListPage = lazy(() => import('./pages/admin/TenantsPage/TenantListPage'));
 const TenantDetailPage = lazy(() => import('./pages/admin/TenantsPage/TenantDetailPage'));
 const CreateTenantPage = lazy(() => import('./pages/admin/TenantsPage/CreateTenantPage'));
+const MergeTenantPage = lazy(() => import('./pages/admin/TenantsPage/MergeTenantPage'));
+const KycRequirementsPage = lazy(() => import('./pages/admin/TenantsPage/KycRequirementsPage'));
 const LeaseListPage = lazy(() => import('./pages/admin/LeasesPage/LeaseListPage'));
 const LeaseDetailPage = lazy(() => import('./pages/admin/LeasesPage/LeaseDetailPage'));
 const CreateLeasePage = lazy(() => import('./pages/admin/LeasesPage/CreateLeasePage'));
+const LeaseTemplatesPage = lazy(() => import('./pages/admin/LeasesPage/LeaseTemplatesPage'));
+const LeaseClausesPage = lazy(() => import('./pages/admin/LeasesPage/LeaseClausesPage'));
 const GeneralImportPage = lazy(() => import('./pages/admin/LeasesPage/GeneralImportPage'));
 const LeadPipelinePage = lazy(() => import('./pages/admin/CRMPage/LeadPipelinePage'));
 const CreateLeadPage = lazy(() => import('./pages/admin/CRMPage/CreateLeadPage'));
@@ -278,8 +282,6 @@ function AuthBootstrap({ children }: { children: React.ReactNode }) {
               id: result.data.user.id,
               email: result.data.user.email,
               companyId: result.data.user.companyId,
-              companyCode: result.data.user.companyCode,
-              companyName: result.data.user.companyName,
               roles: result.data.user.roles ?? [],
               permissions: result.data.user.permissions ?? [],
               mustChangePassword: result.data.user.mustChangePassword,
@@ -362,8 +364,8 @@ function AppRoutes() {
           <Route element={<RequirePermission permission="tenants.read" />}>
             <Route path="/admin/tenants" element={<TenantListPage />} />
             <Route path="/admin/tenants/new" element={<CreateTenantPage />} />
-            <Route path="/admin/tenants/merge" element={<Navigate to="/admin/tenants?tab=merge" replace />} />
-            <Route path="/admin/tenants/kyc-requirements" element={<Navigate to="/admin/tenants?tab=kyc" replace />} />
+            <Route path="/admin/tenants/merge" element={<MergeTenantPage />} />
+            <Route path="/admin/tenants/kyc-requirements" element={<KycRequirementsPage />} />
             <Route path="/admin/tenants/:id" element={<TenantDetailPage />} />
           </Route>
 
@@ -371,8 +373,8 @@ function AppRoutes() {
           <Route element={<RequirePermission permission="leases.read" />}>
             <Route path="/admin/leases" element={<LeaseListPage />} />
             <Route path="/admin/leases/new" element={<CreateLeasePage />} />
-            <Route path="/admin/leases/templates" element={<Navigate to="/admin/leases?tab=templates" replace />} />
-            <Route path="/admin/leases/clauses" element={<Navigate to="/admin/leases?tab=clauses" replace />} />
+            <Route path="/admin/leases/templates" element={<LeaseTemplatesPage />} />
+            <Route path="/admin/leases/clauses" element={<LeaseClausesPage />} />
             <Route path="/admin/leases/general-import" element={<GeneralImportPage />} />
             <Route path="/admin/leases/:id" element={<LeaseDetailPage />} />
           </Route>

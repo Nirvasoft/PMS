@@ -7,26 +7,6 @@ import toast from 'react-hot-toast';
 import AuthLayout from '../../components/AuthLayout';
 import { getDefaultRoute } from '../../utils/defaultRoute';
 
-const REMEMBERED_LOGIN_KEY = 'pms-remembered-login';
-
-function loadRememberedLogin(): { email: string; companyCode: string; rememberMe: boolean } {
-  try {
-    const raw = localStorage.getItem(REMEMBERED_LOGIN_KEY);
-    if (!raw) return { email: '', companyCode: '', rememberMe: false };
-    const parsed = JSON.parse(raw) as { email?: string; companyCode?: string };
-    const email = typeof parsed?.email === 'string' ? parsed.email.trim() : '';
-    const companyCode = typeof parsed?.companyCode === 'string'
-      ? parsed.companyCode.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
-      : '';
-    if (email || companyCode) {
-      return { email, companyCode, rememberMe: true };
-    }
-  } catch {
-    // Ignore storage read/parse failures
-  }
-  return { email: '', companyCode: '', rememberMe: false };
-}
-
 export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -34,39 +14,18 @@ export default function LoginPage() {
   const [fetchSsoProviders] = useLazyGetSsoProvidersQuery();
   const { mfaPending } = useAppSelector((s) => s.auth);
 
-  const initialRemembered = useRef(loadRememberedLogin()).current;
-  const [companyCode, setCompanyCode] = useState(initialRemembered.companyCode);
-  const [email, setEmail] = useState(initialRemembered.email);
+  const [companyCode, setCompanyCode] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(initialRemembered.rememberMe);
+  const [rememberMe, setRememberMe] = useState(false);
   const [ssoProviders, setSsoProviders] = useState<{ id: string; name: string; provider: string; companyId: string }[]>([]);
   const [lockoutUntil, setLockoutUntil] = useState<Date | null>(null);
   const [lockoutDisplay, setLockoutDisplay] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; companyCode?: string }>({});
   const [authFailed, setAuthFailed] = useState(false);
-  const latestCodeRef = useRef(initialRemembered.companyCode);
+  const latestCodeRef = useRef('');
   const ssoError = searchParams.get('sso_error');
-
-  // If a remembered company code was loaded, silently fetch its SSO providers
-  useEffect(() => {
-    const savedCode = initialRemembered.companyCode;
-    if (savedCode.length < 2) return;
-    let active = true;
-    fetchSsoProviders(savedCode)
-      .unwrap()
-      .then((ssoResult) => {
-        if (active && latestCodeRef.current === savedCode) {
-          setSsoProviders(ssoResult.data || []);
-        }
-      })
-      .catch(() => {
-        if (active && latestCodeRef.current === savedCode) {
-          setSsoProviders([]);
-        }
-      });
-    return () => { active = false; };
-  }, [fetchSsoProviders, initialRemembered.companyCode]);
 
   // Update company code without live validation; only fetch SSO providers silently
   const handleCompanyCodeChange = useCallback(async (value: string) => {
@@ -119,18 +78,6 @@ export default function LoginPage() {
     setFieldErrors({});
     try {
       const result = await login({ companyCode: trimmedCode, email: trimmedEmail, password, rememberMe }).unwrap();
-      try {
-        if (rememberMe) {
-          localStorage.setItem(
-            REMEMBERED_LOGIN_KEY,
-            JSON.stringify({ email: trimmedEmail, companyCode: trimmedCode }),
-          );
-        } else {
-          localStorage.removeItem(REMEMBERED_LOGIN_KEY);
-        }
-      } catch {
-        // Ignore storage write failures (e.g. private mode quota)
-      }
       if (!mfaPending) {
         toast.success('Welcome back!');
         const user = 'user' in result.data ? result.data.user : undefined;
@@ -229,7 +176,7 @@ export default function LoginPage() {
                 }}
                 placeholder="admin@acmeproperty.com"
                 autoComplete="email"
-                autoFocus={!initialRemembered.email}
+                autoFocus
               />
             </div>
             {fieldErrors.email && <span className="field-error-text">{fieldErrors.email}</span>}
@@ -252,7 +199,6 @@ export default function LoginPage() {
                 }}
                 placeholder="Enter your password"
                 autoComplete="current-password"
-                autoFocus={Boolean(initialRemembered.email)}
               />
               <button
                 type="button"

@@ -505,6 +505,12 @@ export default function BillingSchedulesPage() {
     setShowForm(true);
   };
 
+  const isViewOnly = Boolean(
+    editId &&
+      selectedSchedule &&
+      (!canWriteSchedules || !['active', 'confirmed', 'paused'].includes(selectedSchedule.status)),
+  );
+
   const isChargeTypeMissing = hasAttemptedSubmit && !form.chargeTypeId;
   const isTenantMissing = hasAttemptedSubmit && (form.isTemporary ? !form.tenantId : !form.leaseId);
   const isAmountMissing = hasAttemptedSubmit && (form.amount === undefined || form.amount === null || isNaN(form.amount) || form.amount <= 0 || String(form.amount).trim() === '');
@@ -516,6 +522,7 @@ export default function BillingSchedulesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isViewOnly) return;
     setHasAttemptedSubmit(true);
     if (
       !form.chargeTypeId ||
@@ -776,25 +783,21 @@ export default function BillingSchedulesPage() {
                   <tr key={s.id}>
                     <td>
                       <div className="cell-primary" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        {canEditSchedule ? (
-                          <span
-                            className="user-name-link"
-                            role="button"
-                            tabIndex={0}
-                            title="Edit schedule"
-                            onClick={() => openEdit(s)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                openEdit(s);
-                              }
-                            }}
-                          >
-                            {s.chargeType.name}
-                          </span>
-                        ) : (
-                          <span>{s.chargeType.name}</span>
-                        )}
+                        <span
+                          className="user-name-link"
+                          role="button"
+                          tabIndex={0}
+                          title={canEditSchedule ? 'Edit schedule' : 'View schedule details'}
+                          onClick={() => openEdit(s)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openEdit(s);
+                            }
+                          }}
+                        >
+                          {s.chargeType.name}
+                        </span>
                         {s.isTemporary && (
                           <span
                             style={{
@@ -943,7 +946,16 @@ export default function BillingSchedulesPage() {
         <div className="modal-overlay">
           <div className="modal-content modal-lg meter-form-modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h2><CalendarClock size={18} /> {editId ? 'Edit Schedule' : 'New Billing Schedule'}</h2>
+              <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                <CalendarClock size={18} />
+                {isViewOnly ? 'Schedule Details' : editId ? 'Edit Schedule' : 'New Billing Schedule'}
+                {isViewOnly && selectedSchedule && (
+                  <span className={`sched-status sched-status--${selectedSchedule.status}`} style={{ fontSize: '0.72rem' }}>
+                    <CircleDot size={9} />
+                    {selectedSchedule.status}
+                  </span>
+                )}
+              </h2>
               <button type="button" className="modal-close" onClick={() => setShowForm(false)}><X size={18} /></button>
             </div>
             <form onSubmit={handleSubmit} noValidate>
@@ -956,16 +968,18 @@ export default function BillingSchedulesPage() {
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 8,
-                        cursor: 'pointer',
+                        cursor: isViewOnly ? 'default' : 'pointer',
                         userSelect: 'none',
                         fontWeight: 600,
                         fontSize: '0.88rem',
                         color: 'var(--text-primary)',
+                        opacity: isViewOnly ? 0.7 : 1,
                       }}
                     >
                       <input
                         type="checkbox"
                         checked={form.isTemporary}
+                        disabled={isViewOnly}
                         onChange={(e) => {
                           const checked = e.target.checked;
                           if (checked) {
@@ -980,7 +994,7 @@ export default function BillingSchedulesPage() {
                             });
                           }
                         }}
-                        style={{ width: 16, height: 16, accentColor: 'var(--accent)', cursor: 'pointer' }}
+                        style={{ width: 16, height: 16, accentColor: 'var(--accent)', cursor: isViewOnly ? 'not-allowed' : 'pointer' }}
                       />
                       Is Temporary
                     </label>
@@ -989,7 +1003,7 @@ export default function BillingSchedulesPage() {
                   {/* Row 1: Floor | Unit */}
                   <div className="inv-field">
                     <label>Floor</label>
-                    <select value={floorId} disabled={!form.propertyId} onChange={e => {
+                    <select value={floorId} disabled={isViewOnly || !form.propertyId} onChange={e => {
                       setFloorId(e.target.value);
                       setForm({
                         ...form,
@@ -1004,7 +1018,7 @@ export default function BillingSchedulesPage() {
                   </div>
                   <div className="inv-field">
                     <label>Unit</label>
-                    <select value={form.unitId} disabled={!form.propertyId} onChange={e => {
+                    <select value={form.unitId} disabled={isViewOnly || !form.propertyId} onChange={e => {
                       const unitId = e.target.value;
                       if (form.isTemporary) {
                         const matchingLease = leases.find(l => l.unit?.id === unitId && l.tenant.id === form.tenantId);
@@ -1030,10 +1044,11 @@ export default function BillingSchedulesPage() {
                         <select
                           className={isDeptMissing ? 'inv-input-error' : ''}
                           value={form.departmentCenterId}
+                          disabled={isViewOnly}
                           onChange={e => setForm({ ...form, departmentCenterId: e.target.value, costCenterId: '' })}
                         >
                           <option value="">— Select —</option>
-                          {departmentCenters.filter((d) => d.isActive !== false).map((d) => (
+                          {departmentCenters.filter((d) => d.isActive !== false || d.id === form.departmentCenterId).map((d) => (
                             <option key={d.id} value={d.id}>{d.code}</option>
                           ))}
                         </select>
@@ -1044,11 +1059,13 @@ export default function BillingSchedulesPage() {
                         <select
                           className={isCostCenterMissing ? 'inv-input-error' : ''}
                           value={form.costCenterId}
+                          disabled={isViewOnly}
                           onChange={e => setForm({ ...form, costCenterId: e.target.value })}
                         >
                           <option value="">— Select —</option>
                           {costCenters
                             .filter((c) => {
+                              if (c.id === form.costCenterId) return true;
                               if (c.isActive === false) return false;
                               return !form.departmentCenterId || !c.departmentCenterId || c.departmentCenterId === form.departmentCenterId;
                             })
@@ -1068,7 +1085,8 @@ export default function BillingSchedulesPage() {
                       <TenantBrowser
                         id="schedule-tenant-temp"
                         value={form.tenantId}
-                        disabled={!form.propertyId}
+                        disabled={isViewOnly || !form.propertyId}
+                        clearable={!isViewOnly}
                         error={isTenantMissing}
                         placeholder={!form.propertyId ? 'Select property first' : 'Select tenant…'}
                         emptyMessage="No tenants found"
@@ -1102,13 +1120,14 @@ export default function BillingSchedulesPage() {
                     ) : (
                       <TenantBrowser
                         id="schedule-tenant"
-                        value={form.leaseId}
-                        disabled={!form.propertyId}
+                        value={form.leaseId || (isViewOnly ? form.tenantId : '')}
+                        disabled={isViewOnly || !form.propertyId}
+                        clearable={!isViewOnly}
                         error={isTenantMissing}
                         placeholder={
                           !form.propertyId
                             ? 'Select property first'
-                            : (filteredLeases.length > 0 || (selectedSchedule && form.leaseId))
+                            : (filteredLeases.length > 0 || (selectedSchedule && (form.leaseId || isViewOnly)))
                             ? 'Select tenant…'
                             : 'No active leases'
                         }
@@ -1131,13 +1150,14 @@ export default function BillingSchedulesPage() {
                               idNumber: null,
                             };
                           });
-                          if (selectedSchedule && form.leaseId && !filteredLeases.some(l => l.id === form.leaseId)) {
+                          const fallbackVal = form.leaseId || (isViewOnly ? form.tenantId : '');
+                          if (selectedSchedule && fallbackVal && !list.some(item => item.id === fallbackVal)) {
                             const full = tenantsById.get(selectedSchedule.tenant.id);
                             list.unshift(
                               full
-                                ? { ...tenantToBrowserItem(full), id: form.leaseId }
+                                ? { ...tenantToBrowserItem(full), id: fallbackVal }
                                 : {
-                                    id: form.leaseId,
+                                    id: fallbackVal,
                                     tenantCode: (selectedSchedule.tenant.firstName || '').trim() || null,
                                     name: (selectedSchedule.tenant.lastName || selectedSchedule.tenant.companyName || selectedSchedule.tenant.firstName || 'Selected tenant').trim(),
                                     mobile: null,
@@ -1170,7 +1190,20 @@ export default function BillingSchedulesPage() {
                     <label>Charge Type <span className="req">*</span></label>
                     <ChargeTypeBrowser
                       variant="field"
-                      chargeTypes={filteredChargeTypes}
+                      chargeTypes={
+                        selectedSchedule?.chargeType &&
+                        !filteredChargeTypes.some(ct => ct.id === selectedSchedule.chargeType.id)
+                          ? [
+                              ...filteredChargeTypes,
+                              {
+                                ...(selectedSchedule.chargeType as any),
+                                isActive: true,
+                                isTaxable: false,
+                                taxRate: 0,
+                              },
+                            ]
+                          : filteredChargeTypes
+                      }
                       value={form.chargeTypeId}
                       onChange={(nextCtId) => {
                         const nextCt = chargeTypes.find(ct => ct.id === nextCtId);
@@ -1181,9 +1214,9 @@ export default function BillingSchedulesPage() {
                           : 1;
                         setForm({ ...form, chargeTypeId: nextCtId, quantity: nextQty });
                       }}
-                      disabled={isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId}
+                      disabled={isViewOnly || (isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId)}
                       error={isChargeTypeMissing}
-                      clearable
+                      clearable={!isViewOnly}
                       placeholder={
                         isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId
                           ? 'Select Dept / CC first…'
@@ -1199,7 +1232,7 @@ export default function BillingSchedulesPage() {
                   {/* Row 4: Qty | Amount * */}
                   <div className="inv-field">
                     <label>Qty</label>
-                    <input type="number" min={0} step="any" value={form.quantity}
+                    <input type="number" min={0} step="any" value={form.quantity} disabled={isViewOnly}
                       onChange={e => setForm({ ...form, quantity: Number(e.target.value) })} />
                   </div>
                   <div className="inv-field">
@@ -1210,6 +1243,7 @@ export default function BillingSchedulesPage() {
                       min={0}
                       step={0.01}
                       value={form.amount}
+                      disabled={isViewOnly}
                       onChange={e => setForm({ ...form, amount: Number(e.target.value) })}
                     />
                     {isAmountMissing && <span className="inv-error-text">Amount must be greater than 0</span>}
@@ -1247,6 +1281,7 @@ export default function BillingSchedulesPage() {
                     <select
                       className={isBillingCycleMissing ? 'inv-input-error' : ''}
                       value={form.billingCycle}
+                      disabled={isViewOnly}
                       onChange={e => setForm({ ...form, billingCycle: e.target.value })}
                     >
                       {BILLING_CYCLES.map(c => (
@@ -1263,6 +1298,7 @@ export default function BillingSchedulesPage() {
                       min={1}
                       max={28}
                       value={form.billingDay}
+                      disabled={isViewOnly}
                       onChange={e => setForm({ ...form, billingDay: Number(e.target.value) })}
                     />
                     {isBillingDayMissing && <span className="inv-error-text">Billing day must be between 1 and 28</span>}
@@ -1275,32 +1311,40 @@ export default function BillingSchedulesPage() {
                       type="date"
                       className={isStartDateMissing ? 'inv-input-error' : ''}
                       value={form.startDate}
+                      disabled={isViewOnly}
                       onChange={e => setForm({ ...form, startDate: e.target.value })}
                     />
                     {isStartDateMissing && <span className="inv-error-text">Start date is required</span>}
                   </div>
                   <div className="inv-field">
                     <label>End Date (optional)</label>
-                    <input type="date" value={form.endDate}
+                    <input type="date" value={form.endDate} disabled={isViewOnly}
                       onChange={e => setForm({ ...form, endDate: e.target.value })} />
                   </div>
 
                   {/* Row 8: Payment Due (days after billing) | Description (optional) */}
                   <div className="inv-field">
                     <label>Payment Due (days after billing)</label>
-                    <input type="number" min={0} max={90} value={form.paymentDueDays}
+                    <input type="number" min={0} max={90} value={form.paymentDueDays} disabled={isViewOnly}
                       onChange={e => setForm({ ...form, paymentDueDays: Number(e.target.value) })} />
                   </div>
                   <div className="inv-field">
                     <label>Description (optional)</label>
-                    <input placeholder="e.g. Monthly rent for Unit A101" value={form.description}
+                    <input placeholder="e.g. Monthly rent for Unit A101" value={form.description} disabled={isViewOnly}
                       onChange={e => setForm({ ...form, description: e.target.value })} />
                   </div>
                 </div>
               </div>
               <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={creating || updating}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>
+                  {isViewOnly ? 'Close' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={isViewOnly || creating || updating}
+                  title={isViewOnly && selectedSchedule ? `Cannot update a ${selectedSchedule.status} schedule` : undefined}
+                >
                   {(creating || updating) ? 'Saving…' : editId ? 'Update Schedule' : 'Create Schedule'}
                 </button>
               </div>
