@@ -395,14 +395,18 @@ export class InvoicesService {
 
   // ── Dashboard Summary ───────────────────────
 
-  async getDashboardSummary(companyId: string, propertyId?: string) {
-    const cacheKey = `invoices:${companyId}:dashboard-summary:${propertyId || 'all'}`;
+  async getDashboardSummary(companyId: string, propertyId?: string, months = 6) {
+    const safeMonths = [3, 6, 12].includes(months) ? months : 6;
+    const cacheKey = `invoices:${companyId}:dashboard-summary:v4:${propertyId || 'all'}:${safeMonths}`;
     return cacheGetOrSet(cacheKey, 120, async () => {
     const now = new Date();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    const startOfPrevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+    const endOfPrevMonth = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
     const endOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 23, 59, 59, 999);
+    const startOfTrend = new Date(now.getFullYear(), now.getMonth() - (safeMonths - 1), 1, 0, 0, 0, 0);
 
     const baseWhere: any = { companyId };
     if (propertyId) baseWhere.propertyId = propertyId;
@@ -446,7 +450,7 @@ export class InvoicesService {
       },
     });
 
-    // 4. MTD Revenue: Cash collected via receipts or paid invoices this month
+    // 4. MTD Revenue & Previous Month Revenue (for MoM growth)
     const receiptWhere: any = {
       companyId,
       receiptDate: { gte: startOfMonth, lte: endOfDay },
@@ -454,8 +458,19 @@ export class InvoicesService {
     };
     if (propertyId) receiptWhere.propertyId = propertyId;
 
+    const prevReceiptWhere: any = {
+      companyId,
+      receiptDate: { gte: startOfPrevMonth, lte: endOfPrevMonth },
+      status: { in: ['confirmed', 'posted'] },
+    };
+    if (propertyId) prevReceiptWhere.propertyId = propertyId;
+
     const receiptPromise = prisma.receipt.aggregate({
       where: receiptWhere,
+      _sum: { amount: true },
+    });
+    const prevReceiptPromise = prisma.receipt.aggregate({
+      where: prevReceiptWhere,
       _sum: { amount: true },
     });
 
@@ -467,6 +482,14 @@ export class InvoicesService {
           { invoiceDate: { gte: startOfMonth, lte: endOfDay } },
           { updatedAt: { gte: startOfMonth, lte: endOfDay } },
         ],
+      },
+      _sum: { paidAmount: true },
+    });
+    const prevInvoicePaidPromise = prisma.invoice.aggregate({
+      where: {
+        ...baseWhere,
+        status: { in: ['paid', 'partially_paid'] },
+        invoiceDate: { gte: startOfPrevMonth, lte: endOfPrevMonth },
       },
       _sum: { paidAmount: true },
     });
@@ -482,19 +505,337 @@ export class InvoicesService {
           select: { currency: true },
         });
 
-    const [issuedToday, overdueAgg, dueThisWeek, receiptAgg, invoicePaidAgg, entityWithCurrency] = await Promise.all([
+    // 6. Trend invoices (3 / 6 / 12 months)
+    const trendInvoicesPromise = prisma.invoice.findMany({
+      where: {
+        ...baseWhere,
+        invoiceType: 'invoice',
+        status: { not: 'void' },
+        invoiceDate: { gte: startOfTrend, lte: endOfDay },
+      },
+      select: { invoiceDate: true, totalAmount: true, paidAmount: true },
+    });
+
+    // 7. Invoice status breakdown
+    const statusGroupPromise = prisma.invoice.groupBy({
+      by: ['status'],
+      where: {
+        ...baseWhere,
+        invoiceType: 'invoice',
+        status: { not: 'void' },
+      },
+      _count: { _all: true },
+      _sum: { totalAmount: true },
+    });
+
+    // 8. Unpaid invoices for aging buckets + top overdue tenants
+    const unpaidInvoicesPromise = prisma.invoice.findMany({
+      where: {
+        ...baseWhere,
+        invoiceType: 'invoice',
+        status: { in: ['issued', 'sent', 'partially_paid', 'overdue'] },
+      },
+      select: {
+        status: true,
+        dueDate: true,
+        totalAmount: true,
+        paidAmount: true,
+        tenant: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            companyName: true,
+            tenantType: true,
+          },
+        },
+      },
+    });
+
+    // 9. Revenue breakdown by charge type (within trend window)
+    const chargeLinesPromise = prisma.invoiceLine.findMany({
+      where: {
+        invoice: {
+          ...baseWhere,
+          invoiceType: 'invoice',
+          status: { not: 'void' },
+          invoiceDate: { gte: startOfTrend, lte: endOfDay },
+        },
+      },
+      select: {
+        lineTotal: true,
+        chargeType: { select: { name: true } },
+      },
+    });
+
+    // 10. Meter setup portfolio & utility reading trend (within trend window)
+    const meterSetupsPromise = prisma.meterSetup.findMany({
+      where: baseWhere,
+      select: {
+        meterNo: true,
+        meterType: true,
+        category: true,
+        usageType: true,
+        isActive: true,
+      },
+    });
+
+    const meterRecordsPromise = prisma.meterRecordList.findMany({
+      where: {
+        ...baseWhere,
+        billDate: { gte: startOfTrend, lte: endOfDay },
+      },
+      select: {
+        meterNo: true,
+        category: true,
+        rate: true,
+        startUnit: true,
+        endUnit: true,
+        billDate: true,
+      },
+    });
+
+    const [
+      issuedToday,
+      overdueAgg,
+      dueThisWeek,
+      receiptAgg,
+      prevReceiptAgg,
+      invoicePaidAgg,
+      prevInvoicePaidAgg,
+      entityWithCurrency,
+      trendInvoices,
+      statusGroups,
+      unpaidInvoices,
+      chargeLines,
+      meterSetups,
+      meterRecords,
+    ] = await Promise.all([
       issuedTodayPromise,
       overduePromise,
       dueThisWeekPromise,
       receiptPromise,
+      prevReceiptPromise,
       invoicePaidPromise,
+      prevInvoicePaidPromise,
       currencyPromise,
+      trendInvoicesPromise,
+      statusGroupPromise,
+      unpaidInvoicesPromise,
+      chargeLinesPromise,
+      meterSetupsPromise,
+      meterRecordsPromise,
     ]);
 
     const totalOverdue = Math.max(0, Number(overdueAgg._sum.totalAmount || 0) - Number(overdueAgg._sum.paidAmount || 0));
-    const receiptCollected = Number(receiptAgg._sum.amount || 0);
-    const invoicePaidCollected = Number(invoicePaidAgg._sum.paidAmount || 0);
-    const mtdRevenue = Math.max(receiptCollected, invoicePaidCollected);
+    const mtdRevenue = Math.max(Number(receiptAgg._sum.amount || 0), Number(invoicePaidAgg._sum.paidAmount || 0));
+    const prevMonthRevenue = Math.max(Number(prevReceiptAgg._sum.amount || 0), Number(prevInvoicePaidAgg._sum.paidAmount || 0));
+    const mtdGrowthPct = prevMonthRevenue > 0
+      ? Math.round(((mtdRevenue - prevMonthRevenue) / prevMonthRevenue) * 1000) / 10
+      : null;
+
+    // Build N-month trend series
+    const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthBuckets = new Map<string, { month: string; billed: number; collected: number }>();
+    for (let i = safeMonths - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = safeMonths === 12
+        ? `${MONTH_NAMES[d.getMonth()]} '${String(d.getFullYear()).slice(-2)}`
+        : MONTH_NAMES[d.getMonth()];
+      monthBuckets.set(key, { month: label, billed: 0, collected: 0 });
+    }
+    for (const inv of trendInvoices) {
+      const d = new Date(inv.invoiceDate);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const bucket = monthBuckets.get(key);
+      if (bucket) {
+        bucket.billed += Number(inv.totalAmount || 0);
+        bucket.collected += Number(inv.paidAmount || 0);
+      }
+    }
+    const monthlyTrend = Array.from(monthBuckets.values()).map((b) => ({
+      month: b.month,
+      billed: Math.round(b.billed * 100) / 100,
+      collected: Math.round(b.collected * 100) / 100,
+    }));
+
+    // Status breakdown & total invoice count
+    const statusBreakdown = statusGroups.map((g) => ({
+      status: g.status,
+      count: g._count._all,
+      amount: Math.round(Number(g._sum.totalAmount || 0) * 100) / 100,
+    }));
+    const totalInvoices = statusBreakdown.reduce((acc, s) => acc + s.count, 0);
+
+    // Aging buckets + Top Overdue Tenants
+    const agingMap = [
+      { key: 'current', bucket: 'Current', count: 0, amount: 0 },
+      { key: '1_30', bucket: '1–30 Days', count: 0, amount: 0 },
+      { key: '31_60', bucket: '31–60 Days', count: 0, amount: 0 },
+      { key: '61_90', bucket: '61–90 Days', count: 0, amount: 0 },
+      { key: '90_plus', bucket: '90+ Days', count: 0, amount: 0 },
+    ];
+    const overdueTenantMap = new Map<string, {
+      tenantId: string;
+      tenantName: string;
+      overdueAmount: number;
+      invoiceCount: number;
+      maxDaysOverdue: number;
+    }>();
+    let totalOutstanding = 0;
+
+    for (const inv of unpaidInvoices) {
+      const balance = Math.max(0, Number(inv.totalAmount || 0) - Number(inv.paidAmount || 0));
+      if (balance <= 0) continue;
+      totalOutstanding += balance;
+      const due = new Date(inv.dueDate);
+      const diffDays = Math.floor((startOfDay.getTime() - due.getTime()) / 86400000);
+      const idx = diffDays <= 0 ? 0 : diffDays <= 30 ? 1 : diffDays <= 60 ? 2 : diffDays <= 90 ? 3 : 4;
+      agingMap[idx].count += 1;
+      agingMap[idx].amount += balance;
+
+      if ((diffDays > 0 || inv.status === 'overdue') && inv.tenant) {
+        const t = inv.tenant;
+        const isCompany = t.tenantType === 'company' || t.tenantType === 'corporate';
+        const tenantName = (isCompany ? (t.companyName || t.lastName) : (t.lastName || t.firstName)) || 'Unknown';
+        const existing = overdueTenantMap.get(t.id);
+        const daysOver = Math.max(1, diffDays);
+        if (existing) {
+          existing.overdueAmount += balance;
+          existing.invoiceCount += 1;
+          existing.maxDaysOverdue = Math.max(existing.maxDaysOverdue, daysOver);
+        } else {
+          overdueTenantMap.set(t.id, {
+            tenantId: t.id,
+            tenantName,
+            overdueAmount: balance,
+            invoiceCount: 1,
+            maxDaysOverdue: daysOver,
+          });
+        }
+      }
+    }
+    const agingBuckets = agingMap.map((a) => ({
+      bucket: a.bucket,
+      count: a.count,
+      amount: Math.round(a.amount * 100) / 100,
+    }));
+    const topOverdueTenants = Array.from(overdueTenantMap.values())
+      .sort((a, b) => b.overdueAmount - a.overdueAmount)
+      .slice(0, 5)
+      .map((t) => ({
+        ...t,
+        overdueAmount: Math.round(t.overdueAmount * 100) / 100,
+      }));
+
+    // Revenue by charge type (top 5 + Other)
+    const chargeMap = new Map<string, number>();
+    let totalChargeAmount = 0;
+    for (const line of chargeLines) {
+      const amt = Math.max(0, Number(line.lineTotal || 0));
+      if (amt <= 0) continue;
+      const name = line.chargeType?.name || 'Other';
+      chargeMap.set(name, (chargeMap.get(name) || 0) + amt);
+      totalChargeAmount += amt;
+    }
+    const sortedCharges = Array.from(chargeMap.entries()).sort((a, b) => b[1] - a[1]);
+    const topCharges = sortedCharges.slice(0, 5);
+    const otherAmount = sortedCharges.slice(5).reduce((sum, [, v]) => sum + v, 0);
+    if (otherAmount > 0) topCharges.push(['Other', otherAmount]);
+    const revenueByChargeType = topCharges.map(([name, amount]) => ({
+      name,
+      amount: Math.round(amount * 100) / 100,
+      pct: totalChargeAmount > 0 ? Math.round((amount / totalChargeAmount) * 1000) / 10 : 0,
+    }));
+
+    // Collection rate for current month
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const currentMonthBilled = monthBuckets.get(currentMonthKey)?.billed || 0;
+    const collectionRate = currentMonthBilled > 0
+      ? Math.min(100, Math.round((mtdRevenue / currentMonthBilled) * 100))
+      : 0;
+
+    // Meter Setup Portfolio & Utility Consumption Summary
+    const totalMeters = meterSetups.length;
+    const activeMeterNos = new Set<string>();
+    const typeCounts = new Map<string, number>();
+    const categoryCounts = new Map<string, number>();
+    const usageCounts = new Map<string, number>();
+
+    for (const m of meterSetups) {
+      if (m.isActive) {
+        activeMeterNos.add(m.meterNo);
+      }
+      const mType = m.meterType || 'other';
+      typeCounts.set(mType, (typeCounts.get(mType) || 0) + 1);
+      const mCat = m.category || 'other';
+      categoryCounts.set(mCat, (categoryCounts.get(mCat) || 0) + 1);
+      const mUsage = m.usageType || 'unassigned';
+      usageCounts.set(mUsage, (usageCounts.get(mUsage) || 0) + 1);
+    }
+
+    const activeMeters = activeMeterNos.size;
+    const inactiveMeters = Math.max(0, totalMeters - activeMeters);
+
+    const utilityMonthBuckets = new Map<string, { month: string; units: number; amount: number }>();
+    for (const [key, b] of monthBuckets.entries()) {
+      utilityMonthBuckets.set(key, { month: b.month, units: 0, amount: 0 });
+    }
+
+    const recordedThisMonthNos = new Set<string>();
+    let totalUtilityUnits = 0;
+    let totalUtilityAmount = 0;
+
+    for (const r of meterRecords) {
+      const units = Math.max(0, Number(r.endUnit || 0) - Number(r.startUnit || 0));
+      const amount = units * Number(r.rate || 0);
+      totalUtilityUnits += units;
+      totalUtilityAmount += amount;
+
+      const d = new Date(r.billDate);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const ub = utilityMonthBuckets.get(key);
+      if (ub) {
+        ub.units += units;
+        ub.amount += amount;
+      }
+      if (d >= startOfMonth && activeMeterNos.has(r.meterNo)) {
+        recordedThisMonthNos.add(r.meterNo);
+      }
+    }
+
+    const toMeterBreakdown = (map: Map<string, number>) =>
+      Array.from(map.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([key, count]) => ({
+          key,
+          count,
+          pct: totalMeters > 0 ? Math.round((count / totalMeters) * 1000) / 10 : 0,
+        }));
+
+    const recordedThisMonth = recordedThisMonthNos.size;
+    const readingCoveragePct = activeMeters > 0
+      ? Math.min(100, Math.round((recordedThisMonth / activeMeters) * 100))
+      : 0;
+
+    const meterSummary = {
+      totalMeters,
+      activeMeters,
+      inactiveMeters,
+      recordedThisMonth,
+      readingCoveragePct,
+      totalUtilityUnits: Math.round(totalUtilityUnits * 100) / 100,
+      totalUtilityAmount: Math.round(totalUtilityAmount * 100) / 100,
+      byType: toMeterBreakdown(typeCounts),
+      byCategory: toMeterBreakdown(categoryCounts),
+      byUsage: toMeterBreakdown(usageCounts),
+      monthlyUtilityTrend: Array.from(utilityMonthBuckets.values()).map((u) => ({
+        month: u.month,
+        units: Math.round(u.units * 100) / 100,
+        amount: Math.round(u.amount * 100) / 100,
+      })),
+    };
 
     return {
       issuedToday,
@@ -502,7 +843,17 @@ export class InvoicesService {
       totalOverdue,
       dueThisWeek,
       mtdRevenue,
+      mtdGrowthPct,
+      totalInvoices,
+      totalOutstanding: Math.round(totalOutstanding * 100) / 100,
+      collectionRate,
       currency: entityWithCurrency?.currency || 'USD',
+      monthlyTrend,
+      statusBreakdown,
+      agingBuckets,
+      revenueByChargeType,
+      topOverdueTenants,
+      meterSummary,
     };
     });
   }

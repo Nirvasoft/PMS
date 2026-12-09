@@ -15,6 +15,7 @@ import { useConfirm, useAlertDialog } from '../../../../components/DialogProvide
 import { usePermission } from '../../../../components/guards/PermissionGuard';
 import { formatFullAmount } from '../../../../utils/formatCurrency';
 import { TableScrollWrapper } from './TableScrollWrapper';
+import { TableSkeleton } from '../../../../components/common/SkeletonLoaders';
 
 const fmt = (n: string | number) => formatFullAmount(n, { minDecimals: 2, maxDecimals: 2 });
 
@@ -160,7 +161,7 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
   return (
     <div className="sched-review">
       {isFetching && !review ? (
-        <div className="billing-empty">Loading…</div>
+        <TableSkeleton columns={7} rows={5} />
       ) : categories.length === 0 ? (
         <div className="billing-empty">
           No schedules due on or before {billDate}

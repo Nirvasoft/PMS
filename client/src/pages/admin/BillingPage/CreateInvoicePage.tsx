@@ -15,7 +15,7 @@ import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
 import { useGetLeasesQuery } from '../../../store/api/leasesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
-import { ArrowLeft, Plus, Trash2, ClipboardList, Building2, Table2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, Table2 } from 'lucide-react';
 import { InvoiceRecapModal } from './components/InvoiceRecapModal';
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -480,40 +480,43 @@ export default function CreateInvoicePage() {
 
 
   return (
-    <div className="billing-page">
+    <div className="billing-page create-invoice-page">
       <div className="pms-form-header">
         <button type="button" className="back-btn" onClick={() => navigate('/admin/billing/invoices')}>
           <ArrowLeft size={16} /> Invoices
         </button>
-        <div className="pms-form-header-title">
-          <h1>Create Invoice</h1>
-          <p>Create a manual ad-hoc invoice for a tenant</p>
-        </div>
-        {isAccountingIntegrationActive && (
-          <button
-            type="button"
-            className="btn btn-secondary pms-form-header-right"
-            onClick={() => setShowRecapModal(true)}
-          >
-            <Table2 size={14} /> Recap
-          </button>
-        )}
+        <h1>Create Invoice</h1>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate>
+      <form className="ci-form" onSubmit={handleSubmit} noValidate>
         {/* ── Section 1: Invoice Details ── */}
-        <div className="inv-form-section">
-          <div className="inv-form-section-header">
-            <div className="section-icon" style={{ background: 'rgba(99,102,241,0.12)', color: '#818cf8' }}>
-              <Building2 size={16} />
-            </div>
-            <div>
-              <h3>Invoice Details</h3>
-              <p>Select the tenant and billing dates</p>
-            </div>
+        <div className="ci-section">
+          <div className="ci-section-head">
+            <h3>Invoice Details</h3>
+            {form.tenantId && (
+              <div className="ci-meta-pills">
+                <span className={`ci-meta-pill ${tenantCurrency ? 'ci-meta-pill--accent' : 'ci-meta-pill--muted'}`}>
+                  {tenantCurrency || 'No currency'}
+                </span>
+                <span className="ci-meta-pill" title={rateHint || undefined}>
+                  Rate:{' '}
+                  <strong>
+                    {effectiveRate != null
+                      ? formatRate(effectiveRate)
+                      : (isRatesLoading ? '…' : '—')}
+                  </strong>
+                </span>
+                {selectedLease && (
+                  <span className="ci-meta-pill">
+                    {selectedLease.leaseNumber} · {selectedLease.leaseTermMonths}{' '}
+                    {selectedLease.leaseTermMonths === 1 ? 'mo' : 'mos'}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="inv-form-grid">
+          <div className="ci-form-grid">
             <div className={`inv-field ${isTenantMissing ? 'inv-field-error' : ''}`}>
               <label>Tenant <span className="req">*</span></label>
               <TenantBrowser
@@ -528,46 +531,7 @@ export default function CreateInvoicePage() {
               />
               {isTenantMissing && <span className="inv-error-text">Tenant is required</span>}
             </div>
-            <div className="inv-field">
-              <label>Currency</label>
-              <input
-                type="text"
-                readOnly
-                disabled
-                value={form.tenantId ? (tenantCurrency || 'Not set') : ''}
-                placeholder={form.tenantId ? 'Not set' : 'Select tenant first'}
-                style={{
-                  background: 'var(--bg-tertiary)',
-                  color: form.tenantId && tenantCurrency ? 'var(--text-primary)' : 'var(--text-muted)',
-                  cursor: 'not-allowed',
-                  fontWeight: form.tenantId && tenantCurrency ? 600 : 400,
-                }}
-              />
-            </div>
-            <div className="inv-field">
-              <label>Rate</label>
-              <input
-                type="text"
-                readOnly
-                disabled
-                value={
-                  form.tenantId
-                    ? (effectiveRate != null
-                        ? formatRate(effectiveRate)
-                        : (isRatesLoading ? 'Loading…' : (tenantCurrency ? '—' : '—')))
-                    : ''
-                }
-                placeholder={form.tenantId ? (isRatesLoading ? 'Loading…' : '—') : 'Select tenant first'}
-                title={rateHint || undefined}
-                style={{
-                  background: 'var(--bg-tertiary)',
-                  color: form.tenantId && effectiveRate != null ? 'var(--text-primary)' : 'var(--text-muted)',
-                  cursor: 'not-allowed',
-                  fontWeight: form.tenantId && effectiveRate != null ? 600 : 400,
-                }}
-              />
 
-            </div>
             <div className="inv-field">
               <label>P Unit</label>
               <select
@@ -586,12 +550,20 @@ export default function CreateInvoicePage() {
                   <option key={u.id} value={u.id}>{u.unitNumber}</option>
                 ))}
               </select>
-              {selectedLease && (
-                <span className="field-hint" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4, display: 'block' }}>
-                  Lease {selectedLease.leaseNumber} · Term: {selectedLease.leaseTermMonths} {selectedLease.leaseTermMonths === 1 ? 'month' : 'months'}
-                </span>
-              )}
             </div>
+
+            <div className="inv-field">
+              <label>Invoice Type</label>
+              <ComboBox
+                id="invoice-bill-type"
+                value={form.billType}
+                placeholder="Auto-detect from charge type…"
+                emptyText="No invoice types"
+                options={INVOICE_BILL_TYPE_OPTIONS}
+                onChange={handleBillTypeChange}
+              />
+            </div>
+
             <div className="inv-field">
               <label>Invoice Date <span className="req">*</span></label>
               <input
@@ -614,6 +586,7 @@ export default function CreateInvoicePage() {
               />
               {isInvoiceDateMissing && <span className="inv-error-text">Invoice date is required</span>}
             </div>
+
             <div className="inv-field">
               <label>Due Date <span className="req">*</span></label>
               <input
@@ -624,202 +597,228 @@ export default function CreateInvoicePage() {
               />
               {isDueDateMissing && <span className="inv-error-text">Due date is required</span>}
             </div>
+
             <div className="inv-field">
-              <label>Invoice Type</label>
-              <ComboBox
-                id="invoice-bill-type"
-                value={form.billType}
-                placeholder="Auto-detect from charge type…"
-                emptyText="No invoice types"
-                options={INVOICE_BILL_TYPE_OPTIONS}
-                onChange={handleBillTypeChange}
-              />
-            </div>
-            <div className="inv-field">
-              <label>Second Ref. <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(optional)</span></label>
+              <label>Second Ref.</label>
               <input
                 type="text"
                 maxLength={100}
-                placeholder="Optional second reference…"
+                placeholder="Optional reference…"
                 value={form.secondRef}
                 onChange={e => setForm({ ...form, secondRef: e.target.value })}
               />
             </div>
-            {isAccountingIntegrationActive && (
-              <>
-                <div className={`inv-field ${isDeptMissing ? 'inv-field-error' : ''}`}>
-                  <label>Department <span className="req">*</span></label>
-                  <select
-                    className={isDeptMissing ? 'inv-input-error' : ''}
-                    value={form.departmentCenterId}
-                    onChange={e => setForm({ ...form, departmentCenterId: e.target.value, costCenterId: '' })}
-                  >
-                    <option value="">— Select —</option>
-                    {departmentCenters.filter((d) => d.isActive !== false).map((d) => (
-                      <option key={d.id} value={d.id}>{d.code}</option>
-                    ))}
-                  </select>
-                  {isDeptMissing && <span className="inv-error-text">Department is required</span>}
-                </div>
-                <div className={`inv-field ${isCostCenterMissing ? 'inv-field-error' : ''}`}>
-                  <label>Cost Center <span className="req">*</span></label>
-                  <select
-                    className={isCostCenterMissing ? 'inv-input-error' : ''}
-                    value={form.costCenterId}
-                    onChange={e => setForm({ ...form, costCenterId: e.target.value })}
-                  >
-                    <option value="">— Select —</option>
-                    {costCenters
-                      .filter((c) => {
-                        if (c.isActive === false) return false;
-                        return !form.departmentCenterId || !c.departmentCenterId || c.departmentCenterId === form.departmentCenterId;
-                      })
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>{c.code}</option>
-                      ))}
-                  </select>
-                  {isCostCenterMissing && <span className="inv-error-text">Cost Center is required</span>}
-                </div>
-              </>
-            )}
           </div>
 
-          <div className="inv-form-grid cols-1" style={{ marginTop: 16 }}>
+          {isAccountingIntegrationActive && (
+            <div className="ci-form-grid ci-form-grid--2 ci-subrow">
+              <div className={`inv-field ${isDeptMissing ? 'inv-field-error' : ''}`}>
+                <label>Department <span className="req">*</span></label>
+                <select
+                  className={isDeptMissing ? 'inv-input-error' : ''}
+                  value={form.departmentCenterId}
+                  onChange={e => setForm({ ...form, departmentCenterId: e.target.value, costCenterId: '' })}
+                >
+                  <option value="">Select department…</option>
+                  {departmentCenters.filter((d) => d.isActive !== false).map((d) => (
+                    <option key={d.id} value={d.id}>{d.code}</option>
+                  ))}
+                </select>
+                {isDeptMissing && <span className="inv-error-text">Department is required</span>}
+              </div>
+
+              <div className={`inv-field ${isCostCenterMissing ? 'inv-field-error' : ''}`}>
+                <label>Cost Center <span className="req">*</span></label>
+                <select
+                  className={isCostCenterMissing ? 'inv-input-error' : ''}
+                  value={form.costCenterId}
+                  onChange={e => setForm({ ...form, costCenterId: e.target.value })}
+                >
+                  <option value="">Select cost center…</option>
+                  {costCenters
+                    .filter((c) => {
+                      if (c.isActive === false) return false;
+                      return !form.departmentCenterId || !c.departmentCenterId || c.departmentCenterId === form.departmentCenterId;
+                    })
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>{c.code}</option>
+                    ))}
+                </select>
+                {isCostCenterMissing && <span className="inv-error-text">Cost Center is required</span>}
+              </div>
+            </div>
+          )}
+
+          <div className="ci-subrow">
             <div className="inv-field">
               <label>Notes</label>
-              <textarea rows={2} placeholder="Optional notes for this invoice…" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} />
+              <textarea
+                rows={2}
+                placeholder="Optional notes for this invoice…"
+                value={form.notes}
+                onChange={e => setForm({ ...form, notes: e.target.value })}
+              />
             </div>
           </div>
         </div>
 
-        {/* ── Section 2: Line Items ── */}
-        <div className="inv-form-section">
-          <div className="inv-form-section-header" style={{ justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div className="section-icon" style={{ background: 'rgba(16,185,129,0.12)', color: '#34d399' }}>
-                <ClipboardList size={16} />
-              </div>
-              <div>
-                <h3>Line Items</h3>
-                <p>Add charges to this invoice</p>
-              </div>
-            </div>
+        {/* ── Section 2: Line Items & Totals ── */}
+        <div className="ci-section">
+          <div className="ci-section-head">
+            <h3>
+              Line Items
+              <span className="ci-line-count">{lines.length}</span>
+            </h3>
+          </div>
+
+          <div className="ci-lines-wrap">
+            <table className="inv-lines-table ci-lines-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 34, textAlign: 'center' }}>#</th>
+                  <th style={{ width: '21%' }}>Charge Type</th>
+                  <th style={{ width: '27%' }}>Description</th>
+                  <th style={{ width: '9%', textAlign: 'right' }}>
+                    Qty{selectedLease?.leaseTermMonths ? ` (${selectedLease.leaseTermMonths}m)` : ''}
+                  </th>
+                  <th style={{ width: '15%', textAlign: 'right' }}>Unit Price</th>
+                  <th style={{ width: '9%', textAlign: 'right' }}>Tax %</th>
+                  <th style={{ width: '14%', textAlign: 'right' }}>
+                    Total{form.tenantId && tenantCurrency ? ` (${tenantCurrency})` : ''}
+                  </th>
+                  <th style={{ width: 36 }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((line, idx) => {
+                  const lineAmt = line.quantity * line.unitPrice;
+                  const lineTax = lineAmt * line.taxRate;
+                  const lineTotal = lineAmt + lineTax;
+                  const lineChargeTypeMissing = hasAttemptedSubmit && !line.chargeTypeId;
+                  const lineDescMissing = hasAttemptedSubmit && !line.description.trim();
+                  return (
+                    <tr key={idx}>
+                      <td className="ci-line-idx">{idx + 1}</td>
+                      <td>
+                        <ChargeTypeBrowser
+                          variant="line"
+                          chargeTypes={filteredChargeTypes}
+                          value={line.chargeTypeId}
+                          onChange={(id) => updateLine(idx, 'chargeTypeId', id)}
+                          disabled={isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId}
+                          error={lineChargeTypeMissing}
+                          placeholder={
+                            isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId
+                              ? 'Select Dept / CC first…'
+                              : filteredChargeTypes.length === 0
+                              ? 'No matching charge types'
+                              : 'Select…'
+                          }
+                          emptyMessage="No matching charge types for the selected criteria"
+                        />
+                        {lineChargeTypeMissing && <span className="inv-error-text">Required</span>}
+                      </td>
+                      <td>
+                        <input
+                          className={`line-input ${lineDescMissing ? 'inv-input-error' : ''}`}
+                          placeholder="Charge description"
+                          value={line.description}
+                          onChange={e => updateLine(idx, 'description', e.target.value)}
+                        />
+                        {lineDescMissing && <span className="inv-error-text">Required</span>}
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          className="line-input"
+                          min={0}
+                          step={1}
+                          value={line.quantity}
+                          onChange={e => updateLine(idx, 'quantity', Number(e.target.value))}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          className="line-input"
+                          min={0}
+                          step={0.01}
+                          value={line.unitPrice}
+                          onChange={e => updateLine(idx, 'unitPrice', Number(e.target.value))}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          className="line-input"
+                          min={0}
+                          max={100}
+                          step={0.1}
+                          value={Math.round(line.taxRate * 10000) / 100}
+                          onChange={e => updateLine(idx, 'taxRate', Number(e.target.value) / 100)}
+                        />
+                      </td>
+                      <td>
+                        <div className="line-total">{formatCurrency(lineTotal, effectiveCurrency)}</div>
+                      </td>
+                      <td className="ci-line-action">
+                        {lines.length > 1 && (
+                          <button type="button" className="line-remove-btn" onClick={() => removeLine(idx)} title="Remove line">
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="ci-lines-footer">
             <button type="button" className="add-line-btn" onClick={addLine}>
               <Plus size={13} /> Add Line
             </button>
+            <div className="ci-totals">
+              <div className="ci-totals-row">
+                <span className="t-label">Subtotal</span>
+                <span className="t-value">{formatCurrency(subtotal, effectiveCurrency)}</span>
+              </div>
+              <div className="ci-totals-row">
+                <span className="t-label">Tax</span>
+                <span className="t-value">{formatCurrency(tax, effectiveCurrency)}</span>
+              </div>
+              <div className="ci-totals-row total-grand">
+                <span className="t-label">Total</span>
+                <span className="t-value">{formatCurrency(total, effectiveCurrency)}</span>
+              </div>
+            </div>
           </div>
-
-          <table className="inv-lines-table">
-            <thead>
-              <tr>
-                <th style={{ width: '18%' }}>Charge Type</th>
-                <th style={{ width: '28%' }}>Description</th>
-                <th style={{ width: '10%', textAlign: 'right' }}>
-                  Qty{selectedLease?.leaseTermMonths ? ` (${selectedLease.leaseTermMonths}m)` : ''}
-                </th>
-                <th style={{ width: '15%', textAlign: 'right' }}>Unit Price</th>
-                <th style={{ width: '10%', textAlign: 'right' }}>Tax %</th>
-                <th style={{ width: '14%', textAlign: 'right' }}>
-                  Total{form.tenantId && tenantCurrency ? ` (${tenantCurrency})` : ''}
-                </th>
-                <th style={{ width: '5%' }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((line, idx) => {
-                const lineAmt = line.quantity * line.unitPrice;
-                const lineTax = lineAmt * line.taxRate;
-                const lineTotal = lineAmt + lineTax;
-                const lineChargeTypeMissing = hasAttemptedSubmit && !line.chargeTypeId;
-                const lineDescMissing = hasAttemptedSubmit && !line.description.trim();
-                return (
-                  <tr key={idx}>
-                    <td>
-                      <ChargeTypeBrowser
-                        variant="line"
-                        chargeTypes={filteredChargeTypes}
-                        value={line.chargeTypeId}
-                        onChange={(id) => updateLine(idx, 'chargeTypeId', id)}
-                        disabled={isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId}
-                        error={lineChargeTypeMissing}
-                        placeholder={
-                          isAccountingIntegrationActive && !form.departmentCenterId && !form.costCenterId
-                            ? 'Select Dept / CC first…'
-                            : filteredChargeTypes.length === 0
-                            ? 'No matching charge types'
-                            : 'Select…'
-                        }
-                        emptyMessage="No matching charge types for the selected criteria"
-                      />
-                      {lineChargeTypeMissing && <span className="inv-error-text">Required</span>}
-                    </td>
-                    <td>
-                      <input
-                        className={`line-input ${lineDescMissing ? 'inv-input-error' : ''}`}
-                        placeholder="Charge description"
-                        value={line.description}
-                        onChange={e => updateLine(idx, 'description', e.target.value)}
-                      />
-                      {lineDescMissing && <span className="inv-error-text">Required</span>}
-                    </td>
-                    <td>
-                      <input type="number" className="line-input" min={0} step={1} value={line.quantity} onChange={e => updateLine(idx, 'quantity', Number(e.target.value))} />
-                    </td>
-                    <td>
-                      <input type="number" className="line-input" min={0} step={0.01} value={line.unitPrice} onChange={e => updateLine(idx, 'unitPrice', Number(e.target.value))} />
-                    </td>
-                    <td>
-                      <input type="number" className="line-input" min={0} max={100} step={0.1} value={Math.round(line.taxRate * 10000) / 100}
-                        onChange={e => updateLine(idx, 'taxRate', Number(e.target.value) / 100)} />
-                    </td>
-                    <td>
-                      <div className="line-total">{formatCurrency(lineTotal, effectiveCurrency)}</div>
-                    </td>
-                    <td>
-                      {lines.length > 1 && (
-                        <button type="button" className="line-remove-btn" onClick={() => removeLine(idx)} title="Remove line">
-                          <Trash2 size={13} />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
         </div>
 
-        {/* ── Footer: Totals + Submit ── */}
-        <div className="inv-form-footer">
-          <div className="inv-totals-card">
-            <div className="inv-totals-row">
-              <span className="t-label">Subtotal</span>
-              <span className="t-value">{formatCurrency(subtotal, effectiveCurrency)}</span>
-            </div>
-            <div className="inv-totals-row">
-              <span className="t-label">Tax</span>
-              <span className="t-value">{formatCurrency(tax, effectiveCurrency)}</span>
-            </div>
-            <div className="inv-totals-row total-grand">
-              <span className="t-label">Total</span>
-              <span className="t-value">{formatCurrency(total, effectiveCurrency)}</span>
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {isAccountingIntegrationActive && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setShowRecapModal(true)}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, height: 42, padding: '0 18px' }}
-              >
-                <Table2 size={15} /> Recap
-              </button>
-            )}
-            <PermissionGuard permission="billing-invoices.write">
-            <button type="submit" className="inv-submit-btn" disabled={isLoading}>{isLoading ? 'Creating…' : 'Create Invoice'}</button>
-            </PermissionGuard>
-          </div>
+        {/* ── Standard Form Action Footer ── */}
+        <div className="ci-footer">
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => navigate('/admin/billing/invoices')}
+          >
+            Cancel
+          </button>
+          {isAccountingIntegrationActive && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowRecapModal(true)}
+            >
+              <Table2 size={15} /> Recap
+            </button>
+          )}
+          <PermissionGuard permission="billing-invoices.write">
+            <button type="submit" className="btn-primary" disabled={isLoading}>
+              {isLoading ? 'Creating…' : 'Create Invoice'}
+            </button>
+          </PermissionGuard>
         </div>
       </form>
 

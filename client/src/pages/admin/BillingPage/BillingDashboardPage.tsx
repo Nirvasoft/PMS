@@ -1,111 +1,161 @@
-import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
-import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useMemo, useEffect } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import {
-  useGetInvoicesQuery,
   useGetBillingDashboardSummaryQuery,
-  useRunBillingMutation,
 } from '../../../store/api/billingApi';
 import { useGetCronJobsQuery } from '../../../store/api/integrationsApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  LayoutDashboard, FileText, AlertTriangle, Clock,
-  Play, ArrowRight, TrendingUp, CalendarClock,
-  Settings, RefreshCw,
+  AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+} from 'recharts';
+import {
+  LayoutDashboard,
+  CalendarClock,
+  RefreshCw,
 } from 'lucide-react';
 import { format } from 'date-fns';
-import { useConfirm, useAlertDialog } from '../../../components/DialogProvider';
-import { PermissionGuard } from '../../../components/guards/PermissionGuard';
-import { TableScrollWrapper } from './components/TableScrollWrapper';
+import {
+  formatCurrency as formatCurrencyHelper,
+  formatCompactAmount,
+} from '../../../utils/formatCurrency';
 import './BillingPage.css';
-
-import { formatCurrency as formatCurrencyHelper } from '../../../utils/formatCurrency';
 
 const formatCurrency = (amount: number, currency = 'USD') =>
   formatCurrencyHelper(amount, currency, 'code');
+
+const STATUS_META: Record<string, { label: string; color: string }> = {
+  paid:           { label: 'Paid',           color: '#10b981' },
+  issued:         { label: 'Issued',         color: '#3b82f6' },
+  sent:           { label: 'Sent',           color: '#06b6d4' },
+  partially_paid: { label: 'Partially Paid', color: '#f59e0b' },
+  overdue:        { label: 'Overdue',        color: '#ef4444' },
+  draft:          { label: 'Draft',          color: '#94a3b8' },
+};
+
+const AGING_COLORS = ['#10b981', '#f59e0b', '#f97316', '#ef4444', '#dc2626'];
+const CHARGE_COLORS = ['#10b981', '#3b82f6', '#06b6d4', '#f59e0b', '#f97316', '#64748b'];
+const METER_COLORS = ['#06b6d4', '#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#64748b'];
+
+const METER_TYPE_LABELS: Record<string, string> = {
+  mepe: 'MEPE Meter',
+  sub_meter: 'Sub Meter',
+  ct_meter: 'CT Meter',
+  water_meter: 'Water Meter',
+  lighting: 'Lighting Meter',
+};
+
+const METER_CATEGORY_LABELS: Record<string, string> = {
+  lighting: 'Lighting',
+  water: 'Water',
+  aircon: 'AirCon',
+  aircon_lighting: 'Aircon / Lighting',
+  lighting_telenor: 'Lighting (Telenor)',
+};
+
+const METER_USAGE_LABELS: Record<string, string> = {
+  tenant_used: 'Tenant Used',
+  common_used: 'Common Used',
+  office_used: 'Office Used',
+  unassigned: 'Unassigned',
+};
+
+const formatMeterLabel = (map: Record<string, string>, key: string) =>
+  map[key] || key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+function useChartTheme() {
+  const [themeKey, setThemeKey] = useState<string>(() =>
+    document.documentElement.getAttribute('data-theme') || 'dark'
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setThemeKey(root.getAttribute('data-theme') || 'dark');
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
+
+  return useMemo(() => {
+    const root = document.documentElement;
+    const get = (v: string) => getComputedStyle(root).getPropertyValue(v).trim();
+    const isDark = themeKey !== 'light';
+    return {
+      gridStroke: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)',
+      tickFill: isDark
+        ? (get('--text-secondary') || '#8fb5a2')
+        : (get('--text-muted') || '#64748b'),
+      tooltipBg: isDark
+        ? (get('--surface-elevated') || '#1a3129')
+        : '#ffffff',
+      tooltipBorder: isDark
+        ? (get('--border') || '#1f3a30')
+        : '#cbd5e1',
+      tooltipText: isDark
+        ? (get('--text-primary') || '#e8f5ef')
+        : '#0f172a',
+      tooltipLabel: isDark
+        ? (get('--text-secondary') || '#8fb5a2')
+        : '#475569',
+      tooltipShadow: isDark
+        ? '0 8px 24px rgba(0, 0, 0, 0.45)'
+        : '0 8px 24px rgba(15, 23, 42, 0.12)',
+      cursorFill: isDark ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.045)',
+    };
+  }, [themeKey]);
+}
 
 function getHumanSchedule(expr: string, tz: string): string {
   const parts = expr.trim().split(/\s+/);
   if (parts.length === 5) {
     const [min, hour, dom, mon, dow] = parts;
-    if (min === '*' && hour === '*' && dom === '*' && mon === '*' && dow === '*') {
-      return 'Every minute';
-    }
-    if (min.startsWith('*/') && hour === '*' && dom === '*' && mon === '*' && dow === '*') {
-      return `Every ${min.replace('*/', '')} minutes`;
-    }
-    if (min === '0' && hour === '*' && dom === '*' && mon === '*' && dow === '*') {
-      return 'Hourly at :00';
-    }
-    if (!isNaN(Number(min)) && hour === '*' && dom === '*' && mon === '*' && dow === '*') {
-      return `Hourly at :${min.padStart(2, '0')}`;
-    }
-    if (hour.startsWith('*/') && dom === '*' && mon === '*' && dow === '*') {
-      return `Every ${hour.replace('*/', '')} hours at :${min.padStart(2, '0')}`;
-    }
+    if (min === '*' && hour === '*' && dom === '*' && mon === '*' && dow === '*') return 'Every minute';
+    if (min.startsWith('*/') && hour === '*' && dom === '*' && mon === '*' && dow === '*') return `Every ${min.replace('*/', '')} minutes`;
+    if (min === '0' && hour === '*' && dom === '*' && mon === '*' && dow === '*') return 'Hourly at :00';
+    if (!isNaN(Number(min)) && hour === '*' && dom === '*' && mon === '*' && dow === '*') return `Hourly at :${min.padStart(2, '0')}`;
+    if (hour.startsWith('*/') && dom === '*' && mon === '*' && dow === '*') return `Every ${hour.replace('*/', '')} hours at :${min.padStart(2, '0')}`;
     if (!isNaN(Number(min)) && !isNaN(Number(hour)) && dom === '*' && mon === '*' && dow === '*') {
       const h = Number(hour);
       const m = Number(min);
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      const displayH = h % 12 === 0 ? 12 : h % 12;
-      return `Runs daily at ${displayH}:${m.toString().padStart(2, '0')} ${ampm}`;
+      return `Daily at ${h % 12 === 0 ? 12 : h % 12}:${m.toString().padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
     }
     if (!isNaN(Number(min)) && !isNaN(Number(hour)) && !isNaN(Number(dom)) && mon === '*' && dow === '*') {
       const h = Number(hour);
       const m = Number(min);
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      const displayH = h % 12 === 0 ? 12 : h % 12;
-      return `Runs monthly on Day ${dom} at ${displayH}:${m.toString().padStart(2, '0')} ${ampm}`;
+      return `Monthly on Day ${dom} at ${h % 12 === 0 ? 12 : h % 12}:${m.toString().padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
     }
   }
-  return `Runs on schedule: ${expr} (${tz})`;
+  return `Schedule: ${expr} (${tz})`;
 }
 
 function calculateNextRun(cronExpr: string, isEnabled: boolean, now: Date = new Date()): string {
-  if (!isEnabled) {
-    return 'Job is paused';
-  }
+  if (!isEnabled) return 'Paused';
   const parts = cronExpr.trim().split(/\s+/);
   if (parts.length === 5) {
     const [minStr, hourStr, domStr, monStr, dowStr] = parts;
-    // 1. Daily: "min hour * * *"
     if (!isNaN(Number(minStr)) && !isNaN(Number(hourStr)) && domStr === '*' && monStr === '*' && dowStr === '*') {
-      const min = Number(minStr);
-      const hour = Number(hourStr);
-      const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, min, 0, 0);
-      if (target.getTime() <= now.getTime()) {
-        target.setDate(target.getDate() + 1);
-      }
-      return format(target, 'MMM d, yyyy HH:mm');
+      const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(hourStr), Number(minStr), 0, 0);
+      if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
+      return format(target, 'MMM d, HH:mm');
     }
-    // 2. Interval: "*/X * * * *"
     if (minStr.startsWith('*/') && hourStr === '*' && domStr === '*' && monStr === '*' && dowStr === '*') {
       const step = Number(minStr.replace('*/', '')) || 15;
-      const currentMin = now.getMinutes();
-      const nextMin = Math.floor(currentMin / step) * step + step;
+      const nextMin = Math.floor(now.getMinutes() / step) * step + step;
       const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);
       target.setMinutes(nextMin);
-      return format(target, 'MMM d, yyyy HH:mm');
+      return format(target, 'MMM d, HH:mm');
     }
-    // 3. Hourly: "min * * * *"
     if (!isNaN(Number(minStr)) && hourStr === '*' && domStr === '*' && monStr === '*' && dowStr === '*') {
-      const min = Number(minStr);
-      const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), min, 0, 0);
-      if (target.getTime() <= now.getTime()) {
-        target.setHours(target.getHours() + 1);
-      }
-      return format(target, 'MMM d, yyyy HH:mm');
+      const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), Number(minStr), 0, 0);
+      if (target.getTime() <= now.getTime()) target.setHours(target.getHours() + 1);
+      return format(target, 'MMM d, HH:mm');
     }
-    // 4. Monthly: "min hour dom * *"
     if (!isNaN(Number(minStr)) && !isNaN(Number(hourStr)) && !isNaN(Number(domStr)) && monStr === '*' && dowStr === '*') {
-      const min = Number(minStr);
-      const hour = Number(hourStr);
-      const dom = Number(domStr);
-      let target = new Date(now.getFullYear(), now.getMonth(), dom, hour, min, 0, 0);
+      let target = new Date(now.getFullYear(), now.getMonth(), Number(domStr), Number(hourStr), Number(minStr), 0, 0);
       if (target.getTime() <= now.getTime()) {
-        target = new Date(now.getFullYear(), now.getMonth() + 1, dom, hour, min, 0, 0);
+        target = new Date(now.getFullYear(), now.getMonth() + 1, Number(domStr), Number(hourStr), Number(minStr), 0, 0);
       }
-      return format(target, 'MMM d, yyyy HH:mm');
+      return format(target, 'MMM d, HH:mm');
     }
   }
   return 'Scheduled';
@@ -113,23 +163,18 @@ function calculateNextRun(cronExpr: string, isEnabled: boolean, now: Date = new 
 
 export default function BillingDashboardPage() {
   const navigate = useNavigate();
-
-  // Fetch summary & recent invoices — scoped to the sidebar's Active Property when one is chosen.
   const activePropertyFilter = useSelectedPropertyFilter();
   const propertyIdParam = activePropertyFilter || undefined;
+  const [trendMonths, setTrendMonths] = useState<3 | 6 | 12>(6);
+  const [meterView, setMeterView] = useState<'type' | 'category'>('type');
+  const [utilityMetric, setUtilityMetric] = useState<'amount' | 'units'>('amount');
+  const chartTheme = useChartTheme();
 
-  const { data: summaryData, isFetching: isFetchingSummary } = useGetBillingDashboardSummaryQuery(
-    propertyIdParam ? { propertyId: propertyIdParam } : undefined,
-  );
-  const { data: allData, isFetching: isFetchingInvoices } = useGetInvoicesQuery({
+  const { data: summaryData, isFetching: isFetchingSummary } = useGetBillingDashboardSummaryQuery({
     propertyId: propertyIdParam,
-    page: 1,
-    limit: 10,
+    months: trendMonths,
   });
-  const [runBilling, { isLoading: runningBilling }] = useRunBillingMutation();
-  const { data: cronJobsRes, refetch: refetchCronJobs } = useGetCronJobsQuery();
-  const confirmDialog = useConfirm();
-  const alertDialog = useAlertDialog();
+  const { data: cronJobsRes } = useGetCronJobsQuery();
 
   const billingJob = useMemo(() => {
     const list = cronJobsRes?.data;
@@ -137,266 +182,659 @@ export default function BillingDashboardPage() {
     return list.find((j: any) => j.jobKey === 'billing.daily') || null;
   }, [cronJobsRes]);
 
-  const isFetching = isFetchingInvoices || isFetchingSummary;
   const summary = summaryData?.data;
+  const isInitialLoading = isFetchingSummary && !summary;
   const currencyCode = summary?.currency || 'USD';
+  const isJobEnabled = billingJob?.isEnabled ?? true;
 
   const stats = useMemo(() => ({
-    issuedToday: summary?.issuedToday ?? 0,
-    dueThisWeek: summary?.dueThisWeek ?? 0,
-    overdueCount: summary?.overdueCount ?? 0,
-    totalOverdue: summary?.totalOverdue ?? 0,
-    mtdRevenue: summary?.mtdRevenue ?? 0,
+    totalInvoices: summary?.totalInvoices ?? 0,
+    totalOutstanding: summary?.totalOutstanding ?? 0,
   }), [summary]);
 
-  const recentInvoices = allData?.data || [];
+  const monthlyTrend = summary?.monthlyTrend || [];
+  const statusBreakdown = useMemo(() => {
+    const list = summary?.statusBreakdown || [];
+    return list
+      .filter((s) => s.count > 0)
+      .map((s) => ({
+        ...s,
+        label: STATUS_META[s.status]?.label || s.status.replace(/_/g, ' '),
+        color: STATUS_META[s.status]?.color || '#64748b',
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [summary?.statusBreakdown]);
 
-  const handleRunBilling = async () => {
-    if (!(await confirmDialog('This will generate invoices for all due billing schedules. Continue?'))) return;
-    try {
-      const result = await runBilling().unwrap();
-      alertDialog(`Generated ${result.data.generated} invoices from ${result.data.processed} schedules.${result.data.errors.length > 0 ? '\n\nErrors:\n' + result.data.errors.join('\n') : ''}`);
-      refetchCronJobs();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || 'Failed to run billing');
-    }
-  };
+  const agingBuckets = summary?.agingBuckets || [];
+  const chargeBreakdown = summary?.revenueByChargeType || [];
+  const topOverdueTenants = summary?.topOverdueTenants || [];
+  const meterSummary = summary?.meterSummary;
+  const meterBreakdown = meterView === 'type'
+    ? (meterSummary?.byType || [])
+    : (meterSummary?.byCategory || []);
+  const maxMeterCount = Math.max(...meterBreakdown.map((m) => m.count), 1);
+  const utilityTrend = meterSummary?.monthlyUtilityTrend || [];
+  const hasUtilityData = utilityTrend.some((u) => u.units > 0 || u.amount > 0);
+  const hasTrendData = monthlyTrend.some((m) => m.billed > 0 || m.collected > 0);
+  const hasAgingData = agingBuckets.some((a) => a.amount > 0);
+  const maxChargeAmount = Math.max(...chargeBreakdown.map((c) => c.amount), 1);
 
-  const getTenantName = (inv: any) => {
-    if (!inv.tenant) return '—';
-    return inv.tenant.tenantType !== 'individual'
-      ? inv.tenant.companyName || ''
-      : inv.tenant.lastName || inv.tenant.firstName || '';
+  const drilldownStatus = (statusKey: string) => {
+    navigate(`/admin/billing/invoices?status=${encodeURIComponent(statusKey)}`);
   };
 
   return (
-    <div className="billing-page">
-      {/* Header */}
+    <div className="billing-page bd-analytics-shell">
+      {/* Clean Standard Title Row (No extra header controls) */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <LayoutDashboard size={22} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Billing Dashboard</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>Overview of billing activity and outstanding invoices</p>
+            <h1>Billing Dashboard</h1>
+            <p>
+              {isFetchingSummary && !summary
+                ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />
+                : `${stats.totalInvoices} total`}
+            </p>
           </div>
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="billing-summary-cards">
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(99,102,241,0.12)', color: '#818cf8' }}>
-            <FileText size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Issued Today</span>
-            <span className="bsc-value">{stats.issuedToday}</span>
-            <span className="bsc-sub">Invoices generated</span>
-          </div>
-        </div>
-
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171' }}>
-            <AlertTriangle size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Overdue</span>
-            <span className="bsc-value" style={{ color: stats.overdueCount > 0 ? '#f87171' : undefined }}>{stats.overdueCount}</span>
-            <span className="bsc-sub" style={{ color: stats.totalOverdue > 0 ? '#f87171' : undefined }}>
-              {formatCurrency(stats.totalOverdue, currencyCode)} outstanding
+      {/* Compact Auto-Billing Schedule Widget */}
+      <div className="bd-widget-card bd-cron-widget">
+        <div className="bd-cron-left">
+          <CalendarClock size={15} className="bd-cron-icon" />
+          <span className="bd-cron-name">{billingJob?.name || 'Daily Recurring Billing'}</span>
+          <span className={`bd-cron-pill ${isJobEnabled ? 'active' : 'paused'}`}>
+            {isJobEnabled && <span className="live-dot" style={{ margin: 0, width: 6, height: 6 }} />}
+            {isJobEnabled ? 'Active' : 'Paused'}
+          </span>
+          {billingJob?.isRunning && (
+            <span className="bd-cron-pill running">
+              <RefreshCw size={11} className="animate-spin" /> Running
             </span>
-          </div>
+          )}
         </div>
 
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(245,158,11,0.12)', color: '#fbbf24' }}>
-            <Clock size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Due This Week</span>
-            <span className="bsc-value">{stats.dueThisWeek}</span>
-            <span className="bsc-sub">Upcoming payments</span>
-          </div>
-        </div>
-
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(16,185,129,0.12)', color: '#34d399' }}>
-            <TrendingUp size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">MTD Revenue</span>
-            <span className="bsc-value">{formatCurrency(stats.mtdRevenue, currencyCode)}</span>
-            <span className="bsc-sub">Month-to-date collected</span>
-          </div>
+        <div className="bd-cron-meta">
+          <span>{getHumanSchedule(billingJob?.cronExpression || '0 2 * * *', billingJob?.timezone || 'Asia/Yangon')}</span>
+          <span className="bd-sep">·</span>
+          <span>
+            Next: <strong>{calculateNextRun(billingJob?.cronExpression || '0 2 * * *', isJobEnabled)}</strong>
+          </span>
+          {billingJob?.lastRunAt && (
+            <>
+              <span className="bd-sep">·</span>
+              <span>
+                Last: {format(new Date(billingJob.lastRunAt), 'MMM d, HH:mm')}
+                {billingJob.lastStatus === 'success' && <span className="bd-status-ok"> (OK)</span>}
+                {billingJob.lastStatus === 'failed' && <span className="bd-status-fail"> (Failed)</span>}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Scheduled Job Status (Dynamic from Cron Engine) */}
-      <div className="inv-form-section" style={{ marginBottom: 24, padding: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div
-              className="bsc-icon"
-              style={{
-                background: (billingJob?.isEnabled ?? true) ? 'rgba(16,185,129,0.12)' : 'rgba(148, 163, 184, 0.12)',
-                color: (billingJob?.isEnabled ?? true) ? 'var(--accent, #10b981)' : 'var(--text-muted)',
-                width: 42,
-                height: 42,
-                borderRadius: 10,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <CalendarClock size={20} />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)' }}>
-                  {billingJob?.name || 'Daily Recurring Billing'}
-                </span>
-                {(billingJob?.isEnabled ?? true) ? (
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '2px 8px',
-                    borderRadius: 12,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    background: 'rgba(16, 185, 129, 0.15)',
-                    color: '#10b981',
-                    border: '1px solid rgba(16, 185, 129, 0.25)',
-                  }}>
-                    <span className="live-dot" style={{ margin: 0, width: 6, height: 6 }} /> Active
-                  </span>
-                ) : (
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '2px 8px',
-                    borderRadius: 12,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    background: 'rgba(148, 163, 184, 0.12)',
-                    color: 'var(--text-muted)',
-                    border: '1px solid var(--border-subtle)',
-                  }}>
-                    Paused
-                  </span>
-                )}
-                {billingJob?.isRunning && (
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    padding: '2px 8px',
-                    borderRadius: 12,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    background: 'rgba(96, 165, 250, 0.15)',
-                    color: '#60a5fa',
-                  }}>
-                    <RefreshCw size={11} className="animate-spin" /> In Progress
-                  </span>
-                )}
+      {/* Analytics Widget Grid */}
+      <div className="bd-charts-grid">
+        {/* Row 1: Billed vs Collected Trend + Invoice Status Donut */}
+        <div className="bd-charts-row-top">
+          {/* Billed vs Collected */}
+          <div className="bd-widget-card bd-chart-card">
+            <div className="bd-chart-header">
+              <div>
+                <h4 className="bd-chart-title">Billed vs Collected</h4>
+                <span className="bd-chart-sub">Last {trendMonths} months ({currencyCode})</span>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span>
-                  {getHumanSchedule(billingJob?.cronExpression || '0 2 * * *', billingJob?.timezone || 'Asia/Yangon')}
-                </span>
-                <span style={{ color: 'var(--border)' }}>—</span>
-                <span>
-                  Next run: <strong style={{ color: 'var(--text-primary)' }}>{calculateNextRun(billingJob?.cronExpression || '0 2 * * *', billingJob?.isEnabled ?? true)}</strong>
-                </span>
-                {billingJob?.lastRunAt && (
-                  <>
-                    <span style={{ color: 'var(--border)' }}>•</span>
-                    <span style={{ color: 'var(--text-muted)' }}>
-                      Last run: {format(new Date(billingJob.lastRunAt), 'MMM d, HH:mm')}
-                      {billingJob.lastStatus === 'success' ? (
-                        <span style={{ color: '#10b981', marginLeft: 4, fontWeight: 500 }}>(Success)</span>
-                      ) : billingJob.lastStatus === 'failed' ? (
-                        <span style={{ color: '#f87171', marginLeft: 4, fontWeight: 500 }}>(Failed)</span>
-                      ) : null}
-                    </span>
-                  </>
-                )}
+              <div className="bd-chart-controls">
+                <div className="bd-chart-legend-inline">
+                  <span><i className="bd-dot" style={{ background: '#3b82f6' }} />Billed</span>
+                  <span><i className="bd-dot" style={{ background: '#10b981' }} />Collected</span>
+                </div>
+                <div className="bd-period-switch" role="group" aria-label="Trend period">
+                  {([3, 6, 12] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`bd-period-btn${trendMonths === m ? ' active' : ''}`}
+                      onClick={() => setTrendMonths(m)}
+                    >
+                      {m}M
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
+
+            {isInitialLoading ? (
+              <div className="bd-skel-chart" aria-busy="true">
+                <div className="pms-skeleton-line" style={{ width: '100%', height: 220, borderRadius: 10 }} />
+              </div>
+            ) : !hasTrendData ? (
+              <div className="bd-chart-empty">No billing trend data for the last {trendMonths} months</div>
+            ) : (
+              <div className="bd-chart-body">
+                <ResponsiveContainer width="100%" height={235}>
+                  <AreaChart data={monthlyTrend} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="bdBilledGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="bdCollectedGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.32} />
+                        <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+                    <XAxis
+                      dataKey="month"
+                      tick={{ fill: chartTheme.tickFill, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fill: chartTheme.tickFill, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      width={52}
+                      tickFormatter={(v) => formatCompactAmount(v)}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: chartTheme.tooltipBg,
+                        border: `1px solid ${chartTheme.tooltipBorder}`,
+                        borderRadius: 8,
+                        fontSize: 12,
+                        color: chartTheme.tooltipText,
+                        boxShadow: chartTheme.tooltipShadow,
+                      }}
+                      labelStyle={{ color: chartTheme.tooltipLabel, fontWeight: 600, marginBottom: 4 }}
+                      itemStyle={{ color: chartTheme.tooltipText }}
+                      formatter={(value: unknown, name: unknown) => [
+                        formatCurrency(Number(value || 0), currencyCode),
+                        name === 'billed' ? 'Billed' : 'Collected',
+                      ]}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="billed"
+                      stroke="#3b82f6"
+                      strokeWidth={2}
+                      fill="url(#bdBilledGrad)"
+                      dot={false}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="collected"
+                      stroke="#10b981"
+                      strokeWidth={2}
+                      fill="url(#bdCollectedGrad)"
+                      dot={false}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => navigate('/admin/developer/cron-jobs')}
-              title="Manage cron schedules and frequency in Cron Jobs Setup"
-              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '0.45rem 0.75rem' }}
-            >
-              <Settings size={14} />
-              <span>Configure Schedule</span>
-            </button>
-            <PermissionGuard permission="billing-dashboard.write">
-              <button
-                className="btn btn-primary"
-                onClick={handleRunBilling}
-                disabled={runningBilling || billingJob?.isRunning}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '0.45rem 0.85rem' }}
-              >
-                <Play size={14} /> {runningBilling || billingJob?.isRunning ? 'Running…' : 'Run Now'}
-              </button>
-            </PermissionGuard>
+          {/* Invoice Status Breakdown Donut (Click-to-Drilldown) */}
+          <div className="bd-widget-card bd-chart-card">
+            <div className="bd-chart-header">
+              <div>
+                <h4 className="bd-chart-title">Invoice Status</h4>
+                <span className="bd-chart-sub">Click a status to filter invoices</span>
+              </div>
+            </div>
+
+            {isInitialLoading ? (
+              <div className="bd-skel-donut" aria-busy="true">
+                <div className="pms-skeleton-line" style={{ width: 148, height: 148, borderRadius: '50%', margin: '12px auto' }} />
+                <div className="pms-skeleton-line" style={{ width: '100%', height: 14 }} />
+                <div className="pms-skeleton-line" style={{ width: '88%', height: 14 }} />
+                <div className="pms-skeleton-line" style={{ width: '76%', height: 14 }} />
+              </div>
+            ) : statusBreakdown.length === 0 ? (
+              <div className="bd-chart-empty">No invoices recorded yet</div>
+            ) : (
+              <div className="bd-donut-layout">
+                <div className="bd-donut-wrap">
+                  <ResponsiveContainer width="100%" height={180}>
+                    <PieChart>
+                      <Pie
+                        data={statusBreakdown}
+                        dataKey="count"
+                        nameKey="label"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={50}
+                        outerRadius={76}
+                        paddingAngle={2}
+                        stroke="none"
+                        onClick={(entry: any) => {
+                          if (entry?.status) drilldownStatus(entry.status);
+                        }}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        {statusBreakdown.map((entry) => (
+                          <Cell key={entry.status} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: chartTheme.tooltipBg,
+                          border: `1px solid ${chartTheme.tooltipBorder}`,
+                          borderRadius: 8,
+                          fontSize: 12,
+                          color: chartTheme.tooltipText,
+                          boxShadow: chartTheme.tooltipShadow,
+                        }}
+                        labelStyle={{ color: chartTheme.tooltipLabel, fontWeight: 600, marginBottom: 2 }}
+                        itemStyle={{ color: chartTheme.tooltipText }}
+                        formatter={(value: unknown, _name: unknown, props: any) => [
+                          `${value} (${formatCurrency(props?.payload?.amount || 0, currencyCode)})`,
+                          props?.payload?.label || '',
+                        ]}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="bd-donut-center">
+                    <span className="bd-donut-total">{stats.totalInvoices}</span>
+                    <span className="bd-donut-lbl">Invoices</span>
+                  </div>
+                </div>
+
+                <div className="bd-status-legend">
+                  {statusBreakdown.map((item) => (
+                    <button
+                      key={item.status}
+                      type="button"
+                      className="bd-status-row bd-status-row--clickable"
+                      onClick={() => drilldownStatus(item.status)}
+                    >
+                      <span className="bd-status-left">
+                        <i className="bd-dot" style={{ background: item.color }} />
+                        <span>{item.label}</span>
+                      </span>
+                      <span className="bd-status-right">
+                        <strong>{item.count}</strong>
+                        <span className="bd-status-amt">{formatCompactAmount(item.amount)}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
-      </div>
 
-      {/* Recent Invoices Table */}
-      <div className="inv-form-section" style={{ padding: 0 }}>
-        <div style={{ padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-          <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)' }}>Recent Invoices</div>
-          <button
-            className="add-line-btn"
-            onClick={() => navigate('/admin/billing/invoices')}
-          >
-            View All <ArrowRight size={12} />
-          </button>
-        </div>
-        <div className="billing-table-wrap" style={{ border: 'none', borderRadius: 0 }}>
-          <TableScrollWrapper>
-            <table className="billing-table">
-              <thead>
-                <tr>
-                  <th>Invoice #</th>
-                  <th>Tenant</th>
-                  <th>Date</th>
-                  <th className="text-right">Amount</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {isFetching && !recentInvoices.length ? (
-                  <TableSkeletonRows columns={5} />
-                ) : recentInvoices.length === 0 ? (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: 40, color: 'var(--text-tertiary)' }}>No invoices yet</td></tr>
-                ) : recentInvoices.map(inv => (
-                  <tr key={inv.id} className="clickable" onClick={() => navigate(`/admin/billing/invoices/${inv.id}`)}>
-                    <td><span className="cell-mono">{inv.invoiceNumber}</span></td>
-                    <td><span className="cell-primary">{getTenantName(inv)}</span></td>
-                    <td><span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{format(new Date(inv.invoiceDate), 'yyyy-MM-dd')}</span></td>
-                    <td className="text-right">
-                      <span className="cell-amount">{formatCurrency(Number(inv.totalAmount), inv.currency)}</span>
-                    </td>
-                    <td><span className={`inv-status inv-status--${inv.status}`}>{inv.status.replace('_', ' ')}</span></td>
-                  </tr>
+        {/* Row 2: Outstanding Aging Bar Chart + Revenue by Charge Type */}
+        <div className="bd-charts-row-mid">
+          {/* Outstanding Aging */}
+          <div className="bd-widget-card bd-chart-card">
+            <div className="bd-chart-header">
+              <div>
+                <h4 className="bd-chart-title">Outstanding Aging</h4>
+                <span className="bd-chart-sub">
+                  Unpaid balances — Total: <strong>{formatCurrency(stats.totalOutstanding, currencyCode)}</strong>
+                </span>
+              </div>
+            </div>
+
+            {isInitialLoading ? (
+              <div className="bd-skel-chart" aria-busy="true">
+                <div className="pms-skeleton-line" style={{ width: '100%', height: 205, borderRadius: 10 }} />
+              </div>
+            ) : !hasAgingData ? (
+              <div className="bd-chart-empty" style={{ height: 210 }}>All invoices are settled — no outstanding balance</div>
+            ) : (
+              <div className="bd-chart-body">
+                <ResponsiveContainer width="100%" height={210}>
+                  <BarChart data={agingBuckets} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barSize={34}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+                    <XAxis
+                      dataKey="bucket"
+                      tick={{ fill: chartTheme.tickFill, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fill: chartTheme.tickFill, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      width={50}
+                      tickFormatter={(v) => formatCompactAmount(v)}
+                    />
+                    <Tooltip
+                      cursor={{ fill: chartTheme.cursorFill }}
+                      contentStyle={{
+                        backgroundColor: chartTheme.tooltipBg,
+                        border: `1px solid ${chartTheme.tooltipBorder}`,
+                        borderRadius: 8,
+                        fontSize: 12,
+                        color: chartTheme.tooltipText,
+                        boxShadow: chartTheme.tooltipShadow,
+                      }}
+                      labelStyle={{ color: chartTheme.tooltipLabel, fontWeight: 600, marginBottom: 4 }}
+                      itemStyle={{ color: chartTheme.tooltipText }}
+                      formatter={(value: unknown, _name: unknown, props: any) => [
+                        `${formatCurrency(Number(value || 0), currencyCode)} (${props?.payload?.count || 0} inv)`,
+                        'Outstanding',
+                      ]}
+                    />
+                    <Bar dataKey="amount" radius={[4, 4, 0, 0]}>
+                      {agingBuckets.map((entry, idx) => (
+                        <Cell key={entry.bucket} fill={AGING_COLORS[idx] || '#10b981'} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          {/* Revenue by Charge Type */}
+          <div className="bd-widget-card bd-chart-card">
+            <div className="bd-chart-header">
+              <div>
+                <h4 className="bd-chart-title">Revenue by Charge Type</h4>
+                <span className="bd-chart-sub">Billed breakdown (last {trendMonths} months)</span>
+              </div>
+            </div>
+
+            {isInitialLoading ? (
+              <div className="bd-skel-bars" aria-busy="true">
+                {[88, 72, 58, 44].map((w, i) => (
+                  <div key={i} className="bd-skel-bar-row">
+                    <div className="pms-skeleton-line" style={{ width: `${Math.min(w, 60)}%`, height: 12 }} />
+                    <div className="pms-skeleton-line" style={{ width: `${w}%`, height: 7, borderRadius: 999 }} />
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </TableScrollWrapper>
+              </div>
+            ) : chargeBreakdown.length === 0 ? (
+              <div className="bd-chart-empty" style={{ height: 210 }}>No charge type revenue in this period</div>
+            ) : (
+              <div className="bd-charge-list">
+                {chargeBreakdown.map((item, idx) => {
+                  const color = CHARGE_COLORS[idx % CHARGE_COLORS.length];
+                  const barPct = Math.max(4, Math.round((item.amount / maxChargeAmount) * 100));
+                  return (
+                    <div key={item.name} className="bd-charge-item">
+                      <div className="bd-charge-top">
+                        <span className="bd-charge-name">
+                          <i className="bd-dot" style={{ background: color }} />
+                          {item.name}
+                        </span>
+                        <span className="bd-charge-vals">
+                          <strong>{formatCurrency(item.amount, currencyCode)}</strong>
+                          <span className="bd-charge-pct">{item.pct}%</span>
+                        </span>
+                      </div>
+                      <div className="bd-charge-track">
+                        <div className="bd-charge-fill" style={{ width: `${barPct}%`, background: color }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Row 3: Meter Setup Portfolio + Utility Consumption Trend */}
+        <div className="bd-charts-row-mid">
+          {/* Meter Setup Overview */}
+          <div className="bd-widget-card bd-chart-card">
+            <div className="bd-chart-header">
+              <div>
+                <h4 className="bd-chart-title">Meter Setup Overview</h4>
+                <span className="bd-chart-sub">
+                  {meterSummary
+                    ? `${meterSummary.activeMeters} active · ${meterSummary.inactiveMeters} inactive (${meterSummary.totalMeters} total)`
+                    : 'Configured meters breakdown'}
+                </span>
+              </div>
+              <div className="bd-period-switch" role="group" aria-label="Meter breakdown view">
+                <button
+                  type="button"
+                  className={`bd-period-btn${meterView === 'type' ? ' active' : ''}`}
+                  onClick={() => setMeterView('type')}
+                >
+                  Type
+                </button>
+                <button
+                  type="button"
+                  className={`bd-period-btn${meterView === 'category' ? ' active' : ''}`}
+                  onClick={() => setMeterView('category')}
+                >
+                  Category
+                </button>
+              </div>
+            </div>
+
+            {isInitialLoading ? (
+              <div className="bd-skel-bars" aria-busy="true">
+                <div className="pms-skeleton-line" style={{ width: '100%', height: 48, borderRadius: 10 }} />
+                {[82, 64, 48].map((w, i) => (
+                  <div key={i} className="bd-skel-bar-row">
+                    <div className="pms-skeleton-line" style={{ width: `${Math.min(w, 55)}%`, height: 12 }} />
+                    <div className="pms-skeleton-line" style={{ width: `${w}%`, height: 7, borderRadius: 999 }} />
+                  </div>
+                ))}
+              </div>
+            ) : !meterSummary || meterSummary.totalMeters === 0 ? (
+              <div className="bd-chart-empty" style={{ height: 210 }}>No meters configured for this property</div>
+            ) : (
+              <div className="bd-meter-body">
+                {/* This Month Reading Coverage */}
+                <div className="bd-meter-coverage">
+                  <div className="bd-meter-coverage-top">
+                    <span className="bd-meter-coverage-lbl">This Month Readings</span>
+                    <span className="bd-meter-coverage-val">
+                      <strong>{meterSummary.recordedThisMonth}</strong> / {meterSummary.activeMeters}
+                      <span
+                        className={`bd-coverage-badge ${
+                          meterSummary.readingCoveragePct >= 80
+                            ? 'good'
+                            : meterSummary.readingCoveragePct >= 40
+                              ? 'mid'
+                              : 'low'
+                        }`}
+                      >
+                        {meterSummary.readingCoveragePct}%
+                      </span>
+                    </span>
+                  </div>
+                  <div className="bd-charge-track">
+                    <div
+                      className={`bd-charge-fill bd-coverage-fill--${
+                        meterSummary.readingCoveragePct >= 80
+                          ? 'good'
+                          : meterSummary.readingCoveragePct >= 40
+                            ? 'mid'
+                            : 'low'
+                      }`}
+                      style={{ width: `${meterSummary.readingCoveragePct}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Type or Category Breakdown Bars */}
+                <div className="bd-charge-list">
+                  {meterBreakdown.map((item, idx) => {
+                    const color = METER_COLORS[idx % METER_COLORS.length];
+                    const barPct = Math.max(4, Math.round((item.count / maxMeterCount) * 100));
+                    const labelMap = meterView === 'type' ? METER_TYPE_LABELS : METER_CATEGORY_LABELS;
+                    return (
+                      <div key={item.key} className="bd-charge-item">
+                        <div className="bd-charge-top">
+                          <span className="bd-charge-name">
+                            <i className="bd-dot" style={{ background: color }} />
+                            {formatMeterLabel(labelMap, item.key)}
+                          </span>
+                          <span className="bd-charge-vals">
+                            <strong>{item.count}</strong>
+                            <span className="bd-charge-pct">{item.pct}%</span>
+                          </span>
+                        </div>
+                        <div className="bd-charge-track">
+                          <div className="bd-charge-fill" style={{ width: `${barPct}%`, background: color }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Usage Split Chips */}
+                {meterSummary.byUsage.length > 0 && (
+                  <div className="bd-meter-usage-row">
+                    {meterSummary.byUsage.map((u) => (
+                      <span key={u.key} className="bd-meter-usage-chip">
+                        <span>{formatMeterLabel(METER_USAGE_LABELS, u.key)}</span>
+                        <strong>{u.count}</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Utility Consumption Trend */}
+          <div className="bd-widget-card bd-chart-card">
+            <div className="bd-chart-header">
+              <div>
+                <h4 className="bd-chart-title">Utility Consumption</h4>
+                <span className="bd-chart-sub">
+                  {meterSummary && hasUtilityData
+                    ? utilityMetric === 'amount'
+                      ? `Last ${trendMonths} months — Total: ${formatCurrency(meterSummary.totalUtilityAmount, currencyCode)}`
+                      : `Last ${trendMonths} months — Total: ${meterSummary.totalUtilityUnits.toLocaleString()} units`
+                    : `Last ${trendMonths} months meter records`}
+                </span>
+              </div>
+              <div className="bd-period-switch" role="group" aria-label="Utility chart metric">
+                <button
+                  type="button"
+                  className={`bd-period-btn${utilityMetric === 'amount' ? ' active' : ''}`}
+                  onClick={() => setUtilityMetric('amount')}
+                >
+                  Amount
+                </button>
+                <button
+                  type="button"
+                  className={`bd-period-btn${utilityMetric === 'units' ? ' active' : ''}`}
+                  onClick={() => setUtilityMetric('units')}
+                >
+                  Units
+                </button>
+              </div>
+            </div>
+
+            {isInitialLoading ? (
+              <div className="bd-skel-chart" aria-busy="true">
+                <div className="pms-skeleton-line" style={{ width: '100%', height: 205, borderRadius: 10 }} />
+              </div>
+            ) : !hasUtilityData ? (
+              <div className="bd-chart-empty" style={{ height: 210 }}>No meter reading records for the last {trendMonths} months</div>
+            ) : (
+              <div className="bd-chart-body">
+                <ResponsiveContainer width="100%" height={215}>
+                  <BarChart data={utilityTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barSize={30}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+                    <XAxis
+                      dataKey="month"
+                      tick={{ fill: chartTheme.tickFill, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fill: chartTheme.tickFill, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      width={52}
+                      tickFormatter={(v) => formatCompactAmount(v)}
+                    />
+                    <Tooltip
+                      cursor={{ fill: chartTheme.cursorFill }}
+                      contentStyle={{
+                        backgroundColor: chartTheme.tooltipBg,
+                        border: `1px solid ${chartTheme.tooltipBorder}`,
+                        borderRadius: 8,
+                        fontSize: 12,
+                        color: chartTheme.tooltipText,
+                        boxShadow: chartTheme.tooltipShadow,
+                      }}
+                      labelStyle={{ color: chartTheme.tooltipLabel, fontWeight: 600, marginBottom: 4 }}
+                      itemStyle={{ color: chartTheme.tooltipText }}
+                      formatter={(value: unknown, _name: unknown, props: any) =>
+                        utilityMetric === 'amount'
+                          ? [
+                              `${formatCurrency(Number(value || 0), currencyCode)} (${Number(props?.payload?.units || 0).toLocaleString()} units)`,
+                              'Utility Billed',
+                            ]
+                          : [
+                              `${Number(value || 0).toLocaleString()} units (${formatCurrency(Number(props?.payload?.amount || 0), currencyCode)})`,
+                              'Consumption',
+                            ]
+                      }
+                    />
+                    <Bar
+                      dataKey={utilityMetric}
+                      fill={utilityMetric === 'amount' ? '#06b6d4' : '#3b82f6'}
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Row 4: Top Overdue Tenants (Analytics Table Widget Style) */}
+        <div className="bd-widget-card bd-chart-card">
+          <div className="bd-chart-header">
+            <div>
+              <h4 className="bd-chart-title">Top Overdue Tenants</h4>
+              <span className="bd-chart-sub">Highest past-due balances requiring follow-up</span>
+            </div>
+          </div>
+
+          {isInitialLoading ? (
+            <div className="bd-skel-bars" aria-busy="true">
+              {[95, 86, 78].map((w, i) => (
+                <div key={i} className="pms-skeleton-line" style={{ width: `${w}%`, height: 28, borderRadius: 8 }} />
+              ))}
+            </div>
+          ) : topOverdueTenants.length === 0 ? (
+            <div className="bd-chart-empty" style={{ height: 104 }}>No overdue tenants — great collection health</div>
+          ) : (
+            <div className="bd-overdue-list">
+              {topOverdueTenants.map((t, idx) => (
+                <div key={t.tenantId} className="bd-overdue-row">
+                  <div className="bd-overdue-left">
+                    <span className="bd-overdue-rank">{idx + 1}</span>
+                    <Link to={`/admin/tenants/${t.tenantId}`} className="user-name-link">
+                      {t.tenantName}
+                    </Link>
+                    <span className="bd-overdue-meta">
+                      {t.invoiceCount} {t.invoiceCount === 1 ? 'invoice' : 'invoices'}
+                    </span>
+                  </div>
+                  <div className="bd-overdue-right">
+                    <span className={`bd-overdue-days ${t.maxDaysOverdue > 60 ? 'severe' : t.maxDaysOverdue > 30 ? 'high' : 'warn'}`}>
+                      {t.maxDaysOverdue}d overdue
+                    </span>
+                    <span className="bd-overdue-amt">
+                      {formatCurrency(t.overdueAmount, currencyCode)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

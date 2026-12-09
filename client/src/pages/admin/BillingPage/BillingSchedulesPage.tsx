@@ -17,6 +17,7 @@ import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
 import { Plus, CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight, CircleDot, ClipboardCheck } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { FilterButton } from '../../../components/common/FilterButton';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { format } from 'date-fns';
 import { useConfirm, useAlertDialog } from '../../../components/DialogProvider';
 import { useSelectedPropertyFilter, useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
@@ -758,11 +759,13 @@ export default function BillingSchedulesPage() {
             </tr>
           </thead>
           <tbody>
-            {schedules.length === 0 ? (
+            {isFetching && schedules.length === 0 ? (
+              <TableSkeletonRows columns={11} rows={6} />
+            ) : schedules.length === 0 ? (
               <tr>
                 <td colSpan={11}>
                   <div className="billing-empty">
-                    {isFetching ? 'Loading…' : 'No billing schedules found.'}
+                    No billing schedules found.
                   </div>
                 </td>
               </tr>

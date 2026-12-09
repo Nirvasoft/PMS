@@ -136,15 +136,11 @@ export default function MeterSetupPage() {
     return true;
   });
 
-  const totalCount = scopedMeters.length;
-
   const mepeCount = scopedMeters.filter((m) => m.meterType === 'mepe').length;
   const subMeterCount = scopedMeters.filter((m) => m.meterType === 'sub_meter').length;
   const ctMeterCount = scopedMeters.filter((m) => m.meterType === 'ct_meter').length;
   const waterMeterCount = scopedMeters.filter((m) => m.meterType === 'water_meter').length;
   const lightingCount = scopedMeters.filter((m) => m.meterType === 'lighting').length;
-
-  const selectedFloorLabel = searchFloors.find((f) => f.id === searchFloorId)?.floorLabel;
 
   const emptyForm = {
     propertyId: '', floorId: '', meterType: '', meterNo: '', mainMeterId: '', horsePower: '', unitLostPct: '',
@@ -322,7 +318,11 @@ export default function MeterSetupPage() {
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Meter Setup</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${filteredMeters.length} total`}
+              {isFetching && meters.length === 0 ? (
+                <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />
+              ) : (
+                `${filteredMeters.length} total`
+              )}
             </p>
           </div>
           <PermissionGuard permission="meter.create">
@@ -331,67 +331,7 @@ export default function MeterSetupPage() {
         </div>
       </div>
 
-      {/* Summary KPI Cards */}
-      <div className="billing-summary-cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', marginBottom: 20 }}>
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(59, 130, 246, 0.12)', color: '#3b82f6' }}>
-            <Gauge size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Total Meters</span>
-            <span className="bsc-value">{totalCount}</span>
-            <span className="bsc-sub">
-              {selectedFloorLabel ? `Floor: ${selectedFloorLabel}` : 'All registered meters'}
-            </span>
-          </div>
-        </div>
-
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(234, 179, 8, 0.12)', color: '#eab308' }}>
-            <Zap size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">MEPE Meters</span>
-            <span className="bsc-value">{mepeCount}</span>
-            <span className="bsc-sub">Main supply meters</span>
-          </div>
-        </div>
-
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(16, 185, 129, 0.12)', color: '#10b981' }}>
-            <Layers size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Sub Meters</span>
-            <span className="bsc-value">{subMeterCount}</span>
-            <span className="bsc-sub">Tenant & branch meters</span>
-          </div>
-        </div>
-
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(14, 165, 233, 0.12)', color: '#0ea5e9' }}>
-            <Droplets size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">CT & Water</span>
-            <span className="bsc-value">{ctMeterCount + waterMeterCount}</span>
-            <span className="bsc-sub">{ctMeterCount} CT · {waterMeterCount} Water</span>
-          </div>
-        </div>
-
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(245, 158, 11, 0.12)', color: '#f59e0b' }}>
-            <Lightbulb size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Lighting Meter</span>
-            <span className="bsc-value">{lightingCount}</span>
-            <span className="bsc-sub">Watt-based lighting</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Search & Filter Toolbar */}
+      {/* Search, Filter Toggle & Inline Meter Type Quick Chips */}
       <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
         <div className="billing-filters-left">
           <SearchInput
@@ -403,6 +343,54 @@ export default function MeterSetupPage() {
             count={activeFilterCount}
             onClick={() => setShowFilters(!showFilters)}
           />
+        </div>
+
+        <div className="meter-type-chips">
+          {(mepeCount > 0 || filterMeterType === 'mepe') && (
+            <button
+              type="button"
+              className={`meter-type-chip meter-type-chip--mepe${filterMeterType === 'mepe' ? ' active' : ''}`}
+              onClick={() => { setFilterMeterType(filterMeterType === 'mepe' ? '' : 'mepe'); setPage(1); }}
+            >
+              <Zap size={13} /> {mepeCount} MEPE
+            </button>
+          )}
+          {(subMeterCount > 0 || filterMeterType === 'sub_meter') && (
+            <button
+              type="button"
+              className={`meter-type-chip meter-type-chip--sub${filterMeterType === 'sub_meter' ? ' active' : ''}`}
+              onClick={() => { setFilterMeterType(filterMeterType === 'sub_meter' ? '' : 'sub_meter'); setPage(1); }}
+            >
+              <Layers size={13} /> {subMeterCount} Sub Meter
+            </button>
+          )}
+          {(ctMeterCount > 0 || filterMeterType === 'ct_meter') && (
+            <button
+              type="button"
+              className={`meter-type-chip meter-type-chip--ct${filterMeterType === 'ct_meter' ? ' active' : ''}`}
+              onClick={() => { setFilterMeterType(filterMeterType === 'ct_meter' ? '' : 'ct_meter'); setPage(1); }}
+            >
+              <Gauge size={13} /> {ctMeterCount} CT
+            </button>
+          )}
+          {(waterMeterCount > 0 || filterMeterType === 'water_meter') && (
+            <button
+              type="button"
+              className={`meter-type-chip meter-type-chip--water${filterMeterType === 'water_meter' ? ' active' : ''}`}
+              onClick={() => { setFilterMeterType(filterMeterType === 'water_meter' ? '' : 'water_meter'); setPage(1); }}
+            >
+              <Droplets size={13} /> {waterMeterCount} Water
+            </button>
+          )}
+          {(lightingCount > 0 || filterMeterType === 'lighting') && (
+            <button
+              type="button"
+              className={`meter-type-chip meter-type-chip--lighting${filterMeterType === 'lighting' ? ' active' : ''}`}
+              onClick={() => { setFilterMeterType(filterMeterType === 'lighting' ? '' : 'lighting'); setPage(1); }}
+            >
+              <Lightbulb size={13} /> {lightingCount} Lighting
+            </button>
+          )}
         </div>
       </div>
 
