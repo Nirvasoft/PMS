@@ -5,6 +5,7 @@ import { Toaster, ToastBar, toast } from 'react-hot-toast';
 import { X } from 'lucide-react';
 import { store, useAppDispatch } from './store';
 import { ProtectedRoute, PublicRoute, RequirePermission } from './components/RouteGuards';
+import MobileDeviceGuard from './components/MobileDeviceGuard';
 import { DialogProvider } from './components/DialogProvider';
 import { LanguageProvider } from './i18n/LanguageProvider';
 import { useRefreshTokensMutation } from './store/api/authApi';
@@ -659,9 +660,11 @@ export default function App() {
         <LanguageProvider>
           <DialogProvider>
             <BrowserRouter>
-              <AuthBootstrap>
-                <AppRoutes />
-              </AuthBootstrap>
+              <MobileDeviceGuard>
+                <AuthBootstrap>
+                  <AppRoutes />
+                </AuthBootstrap>
+              </MobileDeviceGuard>
               <Toaster
                 position="top-right"
                 containerStyle={{ zIndex: 100000 }}
