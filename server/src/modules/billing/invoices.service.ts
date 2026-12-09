@@ -668,6 +668,7 @@ export class InvoicesService {
               select: {
                 code: true,
                 name: true,
+                category: true,
                 glAccountCode: true,
                 departmentCenterId: true,
                 costCenterId: true,
@@ -757,6 +758,28 @@ export class InvoicesService {
         costCenterId: invCcId,
         lines: glLines,
       });
+    }
+
+    // Reconcile partially-paid (non-monthly) lease Rent schedule if this manual invoice includes Rent
+    const hasRentLine = invoice.lines.some((l) => {
+      const code = (l.chargeType?.code || '').trim().toUpperCase();
+      const cat = (l.chargeType?.category || '').trim().toLowerCase();
+      return code === 'RENT' || cat === 'rent';
+    });
+    if (hasRentLine) {
+      try {
+        await billingSchedulesService.reconcilePartialRentScheduleForInvoice({
+          companyId,
+          leaseId: invoice.leaseId,
+          tenantId: invoice.tenantId,
+          unitId: invoice.unitId,
+          propertyId: invoice.propertyId,
+          invoiceId: invoice.id,
+          mode: 'invoice_created',
+        });
+      } catch (err: any) {
+        logger.error(`Failed to reconcile partial-rent schedule for invoice ${invoice.invoiceNumber}: ${err.message}`);
+      }
     }
 
     // Send notification
@@ -1812,7 +1835,13 @@ export class InvoicesService {
   async void(id: string, companyId: string, reason: string, userId: string) {
     const invoice = await prisma.invoice.findFirst({
       where: { id, companyId },
-      include: { lines: true },
+      include: {
+        lines: {
+          include: {
+            chargeType: { select: { code: true, category: true } },
+          },
+        },
+      },
     });
     if (!invoice) throw AppError.notFound('Invoice');
     if (Number(invoice.paidAmount) > 0 || !['draft', 'issued', 'sent', 'overdue'].includes(invoice.status)) {
@@ -1852,6 +1881,7 @@ export class InvoicesService {
 
     // 2. If this invoice was generated from Billing Schedule(s), restore each schedule's nextBillingDate
     //    back to the date before the invoice was generated (stored on line.periodFrom).
+    const updatedScheduleIds = new Set<string>();
     try {
       const scheduleLines = invoice.lines.filter((l) => l.periodFrom != null);
       if (scheduleLines.length > 0) {
@@ -1866,7 +1896,6 @@ export class InvoicesService {
           },
         });
 
-        const updatedScheduleIds = new Set<string>();
         for (const line of scheduleLines) {
           const linePeriodFrom = line.periodFrom!;
           const matches = candidateSchedules.filter(
@@ -1910,6 +1939,29 @@ export class InvoicesService {
       }
     } catch (err: any) {
       logger.error(`Failed to restore billing schedule nextBillingDate for voided invoice ${invoice.invoiceNumber}: ${err.message}`);
+    }
+
+    // 3. Reconcile partially-paid (non-monthly) lease Rent schedule when a Rent invoice is voided
+    const hasVoidedRentLine = invoice.lines.some((l) => {
+      const code = (l.chargeType?.code || '').trim().toUpperCase();
+      const cat = (l.chargeType?.category || '').trim().toLowerCase();
+      return code === 'RENT' || cat === 'rent';
+    });
+    if (hasVoidedRentLine && invoice.invoiceType === 'invoice') {
+      try {
+        await billingSchedulesService.reconcilePartialRentScheduleForInvoice({
+          companyId,
+          leaseId: invoice.leaseId,
+          tenantId: invoice.tenantId,
+          unitId: invoice.unitId,
+          propertyId: invoice.propertyId,
+          invoiceId: invoice.id,
+          mode: 'invoice_voided',
+          alreadyRestoredScheduleIds: updatedScheduleIds,
+        });
+      } catch (err: any) {
+        logger.error(`Failed to reconcile partial-rent schedule after voiding invoice ${invoice.invoiceNumber}: ${err.message}`);
+      }
     }
 
     await this.invalidateCompanyCache(companyId);

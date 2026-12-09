@@ -1,5 +1,6 @@
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
+import { logger } from '../../common/logger';
 import { unitsService } from '../units/units.service';
 import { clearShopIdentityOp } from '../mall/shopProfileReset';
 import { isAccountingIntegrationActive } from '../integrations/v6Status.helper';
@@ -1306,6 +1307,290 @@ export class BillingSchedulesService {
     }
 
     return { departmentCenterId: null, costCenterId: null };
+  }
+
+  /**
+   * Reconciles remaining Rent Billing Schedule(s) for a Partially Paid (non-monthly) Lease
+   * whenever a Rent invoice is manually created or voided:
+   *  - Computes Total Lease Rent (rentAmount * leaseTermMonths) vs Total Invoiced Rent
+   *    (sum of non-void sale invoice RENT lines linked to this lease).
+   *  - If Total Invoiced Rent >= Total Lease Rent (remaining <= 0.01):
+   *      marks remaining non-monthly Rent schedule(s) as `completed` (nextBillingDate = null).
+   *  - If remaining > 0:
+   *      • On invoice_created: reduces active/confirmed/draft remaining Rent schedule amount
+   *        to the remaining balance (resetting `confirmed` -> `active` for re-review).
+   *      • On invoice_voided: re-opens `completed` Rent schedule(s) back to `active` with
+   *        restored remaining amount & nextBillingDate, or restores reduced amount on open schedule(s).
+   *  - Monthly Rent categories and monthly billing cycles are intentionally untouched.
+   */
+  async reconcilePartialRentScheduleForInvoice(params: {
+    companyId: string;
+    leaseId?: string | null;
+    tenantId?: string | null;
+    unitId?: string | null;
+    propertyId?: string | null;
+    invoiceId?: string | null;
+    mode: 'invoice_created' | 'invoice_voided';
+    alreadyRestoredScheduleIds?: Set<string>;
+  }): Promise<{
+    leaseId?: string;
+    totalRent?: number;
+    invoicedRent?: number;
+    remainingRent?: number;
+    completedCount: number;
+    updatedCount: number;
+    reopenedCount: number;
+  }> {
+    const empty = { completedCount: 0, updatedCount: 0, reopenedCount: 0 };
+    const { companyId, leaseId, tenantId, unitId, propertyId, invoiceId, mode, alreadyRestoredScheduleIds } = params;
+
+    // 1. Resolve matching active partially-paid lease
+    let lease = leaseId
+      ? await prisma.lease.findFirst({
+          where: { id: leaseId, companyId, deletedAt: null },
+        })
+      : tenantId && unitId
+        ? await prisma.lease.findFirst({
+            where: {
+              companyId,
+              tenantId,
+              unitId,
+              ...(propertyId ? { propertyId } : {}),
+              status: 'active',
+              paymentType: 'partially',
+              deletedAt: null,
+            },
+            orderBy: { startDate: 'desc' },
+          })
+        : null;
+
+    if (!lease && !leaseId && tenantId && !unitId) {
+      const candidateLeases = await prisma.lease.findMany({
+        where: {
+          companyId,
+          tenantId,
+          ...(propertyId ? { propertyId } : {}),
+          status: 'active',
+          paymentType: 'partially',
+          deletedAt: null,
+        },
+        take: 2,
+      });
+      if (candidateLeases.length === 1) {
+        lease = candidateLeases[0];
+      }
+    }
+
+    if (!lease || lease.status !== 'active' || lease.paymentType !== 'partially') {
+      return empty;
+    }
+
+    const rentAmount = Number(lease.rentAmount ?? 0);
+    if (rentAmount <= 0) return empty;
+
+    // 2. Scope strictly to Non-Monthly Rent on Non-Monthly Leases
+    const leaseBillingCycle = lease.billingCycle || 'monthly';
+    if (leaseBillingCycle === 'monthly') return empty;
+
+    const categoryMap = await resolveChargeCategoryMap(companyId, lease.propertyId);
+    const rentChargeType = await findLeaseRentChargeType(companyId, lease.propertyId);
+    if (isCategoryMonthly(categoryMap, rentChargeType.category)) {
+      return empty;
+    }
+
+    const startDate = new Date(lease.startDate);
+    const endDate = lease.endDate ? new Date(lease.endDate) : null;
+    const termMonths =
+      lease.leaseTermMonths ||
+      (lease.startDate && lease.endDate ? calcLeaseTermMonths(lease.startDate, lease.endDate) : 12) ||
+      1;
+    const totalRent = Math.round(rentAmount * termMonths * 100) / 100;
+    if (totalRent <= 0) return empty;
+
+    // 3. Find non-monthly Rent schedule(s) attached to this lease
+    const rentSchedules = await prisma.billingSchedule.findMany({
+      where: {
+        companyId,
+        leaseId: lease.id,
+        billingCycle: { not: 'monthly' },
+        status: { in: ['draft', 'active', 'confirmed', 'completed'] },
+        chargeType: {
+          OR: [
+            { code: { equals: 'RENT', mode: 'insensitive' } },
+            { category: { equals: 'rent', mode: 'insensitive' } },
+          ],
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (rentSchedules.length === 0) return empty;
+
+    // 4. Sum all non-void sale invoice RENT line amounts for this lease
+    const invoiceOrFilters: any[] = [{ leaseId: lease.id }];
+    if (lease.unitId && lease.tenantId) {
+      invoiceOrFilters.push({
+        leaseId: null,
+        unitId: lease.unitId,
+        tenantId: lease.tenantId,
+        invoiceDate: {
+          gte: startDate,
+          ...(endDate ? { lte: endDate } : {}),
+        },
+      });
+    }
+    if (mode === 'invoice_created' && invoiceId) {
+      invoiceOrFilters.push({ id: invoiceId });
+    }
+
+    const rentInvoices = await prisma.invoice.findMany({
+      where: {
+        companyId,
+        invoiceType: 'invoice',
+        status: { not: 'void' },
+        ...(lease.currency ? { currency: lease.currency } : {}),
+        OR: invoiceOrFilters,
+        lines: {
+          some: {
+            OR: [
+              { chargeType: { code: { equals: 'RENT', mode: 'insensitive' } } },
+              { chargeType: { category: { equals: 'rent', mode: 'insensitive' } } },
+            ],
+          },
+        },
+      },
+      include: {
+        lines: {
+          include: {
+            chargeType: { select: { code: true, category: true } },
+          },
+        },
+      },
+    });
+
+    let invoicedRent = 0;
+    for (const inv of rentInvoices) {
+      for (const l of inv.lines) {
+        const code = (l.chargeType?.code || '').toUpperCase();
+        const cat = (l.chargeType?.category || '').toLowerCase();
+        if (code === 'RENT' || cat === 'rent') {
+          invoicedRent += Number(l.amount ?? l.lineTotal ?? 0);
+        }
+      }
+    }
+    invoicedRent = Math.round(invoicedRent * 100) / 100;
+
+    const rawRemaining = Math.round((totalRent - invoicedRent) * 100) / 100;
+    const remainingRent = rawRemaining <= 0.01 ? 0 : rawRemaining;
+
+    const cycleMonths = getBillingCycleMonths(leaseBillingCycle);
+    const totalCycles = Math.max(1, Math.ceil(termMonths / cycleMonths));
+    const baseRemainingCycles = totalCycles > 1 ? totalCycles - 1 : 1;
+
+    let completedCount = 0;
+    let updatedCount = 0;
+    let reopenedCount = 0;
+
+    if (remainingRent === 0) {
+      // Total invoiced rent covers full lease rent -> mark open remaining Rent schedules as completed
+      for (const s of rentSchedules) {
+        if (s.status === 'completed') continue;
+        await prisma.billingSchedule.update({
+          where: { id: s.id },
+          data: {
+            status: 'completed',
+            nextBillingDate: null,
+            lastInvoicedAt: new Date(),
+            ...(mode === 'invoice_created' ? { invoiceCount: { increment: 1 } } : {}),
+          },
+        });
+        completedCount++;
+        logger.info(
+          `Auto-completed partial-rent schedule ${s.id} for lease ${lease.leaseNumber} (invoiced ${invoicedRent} / total ${totalRent})`,
+        );
+      }
+    } else {
+      for (const s of rentSchedules) {
+        const alreadyRestored = Boolean(alreadyRestoredScheduleIds?.has(s.id));
+        const effectiveInvoiceCount =
+          mode === 'invoice_voided' && s.status === 'completed' && !alreadyRestored
+            ? Math.max(0, (s.invoiceCount || 0) - 1)
+            : (s.invoiceCount || 0);
+        const cyclesLeft = Math.max(1, baseRemainingCycles - effectiveInvoiceCount);
+        const targetAmount =
+          baseRemainingCycles === 1
+            ? remainingRent
+            : Math.round((remainingRent / cyclesLeft) * 100) / 100;
+
+        if (mode === 'invoice_created') {
+          if (s.status === 'completed') continue;
+          if (Math.abs(Number(s.amount) - targetAmount) >= 0.01 || Number(s.quantity) !== 1) {
+            await prisma.billingSchedule.update({
+              where: { id: s.id },
+              data: {
+                amount: targetAmount,
+                quantity: 1,
+                ...(s.status === 'confirmed' ? { status: 'active' } : {}),
+              },
+            });
+            updatedCount++;
+            logger.info(
+              `Adjusted partial-rent schedule ${s.id} for lease ${lease.leaseNumber} to remaining amount ${targetAmount} (invoiced ${invoicedRent} / total ${totalRent})`,
+            );
+          }
+        } else {
+          // mode === 'invoice_voided'
+          const billingDay = lease.billingDay || s.billingDay || 1;
+          const restoredNextBillingDate =
+            totalCycles === 1 && endDate
+              ? endDate
+              : this.computeNextBillingDateFromStart(startDate, leaseBillingCycle, billingDay);
+
+          if (s.status === 'completed') {
+            const nextInvoiceCount = alreadyRestored
+              ? s.invoiceCount || 0
+              : Math.max(0, (s.invoiceCount || 0) - 1);
+            await prisma.billingSchedule.update({
+              where: { id: s.id },
+              data: {
+                status: 'active',
+                amount: targetAmount,
+                quantity: 1,
+                nextBillingDate: restoredNextBillingDate,
+                invoiceCount: nextInvoiceCount,
+              },
+            });
+            reopenedCount++;
+            logger.info(
+              `Re-opened completed partial-rent schedule ${s.id} for lease ${lease.leaseNumber} after invoice void (remaining ${targetAmount}, nextBillingDate ${restoredNextBillingDate.toISOString().split('T')[0]})`,
+            );
+          } else if (Math.abs(Number(s.amount) - targetAmount) >= 0.01 || Number(s.quantity) !== 1) {
+            await prisma.billingSchedule.update({
+              where: { id: s.id },
+              data: {
+                amount: targetAmount,
+                quantity: 1,
+                ...(s.status === 'confirmed' ? { status: 'active' } : {}),
+              },
+            });
+            updatedCount++;
+            logger.info(
+              `Restored partial-rent schedule ${s.id} amount to ${targetAmount} for lease ${lease.leaseNumber} after invoice void`,
+            );
+          }
+        }
+      }
+    }
+
+    return {
+      leaseId: lease.id,
+      totalRent,
+      invoicedRent,
+      remainingRent,
+      completedCount,
+      updatedCount,
+      reopenedCount,
+    };
   }
 }
 

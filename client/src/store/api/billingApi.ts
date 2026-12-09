@@ -546,7 +546,7 @@ export const billingApi = createApi({
 
     createInvoice: builder.mutation<ApiResponse<InvoiceDetail>, Record<string, unknown>>({
       query: (body) => ({ url: '/invoices', method: 'POST', body }),
-      invalidatesTags: ['Invoices'],
+      invalidatesTags: ['Invoices', 'BillingSchedules'],
       async onQueryStarted(_, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
