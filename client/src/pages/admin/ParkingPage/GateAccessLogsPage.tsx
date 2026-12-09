@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useGetGateLogsQuery } from '../../../store/api/parkingApi';
-import { Activity, ShieldCheck, ShieldAlert, LogIn, LogOut, ChevronLeft, ChevronRight, Car } from 'lucide-react';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
+import { Activity, ShieldCheck, ShieldAlert, LogIn, LogOut, ChevronLeft, ChevronRight, Car, X } from 'lucide-react';
 import '../BillingPage/BillingPage.css';
 import './ParkingPage.css';
 import { format } from 'date-fns';
@@ -9,6 +11,10 @@ import { format } from 'date-fns';
 export default function GateAccessLogsPage() {
   const propertyId = useSelectedPropertyFilter();
 
+  const [search, setSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [directionFilter, setDirectionFilter] = useState('');
+  const [authFilter, setAuthFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -20,8 +26,29 @@ export default function GateAccessLogsPage() {
     { skip: !propertyId, pollingInterval: 5000 }
   );
 
-  const logs = logsData?.data || [];
+  const rawLogs = logsData?.data || [];
   const meta = logsData?.meta;
+
+  const logs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rawLogs.filter((log: any) => {
+      if (directionFilter && log.eventType !== directionFilter) return false;
+      if (authFilter === 'granted' && !log.isAuthorized) return false;
+      if (authFilter === 'denied' && log.isAuthorized) return false;
+      if (!q) return true;
+      return (
+        (log.vehicle?.plateNumber || '').toLowerCase().includes(q) ||
+        (log.vehicle?.make || '').toLowerCase().includes(q) ||
+        (log.vehicle?.model || '').toLowerCase().includes(q) ||
+        (log.rfidTagNo || '').toLowerCase().includes(q) ||
+        (log.gateId || '').toLowerCase().includes(q) ||
+        (log.denialReason || '').toLowerCase().includes(q)
+      );
+    });
+  }, [rawLogs, search, directionFilter, authFilter]);
+
+  const activeFilterCount = [directionFilter, authFilter].filter(Boolean).length;
+  const hasFilters = !!search.trim() || activeFilterCount > 0;
 
   return (
     <div className="billing-page">
@@ -38,7 +65,7 @@ export default function GateAccessLogsPage() {
               <span style={{ fontSize: 11, fontWeight: 600, color: '#34d399', textTransform: 'uppercase', letterSpacing: 1 }}>Live</span>
             </h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {meta ? `${meta.total} total logs` : 'Real-time RFID barrier access events'}
+              {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
@@ -47,7 +74,44 @@ export default function GateAccessLogsPage() {
       {!propertyId ? (
         <div className="billing-empty" style={{ marginTop: 40 }}>Select a property to view gate logs</div>
       ) : (
-        <div className="billing-table-wrap" style={{ marginTop: 24 }}>
+        <>
+          <div className="pk-toolbar">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+            />
+            <FilterButton
+              active={showFilters}
+              count={activeFilterCount}
+              onClick={() => setShowFilters((v) => !v)}
+              title="Filters"
+            />
+          </div>
+
+          {showFilters && (
+            <div className="pk-filter-bar">
+              <select className="filter-select" value={directionFilter} onChange={(e) => setDirectionFilter(e.target.value)}>
+                <option value="">All Directions</option>
+                <option value="entry">Entry</option>
+                <option value="exit">Exit</option>
+              </select>
+              <select className="filter-select" value={authFilter} onChange={(e) => setAuthFilter(e.target.value)}>
+                <option value="">All Statuses</option>
+                <option value="granted">Granted</option>
+                <option value="denied">Denied</option>
+              </select>
+              <button
+                type="button"
+                className="btn-ghost pk-reset-btn"
+                onClick={() => { setDirectionFilter(''); setAuthFilter(''); }}
+                disabled={activeFilterCount === 0}
+              >
+                <X size={14} /> Reset
+              </button>
+            </div>
+          )}
+
+          <div className="billing-table-wrap">
           <table className="billing-table">
             <thead>
               <tr>
@@ -64,7 +128,7 @@ export default function GateAccessLogsPage() {
                 <tr>
                   <td colSpan={6}>
                     <div className="billing-empty">
-                      {isFetching ? 'Loading gate logs…' : 'No gate events found for this property.'}
+                      {isFetching ? 'Loading gate logs…' : hasFilters ? 'No gate events match your filters.' : 'No gate events found for this property.'}
                     </div>
                   </td>
                 </tr>
@@ -172,7 +236,8 @@ export default function GateAccessLogsPage() {
               </div>
             </div>
           )}
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

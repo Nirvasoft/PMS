@@ -2,6 +2,80 @@ import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 
 export class VehiclesService {
+  async findAll(
+    companyId: string,
+    query: {
+      propertyId?: string;
+      tenantId?: string;
+      search?: string;
+      vehicleType?: string;
+      status?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    const { propertyId, tenantId, search, vehicleType, status, page = 1, limit = 20 } = query;
+    const andConditions: Record<string, unknown>[] = [
+      { companyId },
+      { tenant: { deletedAt: null } },
+    ];
+
+    if (propertyId) {
+      andConditions.push({
+        tenant: {
+          OR: [
+            { propertyId },
+            { leases: { some: { propertyId, deletedAt: null } } },
+          ],
+        },
+      });
+    }
+    if (tenantId) andConditions.push({ tenantId });
+    if (vehicleType) andConditions.push({ vehicleType });
+    if (status === 'active') andConditions.push({ isActive: true });
+    if (status === 'inactive') andConditions.push({ isActive: false });
+    if (search?.trim()) {
+      const q = search.trim();
+      andConditions.push({
+        OR: [
+          { plateNumber: { contains: q, mode: 'insensitive' } },
+          { make: { contains: q, mode: 'insensitive' } },
+          { model: { contains: q, mode: 'insensitive' } },
+          { color: { contains: q, mode: 'insensitive' } },
+          { rfidTagNo: { contains: q, mode: 'insensitive' } },
+          { tenant: { firstName: { contains: q, mode: 'insensitive' } } },
+          { tenant: { lastName: { contains: q, mode: 'insensitive' } } },
+          { tenant: { companyName: { contains: q, mode: 'insensitive' } } },
+        ],
+      });
+    }
+
+    const where = { AND: andConditions };
+
+    const [data, total] = await Promise.all([
+      prisma.tenantVehicle.findMany({
+        where,
+        include: {
+          tenant: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              companyName: true,
+              tenantType: true,
+            },
+          },
+        },
+        orderBy: [{ isActive: 'desc' }, { createdAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.tenantVehicle.count({ where }),
+    ]);
+
+    return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+  }
+
   async findByTenant(tenantId: string, companyId: string) {
     const tenant = await prisma.tenant.findFirst({ where: { id: tenantId, companyId } });
     if (!tenant) throw AppError.notFound('Tenant');

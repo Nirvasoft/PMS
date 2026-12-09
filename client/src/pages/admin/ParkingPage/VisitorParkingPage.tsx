@@ -1,12 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useMemo } from 'react';
 import {
   useGetVisitorPassesQuery, useIssueVisitorPassMutation, useCancelVisitorPassMutation,
   type VisitorPass,
 } from '../../../store/api/parkingApi';
-import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { QRCode, useQRDownload } from '../../../components/QRCode';
 import { useConfirm } from '../../../components/DialogProvider';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { Plus, Ticket, X, Clock, CheckCircle, AlertCircle, QrCode, Download, Printer, Maximize2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -28,6 +29,8 @@ const STATUS_COLORS: Record<string, string> = {
 export default function VisitorParkingPage() {
   const confirmDialog = useConfirm();
   const propertyFilter = useSelectedPropertyFilter();
+  const [search, setSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [showIssue, setShowIssue] = useState(false);
   const [qrPass, setQrPass] = useState<VisitorPass | null>(null);
@@ -39,7 +42,20 @@ export default function VisitorParkingPage() {
   });
   const [cancelPass] = useCancelVisitorPassMutation();
 
-  const passes = data?.data || [];
+  const rawPasses = data?.data || [];
+  const passes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rawPasses;
+    return rawPasses.filter((p) =>
+      p.visitorName.toLowerCase().includes(q) ||
+      (p.visitorVehiclePlate || '').toLowerCase().includes(q) ||
+      (p.slot?.slotNumber || '').toLowerCase().includes(q) ||
+      (p.qrToken || '').toLowerCase().includes(q),
+    );
+  }, [rawPasses, search]);
+
+  const activeFilterCount = statusFilter ? 1 : 0;
+  const hasFilters = !!search.trim() || activeFilterCount > 0;
 
   const handleCancel = async (id: string) => {
     if (!(await confirmDialog('Cancel this visitor pass?', { danger: true, confirmText: 'Cancel Pass' }))) return;
@@ -69,7 +85,7 @@ export default function VisitorParkingPage() {
           <div>
             <h1>Visitor Parking Passes</h1>
             <p>
-              {data?.meta ? `${data.meta.total} total passes` : 'Loading…'}
+              {data?.meta ? `${data.meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
@@ -82,20 +98,43 @@ export default function VisitorParkingPage() {
         </PermissionGuard>
       </div>
 
-      <div className="pipeline-toolbar" style={{ marginBottom: 16 }}>
-        <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="active">Active</option>
-          <option value="completed">Completed</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
+      <div className="pk-toolbar">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
+        <FilterButton
+          active={showFilters}
+          count={activeFilterCount}
+          onClick={() => setShowFilters((v) => !v)}
+          title="Filters"
+        />
       </div>
+
+      {showFilters && (
+        <div className="pk-filter-bar">
+          <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <button
+            type="button"
+            className="btn-ghost pk-reset-btn"
+            onClick={() => setStatusFilter('')}
+            disabled={activeFilterCount === 0}
+          >
+            <X size={14} /> Reset
+          </button>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="table-loading"><div className="lp" /><div className="lp" /></div>
       ) : passes.length === 0 ? (
-        <div className="table-empty"><Ticket size={40} /><p>No visitor passes found</p></div>
+        <div className="table-empty"><Ticket size={40} /><p>No visitor passes found{hasFilters ? ' — try clearing filters' : ''}</p></div>
       ) : (
         <div className="visitor-pass-grid">
           {passes.map((pass: VisitorPass) => (
@@ -284,38 +323,20 @@ function getCurrentDateTimeLocalString(): string {
 
 function IssuePassModal({ activeProperty, onClose }: { activeProperty: string; onClose: () => void }) {
   const [issuePass, { isLoading }] = useIssueVisitorPassMutation();
-  const { data: scopeData } = useGetMyPropertyScopeQuery();
-  const scopeProperties = scopeData?.data || [];
-  const propertyLocked = !!activeProperty;
-  const lockedPropertyName = scopeProperties.find((p) => p.id === activeProperty)?.name;
 
   const [form, setForm] = useState({
-    propertyId: activeProperty || '',
     visitorName: '', visitorVehiclePlate: '',
     validFrom: getCurrentDateTimeLocalString(), validTo: '', maxHours: '4',
   });
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
 
-  const prevPropertyLockedRef = useRef(propertyLocked);
-  useEffect(() => {
-    if (propertyLocked) {
-      if (form.propertyId !== activeProperty) setForm(f => ({ ...f, propertyId: activeProperty }));
-    } else if (prevPropertyLockedRef.current) {
-      setForm(f => ({ ...f, propertyId: '' }));
-    }
-    prevPropertyLockedRef.current = propertyLocked;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeProperty, propertyLocked]);
-
-  const effectivePropertyId = propertyLocked ? activeProperty : form.propertyId;
-
   const handleSubmit = async () => {
     setHasAttemptedSubmit(true);
-    if (!effectivePropertyId || !form.visitorName.trim() || !form.validFrom || !form.validTo) return;
+    if (!activeProperty || !form.visitorName.trim() || !form.validFrom || !form.validTo) return;
     try {
       await issuePass({
-        propertyId: effectivePropertyId,
+        propertyId: activeProperty,
         data: {
           visitorName: form.visitorName,
           visitorVehiclePlate: form.visitorVehiclePlate || undefined,
@@ -343,29 +364,6 @@ function IssuePassModal({ activeProperty, onClose }: { activeProperty: string; o
           >
             <X size={18} />
           </button>
-        </div>
-        <div className="form-group">
-          <label>Property *</label>
-          <select
-            className={`form-input ${hasAttemptedSubmit && !effectivePropertyId ? 'input-error' : ''}`}
-            value={effectivePropertyId}
-            disabled={propertyLocked}
-            onChange={e => set('propertyId', e.target.value)}
-          >
-            {propertyLocked ? (
-              <option value={activeProperty}>{lockedPropertyName || 'Selected Property'}</option>
-            ) : (
-              <>
-                <option value="">Select property...</option>
-                {scopeProperties.map(p => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </>
-            )}
-          </select>
-          {hasAttemptedSubmit && !effectivePropertyId && (
-            <span className="field-error-text">Property is required</span>
-          )}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div className="form-group">
