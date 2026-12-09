@@ -60,7 +60,7 @@ export default function NotificationsPage() {
           <div>
             <h1>Notifications</h1>
             <p>
-              {unreadCount > 0 ? `${unreadCount} unread notification${unreadCount !== 1 ? 's' : ''}` : `${meta?.total ?? notifications.length} total notifications`}
+              {`${meta?.total ?? notifications.length} total`}
             </p>
           </div>
         </div>

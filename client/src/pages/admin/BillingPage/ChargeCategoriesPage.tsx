@@ -1,4 +1,6 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { useState, useEffect } from 'react';
 import {
   useGetChargeCategoriesQuery, useCreateChargeCategoryMutation,
@@ -6,7 +8,7 @@ import {
   type ChargeCategory,
 } from '../../../store/api/billingApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { Plus, Tag, X, Pencil, Trash2, Check, Lock, Search, RotateCcw, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
+import { Plus, Tag, X, Pencil, Trash2, Check, Lock, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -42,7 +44,7 @@ export default function ChargeCategoriesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const hasFilterSelections = Boolean(monthlyFilter || typeFilter);
+  const activeFilterCount = [monthlyFilter, typeFilter].filter(Boolean).length;
 
   const handleResetFilters = () => {
     setSearch('');
@@ -135,7 +137,7 @@ export default function ChargeCategoriesPage() {
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Charge Categories</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${filteredCategories.length} total charge categories`}
+              {`${filteredCategories.length} total`}
             </p>
           </div>
           <PermissionGuard permission="charge-category.create">
@@ -147,33 +149,16 @@ export default function ChargeCategoriesPage() {
       {/* Search & Filter Toolbar */}
       <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
         <div className="billing-filters-left">
-          <div className="search-wrap">
-            <Search size={15} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Search code, description…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => setSearch('')}
-                title="Clear search"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+          />
 
-          <button
-            type="button"
-            className={`btn btn-secondary billing-filter-toggle-btn${showFilters || hasFilterSelections ? ' active' : ''}`}
+          <FilterButton
+            active={showFilters}
+            count={activeFilterCount}
             onClick={() => setShowFilters(!showFilters)}
-          >
-            <Filter size={14} /> Filters{hasFilterSelections ? ' •' : ''}
-          </button>
+          />
         </div>
       </div>
 

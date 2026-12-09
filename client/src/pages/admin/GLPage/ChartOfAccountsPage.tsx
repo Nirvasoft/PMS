@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
@@ -383,7 +384,7 @@ export default function ChartOfAccountsPage() {
           </div>
           <div>
             <h1>Chart of Accounts</h1>
-            <p>{filteredAccounts.length} total accounts</p>
+            <p>{filteredAccounts.length} total</p>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -397,47 +398,10 @@ export default function ChartOfAccountsPage() {
       </div>
 
       <div className="gl-toolbar">
-        <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 360 }}>
-          <Search
-            size={15}
-            style={{
-              position: 'absolute',
-              left: 11,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: 'var(--text-muted)',
-              pointerEvents: 'none',
-            }}
-          />
-          <input
-            type="text"
-            placeholder="Search code, name, subtype, department, cost center…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: '100%', paddingLeft: 34, paddingRight: search ? 30 : 12, boxSizing: 'border-box' }}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              style={{
-                position: 'absolute',
-                right: 8,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'none',
-                border: 'none',
-                color: 'var(--text-muted)',
-                cursor: 'pointer',
-                padding: 2,
-                display: 'flex',
-              }}
-              title="Clear search"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
         <select value={filterType} onChange={e => setFilterType(e.target.value)}>
           <option value="">All Types</option>
           {ACCOUNT_TYPE_GROUPS.map((g) => (

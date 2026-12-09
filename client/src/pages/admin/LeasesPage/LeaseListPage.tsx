@@ -1,14 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { useGetLeasesQuery, useDeleteLeaseMutation } from '../../../store/api/leasesApi';
 import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
   Plus,
-  FileText,
   ClipboardList,
-  Search,
-  Filter,
   X,
   AlertTriangle,
   Trash2,
@@ -25,7 +23,11 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import ImportLeadModal from './ImportLeadModal';
+import LeaseTemplatesPage from './LeaseTemplatesPage';
+import LeaseClausesPage from './LeaseClausesPage';
 import {
   formatFullAmount as formatRentDetail,
   formatCompactAmount as formatCompactRent,
@@ -47,10 +49,22 @@ export default function LeaseListPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
+  const urlTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<'leases' | 'templates' | 'clauses'>(
+    urlTab === 'templates' || urlTab === 'clauses' ? urlTab : 'leases',
+  );
+  const [showTemplateForm, setShowTemplateForm] = useState(false);
+  const [showClauseForm, setShowClauseForm] = useState(false);
   const confirmDialog = useConfirm();
   const [search, setSearch]           = useState(urlSearch);
   useEffect(() => {
+    if (urlTab === 'templates' || urlTab === 'clauses') {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+  useEffect(() => {
     if (urlSearch) {
+      setActiveTab('leases');
       setSearch(urlSearch);
       setPage(1);
     }
@@ -107,7 +121,7 @@ export default function LeaseListPage() {
 
   const leases = data?.data || [];
   const meta   = data?.meta;
-  const hasActiveFilters = !!(status || floorNumber !== '' || expiring);
+  const activeFilterCount = [Boolean(status), floorNumber !== '', Boolean(expiring)].filter(Boolean).length;
   const hasFilters = !!(search || status || floorNumber !== '' || expiring);
 
   return (
@@ -118,31 +132,96 @@ export default function LeaseListPage() {
           <div className="page-icon-lg"><ClipboardList size={22} /></div>
           <div>
             <h1>Leases</h1>
-            <p>{meta ? `${meta.total} total leases` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}</p>
+            <p>{meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}</p>
           </div>
         </div>
         <div className="lease-header-actions">
-          <button className="btn-ghost" onClick={() => navigate('/admin/leases/templates')}>
-            <FileText size={14} /> Templates
-          </button>
-          <button className="btn-ghost" onClick={() => navigate('/admin/leases/clauses')}>
-            <Archive size={14} /> Clauses
-          </button>
-          <PermissionGuard permission="leases.create">
-            <button className="btn-ghost" onClick={() => setShowImportModal(true)}>
-              <Import size={14} className="import-lead-icon" /> Import Lead
-            </button>
-          </PermissionGuard>
-          <PermissionGuard permission="leases.create">
-            <button className="btn-primary" onClick={() => navigate('/admin/leases/new')}><Plus size={14} /> New</button>
-          </PermissionGuard>
+          {activeTab === 'leases' && (
+            <>
+              <PermissionGuard permission="leases.create">
+                <button className="btn-ghost" onClick={() => setShowImportModal(true)}>
+                  <Import size={14} className="import-lead-icon" /> Import Lead
+                </button>
+              </PermissionGuard>
+              <PermissionGuard permission="leases.create">
+                <button className="btn-primary" onClick={() => navigate('/admin/leases/new')}>
+                  <Plus size={14} /> New
+                </button>
+              </PermissionGuard>
+            </>
+          )}
+          {activeTab === 'templates' && (
+            <PermissionGuard permission="leases.update">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setShowTemplateForm((prev) => !prev)}
+              >
+                <Plus size={14} /> New
+              </button>
+            </PermissionGuard>
+          )}
+          {activeTab === 'clauses' && (
+            <PermissionGuard permission="leases.update">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setShowClauseForm((prev) => !prev)}
+              >
+                <Plus size={14} /> New
+              </button>
+            </PermissionGuard>
+          )}
         </div>
+      </div>
+
+      {/* Tabs (User Management Style) */}
+      <div className="tabs">
+        <button
+          type="button"
+          className={`tab ${activeTab === 'leases' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('leases'); setShowTemplateForm(false); setShowClauseForm(false); }}
+        >
+          Leases
+        </button>
+        <button
+          type="button"
+          className={`tab ${activeTab === 'templates' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('templates'); setShowClauseForm(false); }}
+        >
+          Templates
+        </button>
+        <button
+          type="button"
+          className={`tab ${activeTab === 'clauses' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('clauses'); setShowTemplateForm(false); }}
+        >
+          Clauses
+        </button>
       </div>
 
       {/* Import Lead Modal */}
       {showImportModal && <ImportLeadModal onClose={() => setShowImportModal(false)} />}
 
-      {/* Expiry alert */}
+      {activeTab === 'templates' && (
+        <LeaseTemplatesPage
+          embedded
+          showCreateForm={showTemplateForm}
+          onShowCreateFormChange={setShowTemplateForm}
+        />
+      )}
+
+      {activeTab === 'clauses' && (
+        <LeaseClausesPage
+          embedded
+          showCreateForm={showClauseForm}
+          onShowCreateFormChange={setShowClauseForm}
+        />
+      )}
+
+      {activeTab === 'leases' && (
+        <>
+          {/* Expiry alert */}
       {expiringCount > 0 && (
         <div className="expiry-banner">
           <AlertTriangle size={15} />
@@ -153,14 +232,15 @@ export default function LeaseListPage() {
 
       {/* Search & Filters */}
       <div className="lease-filters">
-        <div className="search-box">
-          <Search size={14} />
-          <input placeholder="Search lease #, unit no, or tenant code/name…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
-          {search && <button onClick={() => setSearch('')}><X size={13} /></button>}
-        </div>
-        <button className="btn-ghost" onClick={() => setShowFilters(!showFilters)}>
-          <Filter size={14} /> Filters{hasActiveFilters ? ' •' : ''}
-        </button>
+        <SearchInput
+          value={search}
+          onChange={(val) => { setSearch(val); setPage(1); }}
+        />
+        <FilterButton
+          active={showFilters}
+          count={activeFilterCount}
+          onClick={() => setShowFilters(!showFilters)}
+        />
       </div>
 
       {showFilters && (
@@ -209,11 +289,7 @@ export default function LeaseListPage() {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr>
-                  <td colSpan={8}>
-                    <div className="table-loading"><div className="lp" /><div className="lp" /><div className="lp" /></div>
-                  </td>
-                </tr>
+                <TableSkeletonRows columns={8} rows={6} />
               ) : leases.length === 0 ? (
                 <tr>
                   <td colSpan={8}>
@@ -366,6 +442,8 @@ export default function LeaseListPage() {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

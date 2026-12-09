@@ -125,7 +125,7 @@ export default function NotificationPreferencesPage() {
           </div>
           <div>
             <h1>Notification Preferences</h1>
-            <p>{prefs.length} total template{prefs.length !== 1 ? 's' : ''} · Choose how and when you receive notifications for each category</p>
+            <p>{prefs.length} total</p>
           </div>
         </div>
         <button

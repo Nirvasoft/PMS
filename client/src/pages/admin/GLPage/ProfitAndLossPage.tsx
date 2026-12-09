@@ -80,7 +80,7 @@ export default function ProfitAndLossPage() {
           </div>
           <div>
             <h1>Profit & Loss Statement</h1>
-            <p>{(pnl?.income.length ?? 0) + (pnl?.expense.length ?? 0)} total accounts</p>
+            <p>{(pnl?.income.length ?? 0) + (pnl?.expense.length ?? 0)} total</p>
           </div>
         </div>
       </div>

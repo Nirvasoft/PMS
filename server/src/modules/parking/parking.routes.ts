@@ -178,6 +178,24 @@ parkingAllocationsRouter.delete('/:id', asyncHandler(async (req, res) => {
 }));
 
 // ════════════════════════════════════════════════
+// VEHICLES (PROPERTY-WIDE) — /api/v1/parking/vehicles
+// ════════════════════════════════════════════════
+export const parkingVehiclesRouter = Router();
+
+parkingVehiclesRouter.get('/', asyncHandler(async (req, res) => {
+  const result = await vehiclesService.findAll(req.user!.companyId, {
+    propertyId:  req.query.propertyId as string,
+    tenantId:    req.query.tenantId as string,
+    search:      req.query.search as string,
+    vehicleType: req.query.vehicleType as string,
+    status:      req.query.status as string,
+    page:        parseInt(req.query.page as string) || 1,
+    limit:       Math.min(parseInt(req.query.limit as string) || 20, 100),
+  });
+  res.json({ success: true, ...result });
+}));
+
+// ════════════════════════════════════════════════
 // TENANT VEHICLES — /api/v1/tenants/:tenantId/vehicles
 // ════════════════════════════════════════════════
 export const tenantVehiclesRouter = Router({ mergeParams: true });

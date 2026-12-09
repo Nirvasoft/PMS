@@ -1,16 +1,19 @@
-import { useState, useEffect, useMemo, type ReactNode } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import {
-  useGetVehiclesQuery, useAddVehicleMutation,
+  useGetAllVehiclesQuery, useAddVehicleMutation,
   useUpdateVehicleMutation, useDeactivateVehicleMutation,
   type TenantVehicle,
 } from '../../../store/api/parkingApi';
-import { useGetTenantsQuery, type TenantListItem } from '../../../store/api/tenantsApi';
+import { type TenantListItem } from '../../../store/api/tenantsApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { TenantBrowser } from '../../../components/common/TenantBrowser';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import {
   Plus,
   Car,
-  Search,
   Edit3,
   Trash2,
   Wifi,
@@ -48,86 +51,53 @@ export function getTenantDisplay(t: TenantListItem): { label: string; sublabel?:
   };
 }
 
+function formatVehicleTenantName(
+  t?: { tenantType: string; lastName: string | null; companyName: string | null; firstName: string | null } | null,
+): string {
+  if (!t) return '—';
+  const isCompany = t.tenantType === 'company' || t.tenantType === 'corporate';
+  return (isCompany ? (t.companyName || t.lastName) : t.lastName) || '—';
+}
+
 export default function VehicleRegistryPage() {
   const selectedProperty = useSelectedPropertyFilter();
-  const [selectedTenantId, setSelectedTenantId] = useState('');
-  const [selectedTenantCode, setSelectedTenantCode] = useState('');
-  const [vehicleSearch, setVehicleSearch] = useState('');
+  const [search, setSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [typeFilter, setTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<TenantVehicle | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TenantVehicle | null>(null);
 
-  // Fetch initial verified tenants scoped to active property to auto-select the first one
-  const { data: tenantsData } = useGetTenantsQuery({
-    kycStatus: 'verified',
-    isBlacklisted: false,
-    propertyId: selectedProperty || undefined,
-    page: 1,
-    limit: 50,
-  });
-  const tenants = tenantsData?.data || [];
-  const selectedTenant = tenants.find(t => t.id === selectedTenantId);
+  const debouncedSearch = useDebouncedValue(search, 300);
 
-  // Auto-select first tenant when property changes or initial list loads
-  useEffect(() => {
-    if (tenants.length > 0 && !selectedTenantId) {
-      const first = tenants[0];
-      const { label } = getTenantDisplay(first);
-      setSelectedTenantId(first.id);
-      setSelectedTenantCode(label);
-    } else if (tenants.length === 0 && selectedTenantId) {
-      setSelectedTenantId('');
-      setSelectedTenantCode('');
-    }
-  }, [tenants, selectedTenantId]);
-
-  useEffect(() => {
-    setSelectedTenantId('');
-    setSelectedTenantCode('');
-  }, [selectedProperty]);
-
-  // Reset vehicle table pagination when tenant, filter, or page size changes
+  // Reset page when active property or filters change
   useEffect(() => {
     setPage(1);
-  }, [selectedTenantId, vehicleSearch, pageSize]);
+  }, [selectedProperty, debouncedSearch, typeFilter, statusFilter, pageSize]);
 
-  // Fetch vehicles for selected tenant
-  const { data: vehiclesData, isFetching: isFetchingVehicles } = useGetVehiclesQuery(
-    selectedTenantId,
-    { skip: !selectedTenantId }
-  );
-  const allVehicles = vehiclesData?.data || [];
+  const { data, isLoading } = useGetAllVehiclesQuery({
+    propertyId: selectedProperty || undefined,
+    search: debouncedSearch || undefined,
+    vehicleType: typeFilter || undefined,
+    status: statusFilter || undefined,
+    page,
+    limit: pageSize,
+  });
 
-  // Filter vehicles by search and sort active first
-  const vehicles = useMemo(() => {
-    const filtered = !vehicleSearch
-      ? allVehicles
-      : allVehicles.filter(v => {
-          const q = vehicleSearch.toLowerCase();
-          return (
-            v.plateNumber.toLowerCase().includes(q) ||
-            v.make?.toLowerCase().includes(q) ||
-            v.model?.toLowerCase().includes(q) ||
-            v.color?.toLowerCase().includes(q) ||
-            v.rfidTagNo?.toLowerCase().includes(q)
-          );
-        });
-    return [...filtered].sort((a, b) => Number(b.isActive) - Number(a.isActive));
-  }, [allVehicles, vehicleSearch]);
+  const vehicles = data?.data || [];
+  const meta = data?.meta;
 
-  const activeCount = useMemo(() => vehicles.filter(v => v.isActive).length, [vehicles]);
-  const totalPages = Math.max(1, Math.ceil(vehicles.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const paginatedVehicles = useMemo(
-    () => vehicles.slice((currentPage - 1) * pageSize, currentPage * pageSize),
-    [vehicles, currentPage, pageSize]
-  );
+  const activeFilterCount = [typeFilter, statusFilter].filter(Boolean).length;
+  const hasFilters = !!search.trim() || activeFilterCount > 0;
 
-  const selectedDisplay = selectedTenant
-    ? getTenantDisplay(selectedTenant)
-    : { label: selectedTenantCode || '—', sublabel: undefined };
+  const resetFilters = () => {
+    setTypeFilter('');
+    setStatusFilter('');
+    setPage(1);
+  };
 
   return (
     <div className="parking-page">
@@ -140,168 +110,161 @@ export default function VehicleRegistryPage() {
           <div>
             <h1>Vehicle Registry</h1>
             <p>
-              {selectedTenantId
-                ? `${vehicles.length} total vehicle${vehicles.length !== 1 ? 's' : ''} (${activeCount} active)`
-                : 'Manage tenant vehicles, RFID tags, and registrations'}
+              {meta
+                ? `${meta.total} total`
+                : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
         <PermissionGuard permission="parking-vehicles.write">
           <button
+            type="button"
             className="btn btn-primary"
-            disabled={!selectedTenantId}
             onClick={() => { setEditingVehicle(null); setShowAddModal(true); }}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           ><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
 
-      {/* Filter Bar */}
-      <div className="vr-filter-bar">
-        <div className="parking-filter-field vr-tenant-combobox-wrap">
-          <label>Tenant</label>
-          <TenantBrowser
-            id="vr-tenant-select"
-            value={selectedTenantId}
-            selectedLabel={selectedTenantCode}
-            propertyId={selectedProperty || undefined}
-            kycStatus="verified"
-            isBlacklisted={false}
-            placeholder="Select tenant…"
-            emptyMessage="No verified tenants found"
-            onChange={(v, item) => {
-              setSelectedTenantId(v);
-              setSelectedTenantCode(item?.name || '');
-            }}
-          />
-        </div>
-
-        <div className="parking-filter-field vr-vehicle-search-wrap">
-          <label>Search Vehicles</label>
-          <div className="vr-search-box">
-            <Search size={14} />
-            <input
-              className="form-input"
-              value={vehicleSearch}
-              onChange={e => setVehicleSearch(e.target.value)}
-              placeholder="Search plate, make, model, color, RFID…"
-            />
-            {vehicleSearch && (
-              <button className="vr-search-clear" onClick={() => setVehicleSearch('')} aria-label="Clear filter">
-                <X size={13} />
-              </button>
-            )}
-          </div>
-        </div>
+      {/* Standard Search & Filter Toolbar */}
+      <div className="pk-toolbar">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
+        <FilterButton
+          active={showFilters}
+          count={activeFilterCount}
+          onClick={() => setShowFilters((v) => !v)}
+          title="Filters"
+        />
       </div>
 
-      {/* Full-Width Vehicle List Table */}
-      <div className="vr-table-wrap">
-        <TableScrollWrapper className="tenant-table-scroll">
-          <div className="vr-table-inner">
-            <div className="vr-table-header">
-              <span>Plate No.</span>
-              <span>Tenant</span>
-              <span>Type</span>
-              <span>Make / Model</span>
-              <span>Color</span>
-              <span>RFID Tag</span>
-              <span>Status</span>
-              <span></span>
-            </div>
-            {!selectedTenantId ? (
-              <div className="table-empty">
-                <Car size={40} />
-                <p>Select a tenant above to view their registered vehicles</p>
-              </div>
-            ) : isFetchingVehicles ? (
-              <div className="table-loading"><div className="lp" /><div className="lp" /><div className="lp" /></div>
-            ) : vehicles.length === 0 ? (
-              <div className="table-empty">
-                <Car size={40} />
-                <p>{vehicleSearch ? 'No matching vehicles found' : 'No vehicles registered for this tenant'}</p>
-              </div>
-            ) : (
-              paginatedVehicles.map((v: TenantVehicle) => {
-                const vType = VEHICLE_TYPES[v.vehicleType] || VEHICLE_TYPES.car;
-                const makeModel = [v.make, v.model].filter(Boolean).join(' ') || '—';
-                return (
-                  <div key={v.id} className={`vr-row ${!v.isActive ? 'vr-row-inactive' : ''}`}>
-                    <div>
-                      <span className="vr-plate-cell">{v.plateNumber}</span>
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{selectedDisplay.label}</div>
-                      {selectedDisplay.sublabel && (
-                        <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{selectedDisplay.sublabel}</div>
-                      )}
-                    </div>
-                    <div>
-                      <span className="vc-type-badge" style={{ color: vType.color, background: vType.color + '18' }}>
-                        {vType.icon}
-                        {vType.label}
-                      </span>
-                    </div>
-                    <div style={{ fontWeight: 500 }}>{makeModel}</div>
-                    <div>
-                      {v.color ? (
-                        <span className="vc-color-inline">
-                          <span className="vc-color-dot" style={{ background: getColorHex(v.color) }} />
-                          {v.color}
+      {showFilters && (
+        <div className="pk-filter-bar">
+          <select className="filter-select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+            <option value="">All Types</option>
+            {Object.entries(VEHICLE_TYPES).map(([k, v]) => (
+              <option key={k} value={k}>{v.label}</option>
+            ))}
+          </select>
+          <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+          <button
+            type="button"
+            className="btn-ghost pk-reset-btn"
+            onClick={resetFilters}
+            disabled={activeFilterCount === 0}
+          >
+            <X size={14} /> Reset
+          </button>
+        </div>
+      )}
+
+      {/* Standard PMS Table */}
+      <div className="billing-table-wrap">
+        <TableScrollWrapper>
+          <table className="billing-table">
+            <thead>
+              <tr>
+                <th>Plate No.</th>
+                <th>Tenant</th>
+                <th>Type</th>
+                <th>Make / Model</th>
+                <th>Color</th>
+                <th>RFID Tag</th>
+                <th>Status</th>
+                <th style={{ width: 88, textAlign: 'right' }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <TableSkeletonRows columns={8} />
+              ) : vehicles.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="billing-empty">
+                    {hasFilters ? 'No vehicles match your filters' : 'No vehicles registered yet'}
+                  </td>
+                </tr>
+              ) : (
+                vehicles.map((v: TenantVehicle) => {
+                  const vType = VEHICLE_TYPES[v.vehicleType] || VEHICLE_TYPES.car;
+                  const makeModel = [v.make, v.model].filter(Boolean).join(' ') || '—';
+                  const tenantName = formatVehicleTenantName(v.tenant);
+                  return (
+                    <tr key={v.id} className={!v.isActive ? 'vr-row-inactive' : ''}>
+                      <td><span className="cell-primary">{v.plateNumber}</span></td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{tenantName}</div>
+                      </td>
+                      <td>
+                        <span className="vc-type-badge" style={{ color: vType.color, background: vType.color + '18' }}>
+                          {vType.icon}
+                          {vType.label}
                         </span>
-                      ) : (
-                        <span style={{ color: 'var(--text-tertiary)' }}>—</span>
-                      )}
-                    </div>
-                    <div>
-                      {v.rfidTagNo ? (
-                        <span className="vc-rfid">
-                          <Wifi size={12} />
-                          <span>{v.rfidTagNo}</span>
+                      </td>
+                      <td style={{ fontWeight: 500 }}>{makeModel}</td>
+                      <td>
+                        {v.color ? (
+                          <span className="vc-color-inline">
+                            <span className="vc-color-dot" style={{ background: getColorHex(v.color) }} />
+                            {v.color}
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--text-tertiary)' }}>—</span>
+                        )}
+                      </td>
+                      <td>
+                        {v.rfidTagNo ? (
+                          <span className="vc-rfid">
+                            <Wifi size={12} />
+                            <span>{v.rfidTagNo}</span>
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--text-tertiary)' }}>—</span>
+                        )}
+                      </td>
+                      <td>
+                        <span className={`status-badge ${v.isActive ? 'active' : 'inactive'}`}>
+                          {v.isActive ? 'Active' : 'Inactive'}
                         </span>
-                      ) : (
-                        <span style={{ color: 'var(--text-tertiary)' }}>—</span>
-                      )}
-                    </div>
-                    <div>
-                      <span
-                        className="slot-status-badge"
-                        style={{
-                          background: v.isActive ? '#10b98118' : '#6b728018',
-                          color: v.isActive ? '#10b981' : '#6b7280',
-                        }}
-                      >
-                        {v.isActive ? 'active' : 'inactive'}
-                      </span>
-                    </div>
-                    <div className="alloc-row-actions">
-                      {v.isActive && (
-                        <PermissionGuard permission="parking-vehicles.write">
-                          <button
-                            className="row-btn-edit"
-                            onClick={() => { setEditingVehicle(v); setShowAddModal(true); }}
-                            title="Edit vehicle"
-                          >
-                            <Edit3 size={13} />
-                          </button>
-                          <button
-                            className="row-btn-delete"
-                            onClick={() => setDeleteTarget(v)}
-                            title="Deactivate vehicle"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </PermissionGuard>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+                      </td>
+                      <td>
+                        <div className="alloc-row-actions">
+                          {v.isActive && (
+                            <PermissionGuard permission="parking-vehicles.write">
+                              <button
+                                type="button"
+                                className="row-btn-edit"
+                                onClick={() => { setEditingVehicle(v); setShowAddModal(true); }}
+                                title="Edit vehicle"
+                              >
+                                <Edit3 size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className="row-btn-delete"
+                                onClick={() => setDeleteTarget(v)}
+                                title="Deactivate vehicle"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </PermissionGuard>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </TableScrollWrapper>
 
-        {selectedTenantId && vehicles.length > 0 && (
+        {meta && meta.total >= 10 && (
           <div className="parking-pagination billing-pagination">
             <div className="pagination-left">
               <div className="page-size-selector">
@@ -315,11 +278,11 @@ export default function VehicleRegistryPage() {
               </div>
             </div>
             <div className="page-btns">
-              <button disabled={currentPage <= 1} onClick={() => setPage(p => p - 1)} title="Previous Page">
+              <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} title="Previous Page">
                 <ChevronLeft size={16} />
               </button>
-              <span className="page-num-display">Page {currentPage} of {totalPages}</span>
-              <button disabled={currentPage >= totalPages} onClick={() => setPage(p => p + 1)} title="Next Page">
+              <span className="page-num-display">Page {page} of {Math.max(meta.totalPages, 1)}</span>
+              <button disabled={page >= meta.totalPages} onClick={() => setPage((p) => p + 1)} title="Next Page">
                 <ChevronRight size={16} />
               </button>
             </div>
@@ -330,7 +293,13 @@ export default function VehicleRegistryPage() {
       {/* Add/Edit Vehicle Modal */}
       {showAddModal && (
         <VehicleFormModal
-          tenantId={selectedTenantId}
+          propertyId={selectedProperty}
+          defaultTenantId={editingVehicle ? (editingVehicle.tenantId || editingVehicle.tenant?.id || '') : ''}
+          defaultTenantLabel={
+            editingVehicle
+              ? formatVehicleTenantName(editingVehicle.tenant)
+              : ''
+          }
           vehicle={editingVehicle}
           onClose={() => { setShowAddModal(false); setEditingVehicle(null); }}
         />
@@ -340,7 +309,7 @@ export default function VehicleRegistryPage() {
       {deleteTarget && (
         <DeleteVehicleConfirm
           vehicle={deleteTarget}
-          tenantId={selectedTenantId}
+          tenantId={deleteTarget.tenantId || deleteTarget.tenant?.id || ''}
           onClose={() => setDeleteTarget(null)}
         />
       )}
@@ -351,11 +320,15 @@ export default function VehicleRegistryPage() {
 // ── Add/Edit Modal ──────────────────────────
 
 function VehicleFormModal({
-  tenantId,
+  propertyId,
+  defaultTenantId,
+  defaultTenantLabel,
   vehicle,
   onClose,
 }: {
-  tenantId: string;
+  propertyId: string;
+  defaultTenantId: string;
+  defaultTenantLabel: string;
   vehicle: TenantVehicle | null;
   onClose: () => void;
 }) {
@@ -364,6 +337,8 @@ function VehicleFormModal({
   const [updateVehicle, { isLoading: isUpdating }] = useUpdateVehicleMutation();
   const isSaving = isAdding || isUpdating;
 
+  const [tenantId, setTenantId] = useState(defaultTenantId);
+  const [tenantLabel, setTenantLabel] = useState(defaultTenantLabel);
   const [form, setForm] = useState({
     plateNumber: vehicle?.plateNumber || '',
     make: vehicle?.make || '',
@@ -374,11 +349,11 @@ function VehicleFormModal({
   });
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
-  const set = (k: string, v: string) => setForm(p => ({ ...p, [k]: v }));
+  const set = (k: string, v: string) => setForm((p) => ({ ...p, [k]: v }));
 
   const handleSubmit = async () => {
     setHasAttemptedSubmit(true);
-    if (!form.plateNumber.trim()) {
+    if (!tenantId || !form.plateNumber.trim()) {
       return;
     }
     try {
@@ -406,8 +381,9 @@ function VehicleFormModal({
 
   return (
     <div className="crm-modal-overlay">
-      <div className="crm-modal vr-modal" onClick={e => e.stopPropagation()}>
+      <div className="crm-modal vr-modal" onClick={(e) => e.stopPropagation()}>
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close"
           style={{ position: 'absolute', top: 20, right: 20, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)', padding: 4, display: 'flex' }}
@@ -421,14 +397,38 @@ function VehicleFormModal({
           <h2>{isEdit ? 'Edit Vehicle' : 'Register Vehicle'}</h2>
         </div>
 
+        {!isEdit && (
+          <div className={`form-group${hasAttemptedSubmit && !tenantId ? ' alloc-field-error' : ''}`}>
+            <label htmlFor="vr-modal-tenant">Tenant <span className="req">*</span></label>
+            <TenantBrowser
+              id="vr-modal-tenant"
+              value={tenantId}
+              selectedLabel={tenantLabel}
+              propertyId={propertyId || undefined}
+              kycStatus="verified"
+              isBlacklisted={false}
+              error={hasAttemptedSubmit && !tenantId}
+              placeholder="Select tenant…"
+              emptyMessage="No KYC-verified tenants found"
+              onChange={(v, item) => {
+                setTenantId(v);
+                setTenantLabel(item?.name || '');
+              }}
+            />
+            {hasAttemptedSubmit && !tenantId && (
+              <span className="field-error-text">Tenant is required</span>
+            )}
+          </div>
+        )}
+
         <div className="form-group">
-          <label>Plate Number *</label>
+          <label>Plate Number <span className="req">*</span></label>
           <input
             className={`form-input vr-plate-input ${hasAttemptedSubmit && !form.plateNumber.trim() ? 'input-error' : ''}`}
             value={form.plateNumber}
-            onChange={e => set('plateNumber', e.target.value.toUpperCase())}
+            onChange={(e) => set('plateNumber', e.target.value.toUpperCase())}
             placeholder="ABC-1234"
-            autoFocus
+            autoFocus={isEdit}
           />
           {hasAttemptedSubmit && !form.plateNumber.trim() && (
             <span className="field-error-text">Plate number is required</span>
@@ -438,22 +438,22 @@ function VehicleFormModal({
         <div className="form-row">
           <div className="form-group">
             <label>Make</label>
-            <input className="form-input" value={form.make} onChange={e => set('make', e.target.value)} placeholder="Toyota" />
+            <input className="form-input" value={form.make} onChange={(e) => set('make', e.target.value)} placeholder="Toyota" />
           </div>
           <div className="form-group">
             <label>Model</label>
-            <input className="form-input" value={form.model} onChange={e => set('model', e.target.value)} placeholder="Camry" />
+            <input className="form-input" value={form.model} onChange={(e) => set('model', e.target.value)} placeholder="Camry" />
           </div>
         </div>
 
         <div className="form-row">
           <div className="form-group">
             <label>Color</label>
-            <input className="form-input" value={form.color} onChange={e => set('color', e.target.value)} placeholder="Silver" />
+            <input className="form-input" value={form.color} onChange={(e) => set('color', e.target.value)} placeholder="Silver" />
           </div>
           <div className="form-group">
             <label>Vehicle Type</label>
-            <select className="form-input" value={form.vehicleType} onChange={e => set('vehicleType', e.target.value)}>
+            <select className="form-input" value={form.vehicleType} onChange={(e) => set('vehicleType', e.target.value)}>
               {Object.entries(VEHICLE_TYPES).map(([k, v]) => (
                 <option key={k} value={k}>{v.label}</option>
               ))}
@@ -465,13 +465,13 @@ function VehicleFormModal({
           <label>RFID Tag No.</label>
           <div className="vr-rfid-input-wrap">
             <Wifi size={14} />
-            <input className="form-input" value={form.rfidTagNo} onChange={e => set('rfidTagNo', e.target.value)} placeholder="RFID-0001" />
+            <input className="form-input" value={form.rfidTagNo} onChange={(e) => set('rfidTagNo', e.target.value)} placeholder="RFID-0001" />
           </div>
         </div>
 
         <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" onClick={handleSubmit} disabled={isSaving}>{isSaving ? 'Saving…' : isEdit ? 'Update Vehicle' : 'Register Vehicle'}</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-primary" onClick={handleSubmit} disabled={isSaving}>{isSaving ? 'Saving…' : isEdit ? 'Update Vehicle' : 'Register Vehicle'}</button>
         </div>
       </div>
     </div>
@@ -503,7 +503,7 @@ function DeleteVehicleConfirm({
 
   return (
     <div className="crm-modal-overlay">
-      <div className="crm-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
+      <div className="crm-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
         <div className="vr-delete-icon"><AlertTriangle size={28} /></div>
         <h2 style={{ textAlign: 'center', paddingRight: 0 }}>Deactivate Vehicle?</h2>
         <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)', marginBottom: 4 }}>
@@ -514,8 +514,8 @@ function DeleteVehicleConfirm({
           The vehicle record will be preserved but marked as inactive.
         </p>
         <div className="modal-actions" style={{ justifyContent: 'center' }}>
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-danger" onClick={handleDelete} disabled={isLoading}>
+          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-danger" onClick={handleDelete} disabled={isLoading}>
             {isLoading ? 'Deactivating…' : 'Deactivate'}
           </button>
         </div>

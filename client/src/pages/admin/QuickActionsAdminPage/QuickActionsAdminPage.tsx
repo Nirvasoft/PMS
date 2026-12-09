@@ -126,7 +126,7 @@ export default function QuickActionsAdminPage() {
           <div className="page-icon-lg"><Zap size={22} /></div>
           <div>
             <h1>Portal Quick Actions</h1>
-            <p>{actions.length} total quick actions</p>
+            <p>{actions.length} total</p>
           </div>
         </div>
       </div>

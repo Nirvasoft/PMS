@@ -101,7 +101,7 @@ export default function PosIntegrationPage() {
           </div>
           <div>
             <h1>POS Integration</h1>
-            <p>{posCount} total POS-enabled shops</p>
+            <p>{posCount} total</p>
           </div>
         </div>
         <PermissionGuard permission="mall-pos.write">

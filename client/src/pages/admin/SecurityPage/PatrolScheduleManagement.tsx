@@ -110,7 +110,7 @@ export default function PatrolScheduleManagement() {
           <div className="page-icon-lg"><Shield size={22} /></div>
           <div>
             <h1>Patrol Management</h1>
-            <p>{schedules.length} total schedules · {checkpoints.length} checkpoints</p>
+            <p>{schedules.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="security-patrol-schedules.write">

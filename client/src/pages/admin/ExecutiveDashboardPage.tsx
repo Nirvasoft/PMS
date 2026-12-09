@@ -66,7 +66,7 @@ export default function ExecutiveDashboardPage() {
           </div>
           <div>
             <h1>Executive Dashboard</h1>
-            <p>{properties.length} total properties · Portfolio-wide performance overview</p>
+            <p>{properties.length} total</p>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

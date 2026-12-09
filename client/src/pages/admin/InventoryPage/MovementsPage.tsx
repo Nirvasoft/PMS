@@ -58,7 +58,7 @@ export default function MovementsPage() {
                 </span>
               )}
             </div>
-            <p>{meta?.total ?? movements.length} total records</p>
+            <p>{meta?.total ?? movements.length} total</p>
           </div>
         </div>
       </div>

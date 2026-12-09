@@ -50,7 +50,7 @@ export default function FiscalPeriodsPage() {
           </div>
           <div>
             <h1>Fiscal Periods</h1>
-            <p>{filtered.length} total periods</p>
+            <p>{filtered.length} total</p>
           </div>
         </div>
       </div>

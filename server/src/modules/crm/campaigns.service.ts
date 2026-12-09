@@ -2,11 +2,19 @@ import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 
 export class CampaignsService {
-  async findAll(companyId: string, query: { propertyId?: string; status?: string; page?: number; limit?: number }) {
-    const { propertyId, status, page = 1, limit = 20 } = query;
+  async findAll(companyId: string, query: { propertyId?: string; search?: string; status?: string; channel?: string; page?: number; limit?: number }) {
+    const { propertyId, search, status, channel, page = 1, limit = 20 } = query;
     const where: Record<string, unknown> = { companyId };
     if (propertyId) where.propertyId = propertyId;
     if (status)     where.status = status;
+    if (channel)    where.channel = channel;
+    if (search?.trim()) {
+      const q = search.trim();
+      where.OR = [
+        { name: { contains: q, mode: 'insensitive' } },
+        { channel: { contains: q, mode: 'insensitive' } },
+      ];
+    }
 
     const [data, total] = await Promise.all([
       prisma.marketingCampaign.findMany({

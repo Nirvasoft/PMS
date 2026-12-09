@@ -1114,10 +1114,285 @@
 .btn-icon-sm:disabled { opacity: 0.35; cursor: not-allowed; }
 .btn-icon-sm.btn-icon-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 
+/* ── Standardized Parking Management (Overview / Slots / Zones) ── */
+.pk-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pk-scope-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.pk-scope-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pk-scope-item label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.pk-scope-item .filter-select {
+  min-width: 140px;
+  height: 32px;
+}
+
+[data-theme="light"] .pk-scope-bar {
+  background: #f8fafc;
+  border-color: var(--border, #e2e8f0);
+}
+
+.pk-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.pk-readonly-hint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.pk-scope-chip {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.pk-scope-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--accent, #10b981);
+  background: rgba(16, 185, 129, 0.08);
+}
+[data-theme="light"] .pk-scope-chip {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+[data-theme="light"] .pk-scope-chip:hover {
+  color: #047857;
+  border-color: #059669;
+  background: rgba(5, 150, 105, 0.08);
+}
+
+.pk-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.pk-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 0.8rem;
+}
+
+/* Overview Hero Card */
+.pk-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pk-overview-hero {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+[data-theme="light"] .pk-overview-hero {
+  background: #ffffff;
+  border-color: var(--border, #e2e8f0);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+.pk-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.pk-hero-rate {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pk-hero-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.pk-hero-rate-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.pk-hero-pct {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--accent, #10b981);
+}
+.pk-hero-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.pk-metric-strip {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+.pk-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 64px;
+}
+.pk-metric-val {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.pk-metric-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.pk-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pk-progress-track {
+  height: 9px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  display: flex;
+  gap: 1px;
+}
+[data-theme="light"] .pk-progress-track {
+  background: #e2e8f0;
+}
+.pk-progress-seg {
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+/* Breakdown Table Utilization Cell */
+.pk-util-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pk-util-track {
+  flex: 1;
+  min-width: 90px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  display: flex;
+}
+[data-theme="light"] .pk-util-track {
+  background: #e2e8f0;
+}
+.pk-util-seg {
+  height: 100%;
+}
+.pk-util-pct {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pk-type-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent, #10b981);
+}
+[data-theme="light"] .pk-type-chip {
+  background: rgba(5, 150, 105, 0.10);
+  color: #047857;
+}
+
+.pk-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 56px 24px;
+  border-radius: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  color: var(--text-muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+.pk-empty-state p { margin: 0; }
+[data-theme="light"] .pk-empty-state {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
 /* ── Responsive ─────────────────────────────── */
 
 @media (max-width: 768px) {
   .parking-page { padding: 16px; }
+  .pk-scope-bar { flex-direction: column; align-items: stretch; }
+  .pk-scope-item { justify-content: space-between; }
+  .pk-readonly-hint { margin-left: 0; }
   .occupancy-row { grid-template-columns: 1fr; }
   .zone-cards-grid { grid-template-columns: 1fr; }
   .slot-table-header, .slot-row { grid-template-columns: 1fr 1fr 1fr 1fr; }

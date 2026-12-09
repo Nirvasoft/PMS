@@ -160,9 +160,6 @@ export default function GeneralImportPage() {
           </div>
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>General Import</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              Import meters, units, leases, tenants, leads, invoices, charges and chart of accounts from an Excel file
-            </p>
           </div>
         </div>
       </div>

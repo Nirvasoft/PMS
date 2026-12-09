@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -11,7 +12,6 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import {
   Plus,
   Box,
-  Search,
   Loader2,
   XCircle,
   Wrench,
@@ -99,7 +99,7 @@ export default function AssetRegistryPage() {
           <div className="page-icon-lg"><Box size={22} /></div>
           <div>
             <h1>Asset Registry</h1>
-            <p>{meta?.total ?? assets.length} total assets</p>
+            <p>{meta?.total ?? assets.length} total</p>
           </div>
         </div>
         <div className="header-actions">
@@ -201,11 +201,10 @@ export default function AssetRegistryPage() {
 
       {/* Filters */}
       <div className="maint-filters">
-        <div className="search-wrap">
-          <Search size={16} className="search-icon" />
-          <input type="text" placeholder="Search assets..." value={filters.search}
-            onChange={(e) => setFilters(f => ({ ...f, search: e.target.value, page: 1 }))} />
-        </div>
+        <SearchInput
+          value={filters.search}
+          onChange={(val) => setFilters(f => ({ ...f, search: val, page: 1 }))}
+        />
         {/* Follows the sidebar's "Active Property" selector — not independently choosable here. */}
         <select className="filter-select" value={selectedProperty} disabled>
           {selectedProperty && (

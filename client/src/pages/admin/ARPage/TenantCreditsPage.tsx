@@ -7,7 +7,7 @@ import type { TenantCreditWithTenant } from '../../../store/api/arApi';
 import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
 import { useGetInvoicesQuery } from '../../../store/api/billingApi';
 import {
-  Coins, Plus, Search, ChevronLeft, ChevronRight, X,
+  Coins, Plus, ChevronLeft, ChevronRight, X,
   DollarSign, Award, Zap, ArrowRightCircle, Wallet,
   CreditCard, Gift,
 } from 'lucide-react';
@@ -15,6 +15,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { TenantBrowser, tenantToBrowserItem } from '../../../components/common/TenantBrowser';
 import '../BillingPage/BillingPage.css';
 import './ARPage.css';
@@ -143,7 +144,7 @@ export default function TenantCreditsPage() {
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Tenant Credits</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {meta ? `${search ? filtered.length : meta.total} total credits` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
+              {meta ? `${search ? filtered.length : meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
           <PermissionGuard permission="ar-credits.write">
@@ -205,10 +206,10 @@ export default function TenantCreditsPage() {
       {/* Filters */}
       <div className="billing-filters">
         <div className="billing-filters-left">
-          <div className="search-wrap">
-            <Search size={15} className="search-icon" />
-            <input type="text" placeholder="Search by tenant or description…" value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+          />
           <select className="filter-select" value={sourceFilter} onChange={e => { setSourceFilter(e.target.value); setPage(1); }}>
             <option value="">All Types</option>
             <option value="overpayment">Overpayment</option>

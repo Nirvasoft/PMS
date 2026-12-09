@@ -294,9 +294,12 @@ invoicesRouter.get('/report-filters', asyncHandler(async (req, res) => {
 }));
 
 invoicesRouter.get('/dashboard-summary', asyncHandler(async (req, res) => {
+  const rawMonths = parseInt(req.query.months as string, 10);
+  const months = [3, 6, 12].includes(rawMonths) ? rawMonths : 6;
   const data = await invoicesService.getDashboardSummary(
     req.user!.companyId,
     req.query.propertyId as string | undefined,
+    months,
   );
   res.json({ success: true, data });
 }));

@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
-  useGetLeadStatsQuery, useGetLeadsQuery,
+  useGetLeadsQuery,
   type LeadListItem,
 } from '../../../store/api/crmApi';
-import { Plus, Target, Search, X, Filter, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Target, X, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
@@ -40,10 +43,6 @@ export default function LeadPipelinePage() {
   }, [debouncedSearch, stageFilter, priorityFilter]);
 
   const selectedPropertyId = useSelectedPropertyId();
-  const { data: statsData } = useGetLeadStatsQuery(
-    { propertyId: selectedPropertyId },
-    { skip: !selectedPropertyId },
-  );
   const { data: leadsData, isFetching } = useGetLeadsQuery(
     {
       propertyId: selectedPropertyId,
@@ -56,10 +55,10 @@ export default function LeadPipelinePage() {
     { skip: !selectedPropertyId },
   );
 
-  const stats = statsData?.data;
   const leads = leadsData?.data || [];
   const meta = leadsData?.meta;
-  const hasActiveFilters = !!(stageFilter || priorityFilter);
+  const activeFilterCount = [stageFilter, priorityFilter].filter(Boolean).length;
+  const hasActiveFilters = activeFilterCount > 0;
   const hasFilters = !!search || hasActiveFilters;
 
   return (
@@ -85,7 +84,7 @@ export default function LeadPipelinePage() {
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Lead Pipeline</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {meta ? `${meta.total} total leads` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
+              {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
@@ -94,48 +93,18 @@ export default function LeadPipelinePage() {
         </PermissionGuard>
       </div>
 
-      {/* Stats */}
-      {stats && (
-        <div className="crm-stats-row">
-          <div className="crm-stat-card">
-            <span className="stat-value">{stats.totalActive}</span>
-            <span className="stat-label">Active Leads</span>
-          </div>
-          <div className="crm-stat-card">
-            <span className="stat-value">{stats.totalThisMonth}</span>
-            <span className="stat-label">New This Month</span>
-          </div>
-          <div className="crm-stat-card">
-            <span className="stat-value">{stats.conversionRate}%</span>
-            <span className="stat-label">Conversion Rate</span>
-          </div>
-          <div className="crm-stat-card">
-            <span className="stat-value">{stats.avgDaysToConvert}d</span>
-            <span className="stat-label">Avg. Days to Convert</span>
-          </div>
-        </div>
-      )}
-
       {/* Search & Filters */}
       <div className="pipeline-toolbar">
-        <div className="search-box">
-          <Search size={15} />
-          <input
-            type="text"
-            placeholder="Search leads by name or email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {search && <button onClick={() => setSearch('')} title="Clear search"><X size={14} /></button>}
-        </div>
-        <button
-          type="button"
-          className={`pipeline-filter-btn${showFilters || hasActiveFilters ? ' active' : ''}`}
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
+        <FilterButton
+          active={showFilters}
+          count={activeFilterCount}
           onClick={() => setShowFilters((v) => !v)}
           title="Filters"
-        >
-          <Filter size={14} /> Filters{hasActiveFilters ? ' •' : ''}
-        </button>
+        />
       </div>
 
       {showFilters && (
@@ -175,7 +144,7 @@ export default function LeadPipelinePage() {
             </div>
 
             {isFetching && leads.length === 0 ? (
-              <div className="table-loading"><div className="lp" /><div className="lp" /><div className="lp" /></div>
+              <TableSkeleton columns={6} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : leads.length === 0 ? (
               <div className="table-empty">
                 <Target size={40} />

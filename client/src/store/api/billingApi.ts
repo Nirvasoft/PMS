@@ -325,7 +325,35 @@ export interface BillingDashboardSummary {
   totalOverdue: number;
   dueThisWeek: number;
   mtdRevenue: number;
+  mtdGrowthPct?: number | null;
+  totalInvoices?: number;
+  totalOutstanding?: number;
+  collectionRate?: number;
   currency: string;
+  monthlyTrend?: Array<{ month: string; billed: number; collected: number }>;
+  statusBreakdown?: Array<{ status: string; count: number; amount: number }>;
+  agingBuckets?: Array<{ bucket: string; count: number; amount: number }>;
+  revenueByChargeType?: Array<{ name: string; amount: number; pct: number }>;
+  topOverdueTenants?: Array<{
+    tenantId: string;
+    tenantName: string;
+    overdueAmount: number;
+    invoiceCount: number;
+    maxDaysOverdue: number;
+  }>;
+  meterSummary?: {
+    totalMeters: number;
+    activeMeters: number;
+    inactiveMeters: number;
+    recordedThisMonth: number;
+    readingCoveragePct: number;
+    totalUtilityUnits: number;
+    totalUtilityAmount: number;
+    byType: Array<{ key: string; count: number; pct: number }>;
+    byCategory: Array<{ key: string; count: number; pct: number }>;
+    byUsage: Array<{ key: string; count: number; pct: number }>;
+    monthlyUtilityTrend: Array<{ month: string; units: number; amount: number }>;
+  };
 }
 
 interface ApiResponse<T> { success: boolean; data: T; }
@@ -588,7 +616,7 @@ export const billingApi = createApi({
       invalidatesTags: (_, __, id) => [{ type: 'Invoices', id }, 'Invoices'],
     }),
 
-    getBillingDashboardSummary: builder.query<ApiResponse<BillingDashboardSummary>, { propertyId?: string } | void>({
+    getBillingDashboardSummary: builder.query<ApiResponse<BillingDashboardSummary>, { propertyId?: string; months?: number } | void>({
       query: (params) => ({ url: '/invoices/dashboard-summary', params: params || {} }),
       providesTags: ['Invoices'],
     }),

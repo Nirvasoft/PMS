@@ -340,6 +340,8 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
 }
 
 .billing-filters .search-wrap {
@@ -1603,6 +1605,148 @@
 @keyframes live-pulse {
   0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.4); }
   50% { opacity: 0.6; box-shadow: 0 0 0 6px rgba(52, 211, 153, 0); }
+}
+
+/* ── Meter Setup Quick Chips (Inline Toolbar) ── */
+
+.meter-type-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.meter-type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.meter-type-chip--mepe {
+  border-color: rgba(234, 179, 8, 0.35);
+  background: rgba(234, 179, 8, 0.06);
+  color: #eab308;
+}
+.meter-type-chip--mepe:hover,
+.meter-type-chip--mepe.active {
+  border-color: #eab308;
+  background: rgba(234, 179, 8, 0.15);
+}
+
+.meter-type-chip--sub {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.06);
+  color: #10b981;
+}
+.meter-type-chip--sub:hover,
+.meter-type-chip--sub.active {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.15);
+}
+
+.meter-type-chip--ct {
+  border-color: rgba(99, 102, 241, 0.35);
+  background: rgba(99, 102, 241, 0.06);
+  color: #818cf8;
+}
+.meter-type-chip--ct:hover,
+.meter-type-chip--ct.active {
+  border-color: #818cf8;
+  background: rgba(99, 102, 241, 0.16);
+}
+
+.meter-type-chip--water {
+  border-color: rgba(14, 165, 233, 0.35);
+  background: rgba(14, 165, 233, 0.06);
+  color: #38bdf8;
+}
+.meter-type-chip--water:hover,
+.meter-type-chip--water.active {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.15);
+}
+
+.meter-type-chip--lighting {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.06);
+  color: #f59e0b;
+}
+.meter-type-chip--lighting:hover,
+.meter-type-chip--lighting.active {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.15);
+}
+
+[data-theme="light"] .meter-type-chip--mepe {
+  color: #a16207;
+  border-color: rgba(202, 138, 4, 0.34);
+  background: rgba(234, 179, 8, 0.09);
+}
+[data-theme="light"] .meter-type-chip--mepe:hover,
+[data-theme="light"] .meter-type-chip--mepe.active {
+  border-color: #ca8a04;
+  background: rgba(234, 179, 8, 0.18);
+}
+
+[data-theme="light"] .meter-type-chip--sub {
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.32);
+  background: rgba(5, 150, 105, 0.07);
+}
+[data-theme="light"] .meter-type-chip--sub:hover,
+[data-theme="light"] .meter-type-chip--sub.active {
+  border-color: #059669;
+  background: rgba(5, 150, 105, 0.15);
+}
+
+[data-theme="light"] .meter-type-chip--ct {
+  color: #4338ca;
+  border-color: rgba(79, 70, 229, 0.32);
+  background: rgba(79, 70, 229, 0.07);
+}
+[data-theme="light"] .meter-type-chip--ct:hover,
+[data-theme="light"] .meter-type-chip--ct.active {
+  border-color: #4f46e5;
+  background: rgba(79, 70, 229, 0.15);
+}
+
+[data-theme="light"] .meter-type-chip--water {
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.32);
+  background: rgba(2, 132, 199, 0.07);
+}
+[data-theme="light"] .meter-type-chip--water:hover,
+[data-theme="light"] .meter-type-chip--water.active {
+  border-color: #0284c7;
+  background: rgba(2, 132, 199, 0.15);
+}
+
+[data-theme="light"] .meter-type-chip--lighting {
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.32);
+  background: rgba(217, 119, 6, 0.07);
+}
+[data-theme="light"] .meter-type-chip--lighting:hover,
+[data-theme="light"] .meter-type-chip--lighting.active {
+  border-color: #d97706;
+  background: rgba(217, 119, 6, 0.15);
+}
+
+@media (max-width: 768px) {
+  .meter-type-chips {
+    margin-left: 0;
+    width: 100%;
+  }
 }
 
 /* ── Meter Setup Search Bar ─────────────────── */
@@ -2874,6 +3018,434 @@
   .inv-form-grid { grid-template-columns: 1fr 1fr; }
   .inv-form-footer { flex-direction: column; align-items: stretch; }
   .inv-totals-card { width: 100%; }
+}
+
+/* ══════════════════════════════════════════════
+   Create Invoice Standard Form Layout
+   ══════════════════════════════════════════════ */
+
+.billing-page.create-invoice-page {
+  max-width: 1060px;
+  padding: 24px 28px;
+  margin: 0 auto;
+}
+
+.ci-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ci-section {
+  background: var(--form-card-bg, rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--form-card-border, rgba(255, 255, 255, 0.08));
+  border-radius: var(--form-card-radius, 14px);
+  padding: 20px 24px;
+}
+
+.ci-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--form-card-divider, rgba(255, 255, 255, 0.06));
+}
+
+.ci-section-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.ci-line-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--accent, #10b981);
+}
+
+.ci-meta-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ci-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-variant-numeric: tabular-nums;
+}
+
+.ci-meta-pill strong {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ci-meta-pill--accent {
+  color: #34d399;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.ci-meta-pill--muted {
+  color: var(--text-muted);
+}
+
+.ci-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px 16px;
+}
+
+.ci-form-grid--2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.ci-subrow {
+  margin-top: 14px;
+}
+
+/* Unified 34px control geometry parity for TenantBrowser & ComboBox */
+.create-invoice-page .inv-field .tb-input-group--field {
+  height: var(--form-control-height, 34px);
+  min-height: var(--form-control-height, 34px);
+  border-radius: var(--form-control-radius, 8px);
+  background: var(--form-input-bg);
+  border-color: var(--form-input-border);
+  font-size: var(--form-control-size, 0.82rem);
+}
+
+.create-invoice-page .inv-field .tb-input-group--field:hover:not(.is-disabled):not(.is-error) {
+  border-color: var(--form-input-hover-border);
+}
+
+.create-invoice-page .inv-field .tb-input-group--field:focus-within:not(.is-disabled):not(.is-error) {
+  border-color: var(--form-focus-border);
+  box-shadow: var(--form-focus-ring);
+}
+
+.create-invoice-page .inv-field .tb-input-content {
+  padding: 0 8px 0 10px;
+}
+
+.create-invoice-page .inv-field .tb-lookup-btn {
+  width: 34px;
+}
+
+.create-invoice-page .inv-field .combobox-control {
+  height: var(--form-control-height, 34px);
+  min-height: var(--form-control-height, 34px);
+  border-radius: var(--form-control-radius, 8px);
+  background: var(--form-input-bg);
+  border-color: var(--form-input-border);
+  box-sizing: border-box;
+}
+
+.create-invoice-page .inv-field .combobox-control:hover {
+  border-color: var(--form-input-hover-border);
+}
+
+.create-invoice-page .inv-field .combobox-control:focus-within {
+  border-color: var(--form-focus-border);
+  box-shadow: var(--form-focus-ring);
+}
+
+.create-invoice-page .inv-field .combobox-input {
+  height: 100%;
+  padding: 0 10px !important;
+  font-size: var(--form-control-size, 0.82rem);
+}
+
+.create-invoice-page .inv-field textarea {
+  min-height: 54px;
+}
+
+/* Scrollable Line Items Table */
+.ci-lines-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--form-card-divider, rgba(255, 255, 255, 0.07));
+  border-radius: 10px;
+}
+
+.ci-lines-table {
+  min-width: 720px;
+}
+
+.ci-lines-table thead tr {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ci-lines-table th {
+  padding: 9px 8px;
+}
+
+.ci-lines-table tbody tr {
+  background: transparent;
+  transition: background-color 0.14s ease;
+}
+
+.ci-lines-table tbody tr:nth-child(even) {
+  background: rgba(143, 181, 162, 0.08);
+}
+
+.ci-lines-table tbody tr:hover {
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.ci-lines-table td {
+  vertical-align: top;
+  padding: 8px 6px;
+}
+
+.ci-lines-table .ci-line-idx {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: var(--form-control-height, 34px);
+  font-variant-numeric: tabular-nums;
+}
+
+.ci-lines-table .line-input {
+  height: var(--form-control-height, 34px);
+  padding: 0 10px;
+  border-radius: var(--form-control-radius, 8px);
+  background: var(--form-input-bg);
+  border: 1px solid var(--form-input-border);
+  font-size: var(--form-control-size, 0.82rem);
+  box-sizing: border-box;
+}
+
+.ci-lines-table .line-input:hover:not(:focus):not(.inv-input-error) {
+  border-color: var(--form-input-hover-border);
+}
+
+.ci-lines-table .line-input:focus:not(.inv-input-error) {
+  border-color: var(--form-focus-border);
+  box-shadow: var(--form-focus-ring);
+}
+
+.ci-lines-table .ctb-input-group--line {
+  height: var(--form-control-height, 34px);
+  border-radius: var(--form-control-radius, 8px);
+  background: var(--form-input-bg);
+  border-color: var(--form-input-border);
+  font-size: var(--form-control-size, 0.82rem);
+}
+
+.ci-lines-table .ctb-input-group--line:hover:not(.is-disabled):not(.is-error) {
+  border-color: var(--form-input-hover-border);
+}
+
+.ci-lines-table .ctb-input-group--line:focus-within:not(.is-disabled):not(.is-error) {
+  border-color: var(--form-focus-border);
+  box-shadow: var(--form-focus-ring);
+}
+
+.ci-lines-table .line-total {
+  line-height: var(--form-control-height, 34px);
+  padding-right: 4px;
+}
+
+.ci-lines-table .ci-line-action {
+  text-align: center;
+  padding-top: 11px;
+}
+
+/* Embedded Add Line + Totals Summary */
+.ci-lines-footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--form-card-divider, rgba(255, 255, 255, 0.06));
+  flex-wrap: wrap;
+}
+
+.ci-totals {
+  width: 280px;
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ci-totals-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ci-totals-row .t-label {
+  font-weight: 500;
+}
+
+.ci-totals-row .t-value {
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ci-totals-row.total-grand {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--form-card-divider, rgba(255, 255, 255, 0.08));
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.ci-totals-row.total-grand .t-value {
+  color: #34d399;
+  font-weight: 800;
+}
+
+/* Unified Form Action Footer */
+.ci-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--form-card-divider, rgba(255, 255, 255, 0.08));
+  padding-top: 16px;
+  margin-top: 2px;
+}
+
+.ci-footer .btn-ghost,
+.ci-footer .btn-secondary,
+.ci-footer .btn-primary {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Light Mode Overrides for Create Invoice Standard Form */
+[data-theme="light"] .ci-section {
+  background: var(--form-card-bg, #ffffff);
+  border-color: var(--form-card-border, #cbd5e1);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .ci-meta-pill {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+[data-theme="light"] .ci-meta-pill strong {
+  color: #0f172a;
+}
+
+[data-theme="light"] .ci-meta-pill--accent {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+[data-theme="light"] .ci-line-count {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+[data-theme="light"] .ci-totals-row.total-grand .t-value {
+  color: #059669;
+}
+
+[data-theme="light"] .create-invoice-page .inv-field input:not([type="checkbox"]):not([type="radio"]):not(.combobox-input):not(.inv-input-error),
+[data-theme="light"] .create-invoice-page .inv-field select:not(.inv-input-error),
+[data-theme="light"] .create-invoice-page .inv-field textarea:not(.inv-input-error),
+[data-theme="light"] .create-invoice-page .inv-field .tb-input-group--field:not(.is-error),
+[data-theme="light"] .create-invoice-page .inv-field .combobox-control,
+[data-theme="light"] .create-invoice-page .ci-lines-table .line-input:not(.inv-input-error),
+[data-theme="light"] .create-invoice-page .ci-lines-table .ctb-input-group--line:not(.is-error) {
+  background: var(--form-input-bg, #ffffff);
+  border-color: var(--form-input-border, #d1e6d9);
+  color: var(--text-primary, #0f172a);
+  box-shadow: none;
+}
+
+[data-theme="light"] .create-invoice-page .inv-field select:disabled {
+  background: var(--form-disabled-bg, #f1f5f9);
+  border-style: dashed;
+  border-color: var(--form-disabled-border, #d1e6d9);
+  color: var(--text-muted);
+}
+
+[data-theme="light"] .create-invoice-page .ci-lines-table .line-input:not(.inv-input-error):focus {
+  border-color: var(--form-focus-border, var(--accent));
+  box-shadow: var(--form-focus-ring);
+}
+
+[data-theme="light"] .create-invoice-page .ci-lines-table thead tr {
+  background: #f1f5f9;
+}
+
+[data-theme="light"] .create-invoice-page .ci-lines-table tbody tr:nth-child(odd) {
+  background: #ffffff;
+}
+
+[data-theme="light"] .create-invoice-page .ci-lines-table tbody tr:nth-child(even) {
+  background: #f4f9f6;
+}
+
+[data-theme="light"] .create-invoice-page .ci-lines-table tbody tr:hover {
+  background: #eaf5ef;
+}
+
+@media (max-width: 900px) {
+  .ci-form-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .ci-form-grid,
+  .ci-form-grid--2 {
+    grid-template-columns: 1fr;
+  }
+  .ci-totals {
+    width: 100%;
+    margin-left: 0;
+  }
+  .ci-footer {
+    flex-wrap: wrap;
+  }
 }
 
 /* ── Bulk Actions Bar ──────────────────────── */
@@ -4198,4 +4770,639 @@
 
 [data-theme="light"] .recap-total-num {
   color: #047857 !important;
+}
+
+/* ══ Analytics-Style Billing Dashboard ═══════════════════════ */
+.bd-analytics-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bd-analytics-shell .page-header {
+  margin-bottom: 4px;
+}
+
+/* Shared Analytics Widget Container */
+.bd-widget-card {
+  position: relative;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.bd-widget-card:hover {
+  border-color: rgba(52, 211, 153, 0.35);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.26);
+}
+[data-theme="light"] .bd-widget-card {
+  background: #ffffff;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  box-shadow: 0 6px 20px -3px rgba(15, 23, 42, 0.08), 0 3px 8px -2px rgba(15, 23, 42, 0.05);
+}
+[data-theme="light"] .bd-widget-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 14px 34px -4px rgba(15, 23, 42, 0.13), 0 6px 14px -2px rgba(15, 23, 42, 0.07);
+  transform: translateY(-2px);
+}
+
+/* Auto-Billing Schedule Widget */
+.bd-cron-widget {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  font-size: 12.5px;
+}
+.bd-cron-widget:hover {
+  transform: none !important;
+}
+.bd-cron-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bd-cron-icon {
+  color: var(--accent, #10b981);
+  flex-shrink: 0;
+}
+.bd-cron-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.bd-cron-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.bd-cron-pill.active {
+  background: rgba(52, 211, 153, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.28);
+}
+[data-theme="light"] .bd-cron-pill.active {
+  background: rgba(5, 150, 105, 0.12);
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.28);
+}
+.bd-cron-pill.paused {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+.bd-cron-pill.running {
+  background: rgba(59, 130, 246, 0.14);
+  color: #60a5fa;
+}
+[data-theme="light"] .bd-cron-pill.running {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+.bd-cron-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+}
+[data-theme="light"] .bd-cron-meta {
+  color: var(--text-muted);
+}
+.bd-cron-meta strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.bd-sep { opacity: 0.45; }
+.bd-status-ok { color: #34d399; font-weight: 600; }
+.bd-status-fail { color: #f87171; font-weight: 600; }
+[data-theme="light"] .bd-status-ok { color: #047857; }
+[data-theme="light"] .bd-status-fail { color: #dc2626; }
+
+/* Charts Grid (Analytics Dashboard Spacing & Rhythm) */
+.bd-charts-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bd-charts-row-top {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: 12px;
+}
+.bd-charts-row-mid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 12px;
+}
+.bd-chart-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.bd-chart-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bd-chart-title {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.bd-chart-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.bd-chart-sub strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.bd-chart-legend-inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.bd-chart-legend-inline span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bd-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.bd-chart-body {
+  width: 100%;
+  min-width: 0;
+}
+.bd-chart-empty {
+  height: 215px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  background: rgba(255, 255, 255, 0.015);
+}
+[data-theme="light"] .bd-chart-empty {
+  color: var(--text-muted);
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+/* Status Donut + Clickable Legend */
+.bd-donut-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bd-donut-wrap {
+  position: relative;
+  width: 100%;
+  height: 182px;
+}
+.bd-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.bd-donut-total {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.bd-donut-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.bd-status-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bd-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.bd-status-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bd-status-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.bd-status-right strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+.bd-status-amt {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  min-width: 54px;
+  text-align: right;
+}
+.bd-status-row--clickable {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.14s ease;
+}
+.bd-status-row--clickable:hover {
+  background: var(--surface-hover, rgba(255, 255, 255, 0.05));
+}
+[data-theme="light"] .bd-status-row--clickable:hover {
+  background: #f1f5f9;
+}
+
+/* Period Switcher (3M / 6M / 12M) inside Trend Widget */
+.bd-chart-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bd-period-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border);
+}
+[data-theme="light"] .bd-period-switch {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+.bd-period-btn {
+  padding: 3px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+[data-theme="light"] .bd-period-btn {
+  color: #64748b;
+}
+.bd-period-btn.active {
+  background: var(--accent, #34d399);
+  color: var(--text-inverse, #080f0d);
+  box-shadow: 0 2px 8px var(--accent-glow, rgba(52, 211, 153, 0.24));
+}
+[data-theme="light"] .bd-period-btn.active {
+  background: var(--accent, #059669);
+  color: #ffffff;
+}
+.bd-period-btn:hover:not(.active) {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+[data-theme="light"] .bd-period-btn:hover:not(.active) {
+  color: #0f172a;
+  background: #e2e8f0;
+}
+
+/* Revenue by Charge Type Horizontal Bars */
+.bd-charge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 2px;
+}
+.bd-charge-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.bd-charge-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.bd-charge-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-charge-vals {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.bd-charge-vals strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.bd-charge-pct {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  min-width: 38px;
+  text-align: right;
+}
+.bd-charge-track {
+  height: 7px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+[data-theme="light"] .bd-charge-track {
+  background: #e2e8f0;
+}
+.bd-charge-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+/* Meter Setup Overview & Reading Coverage */
+.bd-meter-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bd-meter-coverage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border);
+}
+[data-theme="light"] .bd-meter-coverage {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+.bd-meter-coverage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.bd-meter-coverage-lbl {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.bd-meter-coverage-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.bd-meter-coverage-val strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+.bd-coverage-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.bd-coverage-badge.good {
+  background: rgba(52, 211, 153, 0.14);
+  color: #34d399;
+}
+[data-theme="light"] .bd-coverage-badge.good {
+  background: rgba(5, 150, 105, 0.12);
+  color: #047857;
+}
+.bd-coverage-badge.mid {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fbbf24;
+}
+[data-theme="light"] .bd-coverage-badge.mid {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+.bd-coverage-badge.low {
+  background: rgba(248, 113, 113, 0.14);
+  color: #f87171;
+}
+[data-theme="light"] .bd-coverage-badge.low {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+.bd-coverage-fill--good { background: #10b981; }
+.bd-coverage-fill--mid { background: #f59e0b; }
+.bd-coverage-fill--low { background: #ef4444; }
+
+.bd-meter-usage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+[data-theme="light"] .bd-meter-usage-row {
+  border-top-color: #e2e8f0;
+}
+.bd-meter-usage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  background: var(--surface, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.bd-meter-usage-chip strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+[data-theme="light"] .bd-meter-usage-chip {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #475569;
+}
+[data-theme="light"] .bd-meter-usage-chip strong {
+  color: #0f172a;
+}
+
+/* Top Overdue Tenants Compact Risk List */
+.bd-overdue-list {
+  display: flex;
+  flex-direction: column;
+}
+.bd-overdue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13px;
+  border-radius: 6px;
+  transition: background 0.14s ease;
+}
+.bd-overdue-row:hover {
+  background: var(--surface-hover, rgba(255, 255, 255, 0.04));
+}
+[data-theme="light"] .bd-overdue-row:hover {
+  background: #f8fafc;
+}
+.bd-overdue-row:last-child {
+  border-bottom: none;
+}
+[data-theme="light"] .bd-overdue-row {
+  border-bottom-color: #e2e8f0;
+}
+.bd-overdue-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.bd-overdue-rank {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--surface-elevated, rgba(255, 255, 255, 0.07));
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+[data-theme="light"] .bd-overdue-rank {
+  background: #f1f5f9;
+  color: #475569;
+}
+.bd-overdue-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+[data-theme="light"] .bd-overdue-meta {
+  color: var(--text-muted);
+}
+.bd-overdue-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.bd-overdue-days {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.bd-overdue-days.warn {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fbbf24;
+}
+[data-theme="light"] .bd-overdue-days.warn {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+.bd-overdue-days.high {
+  background: rgba(251, 146, 60, 0.15);
+  color: #fb923c;
+}
+[data-theme="light"] .bd-overdue-days.high {
+  background: rgba(234, 88, 12, 0.14);
+  color: #c2410c;
+}
+.bd-overdue-days.severe {
+  background: rgba(248, 113, 113, 0.15);
+  color: #f87171;
+}
+[data-theme="light"] .bd-overdue-days.severe {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+.bd-overdue-amt {
+  font-weight: 700;
+  font-size: 13px;
+  color: #f87171;
+  font-variant-numeric: tabular-nums;
+  min-width: 100px;
+  text-align: right;
+}
+[data-theme="light"] .bd-overdue-amt { color: #dc2626; }
+
+/* Dashboard Widget Skeletons */
+.bd-skel-chart,
+.bd-skel-donut,
+.bd-skel-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bd-skel-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+@media (max-width: 960px) {
+  .bd-charts-row-top,
+  .bd-charts-row-mid {
+    grid-template-columns: 1fr;
+  }
 }

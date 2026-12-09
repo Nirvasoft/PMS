@@ -203,7 +203,7 @@ export default function ApInvoiceListPage() {
           </div>
           <div>
             <h1>AP Invoices</h1>
-            <p>{meta?.total ?? invoices.length} total invoices</p>
+            <p>{meta?.total ?? invoices.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="ap-invoices.write">

@@ -82,7 +82,7 @@ export default function PatrolLogsPage() {
       <div className="page-header">
         <div className="page-title-row">
           <div className="page-icon-lg"><Shield size={22} /></div>
-          <div><h1>Patrol Management</h1><p>{checkpoints.length} checkpoints · {meta?.total ?? logs.length} total logs</p></div>
+          <div><h1>Patrol Management</h1><p>{meta?.total ?? logs.length} total</p></div>
         </div>
         <div className="header-actions">
           <PermissionGuard permission="security-patrol.write">

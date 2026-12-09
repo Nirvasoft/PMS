@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState, useEffect } from 'react';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
@@ -6,14 +7,13 @@ import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import {
   useGetInventoryItemsQuery, useCreateInventoryItemMutation,
   useUpdateInventoryItemMutation,
-  useGetStoresQuery, useCreateStoreMutation,
+  useCreateStoreMutation,
   useGetInventoryStatsQuery,
 } from '../../../store/api/inventoryApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import {
   Plus,
   Package,
-  Search,
   AlertTriangle,
   Filter,
   Warehouse,
@@ -62,7 +62,6 @@ export default function ItemCatalogPage() {
     propertyId: filterProperty || undefined,
   });
   const { data: statsData } = useGetInventoryStatsQuery(filterProperty ? { propertyId: filterProperty } : undefined);
-  const { data: storesData } = useGetStoresQuery(filterProperty ? { propertyId: filterProperty } : {});
   const { data: propsData } = useGetPropertiesQuery({ page: 1, limit: 100 });
   const [createItem] = useCreateInventoryItemMutation();
   const [updateItem] = useUpdateInventoryItemMutation();
@@ -71,7 +70,6 @@ export default function ItemCatalogPage() {
   const items = itemsData?.data || [];
   const meta = itemsData?.meta;
   const stats = statsData?.data;
-  const stores = storesData?.data || [];
   const properties = propsData?.data || [];
 
   const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -158,7 +156,7 @@ export default function ItemCatalogPage() {
                 </span>
               )}
             </div>
-            <p>{meta?.total ?? items.length} total items · {stores.length} stores</p>
+            <p>{meta?.total ?? items.length} total</p>
           </div>
         </div>
         <div className="header-actions">
@@ -209,10 +207,10 @@ export default function ItemCatalogPage() {
 
       {/* Filters */}
       <div className="maint-filters">
-        <div className="search-box">
-          <Search size={14} />
-          <input placeholder="Search items..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={(val) => { setSearch(val); setPage(1); }}
+        />
         <select className="filter-select" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
           <option value="">All Categories</option>
           {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_ICONS[c]} {c}</option>)}

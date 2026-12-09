@@ -187,7 +187,7 @@ export default function HousekeepingTasksPage() {
           <div className="page-icon-lg"><Sparkles size={22} /></div>
           <div>
             <h1>Housekeeping</h1>
-            <p>{tasks.length} total tasks · {schedules.length} schedules · {zones.length} zones</p>
+            <p>{tasks.length} total</p>
           </div>
         </div>
         <div className="header-actions">

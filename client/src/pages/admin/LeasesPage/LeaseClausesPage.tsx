@@ -14,17 +14,36 @@ import {
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
 import './LeaseClausesPage.css';
 
 const CATEGORIES = ['general', 'payment', 'termination', 'use', 'maintenance', 'insurance', 'other'];
 
-export default function LeaseClausesPage() {
+interface LeaseClausesPageProps {
+  embedded?: boolean;
+  showCreateForm?: boolean;
+  onShowCreateFormChange?: (open: boolean) => void;
+}
+
+export default function LeaseClausesPage({
+  embedded = false,
+  showCreateForm,
+  onShowCreateFormChange,
+}: LeaseClausesPageProps = {}) {
   const navigate = useNavigate();
   const confirmDialog = useConfirm();
   const { data, isLoading } = useGetLeaseClausesQuery();
   const [create, { isLoading: creating }] = useCreateLeaseClauseMutation();
   const [del] = useDeleteLeaseClauseMutation();
-  const [showForm, setShowForm] = useState(false);
+  const [internalShowForm, setInternalShowForm] = useState(false);
+  const showForm = showCreateForm !== undefined ? showCreateForm : internalShowForm;
+  const setShowForm = (val: boolean) => {
+    if (onShowCreateFormChange) {
+      onShowCreateFormChange(val);
+    } else {
+      setInternalShowForm(val);
+    }
+  };
   const [attempted, setAttempted] = useState(false);
   const [catFilter, setCatFilter] = useState('');
   const [form, setForm] = useState({
@@ -63,28 +82,30 @@ export default function LeaseClausesPage() {
   });
 
   return (
-    <div className="lc-page">
-      <div className="page-header lc-header">
-        <div className="page-title-row">
-          <div className="page-icon-lg"><BookOpen size={22} /></div>
-          <div>
-            <h1>Clause Library</h1>
-            <p>
-              {isLoading
-                ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />
-                : `${filtered.length} total clauses`}
-            </p>
+    <div className={`lc-page${embedded ? ' lc-page-embedded' : ''}`}>
+      {!embedded && (
+        <div className="page-header lc-header">
+          <div className="page-title-row">
+            <div className="page-icon-lg"><BookOpen size={22} /></div>
+            <div>
+              <h1>Clause Library</h1>
+              <p>
+                {isLoading
+                  ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />
+                  : `${filtered.length} total`}
+              </p>
+            </div>
+          </div>
+          <div className="lc-header-actions">
+            <button className="btn-ghost" onClick={() => navigate('/admin/leases')}>
+              <List size={14} /> List
+            </button>
+            <PermissionGuard permission="leases.update">
+              <button className="btn-primary" onClick={() => { setShowForm(!showForm); setAttempted(false); }}><Plus size={14} /> New</button>
+            </PermissionGuard>
           </div>
         </div>
-        <div className="lc-header-actions">
-          <button className="btn-ghost" onClick={() => navigate('/admin/leases')}>
-            <List size={14} /> List
-          </button>
-          <PermissionGuard permission="leases.update">
-            <button className="btn-primary" onClick={() => { setShowForm(!showForm); setAttempted(false); }}><Plus size={14} /> New</button>
-          </PermissionGuard>
-        </div>
-      </div>
+      )}
 
       <div className="lc-filters">
         <button className={catFilter === '' ? 'active' : ''} onClick={() => setCatFilter('')}>All ({clauses.length})</button>
@@ -145,7 +166,7 @@ export default function LeaseClausesPage() {
         </div>
       )}
 
-      {isLoading && <div className="loading-center">Loading…</div>}
+      {isLoading && <CardGridSkeleton count={6} />}
 
       {!isLoading && clauses.length === 0 && (
         <div className="empty-state">

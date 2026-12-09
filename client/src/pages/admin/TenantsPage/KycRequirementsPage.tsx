@@ -1,5 +1,6 @@
 import { useState, useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
 import {
   useGetKycRequirementsQuery,
   useCreateKycRequirementMutation,
@@ -14,13 +15,13 @@ import {
   FileCheck,
   Users2,
   Building2,
-  Search,
-  Filter,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import './KycRequirementsPage.css';
 
 type TenantTypeOption = 'individual' | 'company';
@@ -73,7 +74,17 @@ function getApiErrorMessage(err: unknown, fallback = 'Failed'): string {
   return apiErr?.data?.errors?.[0]?.message || fallback;
 }
 
-export default function KycRequirementsPage() {
+interface KycRequirementsPageProps {
+  embedded?: boolean;
+  showCreateForm?: boolean;
+  onShowCreateFormChange?: (open: boolean) => void;
+}
+
+export default function KycRequirementsPage({
+  embedded = false,
+  showCreateForm,
+  onShowCreateFormChange,
+}: KycRequirementsPageProps = {}) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
@@ -86,12 +97,21 @@ export default function KycRequirementsPage() {
   const [deleteReq] = useDeleteKycRequirementMutation();
   const confirmDialog = useConfirm();
 
-  const [showForm, setShowForm] = useState(false);
+  const [internalShowForm, setInternalShowForm] = useState(false);
+  const showForm = showCreateForm !== undefined ? showCreateForm : internalShowForm;
+  const setShowForm = (val: boolean) => {
+    if (onShowCreateFormChange) {
+      onShowCreateFormChange(val);
+    } else {
+      setInternalShowForm(val);
+    }
+  };
   const [attempted, setAttempted] = useState(false);
   const [form, setForm] = useState<KycRequirementFormState>(INITIAL_FORM);
 
   const requirements = data?.data ?? [];
-  const hasActiveFilters = Boolean(typeFilter || docTypeFilter || requiredFilter);
+  const activeFilterCount = [typeFilter, docTypeFilter, requiredFilter].filter(Boolean).length;
+  const hasActiveFilters = activeFilterCount > 0;
   const hasSearchOrFilters = Boolean(search.trim() || hasActiveFilters);
 
   const resetFilters = () => {
@@ -161,61 +181,51 @@ export default function KycRequirementsPage() {
   };
 
   return (
-    <div className="kyc-req-page">
-      <div className="kyc-req-header">
-        <div className="kyc-req-title-group">
-          <div className="kyc-req-icon"><Shield size={22} /></div>
-          <div className="kyc-req-title-row">
-            <h1>KYC Requirements</h1>
-            <p className="kyc-req-count">
-              {isLoading
-                ? <span className="pms-skeleton-line kyc-count-skeleton" />
-                : `${filteredRequirements.length} total requirements`}
-            </p>
+    <div className={`kyc-req-page${embedded ? ' kyc-req-embedded' : ''}`}>
+      {!embedded && (
+        <div className="kyc-req-header">
+          <div className="kyc-req-title-group">
+            <div className="kyc-req-icon"><Shield size={22} /></div>
+            <div className="kyc-req-title-row">
+              <h1>KYC Requirements</h1>
+              <p className="kyc-req-count">
+                {isLoading
+                  ? <span className="pms-skeleton-line kyc-count-skeleton" />
+                  : `${filteredRequirements.length} total`}
+              </p>
+            </div>
           </div>
-        </div>
-        <div className="kyc-req-header-actions">
-          <button
-            type="button"
-            className="kyc-btn-secondary"
-            onClick={() => navigate('/admin/tenants')}
-          >
-            <List size={14} /> List
-          </button>
-          <PermissionGuard permission="tenants.kyc">
+          <div className="kyc-req-header-actions">
             <button
               type="button"
-              className="kyc-btn-primary"
-              onClick={() => { setShowForm(!showForm); setAttempted(false); }}
-            ><Plus size={14} /> New</button>
-          </PermissionGuard>
+              className="kyc-btn-secondary"
+              onClick={() => navigate('/admin/tenants')}
+            >
+              <List size={14} /> List
+            </button>
+            <PermissionGuard permission="tenants.kyc">
+              <button
+                type="button"
+                className="kyc-btn-primary"
+                onClick={() => { setShowForm(!showForm); setAttempted(false); }}
+              ><Plus size={14} /> New</button>
+            </PermissionGuard>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Search & Filters */}
       <div className="kyc-toolbar">
-        <div className="kyc-search-box">
-          <Search size={14} />
-          <input
-            type="text"
-            placeholder="Search document name, description, type…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {search && (
-            <button type="button" onClick={() => setSearch('')} aria-label="Clear search">
-              <X size={13} />
-            </button>
-          )}
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
 
-        <button
-          type="button"
-          className={`kyc-btn-secondary kyc-filter-toggle${showFilters || hasActiveFilters ? ' active' : ''}`}
+        <FilterButton
+          active={showFilters}
+          count={activeFilterCount}
           onClick={() => setShowFilters(!showFilters)}
-        >
-          <Filter size={14} /> Filters{hasActiveFilters ? ' •' : ''}
-        </button>
+        />
       </div>
 
       {showFilters && (
@@ -345,7 +355,7 @@ export default function KycRequirementsPage() {
         </div>
       )}
 
-      {isLoading && <div className="loading-center">Loading…</div>}
+      {isLoading && <CardGridSkeleton count={6} />}
 
       {/* Requirements grouped by type */}
       {individualReqs.length > 0 && (

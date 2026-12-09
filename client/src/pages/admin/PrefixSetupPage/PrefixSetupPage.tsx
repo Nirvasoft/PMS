@@ -3,24 +3,19 @@ import {
   Plus,
   Tag,
   RotateCcw,
-  Search,
-  Filter,
-  X,
-  ChevronLeft,
-  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   useGetSequencesQuery,
   useBulkSaveSequencesMutation,
   useDeleteSequenceMutation,
-  useResetSequenceMutation,
   type Prefix2Format,
 } from '../../../store/api/sequenceApi';
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useConfirm } from '../../../components/DialogProvider';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { TableScrollWrapper } from '../BillingPage/components/TableScrollWrapper';
 import '../BillingPage/BillingPage.css';
 import './PrefixSetupPage.css';
@@ -166,13 +161,9 @@ export default function PrefixSetupPage() {
     return properties.find((p) => p.id === activePropertyId) || null;
   }, [properties, activePropertyId]);
 
-  // Search, Filters & Pagination
+  // Module tab & search
+  const [activeTab, setActiveTab] = useState<string>('all');
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
-  const [moduleFilter, setModuleFilter] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<string>('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
 
   // Fetch sequences from server for the active property
   const { data: serverSequences = [], isLoading, refetch } = useGetSequencesQuery(
@@ -182,7 +173,6 @@ export default function PrefixSetupPage() {
 
   const [bulkSaveSequences, { isLoading: isSaving }] = useBulkSaveSequencesMutation();
   const [deleteSequence] = useDeleteSequenceMutation();
-  const [resetSequence] = useResetSequenceMutation();
 
   // Local rows for editing and baseline for dirty detection
   const [rows, setRows] = useState<EditableRow[]>([]);
@@ -260,50 +250,36 @@ export default function PrefixSetupPage() {
     return false;
   }, [rows, initialRows]);
 
-  const hasFilterSelections = Boolean(moduleFilter || statusFilter);
-
-  // Filtered rows across all or selected modules
+  // Filtered rows across active module tab and search
   const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      if (moduleFilter && r.module !== moduleFilter) return false;
-      if (statusFilter === 'modified' && !isRowModified(r)) return false;
-      if (statusFilter === 'default' && isRowModified(r)) return false;
-      if (search.trim()) {
-        const q = search.trim().toLowerCase();
-        const modLabel = (MODULE_LABELS[r.module] || r.module).toLowerCase();
-        const sample = computeLiveSample(r.prefix1, r.prefix2, r.padLength, r.currentVal + 1).toLowerCase();
-        const matchLabel = r.label.toLowerCase().includes(q);
-        const matchPrefix = (r.prefix1 || '').toLowerCase().includes(q);
-        const matchMod = modLabel.includes(q);
-        const matchSample = sample.includes(q);
-        if (!matchLabel && !matchPrefix && !matchMod && !matchSample) return false;
-      }
-      return true;
+      if (activeTab !== 'all' && r.module !== activeTab) return false;
+      if (!q) return true;
+      const modLabel = (MODULE_LABELS[r.module] || r.module).toLowerCase();
+      const sample = computeLiveSample(r.prefix1, r.prefix2, r.padLength, r.currentVal + 1).toLowerCase();
+      return (
+        r.label.toLowerCase().includes(q) ||
+        (r.prefix1 || '').toLowerCase().includes(q) ||
+        modLabel.includes(q) ||
+        sample.includes(q)
+      );
     });
-  }, [rows, moduleFilter, statusFilter, search]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [search, moduleFilter, statusFilter, pageSize, activePropertyId]);
-
-  const totalItems = filteredRows.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const paginatedRows = filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  }, [rows, activeTab, search]);
 
   // Available document types that haven't been added yet
   const availableTypes = useMemo(() => {
     const existingKeys = new Set(rows.map((r) => r.typeKey));
     return PMS_DOCUMENT_TYPES.filter(
-      (d) => (!moduleFilter || d.module === moduleFilter) && !existingKeys.has(d.typeKey)
+      (d) => (activeTab === 'all' || d.module === activeTab) && !existingKeys.has(d.typeKey)
     );
-  }, [rows, moduleFilter]);
+  }, [rows, activeTab]);
 
-  const handleResetFilters = () => {
+  const showModuleColumn = activeTab === 'all';
+  const tableColCount = showModuleColumn ? 7 : 6;
+
+  const handleResetSearch = () => {
     setSearch('');
-    setModuleFilter('');
-    setStatusFilter('');
-    setPage(1);
   };
 
   // Add new row
@@ -399,32 +375,6 @@ export default function PrefixSetupPage() {
     );
   };
 
-  // Reset sequential counter
-  const handleResetCounter = async (row: EditableRow) => {
-    const confirmed = await confirmDialog(
-      `Reset sequential counter for ${row.label}? Next issued document will restart from 1 (or 000001).`,
-      {
-        title: `Reset ${row.label} Counter?`,
-        confirmText: 'Reset to 0',
-        cancelText: 'Cancel',
-        danger: true,
-      }
-    );
-    if (!confirmed) return;
-
-    try {
-      await resetSequence({
-        key: row.rowId || row.typeKey,
-        value: 0,
-        locationId: activePropertyId || undefined,
-      }).unwrap();
-      toast.success(`${row.label} counter reset to 0.`);
-      refetch();
-    } catch {
-      toast.error('Failed to reset counter');
-    }
-  };
-
   // Save all rows for the active property
   const handleSave = async () => {
     if (!activePropertyId) {
@@ -478,7 +428,7 @@ export default function PrefixSetupPage() {
                   style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }}
                 />
               ) : (
-                `${filteredRows.length} total prefixes`
+                `${filteredRows.length} total`
               )}
             </p>
           </div>
@@ -505,96 +455,36 @@ export default function PrefixSetupPage() {
         </div>
       </div>
 
-      {/* ── Search & Filter Toolbar (Standard Billing/Admin Style) ── */}
-      <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
-        <div className="billing-filters-left">
-          <div className="search-wrap">
-            <Search size={15} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Search document type, module, or prefix…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => setSearch('')}
-                title="Clear search"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
+      {/* ── Module Tabs (User Management Style) ─────────────── */}
+      <div className="tabs">
+        <button
+          type="button"
+          className={`tab ${activeTab === 'all' ? 'active' : ''}`}
+          onClick={() => setActiveTab('all')}
+        >
+          All
+        </button>
+        {MODULE_OPTIONS.map((m) => (
           <button
+            key={m.id}
             type="button"
-            className={`btn btn-secondary billing-filter-toggle-btn${showFilters || hasFilterSelections ? ' active' : ''}`}
-            onClick={() => setShowFilters(!showFilters)}
+            className={`tab ${activeTab === m.id ? 'active' : ''}`}
+            onClick={() => setActiveTab(m.id)}
           >
-            <Filter size={14} /> Filters{hasFilterSelections ? ' •' : ''}
+            {m.label}
           </button>
-        </div>
-
-        {/* Quick Module Pills on Desktop */}
-        <div className="prefix-module-pills">
-          <button
-            type="button"
-            className={`prefix-mod-pill ${moduleFilter === '' ? 'active' : ''}`}
-            onClick={() => setModuleFilter('')}
-          >
-            All
-          </button>
-          {MODULE_OPTIONS.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className={`prefix-mod-pill ${moduleFilter === m.id ? 'active' : ''}`}
-              onClick={() => setModuleFilter(moduleFilter === m.id ? '' : m.id)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        ))}
       </div>
 
-      {showFilters && (
-        <div className="billing-filter-bar">
-          <select
-            className="filter-select"
-            value={moduleFilter}
-            onChange={(e) => setModuleFilter(e.target.value)}
-            title="Module"
-          >
-            <option value="">All Modules</option>
-            {MODULE_OPTIONS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="filter-select"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            title="Configuration Status"
-          >
-            <option value="">All Statuses</option>
-            <option value="modified">Modified Only</option>
-            <option value="default">Default Only</option>
-          </select>
-
-          <button
-            type="button"
-            className="btn-ghost billing-filter-reset-btn"
-            onClick={handleResetFilters}
-          >
-            <X size={14} /> Reset
-          </button>
+      {/* ── Search Toolbar ── */}
+      <div className="billing-filters">
+        <div className="billing-filters-left">
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+          />
         </div>
-      )}
+      </div>
 
       {/* ── Standard PMS Table ─────────────────────────────── */}
       <div className="billing-table-wrap">
@@ -603,8 +493,7 @@ export default function PrefixSetupPage() {
             <thead>
               <tr>
                 <th style={{ minWidth: 210 }}>Document Type</th>
-                <th style={{ width: 130 }}>Module</th>
-                <th className="text-center" style={{ width: 140 }}>Mode</th>
+                {showModuleColumn && <th style={{ width: 130 }}>Module</th>}
                 <th style={{ width: 130 }}>Prefix 1</th>
                 <th style={{ width: 150 }}>Date Prefix</th>
                 <th className="text-center" style={{ width: 110 }}>Digits</th>
@@ -614,25 +503,25 @@ export default function PrefixSetupPage() {
             </thead>
             <tbody>
               {isLoading ? (
-                <TableSkeletonRows columns={8} />
+                <TableSkeletonRows columns={tableColCount} />
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="billing-empty" style={{ padding: '40px 16px', textAlign: 'center' }}>
+                  <td colSpan={tableColCount} className="billing-empty" style={{ padding: '40px 16px', textAlign: 'center' }}>
                     <div style={{ marginBottom: 12, fontSize: 14, color: 'var(--text-secondary)' }}>
-                      No prefix configurations match your search or filter criteria.
+                      No prefix configurations match your search.
                     </div>
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      onClick={handleResetFilters}
+                      onClick={handleResetSearch}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '6px 14px' }}
                     >
-                      <RotateCcw size={13} /> Reset Filters
+                      <RotateCcw size={13} /> Clear Search
                     </button>
                   </td>
                 </tr>
               ) : (
-                paginatedRows.map((row) => {
+                filteredRows.map((row) => {
                   const sample = computeLiveSample(row.prefix1, row.prefix2, row.padLength, row.currentVal + 1);
                   const isModified = isRowModified(row);
 
@@ -668,36 +557,14 @@ export default function PrefixSetupPage() {
                         </div>
                       </td>
 
-                      {/* Module */}
-                      <td>
-                        <span className="prefix-module-badge">
-                          {MODULE_LABELS[row.module] || row.module}
-                        </span>
-                      </td>
-
-                      {/* Mode */}
-                      <td className="text-center">
-                        {row.typeKey === 'tenant' ? (
-                          <div className="prefix-mode-segmented" title="Code Generation Mode">
-                            <button
-                              type="button"
-                              className={`prefix-seg-btn ${row.mode !== 'auto' ? 'active' : ''}`}
-                              onClick={() => handleUpdateField(row.rowId, 'mode', 'manual')}
-                            >
-                              Manual
-                            </button>
-                            <button
-                              type="button"
-                              className={`prefix-seg-btn ${row.mode === 'auto' ? 'active' : ''}`}
-                              onClick={() => handleUpdateField(row.rowId, 'mode', 'auto')}
-                            >
-                              Auto
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="prefix-mode-static">Auto</span>
-                        )}
-                      </td>
+                      {/* Module (shown only on All tab) */}
+                      {showModuleColumn && (
+                        <td>
+                          <span className="prefix-module-badge">
+                            {MODULE_LABELS[row.module] || row.module}
+                          </span>
+                        </td>
+                      )}
 
                       {/* Prefix 1 */}
                       <td>
@@ -751,17 +618,6 @@ export default function PrefixSetupPage() {
                       <td>
                         <div className="prefix-preview-wrap">
                           <span className="cell-mono prefix-preview-code">{sample}</span>
-                          {row.currentVal > 0 && (
-                            <button
-                              type="button"
-                              className="prefix-counter-reset-btn"
-                              title={`Total issued so far: ${row.currentVal}. Click to reset counter to 0.`}
-                              onClick={() => handleResetCounter(row)}
-                            >
-                              <RotateCcw size={11} />
-                              <span>{row.currentVal} issued</span>
-                            </button>
-                          )}
                         </div>
                       </td>
 
@@ -787,50 +643,6 @@ export default function PrefixSetupPage() {
             </tbody>
           </table>
         </TableScrollWrapper>
-
-        {/* Pagination */}
-        {totalItems >= 10 && (
-          <div className="billing-pagination">
-            <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="prefix-page-size">Rows per page:</label>
-                <select
-                  id="prefix-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="page-btns">
-              <button
-                disabled={currentPage === 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                title="Previous page"
-              >
-                <ChevronLeft size={15} />
-              </button>
-              <span className="page-num-display">
-                Page {currentPage} of {totalPages}
-              </span>
-              <button
-                disabled={currentPage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                title="Next page"
-              >
-                <ChevronRight size={15} />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

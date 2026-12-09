@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import {
   useGetTenantsQuery, useDeleteTenantMutation,
   type TenantListItem,
@@ -7,8 +8,6 @@ import {
 import {
   Plus,
   Users,
-  Search,
-  Filter,
   X,
   Building2,
   User,
@@ -16,7 +15,6 @@ import {
   ShieldOff,
   ShieldCheck,
   Trash2,
-  GitMerge,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -24,8 +22,12 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
+import KycRequirementsPage from './KycRequirementsPage';
+import MergeTenantPage from './MergeTenantPage';
 import './TenantListPage.css';
 
 const KYC_COLORS: Record<string, string> = {
@@ -48,12 +50,25 @@ export default function TenantListPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
+  const urlTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<'tenants' | 'kyc' | 'merge'>(
+    urlTab === 'kyc' || urlTab === 'merge' ? urlTab : 'tenants',
+  );
+  const [showKycForm, setShowKycForm] = useState(false);
   const confirmDialog = useConfirm();
   const { isV6PushActive: isV6Active } = useV6IntegrationStatus();
   const propertyId = useSelectedPropertyFilter(); // '' when "All Properties", else active property id
   const [search, setSearch]           = useState(urlSearch);
   useEffect(() => {
-    if (urlSearch) setSearch(urlSearch);
+    if (urlTab === 'kyc' || urlTab === 'merge') {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+  useEffect(() => {
+    if (urlSearch) {
+      setActiveTab('tenants');
+      setSearch(urlSearch);
+    }
   }, [urlSearch]);
   const [showFilters, setShowFilters] = useState(false);
   const [tenantType, setTenantType]   = useState('');
@@ -91,7 +106,8 @@ export default function TenantListPage() {
 
   const tenants = data?.data || [];
   const meta = data?.meta;
-  const hasActiveFilters = !!(tenantType || kycStatus || showBlacklisted !== undefined);
+  const activeFilterCount = [Boolean(tenantType), Boolean(kycStatus), showBlacklisted !== undefined].filter(Boolean).length;
+  const hasActiveFilters = activeFilterCount > 0;
   const hasFilters = !!(search.trim() || hasActiveFilters);
 
   const handleDelete = async (t: TenantListItem, e: React.MouseEvent) => {
@@ -115,29 +131,80 @@ export default function TenantListPage() {
     <div className="tenant-list-page">
       {/* Header */}
       <div className="page-header">
-        <div className="page-title">
-          <div className="page-icon"><Users size={22} /></div>
+        <div className="page-title-row">
+          <div className="page-icon-lg"><Users size={22} /></div>
           <div>
             <h1>Tenants</h1>
-            <p>{meta ? `${meta.total} total tenants` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}</p>
+            <p>{meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}</p>
           </div>
         </div>
         <div className="page-actions">
-          <button className="btn-ghost" onClick={() => navigate('/admin/tenants/kyc-requirements')}>
-            <Shield size={14} /> KYC Requirements
-          </button>
-          <PermissionGuard permission="tenants.update">
-            <button className="btn-ghost" onClick={() => navigate('/admin/tenants/merge')}>
-              <GitMerge size={14} /> Merge
-            </button>
-          </PermissionGuard>
-          <PermissionGuard permission="tenants.create">
-            <button className="btn-primary" onClick={() => navigate('/admin/tenants/new')}><Plus size={14} /> New</button>
-          </PermissionGuard>
+          {activeTab === 'tenants' && (
+            <PermissionGuard permission="tenants.create">
+              <button className="btn-primary" onClick={() => navigate('/admin/tenants/new')}>
+                <Plus size={14} /> New
+              </button>
+            </PermissionGuard>
+          )}
+          {activeTab === 'kyc' && (
+            <PermissionGuard permission="tenants.kyc">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setShowKycForm((prev) => !prev)}
+              >
+                <Plus size={14} /> New
+              </button>
+            </PermissionGuard>
+          )}
         </div>
       </div>
 
-      {/* V6 ERP active notification banner */}
+      {/* Tabs (User Management Style) */}
+      <div className="tabs">
+        <button
+          type="button"
+          className={`tab ${activeTab === 'tenants' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('tenants'); setShowKycForm(false); }}
+        >
+          Tenants
+        </button>
+        <button
+          type="button"
+          className={`tab ${activeTab === 'kyc' ? 'active' : ''}`}
+          onClick={() => setActiveTab('kyc')}
+        >
+          KYC Requirements
+        </button>
+        <PermissionGuard permission="tenants.update">
+          <button
+            type="button"
+            className={`tab ${activeTab === 'merge' ? 'active' : ''}`}
+            onClick={() => { setActiveTab('merge'); setShowKycForm(false); }}
+          >
+            Merge
+          </button>
+        </PermissionGuard>
+      </div>
+
+      {activeTab === 'kyc' && (
+        <KycRequirementsPage
+          embedded
+          showCreateForm={showKycForm}
+          onShowCreateFormChange={setShowKycForm}
+        />
+      )}
+
+      {activeTab === 'merge' && (
+        <MergeTenantPage
+          embedded
+          onCancel={() => setActiveTab('tenants')}
+        />
+      )}
+
+      {activeTab === 'tenants' && (
+        <>
+          {/* V6 ERP active notification banner */}
       {isV6Active && (
         <div style={{
           display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px',
@@ -152,83 +219,55 @@ export default function TenantListPage() {
         </div>
       )}
 
-      {/* KYC status quick-stat chips */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-        <button
-          onClick={() => { setKycStatus(kycStatus === 'verified' ? '' : 'verified'); setPage(1); }}
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 5,
-            padding: '5px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-            cursor: 'pointer', border: '1px solid',
-            borderColor: kycStatus === 'verified' ? '#2ecc71' : 'rgba(46,204,113,0.35)',
-            background: kycStatus === 'verified' ? 'rgba(46,204,113,0.12)' : 'rgba(46,204,113,0.06)',
-            color: '#2ecc71',
-          }}
-        >
-          <ShieldCheck size={13} /> {kycCounts.verified} Verified
-        </button>
-        {kycCounts.in_review > 0 && (
-          <button
-            onClick={() => { setKycStatus(kycStatus === 'in_review' ? '' : 'in_review'); setPage(1); }}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5,
-              padding: '5px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-              cursor: 'pointer', border: '1px solid',
-              borderColor: kycStatus === 'in_review' ? '#f39c12' : 'rgba(243,156,18,0.35)',
-              background: kycStatus === 'in_review' ? 'rgba(243,156,18,0.12)' : 'rgba(243,156,18,0.06)',
-              color: '#f39c12',
-            }}
-          >
-            <Shield size={13} /> {kycCounts.in_review} In Review
-          </button>
-        )}
-        {kycCounts.pending > 0 && (
-          <button
-            onClick={() => { setKycStatus(kycStatus === 'pending' ? '' : 'pending'); setPage(1); }}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5,
-              padding: '5px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-              cursor: 'pointer', border: '1px solid',
-              borderColor: kycStatus === 'pending' ? '#95a5a6' : 'rgba(149,165,166,0.35)',
-              background: kycStatus === 'pending' ? 'rgba(149,165,166,0.12)' : 'rgba(149,165,166,0.06)',
-              color: '#95a5a6',
-            }}
-          >
-            <Shield size={13} /> {kycCounts.pending} Pending
-          </button>
-        )}
-        {kycCounts.rejected > 0 && (
-          <button
-            onClick={() => { setKycStatus(kycStatus === 'rejected' ? '' : 'rejected'); setPage(1); }}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5,
-              padding: '5px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-              cursor: 'pointer', border: '1px solid',
-              borderColor: kycStatus === 'rejected' ? '#e74c3c' : 'rgba(231,76,60,0.35)',
-              background: kycStatus === 'rejected' ? 'rgba(231,76,60,0.12)' : 'rgba(231,76,60,0.06)',
-              color: '#e74c3c',
-            }}
-          >
-            <ShieldOff size={13} /> {kycCounts.rejected} Rejected
-          </button>
-        )}
-      </div>
-
-      {/* Search & Filters */}
+      {/* Search, Filters & Inline KYC Quick Chips */}
       <div className="tenant-filters">
-        <div className="search-box">
-          <Search size={14} />
-          <input
-            placeholder="Search name, email, ID number, mobile…"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          />
-          {search && <button onClick={() => setSearch('')}><X size={13} /></button>}
-        </div>
+        <SearchInput
+          value={search}
+          onChange={(val) => { setSearch(val); setPage(1); }}
+        />
 
-        <button className="btn-ghost" onClick={() => setShowFilters(!showFilters)}>
-          <Filter size={14} /> Filters{hasActiveFilters ? ' •' : ''}
-        </button>
+        <FilterButton
+          active={showFilters}
+          count={activeFilterCount}
+          onClick={() => setShowFilters(!showFilters)}
+        />
+
+        <div className="tenant-kyc-chips">
+          <button
+            type="button"
+            className={`tenant-kyc-chip tenant-kyc-chip--verified${kycStatus === 'verified' ? ' active' : ''}`}
+            onClick={() => { setKycStatus(kycStatus === 'verified' ? '' : 'verified'); setPage(1); }}
+          >
+            <ShieldCheck size={13} /> {kycCounts.verified} Verified
+          </button>
+          {kycCounts.in_review > 0 && (
+            <button
+              type="button"
+              className={`tenant-kyc-chip tenant-kyc-chip--in-review${kycStatus === 'in_review' ? ' active' : ''}`}
+              onClick={() => { setKycStatus(kycStatus === 'in_review' ? '' : 'in_review'); setPage(1); }}
+            >
+              <Shield size={13} /> {kycCounts.in_review} In Review
+            </button>
+          )}
+          {kycCounts.pending > 0 && (
+            <button
+              type="button"
+              className={`tenant-kyc-chip tenant-kyc-chip--pending${kycStatus === 'pending' ? ' active' : ''}`}
+              onClick={() => { setKycStatus(kycStatus === 'pending' ? '' : 'pending'); setPage(1); }}
+            >
+              <Shield size={13} /> {kycCounts.pending} Pending
+            </button>
+          )}
+          {kycCounts.rejected > 0 && (
+            <button
+              type="button"
+              className={`tenant-kyc-chip tenant-kyc-chip--rejected${kycStatus === 'rejected' ? ' active' : ''}`}
+              onClick={() => { setKycStatus(kycStatus === 'rejected' ? '' : 'rejected'); setPage(1); }}
+            >
+              <ShieldOff size={13} /> {kycCounts.rejected} Rejected
+            </button>
+          )}
+        </div>
       </div>
 
       {showFilters && (
@@ -276,7 +315,7 @@ export default function TenantListPage() {
             </div>
 
             {isLoading ? (
-              <div className="table-loading"><div className="loading-pulse" /><div className="loading-pulse" /><div className="loading-pulse" /></div>
+              <TableSkeleton columns={6} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : tenants.length === 0 ? (
               <div className="table-empty"><Users size={40} /><p>No tenants found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (
@@ -336,6 +375,8 @@ export default function TenantListPage() {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

@@ -1,4 +1,6 @@
 import { TableSkeleton, TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { useState, useEffect, useMemo } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query/react';
 import {
@@ -26,7 +28,6 @@ import {
   ChevronLeft,
   ChevronRight,
   BookOpen,
-  Filter,
 } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -118,7 +119,7 @@ export default function PaymentMethodSetupPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const hasFilterSelections = Boolean(statusFilter);
+  const activeFilterCount = [statusFilter].filter(Boolean).length;
 
   const handleResetFilters = () => {
     setSearch('');
@@ -257,7 +258,7 @@ export default function PaymentMethodSetupPage() {
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Payment Method Setup</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${filteredPaymentMethods.length} total payment methods`}
+              {`${filteredPaymentMethods.length} total`}
             </p>
           </div>
           <PermissionGuard permission="finance-payment-methods.create">
@@ -277,33 +278,16 @@ export default function PaymentMethodSetupPage() {
       {/* Search & Filter Toolbar */}
       <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
         <div className="billing-filters-left">
-          <div className="search-wrap">
-            <Search size={15} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Search code, name, GL account…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => setSearch('')}
-                title="Clear search"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+          />
 
-          <button
-            type="button"
-            className={`btn btn-secondary billing-filter-toggle-btn${showFilters || hasFilterSelections ? ' active' : ''}`}
+          <FilterButton
+            active={showFilters}
+            count={activeFilterCount}
             onClick={() => setShowFilters(!showFilters)}
-          >
-            <Filter size={14} /> Filters{hasFilterSelections ? ' •' : ''}
-          </button>
+          />
         </div>
       </div>
 

@@ -102,7 +102,7 @@ export default function CamCostPage() {
           <div className="page-icon-lg"><Receipt size={22} /></div>
           <div>
             <h1>CAM Costs</h1>
-            <p>{meta?.total ?? costs.length} total entries</p>
+            <p>{meta?.total ?? costs.length} total</p>
           </div>
         </div>
         <div className="header-actions">

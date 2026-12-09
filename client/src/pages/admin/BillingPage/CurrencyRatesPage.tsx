@@ -1,4 +1,5 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { useState, useEffect, useMemo } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
@@ -9,7 +10,7 @@ import {
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 
-import { Plus, Coins, X, Trash2, Search, ChevronLeft, ChevronRight, List, History } from 'lucide-react';
+import { Plus, Coins, X, Trash2, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -211,7 +212,7 @@ export default function CurrencyRatesPage() {
     setViewMode('form');
   };
   const backToList = () => { setViewMode('list'); setEditing(null); setHasAttemptedSubmit(false); setForm(emptyForm); };
-  const openHistory = () => { setViewMode('history'); };
+  const openHistory = () => { setViewMode('history'); setEditing(null); setHasAttemptedSubmit(false); setForm(emptyForm); };
 
   // Switching the sidebar's Active Property changes which property's rates this page shows —
   // an open create/edit form would otherwise keep referencing the property it was opened for.
@@ -302,78 +303,61 @@ export default function CurrencyRatesPage() {
           </div>
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>
-              {viewMode === 'history' ? 'Currency Update History' : 'Currency Setup'}
+              Currency Setup
             </h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
               {viewMode === 'history'
-                ? (isFetchingHistory && historyList.length === 0 ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredHistory.length} total update records`)
-                : (isFetching && rates.length === 0 ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredRates.length} total currencies`)}
+                ? (isFetchingHistory && historyList.length === 0 ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredHistory.length} total`)
+                : (isFetching && rates.length === 0 ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredRates.length} total`)}
             </p>
           </div>
-          {viewMode === 'list' ? (
+          {viewMode === 'form' ? (
             <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={openHistory}
-                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <History size={14} /> History
+              <button type="button" className="btn btn-secondary" onClick={backToList}>
+                Cancel
               </button>
-              <PermissionGuard permission="currency-rate.create">
-                <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
-              </PermissionGuard>
-            </div>
-          ) : viewMode === 'history' ? (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-secondary" onClick={backToList} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <List size={14} /> List
+              <button type="submit" form="currency-rate-form" className="btn btn-primary" disabled={creating || updating}>
+                {creating || updating ? 'Saving…' : 'Save'}
               </button>
-              <PermissionGuard permission="currency-rate.create">
-                <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
-              </PermissionGuard>
             </div>
           ) : (
             <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-secondary" onClick={backToList} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <List size={14} /> List
-              </button>
-              <button type="button" className="btn btn-secondary" onClick={openHistory} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <History size={14} /> History
-              </button>
               <PermissionGuard permission="currency-rate.create">
-                <button type="button" className="btn btn-secondary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
+                <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Plus size={14} /> New
+                </button>
               </PermissionGuard>
-              <button type="submit" form="currency-rate-form" className="btn btn-primary" disabled={creating || updating} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{creating || updating ? 'Saving…' : 'Save'}</button>
             </div>
           )}
         </div>
+      </div>
+
+      {/* Tabs (User Management Style) */}
+      <div className="tabs">
+        <button
+          type="button"
+          className={`tab ${viewMode !== 'history' ? 'active' : ''}`}
+          onClick={backToList}
+        >
+          Currencies
+        </button>
+        <button
+          type="button"
+          className={`tab ${viewMode === 'history' ? 'active' : ''}`}
+          onClick={openHistory}
+        >
+          History
+        </button>
       </div>
 
       {viewMode === 'list' ? (
         <>
           {/* Search */}
           <div className="meter-search-bar">
-            <div className="meter-search-wrap">
-              <Search size={15} className="meter-search-icon" />
-              <input
-                type="text"
-                className="meter-search-input"
-                placeholder="Search currency, base currency, remarks…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className="meter-search-clear"
-                  onClick={() => setSearchQuery('')}
-                  title="Clear search"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchInput
+              value={searchQuery}
+              onChange={setSearchQuery}
+            />
           </div>
 
           {/* Currency Rates Table */}
@@ -495,26 +479,10 @@ export default function CurrencyRatesPage() {
         <>
           {/* History Search & Filter Bar */}
           <div className="meter-search-bar" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div className="meter-search-wrap" style={{ flex: 1, minWidth: 240 }}>
-              <Search size={15} className="meter-search-icon" />
-              <input
-                type="text"
-                className="meter-search-input"
-                placeholder="Search currency, rate, changed by…"
-                value={historySearch}
-                onChange={(e) => setHistorySearch(e.target.value)}
-              />
-              {historySearch && (
-                <button
-                  type="button"
-                  className="meter-search-clear"
-                  onClick={() => setHistorySearch('')}
-                  title="Clear search"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchInput
+              value={historySearch}
+              onChange={setHistorySearch}
+            />
             <select
               className="filter-select"
               value={historyCurrencyFilter}

@@ -95,7 +95,7 @@ export default function FundsPage() {
           <div className="page-icon-lg"><Wallet size={22} /></div>
           <div>
             <h1>Funds Management</h1>
-            <p>{funds.length} total funds</p>
+            <p>{funds.length} total</p>
           </div>
         </div>
         <div className="condo-header-actions">

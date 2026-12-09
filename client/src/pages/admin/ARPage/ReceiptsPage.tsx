@@ -9,7 +9,6 @@ import { skipToken } from '@reduxjs/toolkit/query/react';
 import {
   Plus,
   Banknote,
-  Search,
   ChevronLeft,
   ChevronRight,
   DollarSign,
@@ -23,6 +22,7 @@ import CreateReceiptModal from './CreateReceiptModal';
 import ReceiptDetailDrawer from './ReceiptDetailDrawer';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SearchInput } from '../../../components/common/SearchInput';
 import './ARPage.css';
 
 import { formatCurrency as formatCurrencyHelper } from '../../../utils/formatCurrency';
@@ -147,7 +147,7 @@ export default function ReceiptsPage() {
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Receipts</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {meta ? `${search ? filtered.length : meta.total} total receipts` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
+              {meta ? `${search ? filtered.length : meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
@@ -220,10 +220,10 @@ export default function ReceiptsPage() {
 
       {/* Filters */}
       <div className="ar-filters">
-        <div className="search-wrap">
-          <Search size={15} className="search-icon" />
-          <input type="text" placeholder="Search receipts…" value={search} onChange={e => setSearch(e.target.value)} />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
         <select className="filter-select" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
           <option value="">All Statuses</option>
           {STATUS_OPTIONS.filter(Boolean).map(s => (

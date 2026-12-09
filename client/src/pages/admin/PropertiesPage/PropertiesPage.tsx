@@ -15,7 +15,6 @@ import {
   LayoutGrid,
   List,
   Search,
-  Filter,
   X,
   MapPin,
   Building2,
@@ -33,6 +32,8 @@ import {
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { ISO_CURRENCY_LIST } from '../../../constants/currencies';
 import { isValidCurrencyOverridePasscode } from '../../../utils/passcode';
@@ -654,27 +655,16 @@ export default function PropertiesPage() {
   return (
     <div className="properties-page">
       <div className="properties-header">
-        <div className="header-left" style={{ gap: 14 }}>
-          <div
-            className="page-icon-lg"
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 12,
-              background: 'rgba(16, 185, 129, 0.15)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--accent)',
-              flexShrink: 0,
-            }}
-          >
+        <div className="page-title-row">
+          <div className="page-icon-lg">
             <Building2 size={22} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Properties</h1>
-            <p className="subtitle" style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {isLoading ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${meta?.total ?? 0} total properties`}
+            <h1>Properties</h1>
+            <p>
+              {isLoading
+                ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />
+                : `${meta?.total ?? 0} total`}
             </p>
           </div>
         </div>
@@ -691,18 +681,15 @@ export default function PropertiesPage() {
 
       <div className="properties-toolbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div className="search-box" style={{ flex: 1 }}>
-            <Search size={15} />
-            <input
-              type="text" placeholder="Search properties..."
-              value={listFilters.search}
-              onChange={(e) => { dispatch(setListFilter({ search: e.target.value })); setPage(1); }}
-            />
-            {listFilters.search && <button onClick={() => dispatch(setListFilter({ search: '' }))}><X size={14} /></button>}
-          </div>
-          <button className="btn-secondary" onClick={() => setShowFilters(!showFilters)}>
-            <Filter size={15} /> Filters{(listFilters.status || listFilters.propertyType) ? ' •' : ''}
-          </button>
+          <SearchInput
+            value={listFilters.search}
+            onChange={(val) => { dispatch(setListFilter({ search: val })); setPage(1); }}
+          />
+          <FilterButton
+            active={showFilters}
+            count={[listFilters.status, listFilters.propertyType].filter(Boolean).length}
+            onClick={() => setShowFilters(!showFilters)}
+          />
         </div>
         {showFilters && (
           <div className="filter-bar">

@@ -1,13 +1,15 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   useGetAllocationsQuery, useCreateAllocationMutation, useCancelAllocationMutation,
   useUpdateAllocationMutation, useGetVehiclesQuery,
   useGetSlotsQuery, useGetParkingTypesQuery, useGetZonesQuery, type ParkingAllocation, type ParkingUnitType,
 } from '../../../store/api/parkingApi';
-import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useConfirm } from '../../../components/DialogProvider';
 import { TenantBrowser } from '../../../components/common/TenantBrowser';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { Plus, Link2, Trash2, Car, Edit3, X, Calendar, DollarSign, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -37,6 +39,9 @@ function formatAllocationTenantName(tenant: ParkingAllocation['tenant']): string
 export default function AllocationManager() {
   const confirmDialog = useConfirm();
   const selectedProperty = useSelectedPropertyFilter();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [showCreate, setShowCreate] = useState(false);
@@ -48,8 +53,27 @@ export default function AllocationManager() {
   useEffect(() => { setPage(1); }, [selectedProperty]);
   const [cancelAllocation] = useCancelAllocationMutation();
 
-  const allocations = data?.data || [];
+  const rawAllocations = data?.data || [];
   const meta = data?.meta;
+
+  const allocations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rawAllocations.filter((a) => {
+      if (statusFilter && a.status !== statusFilter) return false;
+      if (!q) return true;
+      const tenantName = formatAllocationTenantName(a.tenant).toLowerCase();
+      return (
+        a.slot.slotNumber.toLowerCase().includes(q) ||
+        (a.slot.zone?.name || '').toLowerCase().includes(q) ||
+        tenantName.includes(q) ||
+        (a.unit?.unitNumber || '').toLowerCase().includes(q) ||
+        (a.vehicle?.plateNumber || '').toLowerCase().includes(q)
+      );
+    });
+  }, [rawAllocations, search, statusFilter]);
+
+  const activeFilterCount = statusFilter ? 1 : 0;
+  const hasFilters = !!search.trim() || activeFilterCount > 0;
 
   const handleCancel = async (id: string, slotNumber: string) => {
     if (!(await confirmDialog(`Cancel allocation for slot ${slotNumber}?`, { danger: true, confirmText: 'Cancel Allocation', cancelText: 'Keep' }))) return;
@@ -71,7 +95,7 @@ export default function AllocationManager() {
           <div>
             <h1>Parking Allocations</h1>
             <p>
-              {meta ? `${meta.total} total allocations` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
+              {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
@@ -84,6 +108,38 @@ export default function AllocationManager() {
         </PermissionGuard>
       </div>
 
+      <div className="pk-toolbar">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
+        <FilterButton
+          active={showFilters}
+          count={activeFilterCount}
+          onClick={() => setShowFilters((v) => !v)}
+          title="Filters"
+        />
+      </div>
+
+      {showFilters && (
+        <div className="pk-filter-bar">
+          <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="expired">Expired</option>
+          </select>
+          <button
+            type="button"
+            className="btn-ghost pk-reset-btn"
+            onClick={() => setStatusFilter('')}
+            disabled={activeFilterCount === 0}
+          >
+            <X size={14} /> Reset
+          </button>
+        </div>
+      )}
+
       <div className="alloc-table-wrap">
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="alloc-table-inner">
@@ -92,9 +148,9 @@ export default function AllocationManager() {
               <span>Rate/mo</span><span>Status</span><span></span>
             </div>
             {isLoading ? (
-              <div className="table-loading"><div className="lp" /><div className="lp" /><div className="lp" /></div>
+              <TableSkeleton columns={6} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : allocations.length === 0 ? (
-              <div className="table-empty"><Car size={40} /><p>No allocations found</p></div>
+              <div className="table-empty"><Car size={40} /><p>No allocations found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (
               allocations.map((a: ParkingAllocation) => {
                 const tenantName = formatAllocationTenantName(a.tenant);
@@ -345,24 +401,7 @@ function EditAllocationModal({ allocation, onClose }: { allocation: ParkingAlloc
 
 function CreateAllocationModal({ activeProperty, onClose }: { activeProperty: string; onClose: () => void }) {
   const [createAllocation, { isLoading }] = useCreateAllocationMutation();
-  const { data: scopeData } = useGetMyPropertyScopeQuery();
-  const scopeProperties = scopeData?.data || [];
-  const propertyLocked = !!activeProperty;
-  const lockedPropertyName = scopeProperties.find((p) => p.id === activeProperty)?.name;
-
-  const [selectedPropertyId, setSelectedPropertyId] = useState(activeProperty || '');
-  const prevPropertyLockedRef = useRef(propertyLocked);
-  useEffect(() => {
-    if (propertyLocked) {
-      if (selectedPropertyId !== activeProperty) setSelectedPropertyId(activeProperty);
-    } else if (prevPropertyLockedRef.current) {
-      setSelectedPropertyId('');
-    }
-    prevPropertyLockedRef.current = propertyLocked;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeProperty, propertyLocked]);
-
-  const propertyId = propertyLocked ? activeProperty : selectedPropertyId;
+  const propertyId = activeProperty;
 
   const [parkingType, setParkingType] = useState('');
   const [zoneId, setZoneId] = useState('');
@@ -429,29 +468,6 @@ function CreateAllocationModal({ activeProperty, onClose }: { activeProperty: st
           >
             <X size={18} />
           </button>
-        </div>
-        <div className="form-group">
-          <label>Property *</label>
-          <select
-            className={`form-input ${hasAttemptedSubmit && !propertyId ? 'input-error' : ''}`}
-            value={propertyId}
-            disabled={propertyLocked}
-            onChange={e => setSelectedPropertyId(e.target.value)}
-          >
-            {propertyLocked ? (
-              <option value={activeProperty}>{lockedPropertyName || 'Selected Property'}</option>
-            ) : (
-              <>
-                <option value="">Select property...</option>
-                {scopeProperties.map(p => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </>
-            )}
-          </select>
-          {hasAttemptedSubmit && !propertyId && (
-            <span className="field-error-text">Property is required</span>
-          )}
         </div>
         <div className="form-row">
           <div className="form-group">

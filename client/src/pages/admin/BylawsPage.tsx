@@ -117,7 +117,7 @@ export default function BylawsPage() {
           <div className="page-icon-lg"><Gavel size={22} /></div>
           <div>
             <h1>By-Laws & Violations</h1>
-            <p>{bylaws.length} total by-laws · {violations.length} total violations</p>
+            <p>{bylaws.length} total</p>
           </div>
         </div>
       </div>

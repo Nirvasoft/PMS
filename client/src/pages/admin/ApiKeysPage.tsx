@@ -80,7 +80,7 @@ export default function ApiKeysPage() {
           </div>
           <div>
             <h1>API Keys</h1>
-            <p>{apiKeys.length} total API keys · Manage developer API keys for programmatic access</p>
+            <p>{apiKeys.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="developer-api-keys.write">

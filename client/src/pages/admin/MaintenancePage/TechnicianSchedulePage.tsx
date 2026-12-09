@@ -94,7 +94,7 @@ export default function TechnicianSchedulePage() {
           </div>
           <div>
             <h1>Technician Schedule</h1>
-            <p>{techs.length} total technicians</p>
+            <p>{techs.length} total</p>
           </div>
         </div>
         <div className="header-actions">

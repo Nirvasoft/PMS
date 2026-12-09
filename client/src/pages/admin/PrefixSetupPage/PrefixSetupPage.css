@@ -19,41 +19,24 @@
   white-space: nowrap;
 }
 
-/* ── Quick Module Filter Pills in Toolbar ─────────────────────────── */
-
-.prefix-module-pills {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+.prefix-setup-page .tabs {
+  margin-bottom: 18px;
 }
 
-.prefix-mod-pill {
-  padding: 5px 12px;
-  border-radius: 8px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  border: 1px solid var(--border-color, rgba(148, 163, 184, 0.22));
-  background: var(--bg-secondary, rgba(255, 255, 255, 0.03));
-  color: var(--text-secondary, #94a3b8);
-  cursor: pointer;
-  transition: all 0.15s ease;
+.prefix-setup-page .tab {
+  padding: 10px 14px;
   white-space: nowrap;
 }
 
-.prefix-mod-pill:hover:not(.active) {
-  border-color: rgba(16, 185, 129, 0.45);
-  color: var(--accent, #10b981);
-  background: rgba(16, 185, 129, 0.06);
-}
-
-.prefix-mod-pill.active {
-  background: rgba(16, 185, 129, 0.15);
-  border-color: var(--accent, #10b981);
-  color: var(--accent, #10b981);
-}
-
 /* ── Table Cell Enhancements ──────────────────────────────────────── */
+
+/* Prefix Setup displays all rows in a single list — remove inner max-height clamp */
+.prefix-setup-page .billing-table-scroll,
+.prefix-setup-page .billing-table-scroll.has-overflow {
+  max-height: none;
+  min-height: auto;
+  overflow-y: visible;
+}
 
 .prefix-billing-table td {
   vertical-align: middle;

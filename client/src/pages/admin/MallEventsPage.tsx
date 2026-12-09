@@ -131,7 +131,7 @@ export default function MallEventsPage() {
           </div>
           <div>
             <h1>Events & Promotions</h1>
-            <p>{eventsData?.total ?? events.length} total events</p>
+            <p>{eventsData?.total ?? events.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="mall-events.write">

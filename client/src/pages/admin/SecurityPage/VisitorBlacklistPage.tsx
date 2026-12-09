@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState } from 'react';
 import {
@@ -12,7 +13,6 @@ import {
   Trash2,
   ToggleLeft,
   ToggleRight,
-  Search,
   Loader2,
   User,
   Phone,
@@ -105,7 +105,7 @@ export default function VisitorBlacklistPage() {
           <div className="page-icon-lg"><ShieldBan size={22} /></div>
           <div>
             <h1>Visitor Blacklist</h1>
-            <p>{meta?.total ?? items.length} total entries</p>
+            <p>{meta?.total ?? items.length} total</p>
           </div>
         </div>
         <div className="header-actions">
@@ -117,17 +117,11 @@ export default function VisitorBlacklistPage() {
 
       <div className="maint-toolbar">
         <div className="filter-group" style={{ flex: 1 }}>
-          <div style={{ position: 'relative', flex: 1, maxWidth: 300 }}>
-            <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', opacity: 0.5 }} />
-            <input
-              className="filter-select"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search name, IC, or mobile..."
-              style={{ paddingLeft: 32, width: '100%' }}
-              id="blacklist-search"
-            />
-          </div>
+          <SearchInput
+            id="blacklist-search"
+            value={search}
+            onChange={(val) => { setSearch(val); setPage(1); }}
+          />
           <select
             value={activeFilter}
             onChange={(e) => { setActiveFilter(e.target.value); setPage(1); }}

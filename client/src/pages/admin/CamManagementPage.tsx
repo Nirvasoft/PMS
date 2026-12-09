@@ -76,7 +76,7 @@ export default function CamManagementPage() {
           </div>
           <div>
             <h1>CAM Management</h1>
-            <p>{pools.length} total pools</p>
+            <p>{pools.length} total</p>
           </div>
         </div>
         <div className="mall-header-actions">

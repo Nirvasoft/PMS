@@ -6,7 +6,6 @@ import {
   useImportMeterRecordsMutation,
   type MeterRecordPreviewRow,
 } from '../../../store/api/meterRecordsApi';
-import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useAppSelector } from '../../../store';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -16,8 +15,6 @@ import './BillingPage.css';
 
 export default function MeterRecordsPage() {
   const propertyId = useSelectedPropertyId();
-  const { data: scopeData } = useGetMyPropertyScopeQuery();
-  const activeProperty = (scopeData?.data || []).find((p) => p.id === propertyId);
 
   const [previewRecords, { isLoading: previewing }] = usePreviewMeterRecordsMutation();
   const [importRecords, { isLoading: importing }] = useImportMeterRecordsMutation();
@@ -132,11 +129,6 @@ export default function MeterRecordsPage() {
           </div>
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Meter Records</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {activeProperty?.name
-                ? `${activeProperty.name} · Export billing sheet and import monthly meter readings`
-                : 'Export billing sheet and import monthly meter readings'}
-            </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <input ref={fileInputRef} type="file" accept=".xlsx" onChange={handleFileChange} style={{ display: 'none' }} />

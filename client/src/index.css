@@ -169,7 +169,6 @@ body,
 .auth-card,
 .modal-card,
 .stat-card,
-.role-card-full,
 .org-card,
 .property-card,
 .wf-instance-card,
@@ -1246,7 +1245,7 @@ div:focus-within > .currency-addon {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 12px 24px;
+  padding: 12px 24px 48px;
 }
 
 .auth-version {
@@ -1264,7 +1263,7 @@ div:focus-within > .currency-addon {
 }
 
 .auth-card.auth-card--login {
-  max-width: 440px;
+  max-width: 400px;
   padding: 24px 34px 22px;
   border-radius: 18px;
   border-color: rgba(143, 181, 162, 0.28);
@@ -3666,7 +3665,7 @@ input.input-full:focus {
   position: relative;
   flex: 1;
   min-width: 200px;
-  max-width: 380px;
+  max-width: 300px;
 }
 
 .users-search-icon {
@@ -3706,6 +3705,175 @@ input.input-full:focus {
 
 .users-search-input::placeholder {
   color: var(--text-muted);
+}
+
+/* ─── Standard List Search Input (User Management Design) ─── */
+.pms-search-wrap {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-width: 200px;
+  max-width: 300px;
+  box-sizing: border-box;
+}
+
+.pms-search-wrap .pms-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.pms-search-wrap input.pms-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 14px 0 38px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  line-height: normal;
+  transition: all var(--transition-fast);
+  outline: none;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.pms-search-wrap input.pms-search-input.has-clear {
+  padding-right: 34px;
+}
+
+.pms-search-wrap input.pms-search-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.pms-search-wrap input.pms-search-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.pms-search-wrap .pms-search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.pms-search-wrap .pms-search-clear:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="light"] .pms-search-wrap input.pms-search-input {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text-primary) !important;
+  font-weight: 500;
+}
+
+[data-theme="light"] .pms-search-wrap input.pms-search-input:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-subtle) !important;
+}
+
+[data-theme="light"] .pms-search-wrap input.pms-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+[data-theme="light"] .pms-search-wrap .pms-search-clear:hover {
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.07);
+}
+
+@media (max-width: 768px) {
+  .pms-search-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* ─── Standard Filter Toggle Button with Active Count Badge ─── */
+button.pms-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: all var(--transition-fast);
+}
+
+button.pms-filter-btn:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover, rgba(255, 255, 255, 0.06));
+}
+
+button.pms-filter-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(16, 185, 129, 0.1);
+}
+
+button.pms-filter-btn .pms-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent, #10b981);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+[data-theme="light"] button.pms-filter-btn {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+[data-theme="light"] button.pms-filter-btn:hover {
+  border-color: var(--accent);
+  background: #f8fafc;
+}
+
+[data-theme="light"] button.pms-filter-btn.active {
+  border-color: var(--accent);
+  color: #047857;
+  background: rgba(5, 150, 105, 0.08);
 }
 
 /* ─── Filter Bar ────────────────────────────── */
@@ -3751,11 +3919,6 @@ input.input-full:focus {
 }
 
 /* ─── Filter Pills ──────────────────────────── */
-.users-filter-pills {
-  display: flex;
-  gap: 4px;
-}
-
 .filter-pill {
   display: inline-flex;
   align-items: center;
@@ -4091,12 +4254,6 @@ input.input-full:focus {
 [data-theme="light"] #users-table .user-cell-name,
 [data-theme="light"] .user-name-link {
   color: rgba(5, 150, 105, 0.85) !important;
-}
-
-.role-card-header .user-name-link {
-  font-size: 0.95rem;
-  font-weight: 400 !important;
-  flex: 1;
 }
 
 #users-table .user-cell-name:hover,
@@ -4486,50 +4643,6 @@ select.input-full:focus {
 .view-toggle button.active:hover {
   background: var(--accent-solid, var(--accent)) !important;
   color: #ffffff !important;
-}
-
-.roles-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-}
-
-.role-card-full {
-  padding: 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.role-card-full:hover {
-  border-color: var(--accent);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-2px);
-}
-
-.role-card-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.role-card-header h3 {
-  font-size: 1rem;
-  font-weight: 600;
-  flex: 1;
-}
-
-.role-card-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-subtle);
 }
 
 /* ─── Permission Matrix ─────────────────────── */
@@ -7842,20 +7955,6 @@ select.input-full:focus {
 }
 [data-theme="light"] .modal-actions {
   border-top-color: rgba(0,0,0,0.08);
-}
-
-/* ── Roles page cards ── */
-[data-theme="light"] .role-card-full {
-  background: var(--surface);
-  border-color: var(--border);
-  box-shadow: 0 1px 4px rgba(0,0,0,0.05);
-}
-[data-theme="light"] .role-card-full:hover {
-  border-color: var(--accent);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.1);
-}
-[data-theme="light"] .role-card-footer {
-  border-top-color: rgba(0,0,0,0.06);
 }
 
 /* ── Permission matrix ── */
@@ -14662,7 +14761,6 @@ textarea.input-error,
 @media (max-width: 900px) {
   .users-toolbar { flex-wrap: wrap; gap: 10px; }
   .users-toolbar .users-search-wrap { flex: 1 1 100%; max-width: none; }
-  .users-filter-pills { flex-wrap: wrap; }
 }
 @media (max-width: 720px) {
   #users-table, #users-table thead, #users-table tbody, #users-table tr, #users-table td { display: block; width: 100%; box-sizing: border-box; }
@@ -15021,6 +15119,14 @@ textarea.input-error,
   height: 48px;
   box-sizing: border-box;
 }
+.billing-table th.text-right,
+.billing-table td.text-right {
+  text-align: right;
+}
+.billing-table th.text-center,
+.billing-table td.text-center {
+  text-align: center;
+}
 .billing-table tbody tr {
   height: 48px;
   transition: background 0.12s;
@@ -15350,10 +15456,10 @@ textarea.input-error,
   .lease-list-page,
   .tenant-list-page,
   .general-import-page,
-  .lc-page,
-  .lt-page,
-  .kyc-req-page,
-  .merge-page,
+  .lc-page:not(.lc-page-embedded),
+  .lt-page:not(.lt-page-embedded),
+  .kyc-req-page:not(.kyc-req-embedded),
+  .merge-page:not(.merge-page-embedded),
   .create-lead-page,
   .create-lease-page,
   .create-property-page,

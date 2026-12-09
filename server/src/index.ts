@@ -36,7 +36,7 @@ import { dashboardService } from './modules/dashboard/dashboard.service';
 import { leadsRouter, campaignsRouter, calendarRouter } from './modules/crm/crm.routes';
 import {
   parkingTypesRouter, parkingZonesRouter, parkingSlotsRouter, parkingAllocationsRouter,
-  tenantVehiclesRouter, visitorPassesRouter, parkingRfidRouter,
+  parkingVehiclesRouter, tenantVehiclesRouter, visitorPassesRouter, parkingRfidRouter,
   parkingZonesAllRouter, parkingSlotsAllRouter,
 } from './modules/parking/parking.routes';
 import { requireFeature } from './common/featureFlags';
@@ -294,6 +294,7 @@ async function bootstrap() {
   app.use('/api/v1/parking/zones', requireFeature('parkingEnabled'), parkingZonesAllRouter);
   app.use('/api/v1/parking/slots', requireFeature('parkingEnabled'), parkingSlotsAllRouter);
   app.use('/api/v1/parking/allocations', requireFeature('parkingEnabled'), parkingAllocationsRouter);
+  app.use('/api/v1/parking/vehicles', requireFeature('parkingEnabled'), parkingVehiclesRouter);
   app.use('/api/v1/tenants/:tenantId/vehicles', requireFeature('parkingEnabled'), tenantVehiclesRouter);
   app.use('/api/v1/parking/visitor-passes', requireFeature('parkingEnabled'), visitorPassesRouter);
   app.use('/api/v1/properties/:propertyId/parking/rfid/events', requireFeature('parkingEnabled'), parkingRfidRouter);

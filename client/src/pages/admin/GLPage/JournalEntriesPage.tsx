@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { useState, useEffect } from 'react';
-import { Plus, BookOpen, ChevronLeft, ChevronRight, Eye, Search, X } from 'lucide-react';
+import { Plus, BookOpen, ChevronLeft, ChevronRight, Eye, X } from 'lucide-react';
 import {
   useGetJournalEntriesQuery, useCreateJournalEntryMutation,
   usePostJournalEntryMutation, useReverseJournalEntryMutation,
@@ -112,7 +113,7 @@ export default function JournalEntriesPage() {
           </div>
           <div>
             <h1>Journal Entries</h1>
-            <p>{meta.total} total entries</p>
+            <p>{meta.total} total</p>
           </div>
         </div>
         <PermissionGuard permission="finance-journal.write">
@@ -124,47 +125,10 @@ export default function JournalEntriesPage() {
       </div>
 
       <div className="gl-toolbar">
-        <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 360 }}>
-          <Search
-            size={15}
-            style={{
-              position: 'absolute',
-              left: 11,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: 'var(--text-muted)',
-              pointerEvents: 'none',
-            }}
-          />
-          <input
-            type="text"
-            placeholder="Search JE #, description, department, cost center…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: '100%', paddingLeft: 34, paddingRight: search ? 30 : 12, boxSizing: 'border-box' }}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              style={{
-                position: 'absolute',
-                right: 8,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'none',
-                border: 'none',
-                color: 'var(--text-muted)',
-                cursor: 'pointer',
-                padding: 2,
-                display: 'flex',
-              }}
-              title="Clear search"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
         <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }}>
           <option value="">All Status</option>
           <option value="draft">Draft</option>

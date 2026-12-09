@@ -14,7 +14,15 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import './MergeTenantPage.css';
 
-export default function MergeTenantPage() {
+interface MergeTenantPageProps {
+  embedded?: boolean;
+  onCancel?: () => void;
+}
+
+export default function MergeTenantPage({
+  embedded = false,
+  onCancel,
+}: MergeTenantPageProps = {}) {
   const navigate = useNavigate();
   const propertyId = useSelectedPropertyFilter();
   const [primaryId, setPrimaryId] = useState('');
@@ -50,22 +58,28 @@ export default function MergeTenantPage() {
   const canPreview = Boolean(primaryId && duplicateId && primaryId !== duplicateId);
 
   return (
-    <div className="merge-page">
-      <div className="merge-header">
-        <button
-          type="button"
-          className="back-btn"
-          onClick={() => navigate('/admin/tenants')}
-        >
-          <ArrowLeft size={16} /> Tenants
-        </button>
-        <div className="merge-title-row">
-          <h1>Merge Tenants</h1>
-          <p className="merge-subtitle">
-            Select a primary tenant (kept) and a duplicate tenant (merged into primary, then soft-deleted).
-          </p>
+    <div className={`merge-page${embedded ? ' merge-page-embedded' : ''}`}>
+      {embedded ? (
+        <p className="merge-subtitle">
+          Select a primary tenant (kept) and a duplicate tenant (merged into primary, then soft-deleted).
+        </p>
+      ) : (
+        <div className="merge-header">
+          <button
+            type="button"
+            className="back-btn"
+            onClick={() => navigate('/admin/tenants')}
+          >
+            <ArrowLeft size={16} /> Tenants
+          </button>
+          <div className="merge-title-row">
+            <h1>Merge Tenants</h1>
+            <p className="merge-subtitle">
+              Select a primary tenant (kept) and a duplicate tenant (merged into primary, then soft-deleted).
+            </p>
+          </div>
         </div>
-      </div>
+      )}
 
       {step === 'select' && (
         <div className="merge-select">
@@ -112,7 +126,7 @@ export default function MergeTenantPage() {
 
       {step === 'select' && (
         <div className="merge-footer">
-          <button className="btn-ghost" onClick={() => navigate('/admin/tenants')}>Cancel</button>
+          <button className="btn-ghost" onClick={() => (onCancel ? onCancel() : navigate('/admin/tenants'))}>Cancel</button>
           <button
             className="btn-primary"
             disabled={!canPreview}

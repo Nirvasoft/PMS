@@ -43,7 +43,7 @@ export default function BalanceSheetPage() {
           </div>
           <div>
             <h1>Balance Sheet</h1>
-            <p>{(bs?.assets.length ?? 0) + (bs?.liabilities.length ?? 0) + (bs?.equity.length ?? 0)} total accounts</p>
+            <p>{(bs?.assets.length ?? 0) + (bs?.liabilities.length ?? 0) + (bs?.equity.length ?? 0)} total</p>
           </div>
         </div>
       </div>

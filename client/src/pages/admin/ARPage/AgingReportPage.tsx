@@ -4,7 +4,8 @@ import { useGetAgingReportQuery } from '../../../store/api/arApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useSelectedPropertyId, useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useAppSelector } from '../../../store';
-import { Clock, Search, Download, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Clock, Download, ChevronLeft, ChevronRight } from 'lucide-react';
+import { SearchInput } from '../../../components/common/SearchInput';
 import toast from 'react-hot-toast';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { formatCurrency as formatCurrencyHelper } from '../../../utils/formatCurrency';
@@ -122,7 +123,7 @@ export default function AgingReportPage() {
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>AR Aging Report</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${filtered.length} total tenants · ${displayCurrency}`}
+              {`${filtered.length} total`}
             </p>
           </div>
         </div>
@@ -191,28 +192,10 @@ export default function AgingReportPage() {
 
       {/* Search & Currency Filter */}
       <div className="ar-filters">
-        <div className="search-wrap">
-          <Search size={15} className="search-icon" />
-          <input
-            type="text"
-            placeholder="Search tenants…"
-            value={search}
-            onChange={e => { setSearch(e.target.value); setPage(1); }}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => { setSearch(''); setPage(1); }}
-              title="Clear search"
-              style={{
-                position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: 2, display: 'flex',
-              }}
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
+        <SearchInput
+          value={search}
+          onChange={(val) => { setSearch(val); setPage(1); }}
+        />
         <select
           className="filter-select"
           value={currencyFilter}

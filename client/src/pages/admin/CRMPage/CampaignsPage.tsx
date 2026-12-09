@@ -20,25 +20,58 @@ import {
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import './CRMPage.css';
+
+const CAMPAIGN_STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'completed', label: 'Completed' },
+];
+
+const CAMPAIGN_CHANNEL_OPTIONS = [
+  { value: 'email', label: 'Email' },
+  { value: 'facebook', label: 'Facebook' },
+  { value: 'google_ads', label: 'Google Ads' },
+  { value: 'portal', label: 'Portal' },
+  { value: 'instagram', label: 'Instagram' },
+  { value: 'sms', label: 'SMS' },
+  { value: 'other', label: 'Other' },
+];
 
 export default function CampaignsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editingCampaign, setEditingCampaign] = useState<CampaignItem | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [channelFilter, setChannelFilter] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const debouncedSearch = useDebouncedValue(search, 300);
   const activePropertyFilter = useSelectedPropertyFilter();
 
-  // Reset pagination whenever the sidebar's Active Property changes.
-  useEffect(() => { setPage(1); }, [activePropertyFilter]);
+  // Reset pagination whenever filters or the sidebar's Active Property change.
+  useEffect(() => {
+    setPage(1);
+  }, [activePropertyFilter, debouncedSearch, statusFilter, channelFilter]);
 
   const { data, isLoading } = useGetCampaignsQuery({
     propertyId: activePropertyFilter || undefined,
+    search: debouncedSearch || undefined,
+    status: statusFilter || undefined,
+    channel: channelFilter || undefined,
     page, limit: pageSize,
   });
 
   const campaigns = data?.data || [];
   const meta = data?.meta;
+  const activeFilterCount = [statusFilter, channelFilter].filter(Boolean).length;
+  const hasActiveFilters = activeFilterCount > 0;
+  const hasFilters = !!search.trim() || hasActiveFilters;
 
   return (
     <div className="campaigns-page">
@@ -63,7 +96,7 @@ export default function CampaignsPage() {
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Marketing Campaigns</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {meta ? `${meta.total} total campaigns` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
+              {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
@@ -71,6 +104,45 @@ export default function CampaignsPage() {
           <button className="btn-primary" onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
         </PermissionGuard>
       </div>
+
+      {/* Search & Filters */}
+      <div className="pipeline-toolbar">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
+        <FilterButton
+          active={showFilters}
+          count={activeFilterCount}
+          onClick={() => setShowFilters((v) => !v)}
+          title="Filters"
+        />
+      </div>
+
+      {showFilters && (
+        <div className="pipeline-filter-bar">
+          <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All Statuses</option>
+            {CAMPAIGN_STATUS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+          <select className="filter-select" value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)}>
+            <option value="">All Channels</option>
+            {CAMPAIGN_CHANNEL_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="pipeline-filter-btn"
+            onClick={() => { setStatusFilter(''); setChannelFilter(''); }}
+            disabled={!hasActiveFilters}
+          >
+            <X size={14} /> Reset
+          </button>
+        </div>
+      )}
 
       {/* Table */}
       <div className="campaign-table-wrap">
@@ -81,9 +153,9 @@ export default function CampaignsPage() {
               <span>Dates</span><span>Leads</span><span>Conversions</span><span>ROI</span><span></span>
             </div>
             {isLoading ? (
-              <div className="table-loading"><div className="lp" /><div className="lp" /><div className="lp" /></div>
+              <TableSkeleton columns={8} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : campaigns.length === 0 ? (
-              <div className="table-empty"><Megaphone size={40} /><p>No campaigns found</p></div>
+              <div className="table-empty"><Megaphone size={40} /><p>No campaigns found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (
               campaigns.map((c: CampaignItem) => (
                 <CampaignRow key={c.id} campaign={c} onEdit={() => setEditingCampaign(c)} />

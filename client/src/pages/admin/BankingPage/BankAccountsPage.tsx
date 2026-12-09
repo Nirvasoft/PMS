@@ -51,7 +51,7 @@ export default function BankAccountsPage() {
           </div>
           <div>
             <h1>Bank Accounts</h1>
-            <p>{accounts.length} total bank accounts</p>
+            <p>{accounts.length} total</p>
           </div>
           {activeProperty ? (
             <span className="gl-badge open" style={{ fontSize: '0.85rem', padding: '4px 10px', borderRadius: 8 }}>

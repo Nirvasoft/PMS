@@ -3,6 +3,7 @@
 
 /* ─── List Page ─────────────────────────────── */
 .lease-list-page { padding: 24px 28px; max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.lease-list-page > .tabs { margin-bottom: 4px; }
 
 .lease-list-page .page-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .lease-list-page .page-title-row { display: flex; align-items: center; gap: 14px; }

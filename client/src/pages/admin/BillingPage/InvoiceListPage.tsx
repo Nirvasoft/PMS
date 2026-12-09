@@ -1,4 +1,6 @@
-import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { TableSkeleton, TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
@@ -8,18 +10,15 @@ import {
   useGetCurrencyRatesQuery,
 } from '../../../store/api/billingApi';
 import { usePushInvoicesToV6ErpMutation } from '../../../store/api/integrationsApi';
-import { useGetPropertiesQuery, useGetMyPropertyScopeQuery, useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
+import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import {
   Plus,
   Play,
-  Search,
   ChevronLeft,
   ChevronRight,
-  DollarSign,
   AlertTriangle,
-  CheckCircle,
   Receipt,
   Send,
   Ban,
@@ -28,7 +27,6 @@ import {
   X,
   Building2,
   UploadCloud,
-  Filter,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -88,7 +86,6 @@ interface SavedInvoiceListState {
   fromDate: string;
   toDate: string;
   search: string;
-  sortBy?: 'issueDate' | 'invoiceNumber';
 }
 
 const INVOICE_LIST_STATE_KEY = 'pms_invoice_list_state';
@@ -109,13 +106,14 @@ export default function InvoiceListPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
+  const urlStatus = searchParams.get('status') || '';
   const activePropertyFilter = useSelectedPropertyFilter();
   const initialSaved = useMemo(() => loadSavedInvoiceListState(activePropertyFilter), []);
 
-  const [page, setPage] = useState<number>(() => (urlSearch ? 1 : initialSaved.page || 1));
+  const [page, setPage] = useState<number>(() => (urlSearch || urlStatus ? 1 : initialSaved.page || 1));
   const [pageSize, setPageSize] = useState<number>(() => initialSaved.pageSize || 10);
-  const [showFilters, setShowFilters] = useState<boolean>(() => initialSaved.showFilters ?? false);
-  const [status, setStatus] = useState<string>(() => initialSaved.status || '');
+  const [showFilters, setShowFilters] = useState<boolean>(() => (urlStatus ? true : initialSaved.showFilters ?? false));
+  const [status, setStatus] = useState<string>(() => urlStatus || initialSaved.status || '');
   const [currencyFilter, setCurrencyFilter] = useState<string>(() => initialSaved.currencyFilter || '');
   const [billType, setBillType] = useState<string>(() => initialSaved.billType || '');
   const [floorFilter, setFloorFilter] = useState<string>(() => initialSaved.floorFilter || '');
@@ -128,7 +126,13 @@ export default function InvoiceListPage() {
       setPage(1);
     }
   }, [urlSearch]);
-  const [sortBy, setSortBy] = useState<'issueDate' | 'invoiceNumber'>(() => initialSaved.sortBy || 'issueDate');
+  useEffect(() => {
+    if (urlStatus) {
+      setStatus(urlStatus);
+      setShowFilters(true);
+      setPage(1);
+    }
+  }, [urlStatus]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [runBillingModalOpen, setRunBillingModalOpen] = useState(false);
@@ -175,14 +179,14 @@ export default function InvoiceListPage() {
   const activeCurrency = currencyFilter === 'ALL' ? undefined : (currencyFilter || baseCurrencyCode);
   const activeFloorNumber = floorFilter !== '' ? Number(floorFilter) : undefined;
 
-  const hasActiveFilters = Boolean(
-    status ||
-    billType ||
-    floorFilter !== '' ||
-    fromDate ||
-    toDate ||
-    (currencyFilter && currencyFilter !== baseCurrencyCode)
-  );
+  const activeFilterCount = [
+    Boolean(status),
+    Boolean(billType),
+    floorFilter !== '',
+    Boolean(fromDate),
+    Boolean(toDate),
+    Boolean(currencyFilter && currencyFilter !== baseCurrencyCode),
+  ].filter(Boolean).length;
 
   // Debounce the search box so typing doesn't fire a request per keystroke.
   const [debouncedSearch, setDebouncedSearch] = useState<string>(() => initialSaved.search || '');
@@ -213,13 +217,12 @@ export default function InvoiceListPage() {
         fromDate,
         toDate,
         search,
-        sortBy,
       };
       sessionStorage.setItem(INVOICE_LIST_STATE_KEY, JSON.stringify(stateToSave));
     } catch {
       // Ignore storage quota errors
     }
-  }, [activePropertyFilter, page, pageSize, showFilters, status, currencyFilter, billType, floorFilter, fromDate, toDate, search, sortBy]);
+  }, [activePropertyFilter, page, pageSize, showFilters, status, currencyFilter, billType, floorFilter, fromDate, toDate, search]);
 
   const { data, isFetching, refetch } = useGetInvoicesQuery({
     propertyId: activePropertyFilter || undefined,
@@ -230,7 +233,7 @@ export default function InvoiceListPage() {
     from: fromDate || undefined,
     to: toDate || undefined,
     search: debouncedSearch || undefined,
-    sortBy,
+    sortBy: 'issueDate',
     sortOrder: 'desc',
     includeLines: false,
     page, limit: pageSize,
@@ -248,7 +251,7 @@ export default function InvoiceListPage() {
       from: fromDate || undefined,
       to: toDate || undefined,
       search: debouncedSearch || undefined,
-      sortBy,
+      sortBy: 'issueDate',
       sortOrder: 'desc',
       includeLines: false,
       all: true,
@@ -296,23 +299,6 @@ export default function InvoiceListPage() {
     if (!toRow) return baseAmount;
     return toRow.operator === 'divide' ? baseAmount * Number(toRow.rate) : baseAmount / Number(toRow.rate);
   };
-
-  const displayCurrencyCode = activeCurrency || baseCurrencyCode || 'MMK';
-
-  const stats = useMemo(() => {
-    let totalInDisplayCurrency = 0;
-    for (const inv of invoices) {
-      const cur = inv.currency || 'USD';
-      totalInDisplayCurrency += convertCurrency(Number(inv.totalAmount), cur, displayCurrencyCode);
-    }
-    return {
-      total: meta?.total || 0,
-      totalInDisplayCurrency,
-      overdue: invoices.filter(i => i.status === 'overdue').length,
-      paid: invoices.filter(i => i.status === 'paid').length,
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoices, meta, currencyRates, baseCurrencyCode, displayCurrencyCode]);
 
   // ── Selection Helpers (Issued Invoices Across All Pages) ───────────────────
   const toggleSelect = useCallback((id: string, e: React.MouseEvent) => {
@@ -482,133 +468,54 @@ export default function InvoiceListPage() {
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Invoices</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {meta ? `${meta.total} total invoices` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
+              {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
           <PermissionGuard permission="billing-invoices.write">
-            <button className="btn btn-primary" onClick={() => navigate('/admin/billing/invoices/new')}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
-          </PermissionGuard>
-        </div>
-      </div>
-
-      {/* Summary Cards (Compact Modified Design) */}
-      <div className="billing-summary-cards">
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(99,102,241,0.12)', color: '#818cf8' }}>
-            <Receipt size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Total Invoices</span>
-            <span className="bsc-value">{stats.total.toLocaleString()}</span>
-          </div>
-        </div>
-
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(16,185,129,0.12)', color: '#34d399' }}>
-            <DollarSign size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Page Revenue</span>
-            <span
-              className="bsc-value"
-              title={formatAmount(stats.totalInDisplayCurrency)}
-              style={{ cursor: 'help' }}
-            >
-              {formatCompactAmount(stats.totalInDisplayCurrency)}
-            </span>
-          </div>
-        </div>
-
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171' }}>
-            <AlertTriangle size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Overdue</span>
-            <span className="bsc-value" style={{ color: stats.overdue > 0 ? '#f87171' : undefined }}>
-              {stats.overdue}
-            </span>
-          </div>
-        </div>
-
-        <div className="billing-stat-card">
-          <div className="bsc-icon" style={{ background: 'rgba(16,185,129,0.12)', color: '#34d399' }}>
-            <CheckCircle size={17} />
-          </div>
-          <div className="bsc-info">
-            <span className="bsc-label">Paid</span>
-            <span className="bsc-value" style={{ color: '#34d399' }}>
-              {stats.paid}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Toolbar: Search + Filter Toggle (Left) & Actions (Right) */}
-      <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
-        <div className="billing-filters-left">
-          <div className="search-wrap">
-            <Search size={15} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Search invoice or tenant"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            {search && (
-              <button type="button" className="search-clear-btn" onClick={() => setSearch('')} title="Clear search">
-                <X size={13} />
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            className={`btn btn-secondary billing-filter-toggle-btn${showFilters || hasActiveFilters ? ' active' : ''}`}
-            onClick={() => setShowFilters(!showFilters)}
-          >
-            <Filter size={14} /> Filters{hasActiveFilters ? ' •' : ''}
-          </button>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <label htmlFor="invoice-sort-by" style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-              Sort By
-            </label>
-            <select
-              id="invoice-sort-by"
-              className="filter-select"
-              value={sortBy}
-              onChange={e => {
-                setSortBy(e.target.value as 'issueDate' | 'invoiceNumber');
-                setPage(1);
-                clearSelection();
-              }}
-              title="Sort By"
-            >
-              <option value="issueDate">Date</option>
-              <option value="invoiceNumber">Invoice Number</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="billing-filters-actions">
-          <PermissionGuard permission="billing-invoices.write">
-            {isV6Active && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {isV6Active && (
+                <button
+                  className="btn btn-secondary"
+                  onClick={handleSendAllToV6Erp}
+                  disabled={pushingToV6}
+                  title="Send all issued invoices to V6 ERP"
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)' }}
+                >
+                  <UploadCloud size={14} />
+                  {pushingToV6 ? 'Sending…' : 'Send to V6 ERP'}
+                </button>
+              )}
               <button
                 className="btn btn-secondary"
-                onClick={handleSendAllToV6Erp}
-                disabled={pushingToV6}
-                title="Send all issued invoices to V6 ERP"
-                style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)' }}
+                onClick={() => setRunBillingModalOpen(true)}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
               >
-                <UploadCloud size={14} />
-                {pushingToV6 ? 'Sending…' : 'Send to V6 ERP'}
+                <Play size={14} /> Run Billing
               </button>
-            )}
-            <button className="btn btn-secondary" onClick={() => setRunBillingModalOpen(true)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Play size={14} /> Run Billing
-            </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => navigate('/admin/billing/invoices/new')}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <Plus size={14} /> New
+              </button>
+            </div>
           </PermissionGuard>
+        </div>
+      </div>
+
+      {/* Toolbar: Search & Filter Toggle */}
+      <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
+        <div className="billing-filters-left">
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+          />
+          <FilterButton
+            active={showFilters}
+            count={activeFilterCount}
+            onClick={() => setShowFilters(!showFilters)}
+          />
         </div>
       </div>
 
@@ -736,11 +643,13 @@ export default function InvoiceListPage() {
             </tr>
           </thead>
           <tbody>
-            {invoices.length === 0 ? (
+            {isFetching && invoices.length === 0 ? (
+              <TableSkeletonRows columns={9} />
+            ) : invoices.length === 0 ? (
               <tr>
                 <td colSpan={9}>
                   <div className="billing-empty">
-                    {isFetching ? 'Loading invoices…' : 'No invoices found.'}
+                    No invoices found.
                   </div>
                 </td>
               </tr>
@@ -1012,21 +921,8 @@ function RunBillingModal({ activeProperty, onClose, onSubmit, isLoading }: {
 }) {
   const confirmDialog = useConfirm();
   const todayStr = new Date().toISOString().split('T')[0];
-  // Locked to the sidebar's Active Property, same convention as elsewhere — only when
-  // "All Properties" is active can a specific property (or "All Properties" itself) be
-  // chosen here.
-  const propertyLocked = !!activeProperty;
-  const [manualPropertyId, setManualPropertyId] = useState('');
-  const propertyId = propertyLocked ? activeProperty : manualPropertyId;
+  const propertyId = activeProperty;
   const [asOfDate, setAsOfDate] = useState(todayStr);
-
-  const { data: propertiesData } = useGetPropertiesQuery({ limit: 200 });
-  const properties = propertiesData?.data || [];
-  // /properties requires properties.read, which a billing-only role may lack — use the
-  // permission-free /properties/my-scope endpoint so the locked field still resolves
-  // a name instead of silently rendering as unselected. See useSelectedPropertyId.ts.
-  const { data: scopeData } = useGetMyPropertyScopeQuery();
-  const lockedPropertyName = (scopeData?.data || []).find((p) => p.id === activeProperty)?.name;
 
   // Run Billing only invoices schedules that were checked and Confirmed (Billing Schedules → Review & Confirm).
   const { data: schedulesData, isFetching: schedulesLoading } = useGetBillingSchedulesQuery({
@@ -1069,29 +965,14 @@ function RunBillingModal({ activeProperty, onClose, onSubmit, isLoading }: {
         </div>
 
         <div className="rb-body">
-          <div className="rb-grid-2">
-            <div className="rb-field">
-              <label>Property</label>
-              <select value={propertyId} disabled={propertyLocked} onChange={e => setManualPropertyId(e.target.value)}>
-                {propertyLocked ? (
-                  <option value={propertyId}>{lockedPropertyName || 'Loading…'}</option>
-                ) : (
-                  <>
-                    <option value="">All Properties</option>
-                    {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </>
-                )}
-              </select>
-            </div>
-            <div className="rb-field">
-              <label>Bill Date</label>
-              <input
-                type="date"
-                value={asOfDate}
-                max={todayStr}
-                onChange={e => setAsOfDate(e.target.value)}
-              />
-            </div>
+          <div className="rb-field" style={{ maxWidth: 260 }}>
+            <label>Bill Date</label>
+            <input
+              type="date"
+              value={asOfDate}
+              max={todayStr}
+              onChange={e => setAsOfDate(e.target.value)}
+            />
           </div>
 
           <div className="rb-field">

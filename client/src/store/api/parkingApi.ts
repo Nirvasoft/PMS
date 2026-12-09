@@ -56,6 +56,7 @@ export interface ParkingAllocation {
 
 export interface TenantVehicle {
   id: string;
+  tenantId?: string;
   plateNumber: string;
   make: string | null;
   model: string | null;
@@ -63,6 +64,13 @@ export interface TenantVehicle {
   vehicleType: string;
   rfidTagNo: string | null;
   isActive: boolean;
+  tenant?: {
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    companyName: string | null;
+    tenantType: string;
+  };
 }
 
 export interface VisitorPass {
@@ -239,6 +247,19 @@ export const parkingApi = createApi({
     }),
 
     // ── Vehicles ───────────────────────────
+    getAllVehicles: builder.query<PaginatedResponse<TenantVehicle>, {
+      propertyId?: string;
+      tenantId?: string;
+      search?: string;
+      vehicleType?: string;
+      status?: string;
+      page?: number;
+      limit?: number;
+    }>({
+      query: (params) => ({ url: '/parking/vehicles', params }),
+      providesTags: ['Vehicles'],
+    }),
+
     getVehicles: builder.query<ApiResponse<TenantVehicle[]>, string>({
       query: (tenantId) => `/tenants/${tenantId}/vehicles`,
       providesTags: (_, __, id) => [{ type: 'Vehicles', id }],
@@ -246,17 +267,17 @@ export const parkingApi = createApi({
 
     addVehicle: builder.mutation<ApiResponse<TenantVehicle>, { tenantId: string; data: Record<string, unknown> }>({
       query: ({ tenantId, data }) => ({ url: `/tenants/${tenantId}/vehicles`, method: 'POST', body: data }),
-      invalidatesTags: (_, __, { tenantId }) => [{ type: 'Vehicles', id: tenantId }],
+      invalidatesTags: (_, __, { tenantId }) => ['Vehicles', { type: 'Vehicles', id: tenantId }],
     }),
 
     updateVehicle: builder.mutation<ApiResponse<TenantVehicle>, { tenantId: string; vehicleId: string; data: Record<string, unknown> }>({
       query: ({ tenantId, vehicleId, data }) => ({ url: `/tenants/${tenantId}/vehicles/${vehicleId}`, method: 'PUT', body: data }),
-      invalidatesTags: (_, __, { tenantId }) => [{ type: 'Vehicles', id: tenantId }],
+      invalidatesTags: (_, __, { tenantId }) => ['Vehicles', { type: 'Vehicles', id: tenantId }],
     }),
 
     deactivateVehicle: builder.mutation<void, { tenantId: string; vehicleId: string }>({
       query: ({ tenantId, vehicleId }) => ({ url: `/tenants/${tenantId}/vehicles/${vehicleId}`, method: 'DELETE' }),
-      invalidatesTags: (_, __, { tenantId }) => [{ type: 'Vehicles', id: tenantId }],
+      invalidatesTags: (_, __, { tenantId }) => ['Vehicles', { type: 'Vehicles', id: tenantId }],
     }),
 
     // ── Visitor Passes ─────────────────────
@@ -309,6 +330,7 @@ export const {
   useCreateAllocationMutation,
   useUpdateAllocationMutation,
   useCancelAllocationMutation,
+  useGetAllVehiclesQuery,
   useGetVehiclesQuery,
   useAddVehicleMutation,
   useUpdateVehicleMutation,

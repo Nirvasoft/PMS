@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { useState, useEffect } from 'react';
 import {
   useGetUsersQuery,
@@ -14,7 +15,7 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Plus, Mail, Undo2, Clock, CheckCircle, Users, Search, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
+import { Plus, Mail, Undo2, Clock, CheckCircle, Users, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
 import { BulkImportTab } from './BulkImportTab';
 
 export default function UsersPage() {
@@ -32,12 +33,10 @@ export default function UsersPage() {
   }, [urlSearch]);
   const [pageSize, setPageSize] = useState(10);
   const [showCreate, setShowCreate] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
 
   const queryParams: Record<string, string> = {
     search, page: String(page), limit: String(pageSize),
   };
-  if (statusFilter !== 'all') queryParams.isActive = statusFilter === 'active' ? 'true' : 'false';
 
   const { data, isLoading } = useGetUsersQuery(queryParams);
   const users = data?.data ?? [];
@@ -67,7 +66,7 @@ export default function UsersPage() {
             <div>
               <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>User Management</h1>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-                {meta ? `${meta.total} total users` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
+                {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
               </p>
             </div>
           </div>
@@ -95,30 +94,16 @@ export default function UsersPage() {
       </div>
 
       {tab === 'invitations' && <InvitationsTab />}
-      {tab === 'import' && <BulkImportTab onViewUsers={() => { setSearch(''); setStatusFilter('all'); setPage(1); setTab('users'); }} />}
+      {tab === 'import' && <BulkImportTab onViewUsers={() => { setSearch(''); setPage(1); setTab('users'); }} />}
       {tab === 'users' && (
         <>
         {/* Toolbar Row */}
         <div className="users-toolbar">
-          <div className="users-search-wrap">
-            <Search size={16} className="users-search-icon" />
-            <input
-              type="text"
-              placeholder="Search users by name or email..."
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              className="users-search-input"
-              id="user-search"
-            />
-          </div>
-          <div className="users-filter-pills">
-            {(['all', 'active', 'inactive'] as const).map((s) => (
-              <button key={s} className={`filter-pill ${statusFilter === s ? 'active' : ''}`}
-                onClick={() => { setStatusFilter(s); setPage(1); }}>
-                {s === 'all' ? 'All' : s === 'active' ? 'Active' : 'Inactive'}
-              </button>
-            ))}
-          </div>
+          <SearchInput
+            id="user-search"
+            value={search}
+            onChange={(val) => { setSearch(val); setPage(1); }}
+          />
         </div>
 
         {/* Users Table */}

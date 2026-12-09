@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { useState } from 'react';
-import { Plus, GitBranch, Search, X, Pencil, Trash2 } from 'lucide-react';
+import { Plus, GitBranch, Pencil, Trash2 } from 'lucide-react';
 import {
   useGetDepartmentCentersQuery,
   useCreateDepartmentCenterMutation,
@@ -66,7 +67,7 @@ export default function DepartmentCentersPage() {
           </div>
           <div>
             <h1>Department</h1>
-            <p>{filtered.length} total departments for accounting & GL</p>
+            <p>{filtered.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="finance-departments.create">
@@ -86,46 +87,10 @@ export default function DepartmentCentersPage() {
       </div>
 
       <div className="gl-toolbar">
-        <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 360 }}>
-          <Search
-            size={15}
-            style={{
-              position: 'absolute',
-              left: 11,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: 'var(--text-muted)',
-              pointerEvents: 'none',
-            }}
-          />
-          <input
-            type="text"
-            placeholder="Search by code, name, or description…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: '100%', paddingLeft: 34, paddingRight: search ? 30 : 12, boxSizing: 'border-box' }}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              style={{
-                position: 'absolute',
-                right: 8,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'none',
-                border: 'none',
-                color: 'var(--text-muted)',
-                cursor: 'pointer',
-                padding: 2,
-                display: 'flex',
-              }}
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
 
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)}>
           <option value="all">All Statuses</option>

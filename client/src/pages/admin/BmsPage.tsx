@@ -9,6 +9,7 @@ import { useSelectedPropertyFilter } from '../../hooks/useSelectedPropertyId';
 import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
+import { SearchInput } from '../../components/common/SearchInput';
 import {
   Plus,
   Server,
@@ -22,7 +23,6 @@ import {
   Shield,
   ArrowUpDown,
   X,
-  Search,
   LayoutGrid,
   List,
   ChevronRight,
@@ -127,7 +127,7 @@ export default function BmsPage() {
           <div>
             <h1>Building Management System</h1>
             <p>
-              {filtered.length} total device{filtered.length !== 1 ? 's' : ''} across {propList.length} propert{propList.length !== 1 ? 'ies' : 'y'}
+              {filtered.length} total
             </p>
           </div>
         </div>
@@ -181,11 +181,10 @@ export default function BmsPage() {
 
       {/* ── TOOLBAR ── */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 18, alignItems: 'center', flexWrap: 'wrap' }}>
-        <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
-          <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)', pointerEvents: 'none' }} />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name or IP…"
-            style={{ ...inputBase, paddingLeft: 36, width: '100%', boxSizing: 'border-box' as const }} />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
         {/* Property follows the sidebar's "Active Property" selector — not independently choosable here. */}
         <select value={selectedProperty} disabled style={selectBase}>
           {!selectedProperty && <option value="">All Properties</option>}

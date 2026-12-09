@@ -1,7 +1,9 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { useState, useEffect } from 'react';
 import { useGetPositionsQuery, useCreatePositionMutation, useDeletePositionMutation, useGetDepartmentTreeQuery } from '../../../store/api/usersApi';
-import { Plus, Briefcase, Trash2, ChevronLeft, ChevronRight, Search, Filter, X } from 'lucide-react';
+import { Plus, Briefcase, Trash2, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -79,7 +81,7 @@ export default function PositionsPage() {
   flatten(departments);
 
   const availableLevels = Array.from(new Set(positions.map(p => p.level))).sort((a, b) => a - b);
-  const hasActiveFilters = Boolean(departmentFilter || approvalFilter || levelFilter);
+  const activeFilterCount = [departmentFilter, approvalFilter, levelFilter].filter(Boolean).length;
 
   const resetFilters = () => {
     setDepartmentFilter('');
@@ -152,7 +154,7 @@ export default function PositionsPage() {
             <div>
               <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Positions</h1>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-                {`${filteredPositions.length} total positions`}
+                {`${filteredPositions.length} total`}
               </p>
             </div>
           </div>
@@ -166,20 +168,16 @@ export default function PositionsPage() {
 
       {/* Users-style Toolbar with Search Bar and Filters */}
       <div className="users-toolbar" style={showFilters ? { marginBottom: 10 } : undefined}>
-        <div className="users-search-wrap">
-          <Search size={16} className="users-search-icon" />
-          <input
-            type="text"
-            placeholder="Search positions by name, division, level..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            className="users-search-input"
-            id="position-search"
-          />
-        </div>
-        <button className="btn-secondary" onClick={() => setShowFilters(!showFilters)}>
-          <Filter size={15} /> Filters{hasActiveFilters ? ' •' : ''}
-        </button>
+        <SearchInput
+          id="position-search"
+          value={search}
+          onChange={(val) => { setSearch(val); setPage(1); }}
+        />
+        <FilterButton
+          active={showFilters}
+          count={activeFilterCount}
+          onClick={() => setShowFilters(!showFilters)}
+        />
       </div>
 
       {showFilters && (

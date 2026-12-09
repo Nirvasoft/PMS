@@ -62,7 +62,7 @@ export default function ReconciliationPage() {
           </div>
           <div>
             <h1>{balance ? `${balance.bankName} — ${balance.accountName}` : 'Bank Reconciliation'}</h1>
-            <p>{meta.total} total statement lines{balance ? ` · Balance: ${balance.currency} ${fmtAmt(Number(balance.currentBalance))}` : ''}</p>
+            <p>{meta.total} total</p>
           </div>
         </div>
         <PermissionGuard permission="finance-banking.write">

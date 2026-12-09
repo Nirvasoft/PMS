@@ -1,8 +1,9 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { useState, useMemo } from 'react';
 import {
   Clock, Play, Pause, Settings, RefreshCw, CheckCircle2,
-  XCircle, AlertTriangle, History, Calendar, Search, X, Zap
+  XCircle, AlertTriangle, History, Calendar, X, Zap
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -260,7 +261,7 @@ export default function CronJobsPage() {
           <div>
             <h1>Background Cron Jobs</h1>
             <p>
-              {filteredJobs.length} total job{filteredJobs.length !== 1 ? 's' : ''} · Monitor, reschedule, pause/resume, and manually trigger system background tasks
+              {filteredJobs.length} total
             </p>
           </div>
         </div>
@@ -338,26 +339,10 @@ export default function CronJobsPage() {
 
       {/* 2. Dedicated Search & Status Filter Toolbar */}
       <div className="cron-toolbar">
-        <div className="cron-search-input-wrap">
-          <Search size={16} className="cron-search-icon" />
-          <input
-            type="text"
-            placeholder="Search by job name, description, or key..."
-            className="cron-search-input"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="cron-search-clear-btn"
-              onClick={() => setSearchQuery('')}
-              title="Clear search"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
+        <SearchInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+        />
 
         <div className="cron-toolbar-actions">
           <select

@@ -8,7 +8,6 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import {
   Plus,
   RotateCcw,
-  Search,
   ChevronLeft,
   ChevronRight,
   X,
@@ -22,6 +21,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SearchInput } from '../../../components/common/SearchInput';
 import './ARPage.css';
 
 import { formatCurrency } from '../../../utils/formatCurrency';
@@ -69,7 +69,7 @@ export default function RefundsPage() {
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Refund Requests</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {meta ? `${search ? filtered.length : meta.total} total refunds` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
+              {meta ? `${search ? filtered.length : meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
@@ -88,10 +88,10 @@ export default function RefundsPage() {
 
       {/* Filters */}
       <div className="ar-filters">
-        <div className="search-wrap">
-          <Search size={15} className="search-icon" />
-          <input type="text" placeholder="Search refunds…" value={search} onChange={e => setSearch(e.target.value)} />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
         <select className="filter-select" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
           <option value="">All Statuses</option>
           {['pending', 'approved', 'rejected', 'paid'].map(s => (
