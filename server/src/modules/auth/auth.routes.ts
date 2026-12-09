@@ -8,6 +8,7 @@ import { auditService, AuthEventType } from './services/audit.service';
 import { ipPolicyService } from './services/ip-policy.service';
 import { prisma } from '../../common/database';
 import { setTenantContext } from '../../common/database';
+import { config } from '../../common/config';
 import type { RequestContext } from './interfaces/auth.interfaces';
 import { requireRole } from './guards/roleGuard';
 import {
@@ -25,6 +26,31 @@ function getContext(req: Request): RequestContext {
   return {
     ipAddress: req.requestContext?.ipAddress || '0.0.0.0',
     userAgent: req.requestContext?.userAgent || 'unknown',
+  };
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const proto = Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto;
+  return Boolean(req.secure || proto?.split(',')[0]?.trim().toLowerCase() === 'https');
+}
+
+function getRefreshCookieOptions(req: Request, rememberMe: boolean) {
+  return {
+    httpOnly: true,
+    secure: isHttpsRequest(req),
+    sameSite: 'lax' as const,
+    path: '/api/v1/auth',
+    ...(rememberMe ? { maxAge: config.jwt.refreshExpiryLong * 1000 } : {}),
+  };
+}
+
+function getClearRefreshCookieOptions(req: Request) {
+  return {
+    httpOnly: true,
+    secure: isHttpsRequest(req),
+    sameSite: 'lax' as const,
+    path: '/api/v1/auth',
   };
 }
 
@@ -71,13 +97,7 @@ authRouter.post('/login', validateRequest(loginSchema), asyncHandler(async (req:
 
   // Set refresh token as httpOnly cookie
   if (result.tokens) {
-    res.cookie('refreshToken', result.tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: (req.body.rememberMe ? 30 : 1) * 24 * 60 * 60 * 1000,
-      path: '/api/v1/auth',
-    });
+    res.cookie('refreshToken', result.tokens.refreshToken, getRefreshCookieOptions(req, Boolean(req.body.rememberMe)));
 
     res.json({
       success: true,
@@ -95,13 +115,7 @@ authRouter.post('/mfa/verify', validateRequest(mfaVerifySchema), asyncHandler(as
   const { mfaToken, code } = req.body;
   const result = await authService.completeMfaLogin(mfaToken, code, getContext(req));
 
-  res.cookie('refreshToken', result.tokens.refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: (result.tokens.rememberMe ? 30 : 1) * 24 * 60 * 60 * 1000,
-    path: '/api/v1/auth',
-  });
+  res.cookie('refreshToken', result.tokens.refreshToken, getRefreshCookieOptions(req, Boolean(result.tokens.rememberMe)));
 
   res.json({
     success: true,
@@ -171,13 +185,7 @@ authRouter.post('/refresh', asyncHandler(async (req: Request, res: Response) => 
   const roles = userRoles.map((ur) => ur.role.name);
   const permissions = await permissionResolver.getEffectivePermissions(userId);
 
-  res.cookie('refreshToken', tokens.refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: (tokens.rememberMe ? 30 : 1) * 24 * 60 * 60 * 1000,
-    path: '/api/v1/auth',
-  });
+  res.cookie('refreshToken', tokens.refreshToken, getRefreshCookieOptions(req, Boolean(tokens.rememberMe)));
 
   res.json({
     success: true,
@@ -220,7 +228,7 @@ authRouter.post('/password/reset', validateRequest(passwordResetSchema), asyncHa
 authRouter.post('/logout', validateRequest(logoutSchema), asyncHandler(async (req: Request, res: Response) => {
   const refreshToken = req.cookies?.refreshToken;
   await authService.logout(req.user!.sub, refreshToken, req.body.allDevices || false, getContext(req));
-  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+  res.clearCookie('refreshToken', getClearRefreshCookieOptions(req));
   res.status(204).send();
 }));
 
@@ -231,7 +239,7 @@ authRouter.post('/password/change', validateRequest(passwordChangeSchema), async
     return;
   }
   await authService.changePassword(req.user!.sub, currentPassword, newPassword, getContext(req));
-  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+  res.clearCookie('refreshToken', getClearRefreshCookieOptions(req));
   res.json({ success: true });
 }));
 
@@ -528,13 +536,7 @@ authRouter.get('/sso/callback', asyncHandler(async (req: Request, res: Response)
   );
 
   // Set refresh token cookie
-  res.cookie('refreshToken', result.tokens.refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: 24 * 60 * 60 * 1000,
-    path: '/api/v1/auth',
-  });
+  res.cookie('refreshToken', result.tokens.refreshToken, getRefreshCookieOptions(req, Boolean(result.tokens.rememberMe)));
 
   // Redirect to frontend with access token in URL fragment (SPA pattern)
   const frontendUrl = process.env['FRONTEND_URL'] || 'http://localhost:5173';

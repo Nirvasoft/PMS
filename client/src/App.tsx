@@ -282,6 +282,8 @@ function AuthBootstrap({ children }: { children: React.ReactNode }) {
               id: result.data.user.id,
               email: result.data.user.email,
               companyId: result.data.user.companyId,
+              companyCode: result.data.user.companyCode,
+              companyName: result.data.user.companyName,
               roles: result.data.user.roles ?? [],
               permissions: result.data.user.permissions ?? [],
               mustChangePassword: result.data.user.mustChangePassword,

@@ -169,12 +169,15 @@ export class TokenService {
       }
     }
 
-    // Not in Redis — check DB for token reuse attack
+    // Not in Redis — check DB for token reuse attack or valid session after cache/server restart
     const dbToken = await prisma.refreshToken.findUnique({
       where: { tokenHash },
     });
 
     if (dbToken) {
+      if (dbToken.userId !== userId) {
+        throw AppError.tokenInvalid();
+      }
       if (dbToken.revokedAt) {
         // Allow a 30-second grace window for concurrent requests when a token was just rotated
         const isRecentRotation =
@@ -194,7 +197,15 @@ export class TokenService {
         await this.revokeTokenFamily(dbToken.family, userId);
         throw AppError.tokenReuseDetected();
       }
-      // Token exists in DB but not Redis = expired
+
+      // Token exists in DB and is not revoked — validate actual expiry timestamp
+      // (Preserves Remember Me sessions across server restarts / in-memory store resets / Redis restarts)
+      if (dbToken.expiresAt.getTime() > Date.now()) {
+        const rememberMe =
+          dbToken.expiresAt.getTime() - dbToken.issuedAt.getTime() > config.jwt.refreshExpiry * 1000;
+        return { family: dbToken.family, deviceId: dbToken.deviceId, rememberMe };
+      }
+
       throw AppError.tokenExpired();
     }
 

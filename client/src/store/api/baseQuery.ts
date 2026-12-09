@@ -65,6 +65,7 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
                 expiresIn: number;
                 user?: {
                   id: string; email: string; companyId: string;
+                  companyCode?: string; companyName?: string;
                   roles: string[]; permissions: string[];
                   mustChangePassword: boolean;
                 };
@@ -78,6 +79,8 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
                   id: resp.data.user.id,
                   email: resp.data.user.email,
                   companyId: resp.data.user.companyId,
+                  companyCode: resp.data.user.companyCode,
+                  companyName: resp.data.user.companyName,
                   roles: resp.data.user.roles,
                   permissions: resp.data.user.permissions,
                   mustChangePassword: resp.data.user.mustChangePassword,
