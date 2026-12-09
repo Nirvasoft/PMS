@@ -14,6 +14,10 @@
   gap: 16px;
 }
 
+.tenant-list-page > .tabs {
+  margin-bottom: 4px;
+}
+
 /* ─── Header ─────────────────────────────────── */
 .tenant-list-page .page-header {
   display: flex;
@@ -66,9 +70,81 @@
 /* ─── Filters ────────────────────────────────── */
 .tenant-filters {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+.tenant-filters > .btn-ghost {
+  height: 38px;
+  box-sizing: border-box;
+}
+
+.tenant-kyc-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.tenant-kyc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.tenant-kyc-chip--verified {
+  border-color: rgba(46, 204, 113, 0.35);
+  background: rgba(46, 204, 113, 0.06);
+  color: #2ecc71;
+}
+.tenant-kyc-chip--verified:hover,
+.tenant-kyc-chip--verified.active {
+  border-color: #2ecc71;
+  background: rgba(46, 204, 113, 0.14);
+}
+
+.tenant-kyc-chip--in-review {
+  border-color: rgba(243, 156, 18, 0.35);
+  background: rgba(243, 156, 18, 0.06);
+  color: #f39c12;
+}
+.tenant-kyc-chip--in-review:hover,
+.tenant-kyc-chip--in-review.active {
+  border-color: #f39c12;
+  background: rgba(243, 156, 18, 0.14);
+}
+
+.tenant-kyc-chip--pending {
+  border-color: rgba(149, 165, 166, 0.35);
+  background: rgba(149, 165, 166, 0.06);
+  color: #95a5a6;
+}
+.tenant-kyc-chip--pending:hover,
+.tenant-kyc-chip--pending.active {
+  border-color: #95a5a6;
+  background: rgba(149, 165, 166, 0.14);
+}
+
+.tenant-kyc-chip--rejected {
+  border-color: rgba(231, 76, 60, 0.35);
+  background: rgba(231, 76, 60, 0.06);
+  color: #e74c3c;
+}
+.tenant-kyc-chip--rejected:hover,
+.tenant-kyc-chip--rejected.active {
+  border-color: #e74c3c;
+  background: rgba(231, 76, 60, 0.14);
 }
 
 .tenant-list-page .search-box,
@@ -621,10 +697,59 @@
   color: #0f172a;
 }
 
+[data-theme="light"] .tenant-kyc-chip--verified {
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.32);
+  background: rgba(5, 150, 105, 0.07);
+}
+[data-theme="light"] .tenant-kyc-chip--verified:hover,
+[data-theme="light"] .tenant-kyc-chip--verified.active {
+  border-color: #059669;
+  background: rgba(5, 150, 105, 0.15);
+}
+
+[data-theme="light"] .tenant-kyc-chip--in-review {
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.32);
+  background: rgba(217, 119, 6, 0.07);
+}
+[data-theme="light"] .tenant-kyc-chip--in-review:hover,
+[data-theme="light"] .tenant-kyc-chip--in-review.active {
+  border-color: #d97706;
+  background: rgba(217, 119, 6, 0.15);
+}
+
+[data-theme="light"] .tenant-kyc-chip--pending {
+  color: #475569;
+  border-color: rgba(100, 116, 139, 0.32);
+  background: rgba(100, 116, 139, 0.07);
+}
+[data-theme="light"] .tenant-kyc-chip--pending:hover,
+[data-theme="light"] .tenant-kyc-chip--pending.active {
+  border-color: #64748b;
+  background: rgba(100, 116, 139, 0.15);
+}
+
+[data-theme="light"] .tenant-kyc-chip--rejected {
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.32);
+  background: rgba(220, 38, 38, 0.07);
+}
+[data-theme="light"] .tenant-kyc-chip--rejected:hover,
+[data-theme="light"] .tenant-kyc-chip--rejected.active {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.15);
+}
+
 /* ─── Responsive ─────────────────────────────── */
 @media (max-width: 768px) {
   .tenant-list-page {
     padding: 16px;
+  }
+
+  .tenant-kyc-chips {
+    margin-left: 0;
+    width: 100%;
   }
 
   .tenant-list-page .search-box,

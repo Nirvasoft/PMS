@@ -15,11 +15,29 @@ import './LeaseTemplatesPage.css';
 
 const PROPERTY_TYPES = ['residential', 'commercial', 'industrial', 'mixed_use', 'retail'];
 
-export default function LeaseTemplatesPage() {
+interface LeaseTemplatesPageProps {
+  embedded?: boolean;
+  showCreateForm?: boolean;
+  onShowCreateFormChange?: (open: boolean) => void;
+}
+
+export default function LeaseTemplatesPage({
+  embedded = false,
+  showCreateForm,
+  onShowCreateFormChange,
+}: LeaseTemplatesPageProps = {}) {
   const navigate = useNavigate();
   const { data, isLoading } = useGetLeaseTemplatesQuery();
   const [create, { isLoading: creating }] = useCreateLeaseTemplateMutation();
-  const [showForm, setShowForm] = useState(false);
+  const [internalShowForm, setInternalShowForm] = useState(false);
+  const showForm = showCreateForm !== undefined ? showCreateForm : internalShowForm;
+  const setShowForm = (val: boolean) => {
+    if (onShowCreateFormChange) {
+      onShowCreateFormChange(val);
+    } else {
+      setInternalShowForm(val);
+    }
+  };
   const [attempted, setAttempted] = useState(false);
   const [form, setForm] = useState({
     name: '',
@@ -62,28 +80,30 @@ export default function LeaseTemplatesPage() {
   };
 
   return (
-    <div className="lt-page">
-      <div className="page-header lt-header">
-        <div className="page-title-row">
-          <div className="page-icon-lg"><FileText size={22} /></div>
-          <div>
-            <h1>Lease Templates</h1>
-            <p>
-              {isLoading
-                ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />
-                : `${templates.length} total templates`}
-            </p>
+    <div className={`lt-page${embedded ? ' lt-page-embedded' : ''}`}>
+      {!embedded && (
+        <div className="page-header lt-header">
+          <div className="page-title-row">
+            <div className="page-icon-lg"><FileText size={22} /></div>
+            <div>
+              <h1>Lease Templates</h1>
+              <p>
+                {isLoading
+                  ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />
+                  : `${templates.length} total`}
+              </p>
+            </div>
+          </div>
+          <div className="lt-header-actions">
+            <button className="btn-ghost" onClick={() => navigate('/admin/leases')}>
+              <List size={14} /> List
+            </button>
+            <PermissionGuard permission="leases.update">
+              <button className="btn-primary" onClick={() => { setShowForm(!showForm); setAttempted(false); }}><Plus size={14} /> New</button>
+            </PermissionGuard>
           </div>
         </div>
-        <div className="lt-header-actions">
-          <button className="btn-ghost" onClick={() => navigate('/admin/leases')}>
-            <List size={14} /> List
-          </button>
-          <PermissionGuard permission="leases.update">
-            <button className="btn-primary" onClick={() => { setShowForm(!showForm); setAttempted(false); }}><Plus size={14} /> New</button>
-          </PermissionGuard>
-        </div>
-      </div>
+      )}
 
       {showForm && (
         <div className="lt-form card">

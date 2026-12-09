@@ -11,6 +11,12 @@
   gap: 16px;
 }
 
+.kyc-req-page.kyc-req-embedded {
+  padding: 0;
+  max-width: none;
+  margin: 0;
+}
+
 .kyc-req-header {
   display: flex;
   align-items: center;

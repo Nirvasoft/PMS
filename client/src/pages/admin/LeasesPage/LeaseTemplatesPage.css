@@ -1,5 +1,6 @@
 /* ─── Lease Templates Page ──────────────────── */
 .lt-page { display: flex; flex-direction: column; gap: 20px; padding: 24px 28px; max-width: 1000px; margin: 0 auto; }
+.lt-page.lt-page-embedded { padding: 0; max-width: none; width: 100%; margin: 0; }
 .lt-header { margin-bottom: 0; }
 .lt-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
