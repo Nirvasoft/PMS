@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState } from 'react';
 import {
@@ -8,7 +9,7 @@ import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
   Calendar, Plus, Loader2, XCircle, MapPin, Users, Timer,
-  Clock, CheckCircle2, Search, Filter, Repeat, Zap, ClipboardList,
+  Clock, CheckCircle2, Filter, Repeat, Zap, ClipboardList,
   Building2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -106,7 +107,7 @@ export default function ScheduleManagementPage() {
           <div className="page-icon-lg"><Calendar size={22} /></div>
           <div>
             <h1>Schedule Management</h1>
-            <p>{filtered.length} total schedules</p>
+            <p>{filtered.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="housekeeping-schedules.write">
@@ -146,12 +147,10 @@ export default function ScheduleManagementPage() {
 
       {/* ── Toolbar ── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 200, maxWidth: 320, position: 'relative' }}>
-          <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-          <input type="text" placeholder="Search schedules..." value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ width: '100%', padding: '8px 12px 8px 34px', borderRadius: 10, border: '1px solid var(--border-subtle)', background: 'var(--surface)', fontSize: 13, color: 'var(--text-primary)', outline: 'none' }} />
-        </div>
+        <SearchInput
+          value={searchTerm}
+          onChange={setSearchTerm}
+        />
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <Filter size={13} style={{ color: 'var(--text-tertiary)' }} />
           {/* Follows the sidebar's "Active Property" selector — not independently choosable here. */}

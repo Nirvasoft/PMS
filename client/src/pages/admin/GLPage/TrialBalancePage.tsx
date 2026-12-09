@@ -31,7 +31,7 @@ export default function TrialBalancePage() {
           </div>
           <div>
             <h1>Trial Balance</h1>
-            <p>{tb?.rows.length ?? 0} total accounts</p>
+            <p>{tb?.rows.length ?? 0} total</p>
           </div>
         </div>
       </div>

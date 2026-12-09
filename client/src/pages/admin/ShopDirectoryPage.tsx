@@ -12,6 +12,7 @@ import {
   useDeleteFloorPlanMutation,
 } from '../../store/api/unitsApi';
 import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
+import { SearchInput } from '../../components/common/SearchInput';
 import {
   Plus,
   Store,
@@ -534,7 +535,7 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
             </div>
             <div>
               <h1>Shop Directory</h1>
-              <p>{shops.length} total shops</p>
+              <p>{shops.length} total</p>
             </div>
           </div>
           <PermissionGuard permission="mall-shops.write">
@@ -644,20 +645,10 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
         )}
         {/* Search & Filters */}
         <div className="shop-dir-toolbar">
-          <div className="shop-dir-search">
-            <Search size={16} />
-            <input
-              type="text"
-              placeholder={viewMode === 'map' ? 'Search unit or brand on map...' : 'Search shops, brands, units...'}
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            {search && (
-              <button className="shop-dir-search-clear" onClick={() => setSearch('')}>
-                <X size={14} />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+          />
 
           {viewMode !== 'map' && (
             <div className="shop-dir-filters">

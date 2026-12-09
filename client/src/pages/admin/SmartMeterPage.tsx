@@ -137,7 +137,7 @@ export default function SmartMeterPage() {
           <div className="page-icon-lg"><Zap size={22} /></div>
           <div>
             <h1>Smart Meter Management</h1>
-            <p>{devices.length} total devices</p>
+            <p>{devices.length} total</p>
           </div>
         </div>
         <button

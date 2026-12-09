@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Plus, Tag, History, List, X, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Tag, History, List, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { SearchInput } from '../../../components/common/SearchInput';
 import toast from 'react-hot-toast';
 import {
   useGetRentalRateSetupsQuery,
@@ -349,15 +350,10 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
           {/* Filter bar */}
           <div className="rrs-toolbar">
             <div className="rrs-filters">
-              <div className="rrs-search-box">
-                <Search size={14} />
-                <input
-                  type="text"
-                  placeholder="Search rate code, type, floor…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
+              <SearchInput
+                value={searchQuery}
+                onChange={setSearchQuery}
+              />
               <select
                 className="rrs-filter-select"
                 value={filterFloor}
@@ -440,25 +436,10 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
           {/* History Search & Filter Bar (matching Currency Update History) */}
           <div className="rrs-toolbar">
             <div className="rrs-filters">
-              <div className="rrs-search-box rrs-search-clearable">
-                <Search size={14} />
-                <input
-                  type="text"
-                  placeholder="Search rate code, floor, type, changed by…"
-                  value={historySearch}
-                  onChange={(e) => setHistorySearch(e.target.value)}
-                />
-                {historySearch && (
-                  <button
-                    type="button"
-                    className="rrs-search-clear"
-                    onClick={() => setHistorySearch('')}
-                    title="Clear search"
-                  >
-                    <X size={13} />
-                  </button>
-                )}
-              </div>
+              <SearchInput
+                value={historySearch}
+                onChange={setHistorySearch}
+              />
               <select
                 className="rrs-filter-select"
                 value={historyCodeFilter}

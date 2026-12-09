@@ -348,7 +348,7 @@ export default function PaymentVouchersPage() {
           </div>
           <div>
             <h1>Payment Vouchers</h1>
-            <p>{meta?.total ?? vouchers.length} total vouchers</p>
+            <p>{meta?.total ?? vouchers.length} total</p>
           </div>
         </div>
         <PermissionGuard permission={['ap-vouchers.create', 'ap-vouchers.write']}>

@@ -74,7 +74,7 @@ export default function AccessEventsPage() {
           <div className="page-icon-lg"><DoorOpen size={22} /></div>
           <div>
             <h1>Access Control Events</h1>
-            <p>{meta?.total ?? events.length} total events</p>
+            <p>{meta?.total ?? events.length} total</p>
           </div>
         </div>
       </div>

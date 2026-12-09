@@ -1,4 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
@@ -14,7 +16,6 @@ import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import {
   Plus,
   Play,
-  Search,
   ChevronLeft,
   ChevronRight,
   DollarSign,
@@ -28,7 +29,6 @@ import {
   X,
   Building2,
   UploadCloud,
-  Filter,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -175,14 +175,14 @@ export default function InvoiceListPage() {
   const activeCurrency = currencyFilter === 'ALL' ? undefined : (currencyFilter || baseCurrencyCode);
   const activeFloorNumber = floorFilter !== '' ? Number(floorFilter) : undefined;
 
-  const hasActiveFilters = Boolean(
-    status ||
-    billType ||
-    floorFilter !== '' ||
-    fromDate ||
-    toDate ||
-    (currencyFilter && currencyFilter !== baseCurrencyCode)
-  );
+  const activeFilterCount = [
+    Boolean(status),
+    Boolean(billType),
+    floorFilter !== '',
+    Boolean(fromDate),
+    Boolean(toDate),
+    Boolean(currencyFilter && currencyFilter !== baseCurrencyCode),
+  ].filter(Boolean).length;
 
   // Debounce the search box so typing doesn't fire a request per keystroke.
   const [debouncedSearch, setDebouncedSearch] = useState<string>(() => initialSaved.search || '');
@@ -482,7 +482,7 @@ export default function InvoiceListPage() {
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Invoices</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {meta ? `${meta.total} total invoices` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
+              {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
           <PermissionGuard permission="billing-invoices.write">
@@ -548,27 +548,15 @@ export default function InvoiceListPage() {
       {/* Toolbar: Search + Filter Toggle (Left) & Actions (Right) */}
       <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
         <div className="billing-filters-left">
-          <div className="search-wrap">
-            <Search size={15} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Search invoice or tenant"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            {search && (
-              <button type="button" className="search-clear-btn" onClick={() => setSearch('')} title="Clear search">
-                <X size={13} />
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            className={`btn btn-secondary billing-filter-toggle-btn${showFilters || hasActiveFilters ? ' active' : ''}`}
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+          />
+          <FilterButton
+            active={showFilters}
+            count={activeFilterCount}
             onClick={() => setShowFilters(!showFilters)}
-          >
-            <Filter size={14} /> Filters{hasActiveFilters ? ' •' : ''}
-          </button>
+          />
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <label htmlFor="invoice-sort-by" style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
               Sort By

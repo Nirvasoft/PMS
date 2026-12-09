@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -11,7 +12,7 @@ import { useGetCategoriesQuery } from '../../../store/api/maintenanceApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  CalendarClock, Plus, Search, Loader2, XCircle,
+  CalendarClock, Plus, Loader2, XCircle,
   Play, Pause, Zap, Clock,
   AlertTriangle, Calendar,
 } from 'lucide-react';
@@ -97,7 +98,7 @@ export default function PmScheduleListPage() {
           <div className="page-icon-lg"><CalendarClock size={22} /></div>
           <div>
             <h1>Preventive Maintenance</h1>
-            <p>{meta?.total ?? schedules.length} total schedules</p>
+            <p>{meta?.total ?? schedules.length} total</p>
           </div>
         </div>
         <div className="header-actions">
@@ -136,14 +137,10 @@ export default function PmScheduleListPage() {
 
       {/* Filters */}
       <div className="maint-filters">
-        <div className="search-wrap">
-          <Search size={16} className="search-icon" />
-          <input
-            type="text" placeholder="Search schedules..."
-            value={filters.search}
-            onChange={(e) => setFilters(f => ({ ...f, search: e.target.value, page: 1 }))}
-          />
-        </div>
+        <SearchInput
+          value={filters.search}
+          onChange={(val) => setFilters(f => ({ ...f, search: val, page: 1 }))}
+        />
         {/* Follows the sidebar's "Active Property" selector — not independently choosable here. */}
         <select className="filter-select" value={selectedProperty} disabled>
           {selectedProperty && (

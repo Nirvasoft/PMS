@@ -18,7 +18,7 @@ import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { mallApi } from '../../../store/api/mallApi';
 import type { UnitListItem, Tower, FloorPlanMatrix } from '../../../store/api/unitsApi';
 import {
-  List, Layers, Plus, Search, Building2,
+  List, Layers, Plus, Building2,
   Zap, Droplets, Wind, X, Grid3x3, ChevronRight, ChevronLeft,
   Filter, Trash2,
   Car, Bike,
@@ -33,6 +33,7 @@ import { TowerFormModal } from './TowerFormModal';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { ZONE_OPTIONS } from './zoneOptions';
 import { UNIT_LEVEL_OPTIONS } from './unitLevelOptions';
 import { preloadUnitPhotosBatch } from '../../../utils/unitPhotoCache';
@@ -345,19 +346,10 @@ export default function UnitsTab() {
         {/* Row 1: search + actions */}
         <div className="ut-row ut-row-top">
           {/* Search */}
-          <div className="ut-search">
-            <Search size={13} className="ut-search-icon" />
-            <input
-              placeholder="Search units…"
-              value={searchQuery}
-              onChange={(e) => dispatch(setSearchQuery(e.target.value))}
-            />
-            {searchQuery && (
-              <button className="ut-clear-x" onClick={() => dispatch(setSearchQuery(''))}>
-                <X size={11} />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={searchQuery}
+            onChange={(val) => dispatch(setSearchQuery(val))}
+          />
 
           {/* Filter dropdowns */}
           <div className="ut-filter-dropdowns">

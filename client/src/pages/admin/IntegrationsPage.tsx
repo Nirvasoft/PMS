@@ -300,7 +300,7 @@ export default function IntegrationsPage() {
           </div>
           <div>
             <h1>Integrations</h1>
-            <p>{integrations.length} total integrations · Connect external ERP, accounting, and payment systems</p>
+            <p>{integrations.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="developer-integrations.write">

@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import './MaintenancePage.css';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -11,7 +12,7 @@ import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useGetUnitsQuery } from '../../../store/api/unitsApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Wrench, Plus, Search, LayoutGrid, List, AlertTriangle,
+  Wrench, Plus, LayoutGrid, List, AlertTriangle,
   Clock, XCircle, Loader2,
   Inbox, TrendingUp, ShieldAlert, Star, AlertOctagon, ImagePlus, X,
 } from 'lucide-react';
@@ -126,8 +127,8 @@ export default function TicketListPage() {
             <h1>Maintenance Tickets</h1>
             <p>
               {stats
-                ? `${stats.ticketSummary.total} total · ${stats.ticketSummary.overdue} overdue`
-                : 'Manage maintenance requests and work orders'}
+                ? `${stats.ticketSummary.total} total`
+                : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
@@ -179,14 +180,10 @@ export default function TicketListPage() {
 
       {/* Filters */}
       <div className="maint-filters">
-        <div className="search-wrap">
-          <Search size={16} className="search-icon" />
-          <input
-            type="text" placeholder="Search tickets..."
-            value={filters.search}
-            onChange={(e) => dispatch(setTicketFilters({ search: e.target.value, page: 1 }))}
-          />
-        </div>
+        <SearchInput
+          value={filters.search}
+          onChange={(val) => dispatch(setTicketFilters({ search: val, page: 1 }))}
+        />
         {/* Follows the sidebar's "Active Property" selector — not independently choosable here. */}
         <select className="filter-select" value={selectedProperty} disabled>
           {selectedProperty && (

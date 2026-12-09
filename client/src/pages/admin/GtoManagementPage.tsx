@@ -58,7 +58,7 @@ export default function GtoManagementPage() {
           </div>
           <div>
             <h1>GTO Management</h1>
-            <p>{submissions.length} total submissions</p>
+            <p>{submissions.length} total</p>
           </div>
         </div>
       </div>

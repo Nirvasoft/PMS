@@ -107,7 +107,7 @@ export default function WebhooksPage() {
           </div>
           <div>
             <h1>Webhooks</h1>
-            <p>{webhooks.length} total webhooks · Configure outbound webhook endpoints for event notifications</p>
+            <p>{webhooks.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="developer-webhooks.write">

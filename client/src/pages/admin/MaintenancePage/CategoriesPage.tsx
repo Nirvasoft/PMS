@@ -94,7 +94,7 @@ export default function CategoriesPage() {
           <div className="page-icon-lg"><Tags size={22} /></div>
           <div>
             <h1>Maintenance Categories</h1>
-            <p>{categories.length} total categories</p>
+            <p>{categories.length} total</p>
           </div>
         </div>
         <div className="header-actions">

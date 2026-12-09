@@ -7,10 +7,11 @@ import { useGetMyPropertyScopeQuery } from '../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../hooks/useSelectedPropertyId';
 import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
+import { SearchInput } from '../../components/common/SearchInput';
 import './MaintenancePage/MaintenancePage.css';
 import {
   AlertTriangle, Building2, DollarSign, TrendingDown, Clock,
-  CheckCircle, Eye, RefreshCw, Search, X,
+  CheckCircle, Eye, RefreshCw,
   ChevronDown, ChevronRight, ChevronLeft, Zap, ShieldAlert,
   ArrowUpRight, ArrowDownRight, Layers, Calendar, Ban,
 } from 'lucide-react';
@@ -150,7 +151,7 @@ export default function AnomalyDashboardPage() {
           </div>
           <div>
             <h1>Anomaly Dashboard</h1>
-            <p>{typeFilter || statusFilter === 'false_positive' || searchQuery ? anomalies.length : total} total anomalies · AI-powered anomaly detection across billing, occupancy, and payments</p>
+            <p>{typeFilter || statusFilter === 'false_positive' || searchQuery ? anomalies.length : total} total</p>
           </div>
         </div>
         <PermissionGuard permission="reports-anomalies.write">
@@ -227,18 +228,10 @@ export default function AnomalyDashboardPage() {
 
       {/* ═══ Filters Bar ═══ */}
       <div style={S.filterBar}>
-        <div style={S.searchBox}>
-          <Search size={15} style={{ color: 'var(--text-secondary)' }} />
-          <input
-            style={S.searchInput}
-            placeholder="Search anomalies..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button style={S.searchClear} onClick={() => setSearchQuery('')}><X size={14} /></button>
-          )}
-        </div>
+        <SearchInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+        />
         <div style={S.filterRight}>
           {/* Property follows the sidebar's "Active Property" selector — not independently choosable here. */}
           <select

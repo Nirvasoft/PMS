@@ -99,7 +99,7 @@ export default function BiReportsPage() {
           </div>
           <div>
             <h1>BI Saved Reports</h1>
-            <p>{total} total reports · Create, manage and run analytical reports</p>
+            <p>{total} total</p>
           </div>
         </div>
         <PermissionGuard permission="reports-bi.write">

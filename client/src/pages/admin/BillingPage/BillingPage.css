@@ -340,6 +340,8 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
 }
 
 .billing-filters .search-wrap {

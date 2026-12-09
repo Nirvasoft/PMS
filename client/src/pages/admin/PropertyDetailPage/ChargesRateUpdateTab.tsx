@@ -2,7 +2,6 @@ import { useState, useMemo, useEffect } from 'react';
 import {
   SlidersHorizontal,
   History,
-  Search,
   X,
   Eye,
   Check,
@@ -27,6 +26,7 @@ import {
 import { useGetChargeTypesQuery } from '../../../store/api/billingApi';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import './ChargesRateUpdateTab.css';
 
@@ -765,24 +765,10 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
         <>
           <div className="cru-toolbar-row">
             <div className="cru-toolbar">
-              <div className="cru-search-box">
-                <Search size={14} />
-                <input
-                  placeholder="Search charge, floor, remarks, user…"
-                  value={historySearch}
-                  onChange={(e) => setHistorySearch(e.target.value)}
-                />
-                {historySearch && (
-                  <button
-                    type="button"
-                    className="cru-search-clear"
-                    onClick={() => setHistorySearch('')}
-                    title="Clear search"
-                  >
-                    <X size={13} />
-                  </button>
-                )}
-              </div>
+              <SearchInput
+                value={historySearch}
+                onChange={setHistorySearch}
+              />
               <select
                 className="cru-filter-select"
                 value={historyChargeFilter}

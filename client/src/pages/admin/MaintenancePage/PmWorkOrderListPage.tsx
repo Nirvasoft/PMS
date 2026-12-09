@@ -89,7 +89,7 @@ export default function PmWorkOrderListPage() {
           <div className="page-icon-lg"><ClipboardList size={22} /></div>
           <div>
             <h1>PM Work Orders</h1>
-            <p>{meta?.total ?? workOrders.length} total work orders</p>
+            <p>{meta?.total ?? workOrders.length} total</p>
           </div>
         </div>
       </div>

@@ -119,7 +119,7 @@ export default function FacilitySchedulePage() {
           <div className="page-icon-lg"><CalendarDays size={22} /></div>
           <div>
             <h1>Facility Bookings Schedule</h1>
-            <p>{meta?.total ?? items.length} total bookings</p>
+            <p>{meta?.total ?? items.length} total</p>
           </div>
         </div>
       </div>

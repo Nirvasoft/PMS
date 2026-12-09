@@ -1,7 +1,8 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, List, LayoutGrid, ChevronLeft, ChevronRight, Pencil, Trash2, Search, Key } from 'lucide-react';
+import { Plus, ChevronLeft, ChevronRight, Pencil, Trash2, Key } from 'lucide-react';
 import {
   useGetRolesQuery, useCreateRoleMutation, useUpdateRoleMutation, useDeleteRoleMutation, type RoleItem,
 } from '../../../store/api/usersApi';
@@ -16,17 +17,9 @@ export default function RolesPage() {
   const [deleteRole] = useDeleteRoleMutation();
   const [showCreate, setShowCreate] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
-  const [view, setView] = useState<'list' | 'grid'>(
-    () => (localStorage.getItem('roles-view') as 'list' | 'grid') || 'grid'
-  );
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-
-  const changeView = (next: 'list' | 'grid') => {
-    setView(next);
-    localStorage.setItem('roles-view', next);
-  };
 
   // System roles (e.g. Super Admin) surface first, then custom roles alphabetically.
   const roles = [...(data?.data ?? [])].sort((a, b) => {
@@ -68,10 +61,10 @@ export default function RolesPage() {
     }
   };
 
-  const renderPagination = (extraClass = '') => {
+  const renderPagination = () => {
     if (filteredRoles.length < 10) return null;
     return (
-      <div className={`roles-pagination positions-pagination billing-pagination ${extraClass}`.trim()}>
+      <div className="roles-pagination positions-pagination billing-pagination">
         <div className="pagination-left">
           <div className="page-size-selector">
             <label htmlFor="roles-page-size">Rows per page:</label>
@@ -138,19 +131,11 @@ export default function RolesPage() {
             <div>
               <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Roles & Permissions</h1>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-                {isLoading ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredRoles.length} total roles`}
+                {isLoading ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredRoles.length} total`}
               </p>
             </div>
           </div>
           <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div className="view-toggle">
-              <button className={view === 'list' ? 'active' : ''} onClick={() => changeView('list')} title="List view">
-                <List size={16} />
-              </button>
-              <button className={view === 'grid' ? 'active' : ''} onClick={() => changeView('grid')} title="Grid view">
-                <LayoutGrid size={16} />
-              </button>
-            </div>
             <PermissionGuard permission="roles.create">
               <button className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
             </PermissionGuard>
@@ -160,22 +145,16 @@ export default function RolesPage() {
 
       {/* Users-style Toolbar with Search Bar */}
       <div className="users-toolbar">
-        <div className="users-search-wrap">
-          <Search size={16} className="users-search-icon" />
-          <input
-            type="text"
-            placeholder="Search roles by name or description..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            className="users-search-input"
-            id="role-search"
-          />
-        </div>
+        <SearchInput
+          id="role-search"
+          value={search}
+          onChange={(val) => { setSearch(val); setPage(1); }}
+        />
       </div>
 
       {isLoading ? (
         <TableSkeleton columns={5} rows={5} />
-      ) : view === 'list' ? (
+      ) : (
         <div className="roles-table-wrap positions-table-wrap billing-table-wrap">
           <TableScrollWrapper className="roles-table-scroll positions-table-scroll">
             <table className="audit-table billing-table positions-table roles-table" id="roles-table">
@@ -249,63 +228,6 @@ export default function RolesPage() {
 
           {renderPagination()}
         </div>
-      ) : (
-        <>
-          <div className="roles-grid">
-            {pagedRoles.map((role) => (
-              <div key={role.id} className="role-card-full">
-                <div className="role-card-header">
-                  <Link
-                    to={`/admin/roles/assign-permission?roleId=${role.id}`}
-                    className="user-name-link"
-                  >
-                    {role.name}
-                  </Link>
-                  {role.isSystem && <span className="role-chip system">System</span>}
-                </div>
-                <p className="text-secondary text-small">{role.description || 'No description'}</p>
-                <div className="role-card-footer">
-                  <span className="text-muted text-small">{role.userCount} user(s)</span>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {!role.isSystem && (
-                      <PermissionGuard permission="roles.manage">
-                        <button
-                          className="btn-icon"
-                          title="Edit"
-                          onClick={(e) => { e.stopPropagation(); setEditingRole(role); }}
-                        >
-                          <Pencil size={14} />
-                        </button>
-                      </PermissionGuard>
-                    )}
-                    {!role.isSystem && (
-                      <PermissionGuard permission="roles.manage">
-                        <button
-                          className="btn-icon"
-                          title="Delete"
-                          style={{ color: 'var(--text-muted)' }}
-                          onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#f87171'; (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.1)'; }}
-                          onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-muted)'; (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
-                          onClick={(e) => { e.stopPropagation(); handleDelete(role.id, role.name); }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </PermissionGuard>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-            {pagedRoles.length === 0 && (
-              <div className="info-card" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '40px 16px' }}>
-                <p className="text-muted" style={{ margin: 0 }}>
-                  {search.trim() ? 'No roles match your search' : 'No roles found'}
-                </p>
-              </div>
-            )}
-          </div>
-          {renderPagination('roles-grid-pagination')}
-        </>
       )}
 
       {showCreate && <CreateRoleModal onClose={() => setShowCreate(false)} />}

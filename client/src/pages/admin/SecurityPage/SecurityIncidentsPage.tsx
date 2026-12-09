@@ -127,7 +127,7 @@ export default function SecurityIncidentsPage() {
       <div className="page-header">
         <div className="page-title-row">
           <div className="page-icon-lg"><Shield size={22} /></div>
-          <div><h1>Security Incidents</h1><p>{meta?.total ?? incidents.length} total incidents</p></div>
+          <div><h1>Security Incidents</h1><p>{meta?.total ?? incidents.length} total</p></div>
         </div>
         <div className="header-actions">
           <PermissionGuard permission="security-incidents.write">

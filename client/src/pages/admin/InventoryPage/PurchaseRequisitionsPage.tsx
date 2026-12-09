@@ -125,7 +125,7 @@ export default function PurchaseRequisitionsPage() {
                 </span>
               )}
             </div>
-            <p>{meta?.total ?? prs.length} total requisitions</p>
+            <p>{meta?.total ?? prs.length} total</p>
           </div>
         </div>
       </div>

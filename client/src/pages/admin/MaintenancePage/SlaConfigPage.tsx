@@ -69,7 +69,7 @@ export default function SlaConfigPage() {
           </div>
           <div>
             <h1>SLA Configuration</h1>
-            <p>{configs.length} total SLA configs</p>
+            <p>{configs.length} total</p>
           </div>
         </div>
         <div className="header-actions">

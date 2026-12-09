@@ -144,7 +144,7 @@ export default function StockLevelsPage() {
                 </span>
               )}
             </div>
-            <p>{levels.length} total records</p>
+            <p>{levels.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="inventory-stock.write">

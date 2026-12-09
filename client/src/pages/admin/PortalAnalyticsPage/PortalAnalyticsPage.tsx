@@ -25,7 +25,7 @@ export default function PortalAnalyticsPage() {
           <div className="page-icon-lg"><Activity size={22} /></div>
           <div>
             <h1>Portal Session Analytics</h1>
-            <p>{data?.summary?.totalSessions ?? 0} total sessions</p>
+            <p>{data?.summary?.totalSessions ?? 0} total</p>
           </div>
         </div>
       </div>

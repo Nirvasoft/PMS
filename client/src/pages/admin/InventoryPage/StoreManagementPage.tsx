@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState } from 'react';
 import { useGetStoresQuery, useCreateStoreMutation, useUpdateStoreMutation, useGetStockLevelsQuery } from '../../../store/api/inventoryApi';
@@ -13,7 +14,6 @@ import {
   Package,
   MapPin,
   Edit3,
-  Search,
   Warehouse,
   DollarSign,
   ArrowUpDown,
@@ -160,7 +160,7 @@ export default function StoreManagementPage() {
                 </span>
               )}
             </div>
-            <p>{filtered.length} total stores across {Object.keys(grouped).length} propert{Object.keys(grouped).length !== 1 ? 'ies' : 'y'}</p>
+            <p>{filtered.length} total</p>
           </div>
         </div>
         <div className="header-actions">
@@ -246,21 +246,10 @@ export default function StoreManagementPage() {
       <div style={{
         display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18, flexWrap: 'wrap',
       }}>
-        <div style={{
-          flex: 1, minWidth: 200, maxWidth: 320, position: 'relative',
-        }}>
-          <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-          <input
-            type="text" placeholder="Search stores..."
-            value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
-            style={{
-              width: '100%', padding: '8px 12px 8px 34px', borderRadius: 10,
-              border: '1px solid var(--border-subtle)', background: 'var(--surface)',
-              fontSize: 13, color: 'var(--text-primary)',
-              outline: 'none', transition: 'border-color 0.2s',
-            }}
-          />
-        </div>
+        <SearchInput
+          value={searchTerm}
+          onChange={setSearchTerm}
+        />
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <Filter size={13} style={{ color: 'var(--text-tertiary)' }} />
           {/* Follows the sidebar's "Active Property" selector — not independently choosable here. */}

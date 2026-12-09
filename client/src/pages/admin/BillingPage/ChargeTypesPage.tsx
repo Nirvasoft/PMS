@@ -1,4 +1,6 @@
 import { TableSkeleton, TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { useState, useEffect, useMemo } from 'react';
 import {
   useGetChargeTypesQuery, useCreateChargeTypeMutation, useUpdateChargeTypeMutation,
@@ -14,7 +16,7 @@ import {
 import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
-import { Plus, DollarSign, X, Tag, Check, Pencil, Lock, Search, RotateCcw, ChevronLeft, ChevronRight, BookOpen, Filter } from 'lucide-react';
+import { Plus, DollarSign, X, Tag, Check, Pencil, Lock, Search, RotateCcw, ChevronLeft, ChevronRight, BookOpen } from 'lucide-react';
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -139,7 +141,8 @@ export default function ChargeTypesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const hasFilterSelections = Boolean(categoryFilter || taxFilter || statusFilter || floorFilter !== '');
+  const activeFilterCount = [categoryFilter, taxFilter, statusFilter, floorFilter !== ''].filter(Boolean).length;
+  const hasFilterSelections = activeFilterCount > 0;
 
   const handleResetFilters = () => {
     setSearch('');
@@ -262,7 +265,7 @@ export default function ChargeTypesPage() {
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Charge Types</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${filteredChargeTypes.length} total charge types`}
+              {`${filteredChargeTypes.length} total`}
             </p>
           </div>
           <PermissionGuard permission="billing-charge-types.write">
@@ -274,33 +277,16 @@ export default function ChargeTypesPage() {
       {/* Search & Filter Toolbar */}
       <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
         <div className="billing-filters-left">
-          <div className="search-wrap">
-            <Search size={15} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Search code, name, GL account…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => setSearch('')}
-                title="Clear search"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+          />
 
-          <button
-            type="button"
-            className={`btn btn-secondary billing-filter-toggle-btn${showFilters || hasFilterSelections ? ' active' : ''}`}
+          <FilterButton
+            active={showFilters}
+            count={activeFilterCount}
             onClick={() => setShowFilters(!showFilters)}
-          >
-            <Filter size={14} /> Filters{hasFilterSelections ? ' •' : ''}
-          </button>
+          />
         </div>
       </div>
 

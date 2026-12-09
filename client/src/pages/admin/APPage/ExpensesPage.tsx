@@ -101,7 +101,7 @@ export default function ExpensesPage() {
           </div>
           <div>
             <h1>Expenses</h1>
-            <p>{meta?.total ?? expenses.length} total expenses</p>
+            <p>{meta?.total ?? expenses.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="ap-expenses.write">

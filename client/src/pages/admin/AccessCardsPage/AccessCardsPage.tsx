@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { useState, useEffect } from 'react';
 import {
   useGetAccessCardsQuery, useGetAccessCardStatsQuery,
@@ -10,7 +11,6 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import {
   Plus,
   CreditCard,
-  Search,
   ShieldCheck,
   ShieldOff,
   ShieldAlert,
@@ -91,7 +91,7 @@ export default function AccessCardsPage() {
           <div className="page-icon-lg"><CreditCard size={22} /></div>
           <div>
             <h1>Resident Access Cards</h1>
-            <p>{meta?.total ?? stats?.total ?? items.length} total cards</p>
+            <p>{meta?.total ?? stats?.total ?? items.length} total</p>
           </div>
         </div>
         <PermissionGuard permission="community-access-cards.write">
@@ -128,15 +128,10 @@ export default function AccessCardsPage() {
 
       {/* Filters */}
       <div className="section-toolbar" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
-        <div className="search-input-wrapper" style={{ flex: 1, minWidth: 200 }}>
-          <Search size={14} />
-          <input
-            type="text"
-            placeholder="Search card number or resident name..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={(val) => { setSearch(val); setPage(1); }}
+        />
         {/* Follows the sidebar's "Active Property" selector — not independently choosable here. */}
         <select value={selectedProperty} disabled className="form-select" style={{ width: 170 }}>
           {!selectedProperty && <option value="">All Properties</option>}

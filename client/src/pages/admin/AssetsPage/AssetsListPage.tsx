@@ -52,7 +52,7 @@ export default function AssetsListPage() {
           </div>
           <div>
             <h1>Fixed Assets</h1>
-            <p>{meta.total} total assets</p>
+            <p>{meta.total} total</p>
           </div>
         </div>
         <PermissionGuard permission="finance-assets.write">

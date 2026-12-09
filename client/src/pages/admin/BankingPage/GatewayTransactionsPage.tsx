@@ -5,7 +5,7 @@ import {
 } from '../../../store/api/bankingApi';
 import type { GatewayTransaction } from '../../../store/api/bankingApi';
 import {
-  Zap, Search, ChevronLeft, ChevronRight, X,
+  Zap, ChevronLeft, ChevronRight, X,
   CreditCard, DollarSign, AlertTriangle,
   CheckCircle2, XCircle, Clock, RotateCcw, ExternalLink,
   Wallet, Globe, ArrowDownRight,
@@ -14,6 +14,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import TableScrollWrapper from '../../../components/TableScrollWrapper';
+import { SearchInput } from '../../../components/common/SearchInput';
 import '../GLPage/GLPage.css';
 import '../BillingPage/BillingPage.css';
 
@@ -89,7 +90,7 @@ export default function GatewayTransactionsPage() {
           </div>
           <div style={{ flex: 1 }}>
             <h1>Payment Gateway Transactions</h1>
-            <p>{search ? filtered.length : (meta?.total ?? filtered.length)} total transactions</p>
+            <p>{search ? filtered.length : (meta?.total ?? filtered.length)} total</p>
           </div>
         </div>
       </div>
@@ -158,10 +159,10 @@ export default function GatewayTransactionsPage() {
 
       {/* Filters */}
       <div className="billing-filters">
-        <div className="search-wrap">
-          <Search size={15} className="search-icon" />
-          <input type="text" placeholder="Search by tenant, txn ID, invoice…" value={search} onChange={e => setSearch(e.target.value)} />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
         <select className="filter-select" value={gateway} onChange={e => { setGateway(e.target.value); setPage(1); }}>
           <option value="">All Gateways</option>
           <option value="stripe">Stripe</option>

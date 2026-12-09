@@ -14,7 +14,9 @@ import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQue
 import { useGetUnitsQuery } from '../../../store/api/unitsApi';
 import { useGetLeasesQuery } from '../../../store/api/leasesApi';
 import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
-import { Plus, CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight, CircleDot, Search, Filter, ClipboardCheck } from 'lucide-react';
+import { Plus, CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight, CircleDot, ClipboardCheck } from 'lucide-react';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { format } from 'date-fns';
 import { useConfirm, useAlertDialog } from '../../../components/DialogProvider';
 import { useSelectedPropertyFilter, useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
@@ -211,11 +213,12 @@ export default function BillingSchedulesPage() {
     reviewCategoryOptions.find((o) => o.id.trim().toLowerCase() === reviewCategoryFilter.trim().toLowerCase())?.label ||
     reviewCategoryFilter;
 
-  const hasActiveFilters = Boolean(
-    floorFilter !== '' ||
-    (currencyFilter && currencyFilter !== listBaseCurrencyCode) ||
-    (activeView === 'list' && (Boolean(statusFilter) || Boolean(cycleFilter)))
-  );
+  const activeFilterCount = [
+    floorFilter !== '',
+    Boolean(currencyFilter && currencyFilter !== listBaseCurrencyCode),
+    activeView === 'list' && Boolean(statusFilter),
+    activeView === 'list' && Boolean(cycleFilter),
+  ].filter(Boolean).length;
 
   // Debounce the search box so typing doesn't fire a request per keystroke.
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -578,7 +581,7 @@ export default function BillingSchedulesPage() {
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Billing Schedules</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {meta ? `${meta.total} total schedules` : 'Recurring charge schedules for leases'}
+              {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
           <PermissionGuard permission="billing-schedules.write">
@@ -607,20 +610,10 @@ export default function BillingSchedulesPage() {
       {/* Search & Filter Toolbar */}
       <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
         <div className="billing-filters-left">
-          <div className="search-wrap">
-            <Search size={15} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Search tenant or unit…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            {search && (
-              <button type="button" className="search-clear-btn" onClick={() => setSearch('')} title="Clear search">
-                <X size={13} />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+          />
           {activeView === 'review' && (
             <label className="sched-bill-date-inline" title="Bill Date (schedules due on or before this date)">
               <span className="sched-bill-date-label">Bill Date</span>
@@ -631,13 +624,11 @@ export default function BillingSchedulesPage() {
               />
             </label>
           )}
-          <button
-            type="button"
-            className={`btn btn-secondary billing-filter-toggle-btn${showFilters || hasActiveFilters ? ' active' : ''}`}
+          <FilterButton
+            active={showFilters}
+            count={activeFilterCount}
             onClick={() => setShowFilters(!showFilters)}
-          >
-            <Filter size={14} /> Filters{hasActiveFilters ? ' •' : ''}
-          </button>
+          />
         </div>
       </div>
 

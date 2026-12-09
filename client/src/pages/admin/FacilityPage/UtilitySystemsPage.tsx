@@ -71,7 +71,7 @@ export default function UtilitySystemsPage() {
           <div className="page-icon-lg"><Gauge size={22} /></div>
           <div>
             <h1>Utility Systems</h1>
-            <p>{systems.length} total systems</p>
+            <p>{systems.length} total</p>
           </div>
         </div>
         <div className="header-actions">

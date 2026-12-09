@@ -1,4 +1,6 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { FilterButton } from '../../../components/common/FilterButton';
 import { useState, useEffect } from 'react';
 import {
   useGetMeterSetupsQuery, useCreateMeterSetupMutation, useUpdateMeterSetupMutation, useDeleteMeterSetupMutation,
@@ -7,7 +9,7 @@ import {
 } from '../../../store/api/billingApi';
 import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
-import { Plus, Gauge, X, Trash2, Search, Zap, Layers, Droplets, Lightbulb, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
+import { Plus, Gauge, X, Trash2, Zap, Layers, Droplets, Lightbulb, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -94,7 +96,7 @@ export default function MeterSetupPage() {
   );
   const searchFloors = searchFloorsData?.data || [];
 
-  const hasFilterSelections = Boolean(searchFloorId || filterMeterType || filterCategory || filterChargeTypeId);
+  const activeFilterCount = [searchFloorId, filterMeterType, filterCategory, filterChargeTypeId].filter(Boolean).length;
 
   // Floor filter resets whenever the sidebar's Active Property changes.
   useEffect(() => { setSearchFloorId(''); }, [searchPropertyId]);
@@ -320,7 +322,7 @@ export default function MeterSetupPage() {
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Meter Setup</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${filteredMeters.length} total meters${selectedFloorLabel ? ` · ${selectedFloorLabel}` : ''}`}
+              {`${filteredMeters.length} total`}
             </p>
           </div>
           <PermissionGuard permission="meter.create">
@@ -392,32 +394,15 @@ export default function MeterSetupPage() {
       {/* Search & Filter Toolbar */}
       <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
         <div className="billing-filters-left">
-          <div className="search-wrap">
-            <Search size={15} className="search-icon" />
-            <input
-              type="text"
-              placeholder="Search meter no, meter type…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => setSearchQuery('')}
-                title="Clear search"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            className={`btn btn-secondary billing-filter-toggle-btn${showFilters || hasFilterSelections ? ' active' : ''}`}
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+          />
+          <FilterButton
+            active={showFilters}
+            count={activeFilterCount}
             onClick={() => setShowFilters(!showFilters)}
-          >
-            <Filter size={14} /> Filters{hasFilterSelections ? ' •' : ''}
-          </button>
+          />
         </div>
       </div>
 

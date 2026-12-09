@@ -18,7 +18,7 @@ import {
 import type { DocumentItem, FolderItem } from '../../store/api/documentsApi';
 import { useGetMyPropertyScopeQuery } from '../../store/api/propertiesApi';
 import {
-  Upload, Search, Filter, FolderPlus, FileText, Image, FileSpreadsheet,
+  Upload, Filter, FolderPlus, FileText, Image, FileSpreadsheet,
   File, Trash2, Download, Eye, Share2, Clock, ChevronLeft, ChevronRight, X, Plus,
   AlertTriangle, History, FolderOpen, MoreVertical, Edit3, Copy, Check,
   ZoomIn, ZoomOut, Maximize2, RotateCw, Save, Lock, Link, Shield, Activity,
@@ -26,6 +26,7 @@ import {
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
+import { SearchInput } from '../../components/common/SearchInput';
 import './DocumentsPage.css';
 
 // ─── File type icon mapping ────────────────────
@@ -107,7 +108,7 @@ export default function DocumentsPage() {
           <div className="page-icon-lg"><FolderOpen size={22} /></div>
           <div>
             <h1>Document Vault</h1>
-            <p className="subtitle">{meta?.total ?? documents.length} total documents</p>
+            <p className="subtitle">{meta?.total ?? documents.length} total</p>
           </div>
         </div>
         <div className="header-actions">
@@ -133,16 +134,10 @@ export default function DocumentsPage() {
 
       {/* Toolbar */}
       <div className="toolbar">
-        <div className="search-box">
-          <Search size={16} />
-          <input
-            type="text"
-            placeholder="Search documents..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          />
-          {search && <button className="clear-btn" onClick={() => setSearch('')}><X size={14} /></button>}
-        </div>
+        <SearchInput
+          value={search}
+          onChange={(val) => { setSearch(val); setPage(1); }}
+        />
         <div className="filter-group">
           <Filter size={16} />
           <select value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
