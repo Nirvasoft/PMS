@@ -212,7 +212,7 @@ export const crmApi = createApi({
     }),
 
     // Campaigns
-    getCampaigns: builder.query<PaginatedResponse<CampaignItem>, { propertyId?: string; status?: string; page?: number; limit?: number }>({
+    getCampaigns: builder.query<PaginatedResponse<CampaignItem>, { propertyId?: string; search?: string; status?: string; channel?: string; page?: number; limit?: number }>({
       query: (params) => ({ url: '/marketing-campaigns', params }),
       providesTags: ['Campaigns'],
     }),

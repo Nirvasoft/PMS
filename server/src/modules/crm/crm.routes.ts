@@ -168,7 +168,9 @@ leadsRouter.post('/:id/viewings/:vid/complete', validateRequest(completeViewingS
 campaignsRouter.get('/', asyncHandler(async (req, res) => {
   const result = await campaignsService.findAll(req.user!.companyId, {
     propertyId: req.query.propertyId as string,
+    search:     req.query.search as string,
     status:     req.query.status as string,
+    channel:    req.query.channel as string,
     page:       parseInt(req.query.page as string) || 1,
     limit:      Math.min(parseInt(req.query.limit as string) || 20, 100),
   });
