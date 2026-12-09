@@ -13,6 +13,7 @@ import {
 } from '../../store/api/unitsApi';
 import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
 import { SearchInput } from '../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
 import {
   Plus,
   Store,
@@ -297,6 +298,24 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
   const commercialLease = clData?.data;
 
   const shopFloors = useMemo(() => extractFloors(allShops.map((s: any) => s.unit)), [allShops]);
+
+  const shopFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'tradeCategory',
+      label: 'Category',
+      options: CATEGORIES.map((c) => ({ value: c, label: c })),
+    },
+    {
+      key: 'floor',
+      label: 'Floor',
+      options: shopFloors.map((f) => ({ value: f.value, label: f.label })),
+    },
+    {
+      key: 'isAnchor',
+      label: 'Tenant Type',
+      options: [{ value: 'true', label: 'Anchors Only' }],
+    },
+  ], [shopFloors]);
 
   // Client-side category, anchor, floor & search filter (for Grid & List views)
   const shops = useMemo(() => {
@@ -652,31 +671,23 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
 
           {viewMode !== 'map' && (
             <div className="shop-dir-filters">
-              <select
-                className="shop-dir-filter-select"
-                value={filters.tradeCategory || ''}
-                onChange={e => setFilters(f => ({ ...f, tradeCategory: e.target.value || undefined }))}
-              >
-                <option value="">All Categories</option>
-                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <select
-                className="shop-dir-filter-select"
-                value={floorFilter}
-                onChange={e => setFloorFilter(e.target.value)}
-              >
-                <option value="">All Floors</option>
-                {shopFloors.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-              </select>
-              <label className="shop-dir-anchor-toggle">
-                <input
-                  type="checkbox"
-                  checked={filters.isAnchor || false}
-                  onChange={e => setFilters(f => ({ ...f, isAnchor: e.target.checked || undefined }))}
-                />
-                <Star size={14} />
-                Anchors
-              </label>
+              <AddFilterBar
+                fields={shopFilterFields}
+                values={{
+                  tradeCategory: filters.tradeCategory || '',
+                  floor: floorFilter,
+                  isAnchor: filters.isAnchor ? 'true' : '',
+                }}
+                onChange={(key, value) => {
+                  if (key === 'tradeCategory') setFilters((f) => ({ ...f, tradeCategory: value || undefined }));
+                  else if (key === 'floor') setFloorFilter(value);
+                  else if (key === 'isAnchor') setFilters((f) => ({ ...f, isAnchor: value === 'true' ? true : undefined }));
+                }}
+                onClearAll={() => {
+                  setFilters({});
+                  setFloorFilter('');
+                }}
+              />
             </div>
           )}
 

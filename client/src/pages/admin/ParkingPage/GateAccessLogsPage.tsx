@@ -2,22 +2,41 @@ import { useState, useEffect, useMemo } from 'react';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useGetGateLogsQuery } from '../../../store/api/parkingApi';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
-import { Activity, ShieldCheck, ShieldAlert, LogIn, LogOut, ChevronLeft, ChevronRight, Car, X } from 'lucide-react';
+import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { Activity, ShieldCheck, ShieldAlert, LogIn, LogOut, ChevronLeft, ChevronRight, Car } from 'lucide-react';
 import '../BillingPage/BillingPage.css';
 import './ParkingPage.css';
 import { format } from 'date-fns';
+
+const GATE_LOG_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'direction',
+    label: 'Direction',
+    options: [
+      { value: 'entry', label: 'Entry' },
+      { value: 'exit', label: 'Exit' },
+    ],
+  },
+  {
+    key: 'auth',
+    label: 'Status',
+    options: [
+      { value: 'granted', label: 'Granted' },
+      { value: 'denied', label: 'Denied' },
+    ],
+  },
+];
 
 export default function GateAccessLogsPage() {
   const propertyId = useSelectedPropertyFilter();
 
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [directionFilter, setDirectionFilter] = useState('');
   const [authFilter, setAuthFilter] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
 
   // Reset pagination whenever the active property changes.
   useEffect(() => { setPage(1); }, [propertyId]);
@@ -48,8 +67,7 @@ export default function GateAccessLogsPage() {
     });
   }, [rawLogs, search, directionFilter, authFilter]);
 
-  const activeFilterCount = [directionFilter, authFilter].filter(Boolean).length;
-  const hasFilters = !!search.trim() || activeFilterCount > 0;
+  const hasFilters = !!search.trim() || !!directionFilter || !!authFilter;
 
   return (
     <div className="billing-page">
@@ -81,38 +99,25 @@ export default function GateAccessLogsPage() {
               value={search}
               onChange={setSearch}
             />
-            <FilterButton
-              active={showFilters}
-              count={activeFilterCount}
-              onClick={() => setShowFilters((v) => !v)}
-              title="Filters"
+            <AddFilterBar
+              fields={GATE_LOG_FILTER_FIELDS}
+              values={{
+                direction: directionFilter,
+                auth: authFilter,
+              }}
+              onChange={(key, value) => {
+                if (key === 'direction') setDirectionFilter(value);
+                else if (key === 'auth') setAuthFilter(value);
+              }}
+              onClearAll={() => {
+                setDirectionFilter('');
+                setAuthFilter('');
+              }}
             />
           </div>
 
-          {showFilters && (
-            <div className="pk-filter-bar">
-              <select className="filter-select" value={directionFilter} onChange={(e) => setDirectionFilter(e.target.value)}>
-                <option value="">All Directions</option>
-                <option value="entry">Entry</option>
-                <option value="exit">Exit</option>
-              </select>
-              <select className="filter-select" value={authFilter} onChange={(e) => setAuthFilter(e.target.value)}>
-                <option value="">All Statuses</option>
-                <option value="granted">Granted</option>
-                <option value="denied">Denied</option>
-              </select>
-              <button
-                type="button"
-                className="btn-ghost pk-reset-btn"
-                onClick={() => { setDirectionFilter(''); setAuthFilter(''); }}
-                disabled={activeFilterCount === 0}
-              >
-                <X size={14} /> Reset
-              </button>
-            </div>
-          )}
-
           <div className="billing-table-wrap">
+          <TableScrollWrapper>
           <table className="billing-table">
             <thead>
               <tr>
@@ -213,20 +218,13 @@ export default function GateAccessLogsPage() {
               )}
             </tbody>
           </table>
+          </TableScrollWrapper>
 
           {/* Pagination */}
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="parking-pagination billing-pagination">
               <div className="pagination-left">
-                <div className="page-size-selector">
-                  <span>Rows per page:</span>
-                  <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}>
-                    <option value={10}>10</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
-                </div>
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="page-btns">
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} title="Previous Page">

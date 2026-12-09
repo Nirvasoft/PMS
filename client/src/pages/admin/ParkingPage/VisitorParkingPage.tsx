@@ -7,7 +7,7 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import { QRCode, useQRDownload } from '../../../components/QRCode';
 import { useConfirm } from '../../../components/DialogProvider';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
 import { Plus, Ticket, X, Clock, CheckCircle, AlertCircle, QrCode, Download, Printer, Maximize2 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -27,11 +27,23 @@ const STATUS_COLORS: Record<string, string> = {
   cancelled: '#ef4444', expired: '#6b7280',
 };
 
+const VISITOR_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'pending', label: 'Pending' },
+      { value: 'active', label: 'Active' },
+      { value: 'completed', label: 'Completed' },
+      { value: 'cancelled', label: 'Cancelled' },
+    ],
+  },
+];
+
 export default function VisitorParkingPage() {
   const confirmDialog = useConfirm();
   const propertyFilter = useSelectedPropertyFilter();
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [showIssue, setShowIssue] = useState(false);
   const [qrPass, setQrPass] = useState<VisitorPass | null>(null);
@@ -55,8 +67,7 @@ export default function VisitorParkingPage() {
     );
   }, [rawPasses, search]);
 
-  const activeFilterCount = statusFilter ? 1 : 0;
-  const hasFilters = !!search.trim() || activeFilterCount > 0;
+  const hasFilters = !!search.trim() || !!statusFilter;
 
   const handleCancel = async (id: string) => {
     if (!(await confirmDialog('Cancel this visitor pass?', { danger: true, confirmText: 'Cancel Pass' }))) return;
@@ -104,33 +115,15 @@ export default function VisitorParkingPage() {
           value={search}
           onChange={setSearch}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters((v) => !v)}
-          title="Filters"
+        <AddFilterBar
+          fields={VISITOR_FILTER_FIELDS}
+          values={{ status: statusFilter }}
+          onChange={(key, value) => {
+            if (key === 'status') setStatusFilter(value);
+          }}
+          onClearAll={() => setStatusFilter('')}
         />
       </div>
-
-      {showFilters && (
-        <div className="pk-filter-bar">
-          <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All Statuses</option>
-            <option value="pending">Pending</option>
-            <option value="active">Active</option>
-            <option value="completed">Completed</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-          <button
-            type="button"
-            className="btn-ghost pk-reset-btn"
-            onClick={() => setStatusFilter('')}
-            disabled={activeFilterCount === 0}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       {isLoading ? (
         <CardGridSkeleton count={6} />

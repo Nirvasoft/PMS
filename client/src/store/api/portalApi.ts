@@ -365,7 +365,7 @@ export const portalApi = createApi({
     // ── Admin Access Cards ───────────────────────
     getAccessCards: builder.query<
       { data: AccessCard[]; meta: { total: number; page: number; limit: number } },
-      { propertyId?: string; status?: string; cardType?: string; search?: string; page?: number } | void
+      { propertyId?: string; status?: string; cardType?: string; search?: string; page?: number; limit?: number } | void
     >({
       query: (params) => ({ url: '/admin/access-cards', params: params || {} }),
       providesTags: ['AccessCards'],

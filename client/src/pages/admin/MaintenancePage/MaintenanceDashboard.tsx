@@ -1,4 +1,5 @@
 import './MaintenancePage.css';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useNavigate } from 'react-router-dom';
 import {
   useGetMaintenanceStatsQuery, useGetTicketsQuery,
@@ -283,6 +284,14 @@ export default function MaintenanceDashboard() {
   const recentTickets = recentData?.data || [];
   const properties = propertiesData?.data || [];
 
+  const dashboardFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'propertyId',
+      label: 'Property',
+      options: properties.map((p: any) => ({ value: p.id, label: p.name })),
+    },
+  ], [properties]);
+
   // Compute status distribution for the donut
   const statusDist = useMemo(() => {
     if (!stats) return [];
@@ -323,20 +332,20 @@ export default function MaintenanceDashboard() {
           </div>
         </div>
         <div className="header-actions">
-          <select
-            className="filter-select"
-            value={selectedProperty || ''}
-            onChange={(e) => {
-              const val = e.target.value;
-              dispatch(setSelectedProperty(val || ALL_PROPERTIES));
-              dispatch(setDashboardPropertyId(val));
+          <AddFilterBar
+            fields={dashboardFilterFields}
+            values={{ propertyId: selectedProperty || '' }}
+            onChange={(key, value) => {
+              if (key === 'propertyId') {
+                dispatch(setSelectedProperty(value || ALL_PROPERTIES));
+                dispatch(setDashboardPropertyId(value));
+              }
             }}
-          >
-            <option value="">All Properties</option>
-            {properties.map((p: any) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
+            onClearAll={() => {
+              dispatch(setSelectedProperty(ALL_PROPERTIES));
+              dispatch(setDashboardPropertyId(''));
+            }}
+          />
           <button className="btn btn-primary" onClick={() => navigate('/admin/maintenance/tickets')}>
             <Wrench size={16} />
             <span>View Tickets</span>

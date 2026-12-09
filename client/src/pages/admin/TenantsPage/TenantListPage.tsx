@@ -8,7 +8,6 @@ import {
 import {
   Plus,
   Users,
-  X,
   Building2,
   User,
   Shield,
@@ -23,7 +22,7 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import KycRequirementsPage from './KycRequirementsPage';
@@ -45,6 +44,27 @@ const KYC_LABELS: Record<string, string> = {
   rejected:  'Rejected',
   expired:   'Expired',
 };
+
+const TENANT_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'tenantType',
+    label: 'Type',
+    options: [
+      { value: 'individual', label: 'Individual' },
+      { value: 'company', label: 'Company' },
+    ],
+  },
+  {
+    key: 'kycStatus',
+    label: 'KYC Status',
+    options: Object.entries(KYC_LABELS).map(([value, label]) => ({ value, label })),
+  },
+  {
+    key: 'blacklisted',
+    label: 'Blacklist',
+    options: [{ value: 'true', label: 'Blacklisted' }],
+  },
+];
 
 export default function TenantListPage() {
   const navigate = useNavigate();
@@ -70,12 +90,11 @@ export default function TenantListPage() {
       setSearch(urlSearch);
     }
   }, [urlSearch]);
-  const [showFilters, setShowFilters] = useState(false);
   const [tenantType, setTenantType]   = useState('');
   const [kycStatus, setKycStatus]     = useState('');
   const [showBlacklisted, setShowBlacklisted] = useState<boolean | undefined>(undefined);
   const [page, setPage]               = useState(1);
-  const [pageSize, setPageSize]       = useState(10);
+  const pageSize = 25;
 
   // Reset to page 1 whenever filters, active property, or page size change
   useEffect(() => { setPage(1); }, [propertyId, pageSize, search, tenantType, kycStatus, showBlacklisted]);
@@ -106,9 +125,7 @@ export default function TenantListPage() {
 
   const tenants = data?.data || [];
   const meta = data?.meta;
-  const activeFilterCount = [Boolean(tenantType), Boolean(kycStatus), showBlacklisted !== undefined].filter(Boolean).length;
-  const hasActiveFilters = activeFilterCount > 0;
-  const hasFilters = !!(search.trim() || hasActiveFilters);
+  const hasFilters = !!(search.trim() || tenantType || kycStatus || showBlacklisted !== undefined);
 
   const handleDelete = async (t: TenantListItem, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -226,10 +243,20 @@ export default function TenantListPage() {
           onChange={(val) => { setSearch(val); setPage(1); }}
         />
 
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters(!showFilters)}
+        <AddFilterBar
+          fields={TENANT_FILTER_FIELDS}
+          values={{
+            tenantType,
+            kycStatus,
+            blacklisted: showBlacklisted === true ? 'true' : '',
+          }}
+          onChange={(key, value) => {
+            if (key === 'tenantType') setTenantType(value);
+            else if (key === 'kycStatus') setKycStatus(value);
+            else if (key === 'blacklisted') setShowBlacklisted(value === 'true' ? true : undefined);
+            setPage(1);
+          }}
+          onClearAll={resetFilters}
         />
 
         <div className="tenant-kyc-chips">
@@ -270,42 +297,11 @@ export default function TenantListPage() {
         </div>
       </div>
 
-      {showFilters && (
-        <div className="filter-bar">
-          <div className="filter-tabs">
-            {[['', 'All'], ['individual', 'Individual'], ['company', 'Company']].map(([val, label]) => (
-              <button key={val} className={tenantType === val ? 'active' : ''}
-                onClick={() => { setTenantType(val); setPage(1); }}>
-                {val === 'individual' ? <User size={12} /> : val === 'company' ? <Building2 size={12} /> : null}
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <select className="filter-select" value={kycStatus} onChange={(e) => { setKycStatus(e.target.value); setPage(1); }}>
-            <option value="">All KYC Statuses</option>
-            {Object.entries(KYC_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-
-          <button
-            className={`filter-btn-bl ${showBlacklisted === true ? 'active' : ''}`}
-            onClick={() => { setShowBlacklisted(showBlacklisted === true ? undefined : true); setPage(1); }}
-          >
-            <ShieldOff size={13} /> Blacklisted
-          </button>
-
-          <button className="btn-ghost" onClick={resetFilters}>
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
-
       {/* Table */}
       <div className="tenant-table-wrap">
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="tenant-table-inner">
             <div className="tenant-table-header">
-              <span>Photo</span>
               {isCompanyTab
                 ? <span style={{ gridColumn: 'span 2' }}>Company</span>
                 : <><span>Code</span><span>Tenant</span></>
@@ -315,7 +311,7 @@ export default function TenantListPage() {
             </div>
 
             {isLoading ? (
-              <TableSkeleton columns={6} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
+              <TableSkeleton columns={5} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : tenants.length === 0 ? (
               <div className="table-empty"><Users size={40} /><p>No tenants found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (
@@ -332,25 +328,10 @@ export default function TenantListPage() {
         </TableScrollWrapper>
 
         {/* Pagination Toolbar */}
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="tenant-pagination billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="tenant-page-size">Rows per page:</label>
-                <select
-                  id="tenant-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
 
             <div className="page-btns">
@@ -392,14 +373,6 @@ function TenantRow({ tenant, isCompanyTab, onDelete }: {
 
   return (
     <div className={`tenant-row ${tenant.isBlacklisted ? 'blacklisted' : ''}`}>
-
-      {/* Avatar — own grid column */}
-      <div className="tenant-avatar" style={{ background: tenant.isBlacklisted ? 'rgba(231,76,60,0.15)' : 'rgba(108,92,231,0.15)' }}>
-        {tenant.avatarUrl
-          ? <img src={tenant.avatarUrl} alt="" />
-          : <span>{tenant.displayName.charAt(0).toUpperCase()}</span>
-        }
-      </div>
 
       {/* Code — or full Company cell when company tab */}
       {(() => {

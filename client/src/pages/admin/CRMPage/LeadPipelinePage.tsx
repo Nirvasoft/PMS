@@ -4,9 +4,9 @@ import {
   useGetLeadsQuery,
   type LeadListItem,
 } from '../../../store/api/crmApi';
-import { Plus, Target, X, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Target, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
@@ -24,6 +24,23 @@ const STAGE_META: Record<string, { label: string; color: string }> = {
   lease_signed:       { label: 'Lease Signed',      color: '#10b981' },
 };
 
+const LEAD_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'stage',
+    label: 'Stage',
+    options: Object.entries(STAGE_META).map(([value, m]) => ({ value, label: m.label })),
+  },
+  {
+    key: 'priority',
+    label: 'Priority',
+    options: [
+      { value: 'high', label: 'High' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'low', label: 'Low' },
+    ],
+  },
+];
+
 const leadDisplayName = (lead: LeadListItem) =>
   [lead.firstName, lead.lastName].filter(Boolean).join(' ').trim() || lead.companyName || 'Unknown';
 
@@ -33,9 +50,8 @@ export default function LeadPipelinePage() {
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const debouncedSearch = useDebouncedValue(search, 300);
 
   useEffect(() => {
@@ -57,9 +73,7 @@ export default function LeadPipelinePage() {
 
   const leads = leadsData?.data || [];
   const meta = leadsData?.meta;
-  const activeFilterCount = [stageFilter, priorityFilter].filter(Boolean).length;
-  const hasActiveFilters = activeFilterCount > 0;
-  const hasFilters = !!search || hasActiveFilters;
+  const hasFilters = !!search || !!stageFilter || !!priorityFilter;
 
   return (
     <div className="crm-pipeline-page">
@@ -99,36 +113,22 @@ export default function LeadPipelinePage() {
           value={search}
           onChange={setSearch}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters((v) => !v)}
-          title="Filters"
+        <AddFilterBar
+          fields={LEAD_FILTER_FIELDS}
+          values={{
+            stage: stageFilter,
+            priority: priorityFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'stage') setStageFilter(value);
+            else if (key === 'priority') setPriorityFilter(value);
+          }}
+          onClearAll={() => {
+            setStageFilter('');
+            setPriorityFilter('');
+          }}
         />
       </div>
-
-      {showFilters && (
-        <div className="pipeline-filter-bar">
-          <select className="filter-select" value={stageFilter} onChange={(e) => setStageFilter(e.target.value)}>
-            <option value="">All Statuses</option>
-            {Object.entries(STAGE_META).map(([value, m]) => <option key={value} value={value}>{m.label}</option>)}
-          </select>
-          <select className="filter-select" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
-            <option value="">All Priorities</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
-          <button
-            type="button"
-            className="pipeline-filter-btn"
-            onClick={() => { setStageFilter(''); setPriorityFilter(''); }}
-            disabled={!hasActiveFilters}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       {/* Table */}
       <div className="lead-table-wrap">
@@ -185,25 +185,10 @@ export default function LeadPipelinePage() {
           </div>
         </TableScrollWrapper>
 
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="lead-pagination billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="lead-page-size">Rows per page:</label>
-                <select
-                  id="lead-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
 
             <div className="page-btns">

@@ -50,7 +50,7 @@ export default function DocumentsPage() {
   const [category, setCategory] = useState('');
   const [folderId, setFolderId] = useState<string | undefined>();
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
   const [showUpload, setShowUpload] = useState(false);
   const [showNewFolder, setShowNewFolder] = useState(false);
@@ -215,20 +215,10 @@ export default function DocumentsPage() {
               </div>
 
               {/* Pagination */}
-              {meta && meta.total >= 10 && (
+              {meta && meta.total > 25 && (
                 <div className="pagination" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                    <span>Rows per page:</span>
-                    <select
-                      value={limit}
-                      onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                      style={{
-                        background: 'var(--bg-secondary)', color: 'var(--text-primary)',
-                        border: '1px solid var(--border)', borderRadius: 6, padding: '2px 8px', fontSize: '0.78rem',
-                      }}
-                    >
-                      {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
-                    </select>
+                  <div className="pagination-left">
+                    <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                     <button disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={14} /></button>

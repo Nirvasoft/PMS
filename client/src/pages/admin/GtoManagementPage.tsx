@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
 import {
   useGetGtoSubmissionsQuery, useGetGtoSummaryQuery, useVerifyGtoMutation,
   useGetGtoPendingAlertsQuery,
@@ -16,8 +17,24 @@ export default function GtoManagementPage() {
   const propertyId = useSelectedPropertyId();
 
   const now = new Date();
-  const [month, setMonth] = useState(now.getMonth() + 1);
-  const [year, setYear] = useState(now.getFullYear());
+  const currentMonth = now.getMonth() + 1;
+  const currentYear = now.getFullYear();
+  const [month, setMonth] = useState(currentMonth);
+  const [year, setYear] = useState(currentYear);
+  const gtoFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'month',
+      label: 'Month',
+      options: MONTH_NAMES.map((m, i) => ({ value: String(i + 1), label: m })),
+    },
+    {
+      key: 'year',
+      label: 'Year',
+      options: Array.from(new Set([2024, 2025, 2026, currentYear]))
+        .sort((a, b) => a - b)
+        .map((y) => ({ value: String(y), label: String(y) })),
+    },
+  ], [currentYear]);
   const [verifyModal, setVerifyModal] = useState<any>(null);
   const [verifyData, setVerifyData] = useState({ verified: true, variancePct: 0, notes: '' });
 
@@ -65,12 +82,18 @@ export default function GtoManagementPage() {
 
       {/* Month/Year Filters */}
       <div className="mall-filter-bar">
-        <select className="mall-filter-select" value={month} onChange={e => setMonth(Number(e.target.value))}>
-          {MONTH_NAMES.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
-        </select>
-        <select className="mall-filter-select" value={year} onChange={e => setYear(Number(e.target.value))}>
-          {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
-        </select>
+        <AddFilterBar
+          fields={gtoFilterFields}
+          values={{ month: String(month), year: String(year) }}
+          onChange={(key, value) => {
+            if (key === 'month') setMonth(value ? Number(value) : currentMonth);
+            else if (key === 'year') setYear(value ? Number(value) : currentYear);
+          }}
+          onClearAll={() => {
+            setMonth(currentMonth);
+            setYear(currentYear);
+          }}
+        />
       </div>
 
       {/* Summary Cards */}

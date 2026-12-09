@@ -22,15 +22,29 @@ import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import './ARPage.css';
 
 import { formatCurrency } from '../../../utils/formatCurrency';
 
 type ActionType = 'approve' | 'reject' | 'mark_paid';
 
+const REFUND_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'pending', label: 'Pending' },
+      { value: 'approved', label: 'Approved' },
+      { value: 'rejected', label: 'Rejected' },
+      { value: 'paid', label: 'Paid' },
+    ],
+  },
+];
+
 export default function RefundsPage() {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const pageSize = 25;
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
@@ -92,12 +106,17 @@ export default function RefundsPage() {
           value={search}
           onChange={setSearch}
         />
-        <select className="filter-select" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
-          <option value="">All Statuses</option>
-          {['pending', 'approved', 'rejected', 'paid'].map(s => (
-            <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
-          ))}
-        </select>
+        <AddFilterBar
+          fields={REFUND_FILTER_FIELDS}
+          values={{ status }}
+          onChange={(key, value) => {
+            if (key === 'status') { setStatus(value); setPage(1); }
+          }}
+          onClearAll={() => {
+            setStatus('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Table */}
@@ -178,25 +197,10 @@ export default function RefundsPage() {
           </table>
         </TableScrollWrapper>
 
-        {totalCount >= 10 && (
+        {totalCount > 25 && (
           <div className="ar-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="rf-page-size">Rows per page:</label>
-                <select
-                  id="rf-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, totalCount)} of {totalCount}</span>
             </div>
             <div className="page-btns">
               <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} title="Previous page"><ChevronLeft size={15} /></button>

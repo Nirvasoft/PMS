@@ -18,7 +18,7 @@ export default function NotificationsPage() {
   const { data, isLoading } = useGetInAppNotificationsQuery({
     ...(filter === 'unread' ? { isRead: 'false' } : {}),
     page: String(page),
-    limit: '20',
+    limit: '25',
   });
 
   const [markAsRead] = useMarkAsReadMutation();
@@ -112,10 +112,10 @@ export default function NotificationsPage() {
         </div>
       )}
 
-      {meta && meta.total >= 10 && (
+      {meta && meta.total > 25 && (
         <div className="maint-pagination" style={{ marginTop: 12, borderRadius: 12, border: '1px solid var(--border)' }}>
-          <div className="maint-pagination-left">
-            <span>Rows per page: 20</span>
+          <div className="pagination-left">
+            <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
           </div>
           <div className="maint-pagination-right">
             <button disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={16} /></button>

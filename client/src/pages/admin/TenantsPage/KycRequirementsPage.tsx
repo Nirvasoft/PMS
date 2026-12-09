@@ -1,6 +1,7 @@
 import { useState, useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
+import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import {
   useGetKycRequirementsQuery,
   useCreateKycRequirementMutation,
@@ -15,13 +16,12 @@ import {
   FileCheck,
   Users2,
   Building2,
-  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import './KycRequirementsPage.css';
 
 type TenantTypeOption = 'individual' | 'company';
@@ -45,12 +45,6 @@ const DOC_TYPES = [
 
 const DOC_TYPE_ACRONYMS: Record<string, string> = { nric: 'NRIC', fin: 'FIN' };
 
-const TENANT_TYPE_TABS: ReadonlyArray<readonly ['' | TenantTypeOption, string]> = [
-  ['', 'All'],
-  ['individual', 'Individual'],
-  ['company', 'Company'],
-];
-
 const INITIAL_FORM: KycRequirementFormState = {
   tenantType: 'individual',
   docType: 'passport',
@@ -68,6 +62,30 @@ function formatDocType(docType: string): string {
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
 }
+
+const KYC_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'tenantType',
+    label: 'Tenant Type',
+    options: [
+      { value: 'individual', label: 'Individual' },
+      { value: 'company', label: 'Company' },
+    ],
+  },
+  {
+    key: 'docType',
+    label: 'Document Type',
+    options: DOC_TYPES.map((d) => ({ value: d, label: formatDocType(d) })),
+  },
+  {
+    key: 'required',
+    label: 'Status',
+    options: [
+      { value: 'required', label: 'Required' },
+      { value: 'optional', label: 'Optional' },
+    ],
+  },
+];
 
 function getApiErrorMessage(err: unknown, fallback = 'Failed'): string {
   const apiErr = err as { data?: { errors?: Array<{ message?: string }> } } | undefined;
@@ -87,7 +105,6 @@ export default function KycRequirementsPage({
 }: KycRequirementsPageProps = {}) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [typeFilter, setTypeFilter] = useState<'' | TenantTypeOption>('');
   const [docTypeFilter, setDocTypeFilter] = useState('');
   const [requiredFilter, setRequiredFilter] = useState<RequiredFilter>('');
@@ -110,9 +127,7 @@ export default function KycRequirementsPage({
   const [form, setForm] = useState<KycRequirementFormState>(INITIAL_FORM);
 
   const requirements = data?.data ?? [];
-  const activeFilterCount = [typeFilter, docTypeFilter, requiredFilter].filter(Boolean).length;
-  const hasActiveFilters = activeFilterCount > 0;
-  const hasSearchOrFilters = Boolean(search.trim() || hasActiveFilters);
+  const hasSearchOrFilters = Boolean(search.trim() || typeFilter || docTypeFilter || requiredFilter);
 
   const resetFilters = () => {
     setTypeFilter('');
@@ -221,55 +236,21 @@ export default function KycRequirementsPage({
           onChange={setSearch}
         />
 
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters(!showFilters)}
+        <AddFilterBar
+          fields={KYC_FILTER_FIELDS}
+          values={{
+            tenantType: typeFilter,
+            docType: docTypeFilter,
+            required: requiredFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'tenantType') setTypeFilter(value as '' | TenantTypeOption);
+            else if (key === 'docType') setDocTypeFilter(value);
+            else if (key === 'required') setRequiredFilter(value as RequiredFilter);
+          }}
+          onClearAll={resetFilters}
         />
       </div>
-
-      {showFilters && (
-        <div className="kyc-filter-bar">
-          <div className="kyc-filter-tabs">
-            {TENANT_TYPE_TABS.map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                className={typeFilter === val ? 'active' : ''}
-                onClick={() => setTypeFilter(val)}
-              >
-                {val === 'individual' ? <Users2 size={12} /> : val === 'company' ? <Building2 size={12} /> : null}
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <select
-            className="kyc-filter-select"
-            value={docTypeFilter}
-            onChange={(e) => setDocTypeFilter(e.target.value)}
-          >
-            <option value="">All Document Types</option>
-            {DOC_TYPES.map((d) => (
-              <option key={d} value={d}>{formatDocType(d)}</option>
-            ))}
-          </select>
-
-          <select
-            className="kyc-filter-select"
-            value={requiredFilter}
-            onChange={(e) => setRequiredFilter(e.target.value as RequiredFilter)}
-          >
-            <option value="">All Statuses</option>
-            <option value="required">Required</option>
-            <option value="optional">Optional</option>
-          </select>
-
-          <button type="button" className="kyc-btn-secondary" onClick={resetFilters}>
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       {/* Create form */}
       {showForm && (
@@ -395,6 +376,7 @@ function ReqSection({ title, icon, items, onDelete }: {
     <div className="kyc-req-section">
       <h3 className="req-section-title">{icon} {title}</h3>
       <div className="req-table">
+        <TableScrollWrapper>
         <div className="req-table-header">
           <span>#</span>
           <span>Document</span>
@@ -424,6 +406,7 @@ function ReqSection({ title, icon, items, onDelete }: {
             </PermissionGuard>
           </div>
         ))}
+        </TableScrollWrapper>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   useGetFiscalPeriodsQuery, useGenerateFiscalYearMutation,
@@ -19,11 +20,21 @@ export default function FiscalPeriodsPage() {
   const [reopenPeriod] = useReopenFiscalPeriodMutation();
   const [year, setYear] = useState(new Date().getFullYear());
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
   const confirmDialog = useConfirm();
   const alertDialog = useAlertDialog();
 
-  const years = [...new Set(periods.map(p => p.fiscalYear))].sort((a, b) => b - a);
+  const years = useMemo(
+    () => [...new Set(periods.map((p) => p.fiscalYear))].sort((a, b) => b - a),
+    [periods],
+  );
+  const filterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'fiscalYear',
+      label: 'Fiscal Year',
+      options: years.map((y) => ({ value: String(y), label: String(y) })),
+    },
+  ], [years]);
   const [filterYear, setFilterYear] = useState<number | ''>('');
   const filtered = filterYear ? periods.filter(p => p.fiscalYear === filterYear) : periods;
   const totalPages = Math.max(1, Math.ceil(filtered.length / limit));
@@ -56,11 +67,20 @@ export default function FiscalPeriodsPage() {
       </div>
 
       <div className="gl-toolbar">
-        <label>Filter Year</label>
-        <select value={filterYear} onChange={e => { setFilterYear(e.target.value ? Number(e.target.value) : ''); setPage(1); }}>
-          <option value="">All Years</option>
-          {years.map(y => <option key={y} value={y}>{y}</option>)}
-        </select>
+        <AddFilterBar
+          fields={filterFields}
+          values={{ fiscalYear: filterYear ? String(filterYear) : '' }}
+          onChange={(key, value) => {
+            if (key === 'fiscalYear') {
+              setFilterYear(value ? Number(value) : '');
+              setPage(1);
+            }
+          }}
+          onClearAll={() => {
+            setFilterYear('');
+            setPage(1);
+          }}
+        />
         <div style={{ flex: 1 }} />
         <label>Generate FY</label>
         <input
@@ -113,17 +133,10 @@ export default function FiscalPeriodsPage() {
             </table>
           </TableScrollWrapper>
 
-          {filtered.length >= 10 && (
+          {filtered.length > 25 && (
             <div className="gl-pagination">
               <div className="pagination-left">
-                <div className="page-size-selector">
-                  <span>Rows per page:</span>
-                  <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}>
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                  </select>
-                </div>
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, filtered.length)} of {filtered.length}</span>
               </div>
               <div className="page-btns">
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} title="Previous Page">

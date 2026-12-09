@@ -33,7 +33,7 @@ const initialState: MaintenanceState = {
   viewMode: 'table',
   ticketFilters: {
     status: '', priority: '', categoryId: '', search: '', propertyId: '',
-    page: 1, limit: 20,
+    page: 1, limit: 25,
   },
   dashboardPropertyId: '',
   slaReportFilters: {

@@ -27,7 +27,7 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 
 export default function PatrolLogsPage() {
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
   const [tab, setTab] = useState<'logs' | 'checkpoints' | 'schedules'>('logs');
   const [showModal, setShowModal] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -222,22 +222,12 @@ export default function PatrolLogsPage() {
               })}
             </div>
 
-            {meta && meta.total >= 10 && (
+            {meta && meta.total > 25 && (
               <div className="maint-pagination">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span>Rows per page:</span>
-                  <select
-                    value={limit}
-                    onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                    style={{
-                      background: 'var(--bg-secondary)', color: 'var(--text-primary)',
-                      border: '1px solid var(--border)', borderRadius: 6, padding: '2px 8px', fontSize: '0.78rem',
-                    }}
-                  >
-                    {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
+                <div className="pagination-left">
+                  <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div className="maint-pagination-right" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <button disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={14} /></button>
                   <span>Page {page} of {meta.totalPages || 1}</span>
                   <button disabled={page >= (meta.totalPages || 1)} onClick={() => setPage(page + 1)}><ChevronRight size={14} /></button>

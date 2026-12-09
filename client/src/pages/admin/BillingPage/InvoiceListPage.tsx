@@ -1,6 +1,6 @@
 import { TableSkeleton, TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
@@ -78,7 +78,6 @@ interface SavedInvoiceListState {
   propertyFilter: string;
   page: number;
   pageSize: number;
-  showFilters: boolean;
   status: string;
   currencyFilter: string;
   billType: string;
@@ -111,8 +110,7 @@ export default function InvoiceListPage() {
   const initialSaved = useMemo(() => loadSavedInvoiceListState(activePropertyFilter), []);
 
   const [page, setPage] = useState<number>(() => (urlSearch || urlStatus ? 1 : initialSaved.page || 1));
-  const [pageSize, setPageSize] = useState<number>(() => initialSaved.pageSize || 10);
-  const [showFilters, setShowFilters] = useState<boolean>(() => (urlStatus ? true : initialSaved.showFilters ?? false));
+  const pageSize = 25;
   const [status, setStatus] = useState<string>(() => urlStatus || initialSaved.status || '');
   const [currencyFilter, setCurrencyFilter] = useState<string>(() => initialSaved.currencyFilter || '');
   const [billType, setBillType] = useState<string>(() => initialSaved.billType || '');
@@ -129,7 +127,6 @@ export default function InvoiceListPage() {
   useEffect(() => {
     if (urlStatus) {
       setStatus(urlStatus);
-      setShowFilters(true);
       setPage(1);
     }
   }, [urlStatus]);
@@ -179,14 +176,54 @@ export default function InvoiceListPage() {
   const activeCurrency = currencyFilter === 'ALL' ? undefined : (currencyFilter || baseCurrencyCode);
   const activeFloorNumber = floorFilter !== '' ? Number(floorFilter) : undefined;
 
-  const activeFilterCount = [
-    Boolean(status),
-    Boolean(billType),
-    floorFilter !== '',
-    Boolean(fromDate),
-    Boolean(toDate),
-    Boolean(currencyFilter && currencyFilter !== baseCurrencyCode),
-  ].filter(Boolean).length;
+  const invoiceFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'currency',
+      label: 'Currency',
+      options: [
+        ...currencyOptions.map((c) => ({
+          value: c.code,
+          label: `${c.code}${c.isBase ? ' (Base)' : ''}`,
+        })),
+        { value: 'ALL', label: 'All Currencies' },
+      ],
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      options: STATUS_OPTIONS.filter(Boolean).map((s) => ({
+        value: s,
+        label: s.replace('_', ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
+      })),
+    },
+    {
+      key: 'billType',
+      label: 'Invoice Type',
+      options: [
+        { value: 'monthly', label: 'Monthly Invoice' },
+        { value: 'rental', label: 'Rental Invoice' },
+        { value: 'deposit', label: 'Deposit Invoice' },
+        { value: 'other', label: 'Other' },
+      ],
+    },
+    ...(floorOptions.length > 0
+      ? [{
+          key: 'floor',
+          label: 'Floor',
+          options: floorOptions.map((f) => ({
+            value: String(f.floorNumber),
+            label: f.floorLabel,
+          })),
+        }]
+      : []),
+    {
+      key: 'dateRange',
+      label: 'Date Range',
+      type: 'date-range',
+      fromKey: 'fromDate',
+      toKey: 'toDate',
+    },
+  ], [currencyOptions, floorOptions]);
 
   // Debounce the search box so typing doesn't fire a request per keystroke.
   const [debouncedSearch, setDebouncedSearch] = useState<string>(() => initialSaved.search || '');
@@ -209,7 +246,6 @@ export default function InvoiceListPage() {
         propertyFilter: activePropertyFilter,
         page,
         pageSize,
-        showFilters,
         status,
         currencyFilter,
         billType,
@@ -222,7 +258,7 @@ export default function InvoiceListPage() {
     } catch {
       // Ignore storage quota errors
     }
-  }, [activePropertyFilter, page, pageSize, showFilters, status, currencyFilter, billType, floorFilter, fromDate, toDate, search]);
+  }, [activePropertyFilter, page, pageSize, status, currencyFilter, billType, floorFilter, fromDate, toDate, search]);
 
   const { data, isFetching, refetch } = useGetInvoicesQuery({
     propertyId: activePropertyFilter || undefined,
@@ -504,98 +540,34 @@ export default function InvoiceListPage() {
         </div>
       </div>
 
-      {/* Toolbar: Search & Filter Toggle */}
-      <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
+      {/* Toolbar: Search & Filters */}
+      <div className="billing-filters">
         <div className="billing-filters-left">
           <SearchInput
             value={search}
             onChange={setSearch}
           />
-          <FilterButton
-            active={showFilters}
-            count={activeFilterCount}
-            onClick={() => setShowFilters(!showFilters)}
-          />
-        </div>
-      </div>
-
-      {showFilters && (
-        <div className="billing-filter-bar">
-          <select
-            className="filter-select"
-            value={currencyFilter || baseCurrencyCode}
-            onChange={e => { setCurrencyFilter(e.target.value); setPage(1); clearSelection(); }}
-            title="Currency"
-          >
-            {currencyOptions.map(c => (
-              <option key={c.code} value={c.code}>
-                {c.code}{c.isBase ? ' (Base)' : ''}
-              </option>
-            ))}
-            <option value="ALL">All Currencies</option>
-          </select>
-
-          <select
-            className="filter-select"
-            value={status}
-            onChange={e => { setStatus(e.target.value); setPage(1); clearSelection(); }}
-            title="Status"
-          >
-            <option value="">All Statuses</option>
-            {STATUS_OPTIONS.filter(Boolean).map(s => (
-              <option key={s} value={s}>{s.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}</option>
-            ))}
-          </select>
-
-          <select
-            className="filter-select"
-            value={billType}
-            onChange={e => { setBillType(e.target.value); setPage(1); clearSelection(); }}
-            title="Invoice Type"
-          >
-            <option value="">All Invoices</option>
-            <option value="monthly">Monthly Invoice</option>
-            <option value="rental">Rental Invoice</option>
-            <option value="deposit">Deposit Invoice</option>
-            <option value="other">Other</option>
-          </select>
-
-          <select
-            className="filter-select"
-            value={floorFilter}
-            onChange={e => { setFloorFilter(e.target.value); setPage(1); clearSelection(); }}
-            title="Floor Level"
-          >
-            <option value="">All Floors</option>
-            {floorOptions.map(f => (
-              <option key={f.floorNumber} value={String(f.floorNumber)}>
-                {f.floorLabel}
-              </option>
-            ))}
-          </select>
-
-          <div className="billing-filter-date-range">
-            <input
-              type="date"
-              className="filter-date-input"
-              value={fromDate}
-              onChange={e => { setFromDate(e.target.value); setPage(1); clearSelection(); }}
-              title="From Issue Date"
-            />
-            <span className="filter-date-sep">to</span>
-            <input
-              type="date"
-              className="filter-date-input"
-              value={toDate}
-              onChange={e => { setToDate(e.target.value); setPage(1); clearSelection(); }}
-              title="To Issue Date"
-            />
-          </div>
-
-          <button
-            type="button"
-            className="btn-ghost billing-filter-reset-btn"
-            onClick={() => {
+          <AddFilterBar
+            fields={invoiceFilterFields}
+            values={{
+              currency: currencyFilter && currencyFilter !== baseCurrencyCode ? currencyFilter : '',
+              status,
+              billType,
+              floor: floorFilter,
+              fromDate,
+              toDate,
+            }}
+            onChange={(key, value) => {
+              if (key === 'currency') setCurrencyFilter(value);
+              else if (key === 'status') setStatus(value);
+              else if (key === 'billType') setBillType(value);
+              else if (key === 'floor') setFloorFilter(value);
+              else if (key === 'fromDate') setFromDate(value);
+              else if (key === 'toDate') setToDate(value);
+              setPage(1);
+              clearSelection();
+            }}
+            onClearAll={() => {
               setCurrencyFilter('');
               setStatus('');
               setBillType('');
@@ -605,11 +577,9 @@ export default function InvoiceListPage() {
               setPage(1);
               clearSelection();
             }}
-          >
-            <X size={14} /> Reset
-          </button>
+          />
         </div>
-      )}
+      </div>
 
       {/* Table */}
       <div className="billing-table-wrap">
@@ -733,25 +703,10 @@ export default function InvoiceListPage() {
         </TableScrollWrapper>
 
         {/* Pagination */}
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="inv-page-size">Rows per page:</label>
-                <select
-                  id="inv-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
 
             <div className="page-btns">

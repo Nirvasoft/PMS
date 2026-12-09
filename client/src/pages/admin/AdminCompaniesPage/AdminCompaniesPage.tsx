@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -171,6 +172,7 @@ export default function AdminCompaniesPage() {
         <TableSkeleton columns={5} rows={5} />
       ) : (
         <div className="audit-table-container">
+          <TableScrollWrapper>
           <table className="audit-table">
             <thead>
               <tr>
@@ -216,6 +218,7 @@ export default function AdminCompaniesPage() {
               ))}
             </tbody>
           </table>
+          </TableScrollWrapper>
         </div>
       )}
     </div>

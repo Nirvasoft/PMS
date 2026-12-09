@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useGetAccessEventsQuery, useGetSecurityStatsQuery } from '../../../store/api/securityApi';
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
@@ -39,7 +40,7 @@ function fullName(user: any) {
 export default function AccessEventsPage() {
   const [eventType, setEventType] = useState('');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
 
   // Active property from the sidebar — follows the same pattern as Parking Overview.
   const selectedProperty = useSelectedPropertyFilter();
@@ -65,6 +66,14 @@ export default function AccessEventsPage() {
   // Count events by type in current page
   const grantedCount = events.filter((e: any) => e.eventType === 'access_granted').length;
   const deniedCount = events.filter((e: any) => e.eventType === 'access_denied').length;
+
+  const eventFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'eventType',
+      label: 'Event Type',
+      options: EVENT_TYPES.filter((t) => t.value !== ''),
+    },
+  ], []);
 
   return (
     <div className="maint-page">
@@ -115,10 +124,20 @@ export default function AccessEventsPage() {
             {!selectedProperty && <option value="">All Properties</option>}
             {selectedProperty && <option value={selectedProperty}>{selectedPropertyName || 'Loading…'}</option>}
           </select>
-          <select className="filter-select" value={eventType}
-            onChange={(e) => { setEventType(e.target.value); setPage(1); }}>
-            {EVENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select>
+          <AddFilterBar
+            fields={eventFilterFields}
+            values={{ eventType }}
+            onChange={(key, value) => {
+              if (key === 'eventType') {
+                setEventType(value);
+                setPage(1);
+              }
+            }}
+            onClearAll={() => {
+              setEventType('');
+              setPage(1);
+            }}
+          />
         </div>
       </div>
 
@@ -225,22 +244,12 @@ export default function AccessEventsPage() {
             </table>
           </TableScrollWrapper>
 
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span>Rows per page:</span>
-                <select
-                  value={limit}
-                  onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                  style={{
-                    background: 'var(--bg-secondary)', color: 'var(--text-primary)',
-                    border: '1px solid var(--border)', borderRadius: 6, padding: '2px 8px', fontSize: '0.78rem',
-                  }}
-                >
-                  {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
+              <div className="pagination-left">
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div className="maint-pagination-right" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14} /></button>
                 <span>Page {meta.page} of {meta.totalPages || 1}</span>
                 <button disabled={page >= (meta.totalPages || 1)} onClick={() => setPage(p => p + 1)}><ChevronRight size={14} /></button>

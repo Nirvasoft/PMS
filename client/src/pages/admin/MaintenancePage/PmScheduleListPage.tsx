@@ -1,7 +1,8 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useGetPmSchedulesQuery, useCreatePmScheduleMutation,
@@ -48,7 +49,7 @@ export default function PmScheduleListPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [filters, setFilters] = useState({
     status: '', frequencyType: '', propertyId: '', search: '',
-    page: 1, limit: 20,
+    page: 1, limit: 25,
   });
   const selectedProperty = useSelectedPropertyFilter();
 
@@ -69,6 +70,23 @@ export default function PmScheduleListPage() {
   const meta = schedulesData?.meta;
   const categories = categoriesData?.data || [];
   const properties = propertiesData?.data || [];
+
+  const scheduleFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'status',
+      label: 'Status',
+      options: [
+        { value: 'active', label: 'Active' },
+        { value: 'paused', label: 'Paused' },
+        { value: 'archived', label: 'Archived' },
+      ],
+    },
+    {
+      key: 'frequencyType',
+      label: 'Frequency',
+      options: Object.entries(FREQUENCIES).map(([k, v]) => ({ value: k, label: v })),
+    },
+  ], []);
 
   const [pauseSchedule] = usePausePmScheduleMutation();
   const [resumeSchedule] = useResumePmScheduleMutation();
@@ -147,16 +165,18 @@ export default function PmScheduleListPage() {
             <option value={selectedProperty}>{properties.find((p: any) => p.id === selectedProperty)?.name || ''}</option>
           )}
         </select>
-        <select className="filter-select" value={filters.status} onChange={(e) => setFilters(f => ({ ...f, status: e.target.value, page: 1 }))}>
-          <option value="">All Statuses</option>
-          <option value="active">Active</option>
-          <option value="paused">Paused</option>
-          <option value="archived">Archived</option>
-        </select>
-        <select className="filter-select" value={filters.frequencyType} onChange={(e) => setFilters(f => ({ ...f, frequencyType: e.target.value, page: 1 }))}>
-          <option value="">All Frequencies</option>
-          {Object.entries(FREQUENCIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
+        <AddFilterBar
+          fields={scheduleFilterFields}
+          values={{
+            status: filters.status,
+            frequencyType: filters.frequencyType,
+          }}
+          onChange={(key, value) => {
+            if (key === 'status') setFilters(f => ({ ...f, status: value, page: 1 }));
+            else if (key === 'frequencyType') setFilters(f => ({ ...f, frequencyType: value, page: 1 }));
+          }}
+          onClearAll={() => setFilters(f => ({ ...f, status: '', frequencyType: '', page: 1 }))}
+        />
       </div>
 
       {/* Table */}
@@ -245,20 +265,10 @@ export default function PmScheduleListPage() {
               </table>
             </TableScrollWrapper>
 
-            {meta && meta.total >= 10 && (
+            {meta && meta.total > 25 && (
               <div className="maint-pagination">
                 <div className="pagination-left">
-                  <div className="page-size-selector">
-                    <span>Rows per page:</span>
-                    <select
-                      value={filters.limit}
-                      onChange={(e) => setFilters(f => ({ ...f, limit: Number(e.target.value), page: 1 }))}
-                    >
-                      <option value={10}>10</option>
-                      <option value={20}>20</option>
-                      <option value={50}>50</option>
-                    </select>
-                  </div>
+                  <span className="page-info">{(filters.page - 1) * 25 + 1}–{Math.min(filters.page * 25, meta.total)} of {meta.total}</span>
                 </div>
                 <div className="page-btns">
                   <button

@@ -9,7 +9,7 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { TenantBrowser } from '../../../components/common/TenantBrowser';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import {
   Plus,
@@ -59,14 +59,29 @@ function formatVehicleTenantName(
   return (isCompany ? (t.companyName || t.lastName) : t.lastName) || '—';
 }
 
+const VEHICLE_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'vehicleType',
+    label: 'Type',
+    options: Object.entries(VEHICLE_TYPES).map(([value, v]) => ({ value, label: v.label })),
+  },
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'active', label: 'Active' },
+      { value: 'inactive', label: 'Inactive' },
+    ],
+  },
+];
+
 export default function VehicleRegistryPage() {
   const selectedProperty = useSelectedPropertyFilter();
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<TenantVehicle | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TenantVehicle | null>(null);
@@ -90,8 +105,7 @@ export default function VehicleRegistryPage() {
   const vehicles = data?.data || [];
   const meta = data?.meta;
 
-  const activeFilterCount = [typeFilter, statusFilter].filter(Boolean).length;
-  const hasFilters = !!search.trim() || activeFilterCount > 0;
+  const hasFilters = !!search.trim() || !!typeFilter || !!statusFilter;
 
   const resetFilters = () => {
     setTypeFilter('');
@@ -132,37 +146,19 @@ export default function VehicleRegistryPage() {
           value={search}
           onChange={setSearch}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters((v) => !v)}
-          title="Filters"
+        <AddFilterBar
+          fields={VEHICLE_FILTER_FIELDS}
+          values={{
+            vehicleType: typeFilter,
+            status: statusFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'vehicleType') setTypeFilter(value);
+            else if (key === 'status') setStatusFilter(value);
+          }}
+          onClearAll={resetFilters}
         />
       </div>
-
-      {showFilters && (
-        <div className="pk-filter-bar">
-          <select className="filter-select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-            <option value="">All Types</option>
-            {Object.entries(VEHICLE_TYPES).map(([k, v]) => (
-              <option key={k} value={k}>{v.label}</option>
-            ))}
-          </select>
-          <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-          <button
-            type="button"
-            className="btn-ghost pk-reset-btn"
-            onClick={resetFilters}
-            disabled={activeFilterCount === 0}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       {/* Standard PMS Table */}
       <div className="billing-table-wrap">
@@ -264,18 +260,10 @@ export default function VehicleRegistryPage() {
           </table>
         </TableScrollWrapper>
 
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="parking-pagination billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <span>Rows per page:</span>
-                <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}>
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
             <div className="page-btns">
               <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} title="Previous Page">

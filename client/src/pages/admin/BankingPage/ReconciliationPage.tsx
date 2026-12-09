@@ -23,7 +23,7 @@ export default function ReconciliationPage() {
   const { bankAccountId } = useParams<{ bankAccountId: string }>();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
+  const limit = 25;
   const [statusFilter, setStatusFilter] = useState('');
   const [showImport, setShowImport] = useState(false);
 
@@ -160,17 +160,10 @@ export default function ReconciliationPage() {
             </table>
           </TableScrollWrapper>
 
-          {meta.total >= 10 && (
+          {meta.total > 25 && (
             <div className="gl-pagination">
               <div className="pagination-left">
-                <div className="page-size-selector">
-                  <span>Rows per page:</span>
-                  <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}>
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                  </select>
-                </div>
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="page-btns">
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} title="Previous Page">

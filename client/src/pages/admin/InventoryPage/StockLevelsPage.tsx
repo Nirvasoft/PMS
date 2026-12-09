@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import {
@@ -49,6 +50,14 @@ export default function StockLevelsPage() {
   const levels = stockData?.data || [];
   const stores = storesData?.data || [];
   const items = itemsData?.data || [];
+
+  const stockFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'storeId',
+      label: 'Store',
+      options: stores.map((s: any) => ({ value: s.id, label: s.name })),
+    },
+  ], [stores]);
 
   const openActionModal = (type: ModalType) => {
     setActionErrors({});
@@ -166,10 +175,14 @@ export default function StockLevelsPage() {
       </div>
 
       <div className="maint-filters">
-        <select className="filter-select" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
-          <option value="">All Stores</option>
-          {stores.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        <AddFilterBar
+          fields={stockFilterFields}
+          values={{ storeId }}
+          onChange={(key, value) => {
+            if (key === 'storeId') setStoreId(value);
+          }}
+          onClearAll={() => setStoreId('')}
+        />
       </div>
 
       {isLoading ? (

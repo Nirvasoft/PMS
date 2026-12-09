@@ -19,6 +19,7 @@ import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { CURRENCIES } from '../../../constants/currencies';
 import './APPage.css';
 
@@ -33,10 +34,23 @@ interface LineItem {
   glAccountCode?: string;
 }
 
+const VOUCHER_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'pending', label: 'Pending' },
+      { value: 'approved', label: 'Approved' },
+      { value: 'paid', label: 'Paid' },
+      { value: 'cancelled', label: 'Cancelled' },
+    ],
+  },
+];
+
 export default function PaymentVouchersPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
   const [showCreate, setShowCreate] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState<any | null>(null);
   const [viewingVoucher, setViewingVoucher] = useState<any | null>(null);
@@ -386,13 +400,17 @@ export default function PaymentVouchersPage() {
           {!selectedProperty && <option value="">All Properties</option>}
           {selectedProperty && <option value={selectedProperty}>{selectedPropertyName || 'Loading…'}</option>}
         </select>
-        <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }}>
-          <option value="">All Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="paid">Paid</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
+        <AddFilterBar
+          fields={VOUCHER_FILTER_FIELDS}
+          values={{ status: statusFilter }}
+          onChange={(key, value) => {
+            if (key === 'status') { setStatusFilter(value); setPage(1); }
+          }}
+          onClearAll={() => {
+            setStatusFilter('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Table */}
@@ -469,18 +487,10 @@ export default function PaymentVouchersPage() {
             </tbody>
           </table>
         </TableScrollWrapper>
-        {meta && (meta.total ?? 0) >= 10 && (
+        {meta && (meta.total ?? 0) > 25 && (
           <div className="ap-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <span>Rows per page:</span>
-                <select value={limit} onChange={e => { setLimit(Number(e.target.value)); setPage(1); }}>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, (meta.total ?? 0))} of {(meta.total ?? 0)}</span>
             </div>
             <div className="page-btns">
               <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} title="Previous Page">

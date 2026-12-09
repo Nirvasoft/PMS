@@ -85,7 +85,7 @@ export const visitorsApi = createApi({
     // ── Blacklist CRUD ──────────────────────────
     getBlacklist: builder.query<
       { data: BlacklistEntry[]; meta: { total: number; page: number; limit: number } },
-      { search?: string; isActive?: string; page?: number } | void
+      { search?: string; isActive?: string; page?: number; limit?: number } | void
     >({
       query: (params) => ({ url: '/visitors/blacklist', params: params || {} }),
       providesTags: ['Blacklist'],

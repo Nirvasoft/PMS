@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useGetSecurityIncidentsQuery, useCreateSecurityIncidentMutation,
@@ -49,7 +50,7 @@ export default function SecurityIncidentsPage() {
   const [severity, setSeverity] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
   const [showCreate, setShowCreate] = useState(false);
   const [resolveId, setResolveId] = useState<string | null>(null);
   const [createErrors, setCreateErrors] = useState<Record<string, string>>({});
@@ -120,6 +121,17 @@ export default function SecurityIncidentsPage() {
   const patrolComp = stats?.patrolCompliance;
   const compRate = patrolComp?.complianceRate ?? 0;
   const compColor = compRate >= 80 ? '#10b981' : compRate >= 50 ? '#eab308' : '#ef4444';
+
+  const incidentFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'status',
+      label: 'Status',
+      options: ['open', 'investigating', 'resolved', 'closed', 'escalated'].map((s) => ({
+        value: s,
+        label: s.charAt(0).toUpperCase() + s.slice(1),
+      })),
+    },
+  ], []);
 
   return (
     <div className="maint-page">
@@ -198,10 +210,20 @@ export default function SecurityIncidentsPage() {
           </button>
         ))}
         <div style={{ marginLeft: 'auto' }} />
-        <select className="filter-select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-          <option value="">All Status</option>
-          {['open', 'investigating', 'resolved', 'closed', 'escalated'].map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        <AddFilterBar
+          fields={incidentFilterFields}
+          values={{ status }}
+          onChange={(key, value) => {
+            if (key === 'status') {
+              setStatus(value);
+              setPage(1);
+            }
+          }}
+          onClearAll={() => {
+            setStatus('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* ── Incident Cards ── */}
@@ -284,22 +306,12 @@ export default function SecurityIncidentsPage() {
       )}
 
       {/* ── Pagination ── */}
-      {meta && meta.total >= 10 && (
+      {meta && meta.total > 25 && (
         <div className="maint-pagination">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>Rows per page:</span>
-            <select
-              value={limit}
-              onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-              style={{
-                background: 'var(--bg-secondary)', color: 'var(--text-primary)',
-                border: '1px solid var(--border)', borderRadius: 6, padding: '2px 8px', fontSize: '0.78rem',
-              }}
-            >
-              {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+          <div className="pagination-left">
+            <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div className="maint-pagination-right" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={14} /></button>
             <span>Page {page} of {meta.totalPages || 1}</span>
             <button disabled={page >= (meta.totalPages || 1)} onClick={() => setPage(page + 1)}><ChevronRight size={14} /></button>

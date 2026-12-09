@@ -1,5 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import './MaintenancePage.css';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -105,6 +106,24 @@ export default function TicketListPage() {
   const categories = categoriesData?.data || [];
   const properties = propertiesData?.data || [];
 
+  const ticketFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'status',
+      label: 'Status',
+      options: Object.entries(STATUS_LABELS).map(([k, v]) => ({ value: k, label: v.label })),
+    },
+    {
+      key: 'priority',
+      label: 'Priority',
+      options: PRIORITIES.map((p) => ({ value: p.value, label: p.label })),
+    },
+    {
+      key: 'categoryId',
+      label: 'Category',
+      options: categories.map((c: any) => ({ value: c.id, label: c.name })),
+    },
+  ], [categories]);
+
   // Kanban columns
   const kanbanColumns = useMemo(() => {
     const cols = ['open', 'assigned', 'in_progress', 'pending_parts'];
@@ -190,18 +209,20 @@ export default function TicketListPage() {
             <option value={selectedProperty}>{properties.find((p: any) => p.id === selectedProperty)?.name || ''}</option>
           )}
         </select>
-        <select className="filter-select" value={filters.status} onChange={(e) => dispatch(setTicketFilters({ status: e.target.value, page: 1 }))}>
-          <option value="">All Statuses</option>
-          {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </select>
-        <select className="filter-select" value={filters.priority} onChange={(e) => dispatch(setTicketFilters({ priority: e.target.value, page: 1 }))}>
-          <option value="">All Priorities</option>
-          {PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-        </select>
-        <select className="filter-select" value={filters.categoryId} onChange={(e) => dispatch(setTicketFilters({ categoryId: e.target.value, page: 1 }))}>
-          <option value="">All Categories</option>
-          {categories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <AddFilterBar
+          fields={ticketFilterFields}
+          values={{
+            status: filters.status,
+            priority: filters.priority,
+            categoryId: filters.categoryId,
+          }}
+          onChange={(key, value) => {
+            if (key === 'status') dispatch(setTicketFilters({ status: value, page: 1 }));
+            else if (key === 'priority') dispatch(setTicketFilters({ priority: value, page: 1 }));
+            else if (key === 'categoryId') dispatch(setTicketFilters({ categoryId: value, page: 1 }));
+          }}
+          onClearAll={() => dispatch(setTicketFilters({ status: '', priority: '', categoryId: '', page: 1 }))}
+        />
       </div>
 
       {/* Content */}
@@ -266,20 +287,10 @@ export default function TicketListPage() {
             </TableScrollWrapper>
 
             {/* Pagination */}
-            {meta && meta.total >= 10 && (
+            {meta && meta.total > 25 && (
               <div className="maint-pagination">
                 <div className="pagination-left">
-                  <div className="page-size-selector">
-                    <span>Rows per page:</span>
-                    <select
-                      value={filters.limit || 20}
-                      onChange={(e) => dispatch(setTicketFilters({ limit: Number(e.target.value), page: 1 }))}
-                    >
-                      <option value={10}>10</option>
-                      <option value={20}>20</option>
-                      <option value={50}>50</option>
-                    </select>
-                  </div>
+                  <span className="page-info">{(filters.page - 1) * 25 + 1}–{Math.min(filters.page * 25, meta.total)} of {meta.total}</span>
                 </div>
                 <div className="page-btns">
                   <button

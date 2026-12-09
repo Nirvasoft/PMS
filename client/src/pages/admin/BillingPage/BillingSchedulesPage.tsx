@@ -16,14 +16,13 @@ import { useGetLeasesQuery } from '../../../store/api/leasesApi';
 import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
 import { Plus, CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight, CircleDot, ClipboardCheck } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { format } from 'date-fns';
 import { useConfirm, useAlertDialog } from '../../../components/DialogProvider';
 import { useSelectedPropertyFilter, useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
-import ComboBox from '../../../components/ComboBox';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { TenantBrowser, tenantToBrowserItem, type TenantBrowserItem } from '../../../components/common/TenantBrowser';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -72,8 +71,7 @@ export default function BillingSchedulesPage() {
   const [reviewBillDate, setReviewBillDate] = useState(initialBillDate || todayIso());
   const [reviewCategoryFilter, setReviewCategoryFilter] = useState(initialCategory || '');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  const [showFilters, setShowFilters] = useState(false);
+  const pageSize = 25;
   const [statusFilter, setStatusFilter] = useState('');
   const canWriteSchedules = usePermission('billing-schedules.write');
   const [currencyFilter, setCurrencyFilter] = useState<string>('');
@@ -214,12 +212,68 @@ export default function BillingSchedulesPage() {
     reviewCategoryOptions.find((o) => o.id.trim().toLowerCase() === reviewCategoryFilter.trim().toLowerCase())?.label ||
     reviewCategoryFilter;
 
-  const activeFilterCount = [
-    floorFilter !== '',
-    Boolean(currencyFilter && currencyFilter !== listBaseCurrencyCode),
-    activeView === 'list' && Boolean(statusFilter),
-    activeView === 'list' && Boolean(cycleFilter),
-  ].filter(Boolean).length;
+  const scheduleFilterFields = useMemo<FilterFieldDef[]>(() => {
+    const fields: FilterFieldDef[] = [
+      {
+        key: 'currency',
+        label: 'Currency',
+        options: [
+          ...listCurrencyOptions.map((c) => ({
+            value: c.code,
+            label: `${c.code}${c.isBase ? ' (Base)' : ''}`,
+          })),
+          { value: 'ALL', label: 'All Currencies' },
+        ],
+      },
+    ];
+    if (activeView === 'list') {
+      fields.push(
+        {
+          key: 'status',
+          label: 'Status',
+          options: [
+            { value: 'active', label: 'Active' },
+            { value: 'confirmed', label: 'Confirmed' },
+            { value: 'paused', label: 'Paused' },
+            { value: 'cancelled', label: 'Cancelled' },
+            { value: 'completed', label: 'Completed' },
+          ],
+        },
+        {
+          key: 'cycle',
+          label: 'Billing Cycle',
+          options: [
+            { value: 'monthly', label: 'Monthly' },
+            { value: 'quarterly', label: 'Quarterly' },
+            { value: 'semi_annual', label: 'Semi-Annual' },
+            { value: 'tri_quarterly', label: 'Tri-Quarterly' },
+            { value: 'annual', label: 'Annual' },
+          ],
+        },
+      );
+    } else if (reviewCategoryOptions.length > 0) {
+      fields.push({
+        key: 'category',
+        label: 'Category',
+        searchable: true,
+        options: reviewCategoryOptions.map((o) => ({
+          value: o.id,
+          label: `${o.label} (${o.sublabel})`,
+        })),
+      });
+    }
+    if (listFloorOptions.length > 0) {
+      fields.push({
+        key: 'floor',
+        label: 'Floor',
+        options: listFloorOptions.map((f) => ({
+          value: String(f.floorNumber),
+          label: f.floorLabel,
+        })),
+      });
+    }
+    return fields;
+  }, [activeView, listCurrencyOptions, reviewCategoryOptions, listFloorOptions]);
 
   // Debounce the search box so typing doesn't fire a request per keystroke.
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -616,7 +670,7 @@ export default function BillingSchedulesPage() {
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
+      <div className="billing-filters">
         <div className="billing-filters-left">
           <SearchInput
             value={search}
@@ -632,94 +686,23 @@ export default function BillingSchedulesPage() {
               />
             </label>
           )}
-          <FilterButton
-            active={showFilters}
-            count={activeFilterCount}
-            onClick={() => setShowFilters(!showFilters)}
-          />
-        </div>
-      </div>
-
-      {showFilters && (
-        <div className="billing-filter-bar">
-          <select
-            className="filter-select"
-            value={currencyFilter || listBaseCurrencyCode}
-            onChange={e => { setCurrencyFilter(e.target.value); setPage(1); }}
-            title="Currency"
-          >
-            {listCurrencyOptions.map(c => (
-              <option key={c.code} value={c.code}>
-                {c.code}{c.isBase ? ' (Base)' : ''}
-              </option>
-            ))}
-            <option value="ALL">All Currencies</option>
-          </select>
-
-          {activeView === 'list' && (
-            <>
-              <select
-                className="filter-select"
-                value={statusFilter}
-                onChange={e => { setStatusFilter(e.target.value); setPage(1); }}
-                title="Status"
-              >
-                <option value="">All Statuses</option>
-                <option value="active">Active</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="paused">Paused</option>
-                <option value="cancelled">Cancelled</option>
-                <option value="completed">Completed</option>
-              </select>
-
-              <select
-                className="filter-select"
-                value={cycleFilter}
-                onChange={e => { setCycleFilter(e.target.value); setPage(1); }}
-                title="Billing Cycle"
-              >
-                <option value="">All Cycles</option>
-                <option value="monthly">Monthly</option>
-                <option value="quarterly">Quarterly</option>
-                <option value="semi_annual">Semi-Annual</option>
-                <option value="tri_quarterly">Tri-Quarterly</option>
-                <option value="annual">Annual</option>
-              </select>
-            </>
-          )}
-
-          {activeView === 'review' && reviewCategoryOptions.length > 0 && (
-            <div className="billing-filter-combobox" title="Charge Category">
-              <ComboBox
-                id="review-charge-category"
-                value={reviewCategoryFilter}
-                onChange={(v) => { if (v) setReviewCategoryFilter(v); }}
-                options={reviewCategoryOptions}
-                placeholder="Charge Category"
-                emptyText="No charge categories"
-                clearable={false}
-              />
-            </div>
-          )}
-
-          <select
-            className="filter-select"
-            value={floorFilter}
-            onChange={e => { setFloorFilter(e.target.value); setPage(1); }}
-            title="Floor Level"
-          >
-            <option value="">All Floors</option>
-            {listFloorOptions.map(f => (
-              <option key={f.floorNumber} value={String(f.floorNumber)}>
-                {f.floorLabel}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            className="btn-ghost billing-filter-reset-btn"
-            onClick={() => {
+          <AddFilterBar
+            fields={scheduleFilterFields}
+            values={{
+              currency: currencyFilter && currencyFilter !== listBaseCurrencyCode ? currencyFilter : '',
+              status: activeView === 'list' ? statusFilter : '',
+              cycle: activeView === 'list' ? cycleFilter : '',
+              category: activeView === 'review' ? reviewCategoryFilter : '',
+              floor: floorFilter,
+            }}
+            onChange={(key, value) => {
+              if (key === 'currency') { setCurrencyFilter(value || listBaseCurrencyCode); setPage(1); }
+              else if (key === 'status') { setStatusFilter(value); setPage(1); }
+              else if (key === 'cycle') { setCycleFilter(value); setPage(1); }
+              else if (key === 'category') { setReviewCategoryFilter(value || reviewCategoryOptions[0]?.id || ''); }
+              else if (key === 'floor') { setFloorFilter(value); setPage(1); }
+            }}
+            onClearAll={() => {
               setCurrencyFilter(listBaseCurrencyCode);
               setFloorFilter('');
               if (activeView === 'list') {
@@ -730,11 +713,9 @@ export default function BillingSchedulesPage() {
               }
               setPage(1);
             }}
-          >
-            <X size={14} /> Reset
-          </button>
+          />
         </div>
-      )}
+      </div>
 
       {activeView === 'review' ? (
         <ScheduleReviewPanel
@@ -908,22 +889,10 @@ export default function BillingSchedulesPage() {
         </table>
         </TableScrollWrapper>
 
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="sched-page-size">Rows per page:</label>
-                <select
-                  id="sched-page-size"
-                  value={pageSize}
-                  onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
             <div className="page-btns">
               <button disabled={page === 1} onClick={() => setPage(p => p - 1)} title="Previous page">

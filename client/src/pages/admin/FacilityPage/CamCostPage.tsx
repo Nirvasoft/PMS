@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   useGetCamCostsQuery, useCreateCamCostMutation, useUpdateCamCostMutation,
   useDeleteCamCostMutation, useGetCamCostSummaryQuery,
@@ -42,14 +43,35 @@ const MONTHS = [
 
 export default function CamCostPage() {
   const today = new Date();
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth() + 1;
   const [showModal, setShowModal] = useState(false);
   const [editEntry, setEditEntry] = useState<any>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [filters, setFilters] = useState({
-    propertyId: '', year: today.getFullYear(), month: today.getMonth() + 1,
-    page: 1, limit: 50,
+    propertyId: '', year: currentYear, month: currentMonth,
+    page: 1, limit: 25,
   });
   const selectedProperty = useSelectedPropertyFilter();
+
+  const camFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'year',
+      label: 'Year',
+      options: [currentYear - 1, currentYear, currentYear + 1].map((y) => ({
+        value: String(y),
+        label: String(y),
+      })),
+    },
+    {
+      key: 'month',
+      label: 'Month',
+      options: MONTHS.map((m, i) => ({
+        value: String(i + 1),
+        label: m,
+      })),
+    },
+  ], [currentYear]);
 
   const { data: propertiesData } = useGetPropertiesQuery({ page: 1, limit: 200 });
   const properties = propertiesData?.data || [];
@@ -120,14 +142,18 @@ export default function CamCostPage() {
             <option value={selectedProperty}>{properties.find((p: any) => p.id === selectedProperty)?.name || ''}</option>
           )}
         </select>
-        <select className="filter-select" value={filters.year} onChange={(e) => setFilters(f => ({ ...f, year: parseInt(e.target.value) }))}>
-          {[today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1].map(y => (
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-        <select className="filter-select" value={filters.month} onChange={(e) => setFilters(f => ({ ...f, month: parseInt(e.target.value) }))}>
-          {MONTHS.map((m, i) => <option key={i + 1} value={i + 1}>{m}</option>)}
-        </select>
+        <AddFilterBar
+          fields={camFilterFields}
+          values={{
+            year: String(filters.year),
+            month: String(filters.month),
+          }}
+          onChange={(key, value) => {
+            if (key === 'year') setFilters(f => ({ ...f, year: value ? parseInt(value, 10) : currentYear, page: 1 }));
+            else if (key === 'month') setFilters(f => ({ ...f, month: value ? parseInt(value, 10) : currentMonth, page: 1 }));
+          }}
+          onClearAll={() => setFilters(f => ({ ...f, year: currentYear, month: currentMonth, page: 1 }))}
+        />
       </div>
 
       {/* Summary + Table grid */}
@@ -267,18 +293,10 @@ export default function CamCostPage() {
               </table>
             </TableScrollWrapper>
 
-            {meta && meta.total >= 10 && (
+            {meta && meta.total > 25 && (
               <div className="maint-pagination">
-                <div className="maint-pagination-left">
-                  <span>Rows per page:</span>
-                  <select
-                    value={filters.limit}
-                    onChange={(e) => setFilters(f => ({ ...f, limit: Number(e.target.value), page: 1 }))}
-                  >
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                  </select>
+                <div className="pagination-left">
+                  <span className="page-info">{(filters.page - 1) * 25 + 1}–{Math.min(filters.page * 25, meta.total)} of {meta.total}</span>
                 </div>
                 <div className="maint-pagination-right">
                   <button

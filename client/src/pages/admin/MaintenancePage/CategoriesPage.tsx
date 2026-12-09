@@ -62,7 +62,7 @@ export default function CategoriesPage() {
   const [editCategory, setEditCategory] = useState<MaintenanceCategory | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
 
   const categories = categoriesData?.data || [];
   const totalPages = Math.max(1, Math.ceil(categories.length / limit));
@@ -188,20 +188,10 @@ export default function CategoriesPage() {
             </table>
           </TableScrollWrapper>
 
-          {categories.length >= 10 && (
+          {categories.length > 25 && (
             <div className="maint-pagination">
               <div className="pagination-left">
-                <div className="page-size-selector">
-                  <span>Rows per page:</span>
-                  <select
-                    value={limit}
-                    onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                  >
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                  </select>
-                </div>
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, categories.length)} of {categories.length}</span>
               </div>
               <div className="page-btns">
                 <button

@@ -1,9 +1,9 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
-import { useState, useEffect } from 'react';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { useState, useEffect, useMemo } from 'react';
 import { useGetPositionsQuery, useCreatePositionMutation, useDeletePositionMutation, useGetDepartmentTreeQuery } from '../../../store/api/usersApi';
-import { Plus, Briefcase, Trash2, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Plus, Briefcase, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -23,12 +23,11 @@ export default function PositionsPage() {
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [approvalFilter, setApprovalFilter] = useState('');
   const [levelFilter, setLevelFilter] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
 
   const nameError = hasAttemptedSubmit && !form.name.trim() ? 'Position name is required' : '';
 
@@ -80,8 +79,37 @@ export default function PositionsPage() {
   };
   flatten(departments);
 
-  const availableLevels = Array.from(new Set(positions.map(p => p.level))).sort((a, b) => a - b);
-  const activeFilterCount = [departmentFilter, approvalFilter, levelFilter].filter(Boolean).length;
+  const availableLevels = useMemo(
+    () => Array.from(new Set(positions.map(p => p.level))).sort((a, b) => a - b),
+    [positions],
+  );
+
+  const filterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'departmentId',
+      label: 'Division',
+      options: [
+        { value: '__unassigned__', label: 'All (Global / No Division)' },
+        ...flatDepts.map(d => ({
+          value: d.id,
+          label: d.depth > 0 ? `${'— '.repeat(d.depth)}${d.name}` : d.name,
+        })),
+      ],
+    },
+    {
+      key: 'approval',
+      label: 'Approval',
+      options: [
+        { value: 'can_approve', label: 'Can Approve' },
+        { value: 'cannot_approve', label: 'Cannot Approve' },
+      ],
+    },
+    {
+      key: 'level',
+      label: 'Level',
+      options: availableLevels.map(lvl => ({ value: String(lvl), label: `Level ${lvl}` })),
+    },
+  ], [flatDepts, availableLevels]);
 
   const resetFilters = () => {
     setDepartmentFilter('');
@@ -167,53 +195,28 @@ export default function PositionsPage() {
       </div>
 
       {/* Users-style Toolbar with Search Bar and Filters */}
-      <div className="users-toolbar" style={showFilters ? { marginBottom: 10 } : undefined}>
+      <div className="users-toolbar">
         <SearchInput
           id="position-search"
           value={search}
           onChange={(val) => { setSearch(val); setPage(1); }}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters(!showFilters)}
+        <AddFilterBar
+          fields={filterFields}
+          values={{
+            departmentId: departmentFilter,
+            approval: approvalFilter,
+            level: levelFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'departmentId') setDepartmentFilter(value);
+            else if (key === 'approval') setApprovalFilter(value);
+            else if (key === 'level') setLevelFilter(value);
+            setPage(1);
+          }}
+          onClearAll={resetFilters}
         />
       </div>
-
-      {showFilters && (
-        <div className="filter-bar" style={{ marginBottom: 20 }}>
-          <select
-            value={departmentFilter}
-            onChange={(e) => { setDepartmentFilter(e.target.value); setPage(1); }}
-          >
-            <option value="">All Divisions</option>
-            <option value="__unassigned__">All (Global / No Division)</option>
-            {flatDepts.map(d => (
-              <option key={d.id} value={d.id}>{'\u00A0\u00A0'.repeat(d.depth) + d.name}</option>
-            ))}
-          </select>
-          <select
-            value={approvalFilter}
-            onChange={(e) => { setApprovalFilter(e.target.value); setPage(1); }}
-          >
-            <option value="">All Approvals</option>
-            <option value="can_approve">Can Approve</option>
-            <option value="cannot_approve">Cannot Approve</option>
-          </select>
-          <select
-            value={levelFilter}
-            onChange={(e) => { setLevelFilter(e.target.value); setPage(1); }}
-          >
-            <option value="">All Levels</option>
-            {availableLevels.map(lvl => (
-              <option key={lvl} value={String(lvl)}>Level {lvl}</option>
-            ))}
-          </select>
-          <button className="btn-ghost" onClick={resetFilters}>
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       {showForm && (
         <div className="modal-overlay">
@@ -336,25 +339,10 @@ export default function PositionsPage() {
           </TableScrollWrapper>
 
           {/* Modern Pagination Toolbar */}
-          {filteredPositions.length >= 10 && (
+          {filteredPositions.length > 25 && (
             <div className="positions-pagination billing-pagination">
               <div className="pagination-left">
-                <div className="page-size-selector">
-                  <label htmlFor="positions-page-size">Rows per page:</label>
-                  <select
-                    id="positions-page-size"
-                    value={pageSize}
-                    onChange={(e) => {
-                      setPageSize(Number(e.target.value));
-                      setPage(1);
-                    }}
-                  >
-                    <option value={10}>10</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
-                </div>
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, filteredPositions.length)} of {filteredPositions.length}</span>
               </div>
 
               <div className="page-btns">

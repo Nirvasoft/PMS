@@ -1,6 +1,6 @@
 import { TableSkeleton, TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useState, useEffect, useMemo } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query/react';
 import {
@@ -34,6 +34,17 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../BillingPage/components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 import '../BillingPage/BillingPage.css';
+
+const PAYMENT_METHOD_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'active', label: 'Active' },
+      { value: 'inactive', label: 'Inactive' },
+    ],
+  },
+];
 
 export default function PaymentMethodSetupPage() {
   const propertyId = useSelectedPropertyId();
@@ -112,14 +123,11 @@ export default function PaymentMethodSetupPage() {
 
   // Search and filter state
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
 
   // Pagination state
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-
-  const activeFilterCount = [statusFilter].filter(Boolean).length;
+  const pageSize = 25;
 
   const handleResetFilters = () => {
     setSearch('');
@@ -276,46 +284,25 @@ export default function PaymentMethodSetupPage() {
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
+      <div className="billing-filters">
         <div className="billing-filters-left">
           <SearchInput
             value={search}
             onChange={setSearch}
           />
-
-          <FilterButton
-            active={showFilters}
-            count={activeFilterCount}
-            onClick={() => setShowFilters(!showFilters)}
-          />
-        </div>
-      </div>
-
-      {showFilters && (
-        <div className="billing-filter-bar">
-          <select
-            className="filter-select"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            title="Status"
-          >
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-
-          <button
-            type="button"
-            className="btn-ghost billing-filter-reset-btn"
-            onClick={() => {
+          <AddFilterBar
+            fields={PAYMENT_METHOD_FILTER_FIELDS}
+            values={{ status: statusFilter }}
+            onChange={(key, value) => {
+              if (key === 'status') { setStatusFilter(value); setPage(1); }
+            }}
+            onClearAll={() => {
               setStatusFilter('');
               setPage(1);
             }}
-          >
-            <X size={14} /> Reset
-          </button>
+          />
         </div>
-      )}
+      </div>
 
       {/* Payment Methods Table */}
       <div className="billing-table-wrap">
@@ -421,25 +408,10 @@ export default function PaymentMethodSetupPage() {
         </TableScrollWrapper>
 
         {/* Pagination */}
-        {totalItems >= 10 && (
+        {totalItems > 25 && (
           <div className="billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="pm-page-size">Rows per page:</label>
-                <select
-                  id="pm-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, totalItems)} of {totalItems}</span>
             </div>
 
             <div className="page-btns">

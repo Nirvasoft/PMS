@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
@@ -87,6 +88,7 @@ function DefinitionsTab() {
       </div>
 
       <div className="audit-table-container">
+        <TableScrollWrapper>
         <table className="audit-table" id="wf-defs-table">
           <thead>
             <tr>
@@ -166,6 +168,7 @@ function DefinitionsTab() {
             )}
           </tbody>
         </table>
+        </TableScrollWrapper>
       </div>
 
       {showCreate && <CreateWorkflowModal onClose={() => setShowCreate(false)} />}
@@ -184,7 +187,7 @@ function InstancesTab() {
   const [cancelModal, setCancelModal] = useState<{ id: string; name: string } | null>(null);
   const [cancelReason, setCancelReason] = useState('');
 
-  const params: Record<string, string> = { page: String(page), limit: '15' };
+  const params: Record<string, string> = { page: String(page), limit: '25' };
   if (statusFilter) params.status = statusFilter;
 
   const { data, isLoading } = useGetInstancesQuery(params);

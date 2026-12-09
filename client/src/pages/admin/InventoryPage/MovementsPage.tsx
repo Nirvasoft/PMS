@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState, useEffect } from 'react';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
@@ -16,10 +17,21 @@ const TYPE_LABELS: Record<string, { label: string; icon: string; color: string }
   write_off: { label: 'Write-off', icon: '❌', color: 'cancelled' },
 };
 
+const MOVEMENT_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'movementType',
+    label: 'Type',
+    options: Object.entries(TYPE_LABELS).map(([k, v]) => ({
+      value: k,
+      label: `${v.icon} ${v.label}`,
+    })),
+  },
+];
+
 export default function MovementsPage() {
   const [movementType, setMovementType] = useState('');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
+  const limit = 25;
 
   const filterProperty = useSelectedPropertyFilter();
   const { data: scopeData } = useGetMyPropertyScopeQuery();
@@ -64,10 +76,20 @@ export default function MovementsPage() {
       </div>
 
       <div className="maint-filters">
-        <select className="filter-select" value={movementType} onChange={(e) => { setMovementType(e.target.value); setPage(1); }}>
-          <option value="">All Types</option>
-          {Object.entries(TYPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
-        </select>
+        <AddFilterBar
+          fields={MOVEMENT_FILTER_FIELDS}
+          values={{ movementType }}
+          onChange={(key, value) => {
+            if (key === 'movementType') {
+              setMovementType(value);
+              setPage(1);
+            }
+          }}
+          onClearAll={() => {
+            setMovementType('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {isLoading ? (
@@ -126,18 +148,10 @@ export default function MovementsPage() {
             </table>
           </TableScrollWrapper>
 
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div className="maint-pagination-left">
-                <span>Rows per page:</span>
-                <select
-                  value={limit}
-                  onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                </select>
+              <div className="pagination-left">
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="maint-pagination-right">
                 <button className="maint-page-btn" disabled={page <= 1} onClick={() => setPage(page - 1)}>

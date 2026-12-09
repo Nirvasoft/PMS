@@ -40,7 +40,7 @@ export default function PenaltyConfigPage() {
   const alertDialog = useAlertDialog();
 
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
 
   const [showForm, setShowForm] = useState(false);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -215,25 +215,10 @@ export default function PenaltyConfigPage() {
         </table>
         </TableScrollWrapper>
 
-        {totalItems >= 10 && (
+        {totalItems > 25 && (
           <div className="billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="pc-page-size">Rows per page:</label>
-                <select
-                  id="pc-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, totalItems)} of {totalItems}</span>
             </div>
 
             <div className="page-btns">

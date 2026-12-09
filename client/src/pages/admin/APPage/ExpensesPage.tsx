@@ -14,6 +14,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { CURRENCIES } from '../../../constants/currencies';
 import './APPage.css';
 
@@ -24,11 +25,30 @@ const EXPENSE_CATEGORIES = [
   'equipment', 'marketing', 'insurance', 'professional_services', 'other',
 ];
 
+const EXPENSE_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'pending', label: 'Pending' },
+      { value: 'approved', label: 'Approved' },
+    ],
+  },
+  {
+    key: 'category',
+    label: 'Category',
+    options: EXPENSE_CATEGORIES.map((c) => ({
+      value: c,
+      label: c.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
+    })),
+  },
+];
+
 export default function ExpensesPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
   const [showCreate, setShowCreate] = useState(false);
   const [hasAttemptedCreate, setHasAttemptedCreate] = useState(false);
 
@@ -146,15 +166,20 @@ export default function ExpensesPage() {
           {!selectedProperty && <option value="">All Properties</option>}
           {selectedProperty && <option value={selectedProperty}>{selectedPropertyName || 'Loading…'}</option>}
         </select>
-        <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }}>
-          <option value="">All Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-        </select>
-        <select value={categoryFilter} onChange={e => { setCategoryFilter(e.target.value); setPage(1); }}>
-          <option value="">All Categories</option>
-          {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>)}
-        </select>
+        <AddFilterBar
+          fields={EXPENSE_FILTER_FIELDS}
+          values={{ status: statusFilter, category: categoryFilter }}
+          onChange={(key, value) => {
+            if (key === 'status') setStatusFilter(value);
+            else if (key === 'category') setCategoryFilter(value);
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setStatusFilter('');
+            setCategoryFilter('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Table */}
@@ -205,18 +230,10 @@ export default function ExpensesPage() {
             </tbody>
           </table>
         </TableScrollWrapper>
-        {meta && (meta.total ?? 0) >= 10 && (
+        {meta && (meta.total ?? 0) > 25 && (
           <div className="ap-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <span>Rows per page:</span>
-                <select value={limit} onChange={e => { setLimit(Number(e.target.value)); setPage(1); }}>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, (meta.total ?? 0))} of {(meta.total ?? 0)}</span>
             </div>
             <div className="page-btns">
               <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} title="Previous Page">

@@ -27,6 +27,8 @@ import { useGetChargeTypesQuery } from '../../../store/api/billingApi';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import './ChargesRateUpdateTab.css';
 
@@ -183,7 +185,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
   // Preview & Confirm state
   const [previewData, setPreviewData] = useState<ChargeRateUpdatePreview | null>(null);
   const [previewPage, setPreviewPage] = useState(1);
-  const [previewPageSize, setPreviewPageSize] = useState(10);
+  const previewPageSize = 25;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [syncSchedulesChoice, setSyncSchedulesChoice] = useState<boolean>(true);
 
@@ -192,7 +194,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
   const [historyChargeFilter, setHistoryChargeFilter] = useState('');
   const [historyTypeFilter, setHistoryTypeFilter] = useState('');
   const [historyPage, setHistoryPage] = useState(1);
-  const [historyPageSize, setHistoryPageSize] = useState(10);
+  const historyPageSize = 25;
 
   // Data queries & mutations
   const { data: chargeTypesData } = useGetChargeTypesQuery({ propertyId });
@@ -229,6 +231,19 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
     historyList.forEach((h) => map.set(h.chargeTypeCode, h.chargeTypeName));
     return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
   }, [historyList]);
+
+  const historyFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'chargeType',
+      label: 'Charge Type',
+      options: historyChargeOptions.map(([code, name]) => ({ value: code, label: name })),
+    },
+    {
+      key: 'updateType',
+      label: 'Update Type',
+      options: UPDATE_TYPE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
+    },
+  ], [historyChargeOptions]);
 
   const filteredHistory = useMemo(() => {
     const q = historySearch.trim().toLowerCase();
@@ -641,6 +656,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
               )}
 
               <div className="cru-table-wrap">
+                <TableScrollWrapper>
                 <table className="cru-table cru-table--dense">
                   <thead>
                     <tr>
@@ -715,23 +731,12 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                     )}
                   </tbody>
                 </table>
+                </TableScrollWrapper>
 
-                {previewUnits.length > 10 && (
+                {previewUnits.length > 25 && (
                   <div className="cru-pagination">
-                    <div className="cru-page-size">
-                      <label htmlFor="cru-preview-size">Rows:</label>
-                      <select
-                        id="cru-preview-size"
-                        value={previewPageSize}
-                        onChange={(e) => {
-                          setPreviewPageSize(Number(e.target.value));
-                          setPreviewPage(1);
-                        }}
-                      >
-                        <option value={10}>10</option>
-                        <option value={25}>25</option>
-                        <option value={50}>50</option>
-                      </select>
+                    <div className="pagination-left">
+                      <span className="page-info">{(currentPreviewPage - 1) * 25 + 1}–{Math.min(currentPreviewPage * 25, previewUnits.length)} of {previewUnits.length}</span>
                     </div>
                     <div className="cru-page-btns">
                       <button
@@ -769,30 +774,21 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                 value={historySearch}
                 onChange={setHistorySearch}
               />
-              <select
-                className="cru-filter-select"
-                value={historyChargeFilter}
-                onChange={(e) => setHistoryChargeFilter(e.target.value)}
-              >
-                <option value="">All Charge Types</option>
-                {historyChargeOptions.map(([code, name]) => (
-                  <option key={code} value={code}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="cru-filter-select"
-                value={historyTypeFilter}
-                onChange={(e) => setHistoryTypeFilter(e.target.value)}
-              >
-                <option value="">All Update Types</option>
-                {UPDATE_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <AddFilterBar
+                fields={historyFilterFields}
+                values={{
+                  chargeType: historyChargeFilter,
+                  updateType: historyTypeFilter,
+                }}
+                onChange={(key, value) => {
+                  if (key === 'chargeType') setHistoryChargeFilter(value);
+                  else if (key === 'updateType') setHistoryTypeFilter(value);
+                }}
+                onClearAll={() => {
+                  setHistoryChargeFilter('');
+                  setHistoryTypeFilter('');
+                }}
+              />
             </div>
             <span className="cru-record-count">
               {filteredHistory.length} record{filteredHistory.length === 1 ? '' : 's'}
@@ -803,6 +799,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
             {isFetchingHistory && historyList.length === 0 ? (
               <TableSkeleton rows={5} columns={10} />
             ) : (
+              <TableScrollWrapper>
               <table className="cru-table cru-history-table">
                 <thead>
                   <tr>
@@ -871,25 +868,13 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                   )}
                 </tbody>
               </table>
+              </TableScrollWrapper>
             )}
 
-            {filteredHistory.length >= 10 && (
+            {filteredHistory.length > 25 && (
               <div className="cru-pagination">
-                <div className="cru-page-size">
-                  <label htmlFor="cru-history-size">Rows:</label>
-                  <select
-                    id="cru-history-size"
-                    value={historyPageSize}
-                    onChange={(e) => {
-                      setHistoryPageSize(Number(e.target.value));
-                      setHistoryPage(1);
-                    }}
-                  >
-                    <option value={10}>10</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
+                <div className="pagination-left">
+                  <span className="page-info">{(currentHistoryPage - 1) * 25 + 1}–{Math.min(currentHistoryPage * 25, filteredHistory.length)} of {filteredHistory.length}</span>
                 </div>
                 <div className="cru-page-btns">
                   <button

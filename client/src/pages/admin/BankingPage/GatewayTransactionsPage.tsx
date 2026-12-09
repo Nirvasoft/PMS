@@ -15,6 +15,7 @@ import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import TableScrollWrapper from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../GLPage/GLPage.css';
 import '../BillingPage/BillingPage.css';
 
@@ -33,9 +34,21 @@ const STATUS_MAP: Record<string, { label: string; color: string; bg: string; ico
   refunded:  { label: 'Refunded',  color: '#8b5cf6', bg: 'rgba(139,92,246,0.1)',  icon: RotateCcw },
 };
 
+const GATEWAY_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'gateway',
+    label: 'Gateway',
+    options: [
+      { value: 'stripe', label: 'Stripe' },
+      { value: 'paypal', label: 'PayPal' },
+      { value: 'paytabs', label: 'PayTabs' },
+    ],
+  },
+];
+
 export default function GatewayTransactionsPage() {
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
   const [gateway, setGateway] = useState('');
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -163,12 +176,17 @@ export default function GatewayTransactionsPage() {
           value={search}
           onChange={setSearch}
         />
-        <select className="filter-select" value={gateway} onChange={e => { setGateway(e.target.value); setPage(1); }}>
-          <option value="">All Gateways</option>
-          <option value="stripe">Stripe</option>
-          <option value="paypal">PayPal</option>
-          <option value="paytabs">PayTabs</option>
-        </select>
+        <AddFilterBar
+          fields={GATEWAY_FILTER_FIELDS}
+          values={{ gateway }}
+          onChange={(key, value) => {
+            if (key === 'gateway') { setGateway(value); setPage(1); }
+          }}
+          onClearAll={() => {
+            setGateway('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Table */}
@@ -266,17 +284,10 @@ export default function GatewayTransactionsPage() {
           </table>
         </TableScrollWrapper>
 
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <span>Rows per page:</span>
-                <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
             <div className="page-btns">
               <button disabled={page === 1} onClick={() => setPage(p => p - 1)} title="Previous Page"><ChevronLeft size={14} /></button>

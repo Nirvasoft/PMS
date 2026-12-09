@@ -14,7 +14,7 @@ export default function MyTasksPage() {
   const [statusFilter, setStatusFilter] = useState('pending');
   const [page, setPage] = useState(1);
 
-  const params: Record<string, string> = { page: String(page), limit: '20' };
+  const params: Record<string, string> = { page: String(page), limit: '25' };
   if (statusFilter) params.status = statusFilter;
 
   const { data, isLoading, refetch } = useGetMyTasksQuery(params);

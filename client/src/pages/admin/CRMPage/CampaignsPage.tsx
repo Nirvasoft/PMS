@@ -21,7 +21,7 @@ import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import './CRMPage.css';
@@ -42,15 +42,19 @@ const CAMPAIGN_CHANNEL_OPTIONS = [
   { value: 'other', label: 'Other' },
 ];
 
+const CAMPAIGN_FILTER_FIELDS: FilterFieldDef[] = [
+  { key: 'status', label: 'Status', options: CAMPAIGN_STATUS_OPTIONS },
+  { key: 'channel', label: 'Channel', options: CAMPAIGN_CHANNEL_OPTIONS },
+];
+
 export default function CampaignsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editingCampaign, setEditingCampaign] = useState<CampaignItem | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const debouncedSearch = useDebouncedValue(search, 300);
   const activePropertyFilter = useSelectedPropertyFilter();
 
@@ -69,9 +73,7 @@ export default function CampaignsPage() {
 
   const campaigns = data?.data || [];
   const meta = data?.meta;
-  const activeFilterCount = [statusFilter, channelFilter].filter(Boolean).length;
-  const hasActiveFilters = activeFilterCount > 0;
-  const hasFilters = !!search.trim() || hasActiveFilters;
+  const hasFilters = !!search.trim() || !!statusFilter || !!channelFilter;
 
   return (
     <div className="campaigns-page">
@@ -111,38 +113,22 @@ export default function CampaignsPage() {
           value={search}
           onChange={setSearch}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters((v) => !v)}
-          title="Filters"
+        <AddFilterBar
+          fields={CAMPAIGN_FILTER_FIELDS}
+          values={{
+            status: statusFilter,
+            channel: channelFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'status') setStatusFilter(value);
+            else if (key === 'channel') setChannelFilter(value);
+          }}
+          onClearAll={() => {
+            setStatusFilter('');
+            setChannelFilter('');
+          }}
         />
       </div>
-
-      {showFilters && (
-        <div className="pipeline-filter-bar">
-          <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All Statuses</option>
-            {CAMPAIGN_STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
-          <select className="filter-select" value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)}>
-            <option value="">All Channels</option>
-            {CAMPAIGN_CHANNEL_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="pipeline-filter-btn"
-            onClick={() => { setStatusFilter(''); setChannelFilter(''); }}
-            disabled={!hasActiveFilters}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       {/* Table */}
       <div className="campaign-table-wrap">
@@ -165,25 +151,10 @@ export default function CampaignsPage() {
         </TableScrollWrapper>
 
         {/* Pagination */}
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="campaign-pagination billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="campaign-page-size">Rows per page:</label>
-                <select
-                  id="campaign-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
 
             <div className="page-btns">

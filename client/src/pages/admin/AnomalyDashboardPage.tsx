@@ -64,7 +64,7 @@ export default function AnomalyDashboardPage() {
   const [typeFilter, setTypeFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
+  const limit = 25;
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   // Active property from the sidebar — follows the same pattern as Parking Overview.
@@ -438,18 +438,10 @@ export default function AnomalyDashboardPage() {
       )}
 
       {/* ═══ Pagination ═══ */}
-      {total >= 10 && (
+      {total > 25 && (
         <div className="maint-pagination">
-          <div className="maint-pagination-left">
-            <span>Rows per page:</span>
-            <select
-              value={limit}
-              onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-            >
-              {[10, 20, 50, 100].map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
+          <div className="pagination-left">
+            <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</span>
           </div>
           <div className="maint-pagination-right">
             <button

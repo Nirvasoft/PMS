@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { useState, useEffect } from 'react';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { useState, useEffect, useMemo } from 'react';
 import {
   useGetAccessCardsQuery, useGetAccessCardStatsQuery,
   useIssueAccessCardMutation, useUpdateAccessCardMutation,
@@ -51,6 +52,7 @@ export default function AccessCardsPage() {
     cardType: typeFilter || undefined,
     search: search || undefined,
     page,
+    limit: 25,
   });
   const { data: stats } = useGetAccessCardStatsQuery();
 
@@ -59,6 +61,25 @@ export default function AccessCardsPage() {
 
   const items = data?.data || [];
   const meta = data?.meta;
+
+  const cardFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'status',
+      label: 'Status',
+      options: STATUSES.filter(Boolean).map((s) => ({
+        value: s,
+        label: s.charAt(0).toUpperCase() + s.slice(1),
+      })),
+    },
+    {
+      key: 'cardType',
+      label: 'Card Type',
+      options: CARD_TYPES.filter(Boolean).map((t) => ({
+        value: t,
+        label: t.toUpperCase(),
+      })),
+    },
+  ], []);
 
   const statusColor = (s: string) => {
     switch (s) {
@@ -139,12 +160,20 @@ export default function AccessCardsPage() {
             <option value={selectedProperty}>{properties.find(p => p.id === selectedProperty)?.name || ''}</option>
           )}
         </select>
-        <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="form-select" style={{ width: 130 }}>
-          {STATUSES.map(s => <option key={s} value={s}>{s ? s.charAt(0).toUpperCase() + s.slice(1) : 'All Status'}</option>)}
-        </select>
-        <select value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }} className="form-select" style={{ width: 120 }}>
-          {CARD_TYPES.map(t => <option key={t} value={t}>{t ? t.toUpperCase() : 'All Types'}</option>)}
-        </select>
+        <AddFilterBar
+          fields={cardFilterFields}
+          values={{ status: statusFilter, cardType: typeFilter }}
+          onChange={(key, value) => {
+            if (key === 'status') setStatusFilter(value);
+            else if (key === 'cardType') setTypeFilter(value);
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setStatusFilter('');
+            setTypeFilter('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Issue Form Modal */}
@@ -256,10 +285,10 @@ export default function AccessCardsPage() {
               </tbody>
             </table>
           </TableScrollWrapper>
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div className="maint-pagination-left">
-                <span>Rows per page: {meta.limit}</span>
+              <div className="pagination-left">
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="maint-pagination-right">
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={16} /></button>

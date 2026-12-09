@@ -24,7 +24,7 @@ export default function DepartmentsPage() {
   const [createParentId, setCreateParentId] = useState<string | undefined>();
   const [movingDept, setMovingDept] = useState<{ id: string; name: string } | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
 
   const tree = data?.data ?? [];
   const totalDepartments = countDepartments(tree);
@@ -114,25 +114,10 @@ export default function DepartmentsPage() {
             ))}
           </div>
 
-          {tree.length >= 10 && (
+          {tree.length > 25 && (
             <div className="departments-pagination positions-pagination billing-pagination roles-grid-pagination">
               <div className="pagination-left">
-                <div className="page-size-selector">
-                  <label htmlFor="dept-page-size">Rows per page:</label>
-                  <select
-                    id="dept-page-size"
-                    value={pageSize}
-                    onChange={(e) => {
-                      setPageSize(Number(e.target.value));
-                      setPage(1);
-                    }}
-                  >
-                    <option value={10}>10</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
-                </div>
+                <span className="page-info">{(currentPage - 1) * 25 + 1}–{Math.min(currentPage * 25, tree.length)} of {tree.length}</span>
               </div>
 
               <div className="page-btns">

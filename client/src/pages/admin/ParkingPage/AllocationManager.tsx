@@ -8,7 +8,7 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import { useConfirm } from '../../../components/DialogProvider';
 import { TenantBrowser } from '../../../components/common/TenantBrowser';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { Plus, Link2, Trash2, Car, Edit3, X, Calendar, DollarSign, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -36,14 +36,25 @@ function formatAllocationTenantName(tenant: ParkingAllocation['tenant']): string
   return (tenant.tenantType !== 'individual' ? tenant.companyName : tenant.lastName) || '—';
 }
 
+const ALLOCATION_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'active', label: 'Active' },
+      { value: 'cancelled', label: 'Cancelled' },
+      { value: 'expired', label: 'Expired' },
+    ],
+  },
+];
+
 export default function AllocationManager() {
   const confirmDialog = useConfirm();
   const selectedProperty = useSelectedPropertyFilter();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const [showCreate, setShowCreate] = useState(false);
   const [editingAlloc, setEditingAlloc] = useState<ParkingAllocation | null>(null);
 
@@ -72,8 +83,7 @@ export default function AllocationManager() {
     });
   }, [rawAllocations, search, statusFilter]);
 
-  const activeFilterCount = statusFilter ? 1 : 0;
-  const hasFilters = !!search.trim() || activeFilterCount > 0;
+  const hasFilters = !!search.trim() || !!statusFilter;
 
   const handleCancel = async (id: string, slotNumber: string) => {
     if (!(await confirmDialog(`Cancel allocation for slot ${slotNumber}?`, { danger: true, confirmText: 'Cancel Allocation', cancelText: 'Keep' }))) return;
@@ -113,32 +123,15 @@ export default function AllocationManager() {
           value={search}
           onChange={setSearch}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters((v) => !v)}
-          title="Filters"
+        <AddFilterBar
+          fields={ALLOCATION_FILTER_FIELDS}
+          values={{ status: statusFilter }}
+          onChange={(key, value) => {
+            if (key === 'status') setStatusFilter(value);
+          }}
+          onClearAll={() => setStatusFilter('')}
         />
       </div>
-
-      {showFilters && (
-        <div className="pk-filter-bar">
-          <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="expired">Expired</option>
-          </select>
-          <button
-            type="button"
-            className="btn-ghost pk-reset-btn"
-            onClick={() => setStatusFilter('')}
-            disabled={activeFilterCount === 0}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       <div className="alloc-table-wrap">
         <TableScrollWrapper className="tenant-table-scroll">
@@ -197,18 +190,10 @@ export default function AllocationManager() {
           </div>
         </TableScrollWrapper>
 
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="parking-pagination billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <span>Rows per page:</span>
-                <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}>
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
             <div className="page-btns">
               <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} title="Previous Page">

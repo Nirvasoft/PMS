@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Plus, Tag, History, List, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 import {
   useGetRentalRateSetupsQuery,
@@ -98,7 +100,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
   const [historySearch, setHistorySearch] = useState('');
   const [historyCodeFilter, setHistoryCodeFilter] = useState('');
   const [historyActionFilter, setHistoryActionFilter] = useState('');
-  const [historyPageSize, setHistoryPageSize] = useState(10);
+  const historyPageSize = 25;
   const [historyPage, setHistoryPage] = useState(1);
 
   const { data: ratesData, isLoading } = useGetRentalRateSetupsQuery({ propertyId });
@@ -124,6 +126,22 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [historyList]);
+
+  const historyFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'rateCode',
+      label: 'Rate Code',
+      options: historyRateCodes.map((code) => ({ value: code, label: code })),
+    },
+    {
+      key: 'action',
+      label: 'Action',
+      options: [
+        { value: 'create', label: 'Created' },
+        { value: 'update', label: 'Updated' },
+      ],
+    },
+  ], [historyRateCodes]);
 
   const filteredHistory = useMemo(() => {
     const q = historySearch.trim().toLowerCase();
@@ -169,6 +187,14 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
         label: setupMap.get(n) ?? `Floor ${n}`,
       }));
   }, [floorSetups, property.totalFloors]);
+
+  const listFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'floor',
+      label: 'Floor',
+      options: floorOptions.map((f) => ({ value: String(f.floorNumber), label: f.label })),
+    },
+  ], [floorOptions]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterFloor, setFilterFloor] = useState('');
@@ -354,18 +380,14 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                 value={searchQuery}
                 onChange={setSearchQuery}
               />
-              <select
-                className="rrs-filter-select"
-                value={filterFloor}
-                onChange={(e) => setFilterFloor(e.target.value)}
-              >
-                <option value="">All Floors</option>
-                {floorOptions.map((f) => (
-                  <option key={f.floorNumber} value={String(f.floorNumber)}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
+              <AddFilterBar
+                fields={listFilterFields}
+                values={{ floor: filterFloor }}
+                onChange={(key, value) => {
+                  if (key === 'floor') setFilterFloor(value);
+                }}
+                onClearAll={() => setFilterFloor('')}
+              />
             </div>
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
               {filteredRates.length} rate{filteredRates.length === 1 ? '' : 's'}
@@ -382,6 +404,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
             </div>
           ) : (
             <div className="rrs-table-wrap">
+              <TableScrollWrapper>
               <table className="rrs-table">
                 <thead>
                   <tr>
@@ -428,6 +451,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                   ))}
                 </tbody>
               </table>
+              </TableScrollWrapper>
             </div>
           )}
         </>
@@ -440,25 +464,21 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                 value={historySearch}
                 onChange={setHistorySearch}
               />
-              <select
-                className="rrs-filter-select"
-                value={historyCodeFilter}
-                onChange={(e) => setHistoryCodeFilter(e.target.value)}
-              >
-                <option value="">All Rate Codes</option>
-                {historyRateCodes.map((code) => (
-                  <option key={code} value={code}>{code}</option>
-                ))}
-              </select>
-              <select
-                className="rrs-filter-select"
-                value={historyActionFilter}
-                onChange={(e) => setHistoryActionFilter(e.target.value)}
-              >
-                <option value="">All Actions</option>
-                <option value="create">Created</option>
-                <option value="update">Updated</option>
-              </select>
+              <AddFilterBar
+                fields={historyFilterFields}
+                values={{
+                  rateCode: historyCodeFilter,
+                  action: historyActionFilter,
+                }}
+                onChange={(key, value) => {
+                  if (key === 'rateCode') setHistoryCodeFilter(value);
+                  else if (key === 'action') setHistoryActionFilter(value);
+                }}
+                onClearAll={() => {
+                  setHistoryCodeFilter('');
+                  setHistoryActionFilter('');
+                }}
+              />
             </div>
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
               {filteredHistory.length} total update record{filteredHistory.length === 1 ? '' : 's'}
@@ -480,6 +500,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
             </div>
           ) : (
             <div className="rrs-table-wrap">
+              <TableScrollWrapper>
               <table className="rrs-table rrs-history-table">
                 <thead>
                   <tr>
@@ -561,24 +582,12 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                   })}
                 </tbody>
               </table>
+              </TableScrollWrapper>
 
-              {filteredHistory.length >= 10 && (
+              {filteredHistory.length > 25 && (
                 <div className="rrs-pagination">
-                  <div className="rrs-page-size">
-                    <label htmlFor="rrs-history-page-size">Rows per page:</label>
-                    <select
-                      id="rrs-history-page-size"
-                      value={historyPageSize}
-                      onChange={(e) => {
-                        setHistoryPageSize(Number(e.target.value));
-                        setHistoryPage(1);
-                      }}
-                    >
-                      <option value={10}>10</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </select>
+                  <div className="pagination-left">
+                    <span className="page-info">{(currentHistoryPage - 1) * 25 + 1}–{Math.min(currentHistoryPage * 25, filteredHistory.length)} of {filteredHistory.length}</span>
                   </div>
                   <div className="rrs-page-btns">
                     <button

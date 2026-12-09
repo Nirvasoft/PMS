@@ -1,5 +1,6 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useState, useEffect, useMemo } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
@@ -126,7 +127,7 @@ export default function CurrencyRatesPage() {
     .sort((a, b) => (b.isBaseCurrency ? 1 : 0) - (a.isBaseCurrency ? 1 : 0) || a.currency.localeCompare(b.currency) || b.effectiveDate.localeCompare(a.effectiveDate));
 
   // ── Pagination ──────────────────────────────────────
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const [page, setPage] = useState(1);
   useEffect(() => { setPage(1); }, [searchQuery, pageSize, activePropertyId]);
   const totalPages = Math.max(1, Math.ceil(filteredRates.length / pageSize));
@@ -137,7 +138,7 @@ export default function CurrencyRatesPage() {
   const [historySearch, setHistorySearch] = useState('');
   const [historyCurrencyFilter, setHistoryCurrencyFilter] = useState('');
   const [historyActionFilter, setHistoryActionFilter] = useState('');
-  const [historyPageSize, setHistoryPageSize] = useState(10);
+  const historyPageSize = 25;
   const [historyPage, setHistoryPage] = useState(1);
 
   const historyCurrencies = useMemo(() => {
@@ -145,6 +146,25 @@ export default function CurrencyRatesPage() {
     historyList.forEach((h) => { if (h.currency) set.add(h.currency); });
     return Array.from(set).sort();
   }, [historyList]);
+
+  const historyFilterFields = useMemo<FilterFieldDef[]>(() => [
+    ...(historyCurrencies.length > 0
+      ? [{
+          key: 'currency',
+          label: 'Currency',
+          options: historyCurrencies.map((c) => ({ value: c, label: c })),
+        }]
+      : []),
+    {
+      key: 'action',
+      label: 'Action',
+      options: [
+        { value: 'create', label: 'Created' },
+        { value: 'update', label: 'Updated' },
+        { value: 'delete', label: 'Deleted' },
+      ],
+    },
+  ], [historyCurrencies]);
 
   const filteredHistory = useMemo(() => {
     const q = historySearch.toLowerCase().trim();
@@ -431,25 +451,10 @@ export default function CurrencyRatesPage() {
             </table>
             </TableScrollWrapper>
 
-            {filteredRates.length >= 10 && (
+            {filteredRates.length > 25 && (
               <div className="positions-pagination billing-pagination">
                 <div className="pagination-left">
-                  <div className="page-size-selector">
-                    <label htmlFor="cr-page-size">Rows per page:</label>
-                    <select
-                      id="cr-page-size"
-                      value={pageSize}
-                      onChange={(e) => {
-                        setPageSize(Number(e.target.value));
-                        setPage(1);
-                      }}
-                    >
-                      <option value={10}>10</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </select>
-                  </div>
+                  <span className="page-info">{(currentPage - 1) * 25 + 1}–{Math.min(currentPage * 25, filteredRates.length)} of {filteredRates.length}</span>
                 </div>
 
                 <div className="page-btns">
@@ -483,28 +488,21 @@ export default function CurrencyRatesPage() {
               value={historySearch}
               onChange={setHistorySearch}
             />
-            <select
-              className="filter-select"
-              value={historyCurrencyFilter}
-              onChange={(e) => setHistoryCurrencyFilter(e.target.value)}
-              style={{ minWidth: 140 }}
-            >
-              <option value="">All Currencies</option>
-              {historyCurrencies.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-            <select
-              className="filter-select"
-              value={historyActionFilter}
-              onChange={(e) => setHistoryActionFilter(e.target.value)}
-              style={{ minWidth: 140 }}
-            >
-              <option value="">All Actions</option>
-              <option value="create">Created</option>
-              <option value="update">Updated</option>
-              <option value="delete">Deleted</option>
-            </select>
+            <AddFilterBar
+              fields={historyFilterFields}
+              values={{
+                currency: historyCurrencyFilter,
+                action: historyActionFilter,
+              }}
+              onChange={(key, value) => {
+                if (key === 'currency') setHistoryCurrencyFilter(value);
+                else if (key === 'action') setHistoryActionFilter(value);
+              }}
+              onClearAll={() => {
+                setHistoryCurrencyFilter('');
+                setHistoryActionFilter('');
+              }}
+            />
           </div>
 
           {/* Property-wide Currency Update History Table */}
@@ -552,25 +550,10 @@ export default function CurrencyRatesPage() {
               </table>
             </TableScrollWrapper>
 
-            {filteredHistory.length >= 10 && (
+            {filteredHistory.length > 25 && (
               <div className="positions-pagination billing-pagination">
                 <div className="pagination-left">
-                  <div className="page-size-selector">
-                    <label htmlFor="cr-history-page-size">Rows per page:</label>
-                    <select
-                      id="cr-history-page-size"
-                      value={historyPageSize}
-                      onChange={(e) => {
-                        setHistoryPageSize(Number(e.target.value));
-                        setHistoryPage(1);
-                      }}
-                    >
-                      <option value={10}>10</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </select>
-                  </div>
+                  <span className="page-info">{(currentHistoryPage - 1) * 25 + 1}–{Math.min(currentHistoryPage * 25, filteredHistory.length)} of {filteredHistory.length}</span>
                 </div>
 
                 <div className="page-btns">

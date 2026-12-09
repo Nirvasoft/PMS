@@ -1,7 +1,7 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
-import { useState, useEffect } from 'react';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { useState, useEffect, useMemo } from 'react';
 import {
   useGetMeterSetupsQuery, useCreateMeterSetupMutation, useUpdateMeterSetupMutation, useDeleteMeterSetupMutation,
   useGetChargeTypesQuery, useGetCurrencyRatesQuery,
@@ -68,7 +68,6 @@ export default function MeterSetupPage() {
 
   // ── Search & Filters ────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [searchFloorId, setSearchFloorId] = useState('');
   const [filterMeterType, setFilterMeterType] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
@@ -96,7 +95,33 @@ export default function MeterSetupPage() {
   );
   const searchFloors = searchFloorsData?.data || [];
 
-  const activeFilterCount = [searchFloorId, filterMeterType, filterCategory, filterChargeTypeId].filter(Boolean).length;
+  const meterFilterFields = useMemo<FilterFieldDef[]>(() => [
+    ...(defaultPropertyId && searchFloors.length > 0
+      ? [{
+          key: 'floorId',
+          label: 'Floor',
+          options: searchFloors.map((f) => ({ value: f.id, label: f.floorLabel })),
+        }]
+      : []),
+    {
+      key: 'meterType',
+      label: 'Meter Type',
+      options: METER_TYPES.map((t) => ({ value: t.value, label: t.label })),
+    },
+    {
+      key: 'category',
+      label: 'Category',
+      options: CATEGORIES.map((c) => ({ value: c.value, label: c.label })),
+    },
+    ...(chargeTypes.length > 0
+      ? [{
+          key: 'chargeTypeId',
+          label: 'Charge Type',
+          searchable: true,
+          options: chargeTypes.map((ct) => ({ value: ct.id, label: ct.name })),
+        }]
+      : []),
+  ], [defaultPropertyId, searchFloors, chargeTypes]);
 
   // Floor filter resets whenever the sidebar's Active Property changes.
   useEffect(() => { setSearchFloorId(''); }, [searchPropertyId]);
@@ -120,7 +145,7 @@ export default function MeterSetupPage() {
 
   // ── Pagination ───────────────────────────────────────
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
 
   useEffect(() => {
     setPage(1);
@@ -331,17 +356,35 @@ export default function MeterSetupPage() {
         </div>
       </div>
 
-      {/* Search, Filter Toggle & Inline Meter Type Quick Chips */}
-      <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
+      {/* Search, Filters & Inline Meter Type Quick Chips */}
+      <div className="billing-filters">
         <div className="billing-filters-left">
           <SearchInput
             value={searchQuery}
             onChange={setSearchQuery}
           />
-          <FilterButton
-            active={showFilters}
-            count={activeFilterCount}
-            onClick={() => setShowFilters(!showFilters)}
+          <AddFilterBar
+            fields={meterFilterFields}
+            values={{
+              floorId: searchFloorId,
+              meterType: filterMeterType,
+              category: filterCategory,
+              chargeTypeId: filterChargeTypeId,
+            }}
+            onChange={(key, value) => {
+              if (key === 'floorId') setSearchFloorId(value);
+              else if (key === 'meterType') setFilterMeterType(value);
+              else if (key === 'category') setFilterCategory(value);
+              else if (key === 'chargeTypeId') setFilterChargeTypeId(value);
+              setPage(1);
+            }}
+            onClearAll={() => {
+              setSearchFloorId('');
+              setFilterMeterType('');
+              setFilterCategory('');
+              setFilterChargeTypeId('');
+              setPage(1);
+            }}
           />
         </div>
 
@@ -393,71 +436,6 @@ export default function MeterSetupPage() {
           )}
         </div>
       </div>
-
-      {showFilters && (
-        <div className="billing-filter-bar">
-          <select
-            className="filter-select"
-            value={searchFloorId}
-            onChange={(e) => setSearchFloorId(e.target.value)}
-            disabled={!defaultPropertyId}
-            title="Floor"
-          >
-            <option value="">All Floors</option>
-            {searchFloors.map((f) => (
-              <option key={f.id} value={f.id}>{f.floorLabel}</option>
-            ))}
-          </select>
-
-          <select
-            className="filter-select"
-            value={filterMeterType}
-            onChange={(e) => setFilterMeterType(e.target.value)}
-            title="Meter Type"
-          >
-            <option value="">All Meter Types</option>
-            {METER_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>{t.label}</option>
-            ))}
-          </select>
-
-          <select
-            className="filter-select"
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            title="Category"
-          >
-            <option value="">All Categories</option>
-            {CATEGORIES.map((c) => (
-              <option key={c.value} value={c.value}>{c.label}</option>
-            ))}
-          </select>
-
-          <ChargeTypeBrowser
-            variant="filter"
-            chargeTypes={chargeTypes}
-            value={filterChargeTypeId}
-            onChange={(id) => setFilterChargeTypeId(id)}
-            clearable
-            placeholder="All Charge Types"
-            modalTitle="Filter by Charge Type"
-          />
-
-          <button
-            type="button"
-            className="btn-ghost billing-filter-reset-btn"
-            onClick={() => {
-              setSearchFloorId('');
-              setFilterMeterType('');
-              setFilterCategory('');
-              setFilterChargeTypeId('');
-              setPage(1);
-            }}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       {/* Meter Setup Table */}
       <div className="billing-table-wrap">
@@ -537,25 +515,10 @@ export default function MeterSetupPage() {
         </TableScrollWrapper>
 
         {/* Pagination */}
-        {filteredMeters.length >= 10 && (
+        {filteredMeters.length > 25 && (
           <div className="billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="meter-page-size">Rows per page:</label>
-                <select
-                  id="meter-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, filteredMeters.length)} of {filteredMeters.length}</span>
             </div>
 
             <div className="page-btns">

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
 import {
   useGetFundsQuery, useCreateFundMutation, useGetFundTransactionsQuery,
   useAddFundTransactionMutation, useApproveFundTransactionMutation, useRejectFundTransactionMutation,
@@ -22,6 +23,16 @@ export default function FundsPage() {
   const propertyId = useSelectedPropertyId();
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
+  const fundFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'year',
+      label: 'Year',
+      options: [currentYear - 1, currentYear, currentYear + 1].map((y) => ({
+        value: String(y),
+        label: String(y),
+      })),
+    },
+  ], [currentYear]);
 
   const { data: fundsRes, isLoading } = useGetFundsQuery({ propertyId, year }, { skip: !propertyId });
   const funds = fundsRes?.data || [];
@@ -99,9 +110,14 @@ export default function FundsPage() {
           </div>
         </div>
         <div className="condo-header-actions">
-          <select className="condo-filter-select" value={year} onChange={e => setYear(Number(e.target.value))}>
-            {[currentYear - 1, currentYear, currentYear + 1].map(y => <option key={y} value={y}>{y}</option>)}
-          </select>
+          <AddFilterBar
+            fields={fundFilterFields}
+            values={{ year: String(year) }}
+            onChange={(key, value) => {
+              if (key === 'year') setYear(value ? Number(value) : currentYear);
+            }}
+            onClearAll={() => setYear(currentYear)}
+          />
           <PermissionGuard permission="condo-funds.write">
             <button className="btn btn-primary btn-sm" onClick={() => { setFundSubmitted(false); setShowCreateFund(true); }}><Plus size={14} /> New</button>
           </PermissionGuard>

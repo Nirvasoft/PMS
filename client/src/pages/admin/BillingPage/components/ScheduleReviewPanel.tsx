@@ -49,7 +49,7 @@ interface Props {
  */
 export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDate, search, categoryFilter, categoryLabel }: Props) {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const canWrite = usePermission('billing-schedules.write');
@@ -363,27 +363,11 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
                   </table>
                 </TableScrollWrapper>
 
-                {totalCount >= 10 && (
+                {totalCount > 25 && (
                   <div className="billing-pagination">
                     <div className="pagination-left">
-                      <div className="page-size-selector">
-                        <label htmlFor={`review-page-size-${key}`}>Rows per page:</label>
-                        <select
-                          id={`review-page-size-${key}`}
-                          value={pageSize}
-                          onChange={(e) => {
-                            setPageSize(Number(e.target.value));
-                            setPage(1);
-                          }}
-                        >
-                          <option value={10}>10</option>
-                          <option value={25}>25</option>
-                          <option value={50}>50</option>
-                          <option value={100}>100</option>
-                        </select>
-                      </div>
                       <span className="page-info">
-                        Showing {startItem}–{endItem} of {totalCount}
+                        {startItem}–{endItem} of {totalCount}
                       </span>
                     </div>
 

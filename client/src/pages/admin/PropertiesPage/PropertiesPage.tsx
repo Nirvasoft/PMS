@@ -8,7 +8,7 @@ import {
 import type { PropertyListItem } from '../../../store/api/propertiesApi';
 import { useGetBranchesQuery } from '../../../store/api/organizationApi';
 import { useAppSelector, useAppDispatch } from '../../../store';
-import { setListView, setListFilter, resetFilters } from '../../../store/slices/propertiesSlice';
+import { setListView, setListFilter } from '../../../store/slices/propertiesSlice';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
   Plus,
@@ -33,7 +33,7 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { ISO_CURRENCY_LIST } from '../../../constants/currencies';
 import { isValidCurrencyOverridePasscode } from '../../../utils/passcode';
@@ -605,14 +605,38 @@ function EditDrawer({ property, onClose }: { property: PropertyListItem; onClose
   );
 }
 
+const PROPERTY_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'active', label: 'Active' },
+      { value: 'under_renovation', label: 'Under Renovation' },
+      { value: 'decommissioned', label: 'Decommissioned' },
+    ],
+  },
+  {
+    key: 'propertyType',
+    label: 'Type',
+    options: [
+      { value: 'residential', label: 'Residential' },
+      { value: 'commercial', label: 'Commercial' },
+      { value: 'retail', label: 'Retail' },
+      { value: 'mixed_use', label: 'Mixed-Use' },
+      { value: 'industrial', label: 'Industrial' },
+      { value: 'hospitality', label: 'Hospitality' },
+      { value: 'warehouse', label: 'Warehouse' },
+    ],
+  },
+];
+
 // ─── Main Page ────────────────────────────────
 export default function PropertiesPage() {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { listView, listFilters } = useAppSelector((s) => s.properties);
-  const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [editingProperty, setEditingProperty] = useState<PropertyListItem | null>(null);
 
@@ -685,35 +709,23 @@ export default function PropertiesPage() {
             value={listFilters.search}
             onChange={(val) => { dispatch(setListFilter({ search: val })); setPage(1); }}
           />
-          <FilterButton
-            active={showFilters}
-            count={[listFilters.status, listFilters.propertyType].filter(Boolean).length}
-            onClick={() => setShowFilters(!showFilters)}
+          <AddFilterBar
+            fields={PROPERTY_FILTER_FIELDS}
+            values={{
+              status: listFilters.status || '',
+              propertyType: listFilters.propertyType || '',
+            }}
+            onChange={(key, value) => {
+              if (key === 'status') dispatch(setListFilter({ status: value || null }));
+              else if (key === 'propertyType') dispatch(setListFilter({ propertyType: value || null }));
+              setPage(1);
+            }}
+            onClearAll={() => {
+              dispatch(setListFilter({ status: null, propertyType: null }));
+              setPage(1);
+            }}
           />
         </div>
-        {showFilters && (
-          <div className="filter-bar">
-            <select value={listFilters.status || ''} onChange={(e) => { dispatch(setListFilter({ status: e.target.value || null })); setPage(1); }}>
-              <option value="">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="under_renovation">Under Renovation</option>
-              <option value="decommissioned">Decommissioned</option>
-            </select>
-            <select value={listFilters.propertyType || ''} onChange={(e) => { dispatch(setListFilter({ propertyType: e.target.value || null })); setPage(1); }}>
-              <option value="">All Types</option>
-              <option value="residential">Residential</option>
-              <option value="commercial">Commercial</option>
-              <option value="retail">Retail</option>
-              <option value="mixed_use">Mixed-Use</option>
-              <option value="industrial">Industrial</option>
-              <option value="hospitality">Hospitality</option>
-              <option value="warehouse">Warehouse</option>
-            </select>
-            <button className="btn-ghost" onClick={() => { dispatch(resetFilters()); setPage(1); }}>
-              <X size={14} /> Reset
-            </button>
-          </div>
-        )}
       </div>
 
       {isLoading ? (
@@ -771,25 +783,10 @@ export default function PropertiesPage() {
               </table>
             </TableScrollWrapper>
 
-            {meta && meta.total >= 10 && (
+            {meta && meta.total > 25 && (
               <div className="properties-pagination positions-pagination billing-pagination">
                 <div className="pagination-left">
-                  <div className="page-size-selector">
-                    <label htmlFor="properties-page-size">Rows per page:</label>
-                    <select
-                      id="properties-page-size"
-                      value={pageSize}
-                      onChange={(e) => {
-                        setPageSize(Number(e.target.value));
-                        setPage(1);
-                      }}
-                    >
-                      <option value={10}>10</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </select>
-                  </div>
+                  <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
                 </div>
 
                 <div className="page-btns">

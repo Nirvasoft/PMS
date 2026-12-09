@@ -478,7 +478,8 @@
 
 .cru-table thead th {
   text-align: left;
-  padding: 9px 12px;
+  height: 36px;
+  padding: 6px 12px;
   font-size: 0.71rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -487,6 +488,7 @@
   background: var(--table-header-bg);
   border-bottom: 1px solid var(--table-header-border);
   white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .cru-table thead th.text-right,
@@ -500,16 +502,18 @@
 }
 
 .cru-table tbody td {
-  padding: 9px 12px;
+  height: 40px;
+  padding: 4px 12px;
   font-size: 0.82rem;
   color: var(--text-primary);
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
+  box-sizing: border-box;
 }
 
 .cru-table--dense thead th,
 .cru-table--dense tbody td {
-  padding: 7px 10px;
+  padding: 4px 10px;
   font-size: 0.8rem;
 }
 

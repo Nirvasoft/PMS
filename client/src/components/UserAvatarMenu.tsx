@@ -9,6 +9,8 @@ import './UserAvatarMenu.css';
 
 export type NavLayoutMode = 'sidebar' | 'horizontal';
 
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.17.0';
+
 interface UserAvatarMenuProps {
   displayName: string;
   email?: string;
@@ -195,6 +197,12 @@ export default function UserAvatarMenu({
             </span>
             <span>Sign Out</span>
           </button>
+
+          <div className="uam-divider uam-divider--footer" />
+
+          <div className="uam-version" data-no-translate="true">
+            © {new Date().getFullYear()} · PMS {APP_VERSION}
+          </div>
         </div>
       )}
     </div>

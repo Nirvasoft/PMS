@@ -238,11 +238,11 @@
 .maint-table thead tr {
   background: rgba(255, 255, 255, 0.04);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  height: 40px;
+  height: 36px;
 }
 .maint-table th {
-  padding: 0 16px;
-  height: 40px;
+  padding: 6px 12px;
+  height: 36px;
   font-size: 0.68rem;
   font-weight: 700;
   color: var(--text-muted);
@@ -252,8 +252,8 @@
   white-space: nowrap;
 }
 .maint-table td {
-  padding: 0 16px;
-  height: 48px;
+  padding: 4px 12px;
+  height: 40px;
   font-size: 0.82rem;
   color: var(--text-secondary);
   vertical-align: middle;
@@ -261,7 +261,7 @@
 .maint-table tbody tr {
   border-bottom: 1px solid rgba(255,255,255,0.04);
   transition: background 0.15s ease;
-  height: 48px;
+  height: 40px;
   cursor: pointer;
 }
 .maint-table tbody tr:nth-child(even) { background: rgba(255,255,255,0.015); }

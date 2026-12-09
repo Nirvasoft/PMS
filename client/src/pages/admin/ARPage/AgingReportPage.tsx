@@ -6,6 +6,7 @@ import { useSelectedPropertyId, useSelectedPropertyFilter } from '../../../hooks
 import { useAppSelector } from '../../../store';
 import { Clock, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import toast from 'react-hot-toast';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { formatCurrency as formatCurrencyHelper } from '../../../utils/formatCurrency';
@@ -20,7 +21,7 @@ export default function AgingReportPage() {
   const [currencyFilter, setCurrencyFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const [exportingCsv, setExportingCsv] = useState(false);
 
   const { data: currencyRatesData } = useGetCurrencyRatesQuery(
@@ -42,6 +43,22 @@ export default function AgingReportPage() {
       .sort((a, b) => (b[1] ? 1 : 0) - (a[1] ? 1 : 0) || a[0].localeCompare(b[0]))
       .map(([code, isBase]) => ({ code, isBase }));
   }, [currencyRates, baseCurrencyCode]);
+
+  const filterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'currency',
+      label: 'Currency',
+      options: currencyOptions.map((c) => ({
+        value: c.code,
+        label: `${c.code}${c.isBase ? ' (Base)' : ''}`,
+      })),
+    },
+    {
+      key: 'asOfDate',
+      label: 'As of Date',
+      type: 'date',
+    },
+  ], [currencyOptions]);
 
   const prevPropertyRef = useRef(propertyFilter);
   useEffect(() => {
@@ -128,18 +145,6 @@ export default function AgingReportPage() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <label style={{ fontSize: 12, color: 'var(--text-tertiary)', fontWeight: 600 }}>As of:</label>
-          <input
-            type="date"
-            className="filter-date"
-            value={asOfDate}
-            onChange={e => { setAsOfDate(e.target.value); setPage(1); }}
-            style={{
-              padding: '8px 12px', background: 'rgba(255,255,255,0.04)',
-              border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10,
-              color: 'var(--text-primary)', fontSize: 13,
-            }}
-          />
           <button
             type="button"
             className="btn btn-secondary"
@@ -190,25 +195,29 @@ export default function AgingReportPage() {
         </span>
       </div>
 
-      {/* Search & Currency Filter */}
+      {/* Search & Filters */}
       <div className="ar-filters">
         <SearchInput
           value={search}
           onChange={(val) => { setSearch(val); setPage(1); }}
         />
-        <select
-          className="filter-select"
-          value={currencyFilter}
-          onChange={e => { setCurrencyFilter(e.target.value); setPage(1); }}
-          title="Currency"
-        >
-          <option value="ALL">All Currencies ({baseCurrencyCode})</option>
-          {currencyOptions.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.code}{c.isBase ? ' (Base)' : ''}
-            </option>
-          ))}
-        </select>
+        <AddFilterBar
+          fields={filterFields}
+          values={{
+            currency: currencyFilter === 'ALL' ? '' : currencyFilter,
+            asOfDate,
+          }}
+          onChange={(key, value) => {
+            if (key === 'currency') setCurrencyFilter(value || 'ALL');
+            else if (key === 'asOfDate') setAsOfDate(value);
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setCurrencyFilter('ALL');
+            setAsOfDate('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Table */}
@@ -264,25 +273,10 @@ export default function AgingReportPage() {
           </table>
         </TableScrollWrapper>
 
-        {totalItems >= 10 && (
+        {totalItems > 25 && (
           <div className="ar-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="ar-aging-page-size">Rows per page:</label>
-                <select
-                  id="ar-aging-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, totalItems)} of {totalItems}</span>
             </div>
             <div className="page-btns">
               <button disabled={page === 1} onClick={() => setPage(p => p - 1)} title="Previous page">

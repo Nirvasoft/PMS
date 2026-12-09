@@ -16,6 +16,7 @@ import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TenantBrowser, tenantToBrowserItem } from '../../../components/common/TenantBrowser';
 import '../BillingPage/BillingPage.css';
 import './ARPage.css';
@@ -28,9 +29,21 @@ const SOURCE_TYPE_MAP: Record<string, { label: string; color: string; bg: string
   adjustment:  { label: 'Adjustment',  color: '#f59e0b', bg: 'rgba(245,158,11,0.1)', icon: Gift },
 };
 
+const CREDIT_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'sourceType',
+    label: 'Type',
+    options: [
+      { value: 'overpayment', label: 'Overpayment' },
+      { value: 'credit_note', label: 'Credit Note' },
+      { value: 'adjustment', label: 'Adjustment' },
+    ],
+  },
+];
+
 export default function TenantCreditsPage() {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const pageSize = 25;
   const [sourceFilter, setSourceFilter] = useState('');
   const [search, setSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
@@ -210,12 +223,17 @@ export default function TenantCreditsPage() {
             value={search}
             onChange={setSearch}
           />
-          <select className="filter-select" value={sourceFilter} onChange={e => { setSourceFilter(e.target.value); setPage(1); }}>
-            <option value="">All Types</option>
-            <option value="overpayment">Overpayment</option>
-            <option value="credit_note">Credit Note</option>
-            <option value="adjustment">Adjustment</option>
-          </select>
+          <AddFilterBar
+            fields={CREDIT_FILTER_FIELDS}
+            values={{ sourceType: sourceFilter }}
+            onChange={(key, value) => {
+              if (key === 'sourceType') { setSourceFilter(value); setPage(1); }
+            }}
+            onClearAll={() => {
+              setSourceFilter('');
+              setPage(1);
+            }}
+          />
         </div>
       </div>
 
@@ -309,25 +327,10 @@ export default function TenantCreditsPage() {
           </table>
         </TableScrollWrapper>
 
-        {totalCount >= 10 && (
+        {totalCount > 25 && (
           <div className="billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="tc-ar-page-size">Rows per page:</label>
-                <select
-                  id="tc-ar-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, totalCount)} of {totalCount}</span>
             </div>
             <div className="page-btns">
               <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} title="Previous page"><ChevronLeft size={15} /></button>

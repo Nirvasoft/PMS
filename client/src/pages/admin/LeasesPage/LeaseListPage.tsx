@@ -7,7 +7,6 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import {
   Plus,
   ClipboardList,
-  X,
   AlertTriangle,
   Trash2,
   Clock,
@@ -24,7 +23,7 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import ImportLeadModal from './ImportLeadModal';
 import LeaseTemplatesPage from './LeaseTemplatesPage';
 import LeaseClausesPage from './LeaseClausesPage';
@@ -69,12 +68,11 @@ export default function LeaseListPage() {
       setPage(1);
     }
   }, [urlSearch]);
-  const [showFilters, setShowFilters] = useState(false);
   const [status, setStatus]           = useState('');
   const [floorNumber, setFloorNumber] = useState('');
   const [expiring, setExpiring]       = useState<number | undefined>(undefined);
   const [page, setPage]               = useState(1);
-  const [pageSize, setPageSize]       = useState(10);
+  const pageSize = 25;
   const [showImportModal, setShowImportModal] = useState(false);
   const activePropertyFilter = useSelectedPropertyFilter();
 
@@ -119,9 +117,32 @@ export default function LeaseListPage() {
   const expiringCount = expiringData?.meta?.total ?? 0;
   const [deleteLease] = useDeleteLeaseMutation();
 
+  const leaseFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'status',
+      label: 'Status',
+      options: Object.entries(STATUS_META).map(([value, m]) => ({ value, label: m.label })),
+    },
+    ...(floorOptions.length > 0
+      ? [{
+          key: 'floorNumber',
+          label: 'Floor',
+          options: floorOptions.map((f) => ({ value: String(f.floorNumber), label: f.label })),
+        }]
+      : []),
+    {
+      key: 'expiring',
+      label: 'Expiring Within',
+      options: [
+        { value: '30', label: '30 days' },
+        { value: '60', label: '60 days' },
+        { value: '90', label: '90 days' },
+      ],
+    },
+  ], [floorOptions]);
+
   const leases = data?.data || [];
   const meta   = data?.meta;
-  const activeFilterCount = [Boolean(status), floorNumber !== '', Boolean(expiring)].filter(Boolean).length;
   const hasFilters = !!(search || status || floorNumber !== '' || expiring);
 
   return (
@@ -226,7 +247,7 @@ export default function LeaseListPage() {
         <div className="expiry-banner">
           <AlertTriangle size={15} />
           <span><strong>{expiringCount}</strong> lease{expiringCount > 1 ? 's' : ''} expiring within 30 days</span>
-          <button onClick={() => { setExpiring(30); setStatus('active'); setShowFilters(true); setPage(1); }}>View →</button>
+          <button onClick={() => { setExpiring(30); setStatus('active'); setPage(1); }}>View →</button>
         </div>
       )}
 
@@ -236,40 +257,27 @@ export default function LeaseListPage() {
           value={search}
           onChange={(val) => { setSearch(val); setPage(1); }}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters(!showFilters)}
+        <AddFilterBar
+          fields={leaseFilterFields}
+          values={{
+            status,
+            floorNumber,
+            expiring: expiring ? String(expiring) : '',
+          }}
+          onChange={(key, value) => {
+            if (key === 'status') setStatus(value);
+            else if (key === 'floorNumber') setFloorNumber(value);
+            else if (key === 'expiring') setExpiring(value ? Number(value) : undefined);
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setStatus('');
+            setFloorNumber('');
+            setExpiring(undefined);
+            setPage(1);
+          }}
         />
       </div>
-
-      {showFilters && (
-        <div className="filter-bar">
-          <select className="filter-select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-            <option value="">All Statuses</option>
-            {Object.entries(STATUS_META).map(([v, m]) => <option key={v} value={v}>{m.label}</option>)}
-          </select>
-
-          <select className="filter-select" value={floorNumber} onChange={(e) => { setFloorNumber(e.target.value); setPage(1); }}>
-            <option value="">All Floors</option>
-            {floorOptions.map((f) => (
-              <option key={f.floorNumber} value={String(f.floorNumber)}>{f.label}</option>
-            ))}
-          </select>
-
-          <div className="expiry-filter">
-            {[30, 60, 90].map((d) => (
-              <button key={d} className={expiring === d ? 'active' : ''} onClick={() => { setExpiring(expiring === d ? undefined : d); setPage(1); }}>
-                <Clock size={11} /> Expiring {d}d
-              </button>
-            ))}
-          </div>
-
-          <button className="btn-ghost" onClick={() => { setStatus(''); setFloorNumber(''); setExpiring(undefined); setPage(1); }}>
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       {/* Table */}
       <div className="lease-table-wrap">
@@ -399,25 +407,10 @@ export default function LeaseListPage() {
         </TableScrollWrapper>
 
         {/* Pagination Toolbar */}
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="lease-pagination billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="lease-page-size">Rows per page:</label>
-                <select
-                  id="lease-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
 
             <div className="page-btns">

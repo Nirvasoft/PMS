@@ -1,7 +1,8 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   useGetBlacklistQuery, useCreateBlacklistEntryMutation,
   useUpdateBlacklistEntryMutation, useDeleteBlacklistEntryMutation,
@@ -36,6 +37,7 @@ export default function VisitorBlacklistPage() {
     search: search || undefined,
     isActive: activeFilter || undefined,
     page,
+    limit: 25,
   });
   const [createEntry, { isLoading: creating }] = useCreateBlacklistEntryMutation();
   const [updateEntry] = useUpdateBlacklistEntryMutation();
@@ -98,6 +100,17 @@ export default function VisitorBlacklistPage() {
   const items = data?.data || [];
   const meta = data?.meta;
 
+  const blacklistFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'isActive',
+      label: 'Status',
+      options: [
+        { value: 'true', label: 'Active' },
+        { value: 'false', label: 'Inactive' },
+      ],
+    },
+  ], []);
+
   return (
     <div className="maint-page">
       <div className="page-header">
@@ -122,16 +135,20 @@ export default function VisitorBlacklistPage() {
             value={search}
             onChange={(val) => { setSearch(val); setPage(1); }}
           />
-          <select
-            value={activeFilter}
-            onChange={(e) => { setActiveFilter(e.target.value); setPage(1); }}
-            className="filter-select"
-            style={{ width: 140 }}
-          >
-            <option value="">All Status</option>
-            <option value="true">Active</option>
-            <option value="false">Inactive</option>
-          </select>
+          <AddFilterBar
+            fields={blacklistFilterFields}
+            values={{ isActive: activeFilter }}
+            onChange={(key, value) => {
+              if (key === 'isActive') {
+                setActiveFilter(value);
+                setPage(1);
+              }
+            }}
+            onClearAll={() => {
+              setActiveFilter('');
+              setPage(1);
+            }}
+          />
         </div>
       </div>
 
@@ -265,10 +282,10 @@ export default function VisitorBlacklistPage() {
               </tbody>
             </table>
           </TableScrollWrapper>
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Showing {items.length} of {meta.total} entries
+                {(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={14} /></button>

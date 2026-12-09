@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   useGetHkTasksQuery, useGetHkZonesQuery, useGetHkSchedulesQuery,
   useCreateHkZoneMutation, useCreateHkScheduleMutation,
@@ -54,7 +55,7 @@ export default function HousekeepingTasksPage() {
   const [showZoneModal, setShowZoneModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
 
-  const { data: tasksData, isLoading: tasksLoading } = useGetHkTasksQuery({ propertyId: filterProperty || undefined, date, status: status || undefined, page: 1, limit: 100 });
+  const { data: tasksData, isLoading: tasksLoading } = useGetHkTasksQuery({ propertyId: filterProperty || undefined, date: date || undefined, status: status || undefined, page: 1, limit: 100 });
   const { data: zonesData } = useGetHkZonesQuery({ propertyId: filterProperty || undefined });
   const { data: schedulesData } = useGetHkSchedulesQuery({ propertyId: filterProperty || undefined });
   const { data: statsData } = useGetHkStatsQuery({ propertyId: filterProperty || undefined });
@@ -179,6 +180,20 @@ export default function HousekeepingTasksPage() {
   const completionPct = stats?.today?.completionRate ?? 0;
   const completionColor = completionPct >= 80 ? '#10b981' : completionPct >= 50 ? '#eab308' : '#ef4444';
 
+  const taskFilterFields = useMemo<FilterFieldDef[]>(() => [
+    { key: 'date', label: 'Date', type: 'date' },
+    {
+      key: 'status',
+      label: 'Status',
+      options: [
+        { value: 'pending', label: 'Pending' },
+        { value: 'in_progress', label: 'In Progress' },
+        { value: 'completed', label: 'Completed' },
+        { value: 'missed', label: 'Missed' },
+      ],
+    },
+  ], []);
+
   return (
     <div className="maint-page">
       {/* ── Header ── */}
@@ -266,12 +281,18 @@ export default function HousekeepingTasksPage() {
         {tab === 'tasks' && (
           <>
             <div style={{ marginLeft: 'auto' }} />
-            <input type="date" className="filter-select" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: '160px' }} />
-            <select className="filter-select" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">All Status</option>
-              <option value="pending">Pending</option><option value="in_progress">In Progress</option>
-              <option value="completed">Completed</option><option value="missed">Missed</option>
-            </select>
+            <AddFilterBar
+              fields={taskFilterFields}
+              values={{ date, status }}
+              onChange={(key, value) => {
+                if (key === 'date') setDate(value);
+                else if (key === 'status') setStatus(value);
+              }}
+              onClearAll={() => {
+                setDate('');
+                setStatus('');
+              }}
+            />
           </>
         )}
       </div>
@@ -279,7 +300,7 @@ export default function HousekeepingTasksPage() {
       {/* ── Tasks Tab — Card layout ── */}
       {tab === 'tasks' && (
         tasksLoading ? <TableSkeleton columns={5} rows={5} /> :
-        tasks.length === 0 ? <div className="maint-empty"><Sparkles size={32} /><p>No tasks for {date === today ? 'today' : date}</p></div> : (
+        tasks.length === 0 ? <div className="maint-empty"><Sparkles size={32} /><p>No tasks for {date ? (date === today ? 'today' : date) : 'selected filters'}</p></div> : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '14px' }}>
             {tasks.map((t: any) => {
               const assignee = t.assignedTo?.profile ? `${t.assignedTo.profile.firstName} ${t.assignedTo.profile.lastName}` : '—';

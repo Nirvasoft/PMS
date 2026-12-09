@@ -76,6 +76,7 @@ function AnnouncementsTab() {
   const { data, isLoading } = useGetAdminAnnouncementsQuery({
     status: statusFilter || undefined,
     page,
+    limit: 25,
   });
   const [createAnnouncement, { isLoading: creating }] = useCreateAnnouncementMutation();
   const { data: propertiesData } = useGetPropertiesQuery({ page: 1, limit: 100 });
@@ -275,10 +276,10 @@ function AnnouncementsTab() {
               </tbody>
             </table>
           </TableScrollWrapper>
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div className="maint-pagination-left">
-                <span>Rows per page: {meta.limit}</span>
+              <div className="pagination-left">
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="maint-pagination-right">
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={16} /></button>
@@ -301,7 +302,7 @@ function PollsTab() {
   const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const { data, isLoading } = useGetAdminPollsQuery({ page });
+  const { data, isLoading } = useGetAdminPollsQuery({ page, limit: 25 });
   const [createPoll, { isLoading: creating }] = useCreatePollMutation();
   const { data: propertiesData } = useGetPropertiesQuery({ page: 1, limit: 100 });
   const properties = propertiesData?.data || [];
@@ -529,10 +530,10 @@ function PollsTab() {
               </tbody>
             </table>
           </TableScrollWrapper>
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div className="maint-pagination-left">
-                <span>Rows per page: {meta.limit}</span>
+              <div className="pagination-left">
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="maint-pagination-right">
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={16} /></button>
@@ -567,6 +568,7 @@ function ComplaintsTab() {
   const { data, isLoading } = useGetAdminComplaintsQuery({
     status: statusFilter || undefined,
     page,
+    limit: 25,
   });
   const [respondToComplaint, { isLoading: responding }] = useRespondToComplaintMutation();
 
@@ -691,10 +693,10 @@ function ComplaintsTab() {
               </tbody>
             </table>
           </TableScrollWrapper>
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div className="maint-pagination-left">
-                <span>Rows per page: {meta.limit}</span>
+              <div className="pagination-left">
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="maint-pagination-right">
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={16} /></button>

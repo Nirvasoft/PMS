@@ -156,7 +156,7 @@ export const communityApi = createApi({
     // ── Admin Announcements ──────────────────────
     getAdminAnnouncements: builder.query<
       { data: any[]; meta: { total: number; page: number; limit: number } },
-      { propertyId?: string; status?: string; page?: number } | void
+      { propertyId?: string; status?: string; page?: number; limit?: number } | void
     >({
       query: (params) => ({ url: '/admin/community/announcements', params: params || {} }),
       providesTags: ['Announcements'],
@@ -181,7 +181,7 @@ export const communityApi = createApi({
     // ── Admin Polls ──────────────────────────────
     getAdminPolls: builder.query<
       { data: any[]; meta: { total: number; page: number; limit: number } },
-      { propertyId?: string; page?: number } | void
+      { propertyId?: string; page?: number; limit?: number } | void
     >({
       query: (params) => ({ url: '/admin/community/polls', params: params || {} }),
       providesTags: ['Polls'],
@@ -203,7 +203,7 @@ export const communityApi = createApi({
     // ── Admin Complaints ────────────────────────
     getAdminComplaints: builder.query<
       { data: any[]; meta: { total: number; page: number; limit: number } },
-      { propertyId?: string; status?: string; page?: number } | void
+      { propertyId?: string; status?: string; page?: number; limit?: number } | void
     >({
       query: (params) => ({ url: '/admin/community/complaints', params: params || {} }),
       providesTags: ['Complaints'],

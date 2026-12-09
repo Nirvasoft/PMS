@@ -110,7 +110,7 @@ export const bookingsApi = createApi({
     // ── Admin Facility Bookings ────────────────
     getAdminBookings: builder.query<
       { data: AdminBooking[]; meta: { total: number; page: number; limit: number } },
-      { propertyId?: string; facilityId?: string; status?: string; startDate?: string; endDate?: string; page?: number } | void
+      { propertyId?: string; facilityId?: string; status?: string; startDate?: string; endDate?: string; page?: number; limit?: number } | void
     >({
       query: (params) => ({ url: '/admin/facility-bookings', params: params || {} }),
       providesTags: ['AdminBookings'],

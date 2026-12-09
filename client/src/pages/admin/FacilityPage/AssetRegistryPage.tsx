@@ -1,7 +1,8 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useGetFacilityAssetsQuery, useCreateFacilityAssetMutation, useGetFacilityStatsQuery,
@@ -53,7 +54,7 @@ export default function AssetRegistryPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [filters, setFilters] = useState({
     propertyId: '', assetType: '', status: '', search: '',
-    page: 1, limit: 20,
+    page: 1, limit: 25,
   });
   const selectedProperty = useSelectedPropertyFilter();
 
@@ -90,6 +91,24 @@ export default function AssetRegistryPage() {
   );
   const serviceDueAssets = serviceDueData?.data || [];
   const warrantyExpAssets = warrantyExpData?.data || [];
+
+  const assetFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'assetType',
+      label: 'Type',
+      options: Object.entries(ASSET_TYPES).map(([k, v]) => ({ value: k, label: `${v.icon} ${v.label}` })),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      options: [
+        { value: 'operational', label: 'Operational' },
+        { value: 'under_maintenance', label: 'Under Maintenance' },
+        { value: 'fault', label: 'Fault' },
+        { value: 'decommissioned', label: 'Decommissioned' },
+      ],
+    },
+  ], []);
 
   return (
     <div className="maint-page">
@@ -211,17 +230,18 @@ export default function AssetRegistryPage() {
             <option value={selectedProperty}>{properties.find((p: any) => p.id === selectedProperty)?.name || ''}</option>
           )}
         </select>
-        <select className="filter-select" value={filters.assetType} onChange={(e) => setFilters(f => ({ ...f, assetType: e.target.value, page: 1 }))}>
-          <option value="">All Types</option>
-          {Object.entries(ASSET_TYPES).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
-        </select>
-        <select className="filter-select" value={filters.status} onChange={(e) => setFilters(f => ({ ...f, status: e.target.value, page: 1 }))}>
-          <option value="">All Statuses</option>
-          <option value="operational">Operational</option>
-          <option value="under_maintenance">Under Maintenance</option>
-          <option value="fault">Fault</option>
-          <option value="decommissioned">Decommissioned</option>
-        </select>
+        <AddFilterBar
+          fields={assetFilterFields}
+          values={{
+            assetType: filters.assetType,
+            status: filters.status,
+          }}
+          onChange={(key, value) => {
+            if (key === 'assetType') setFilters(f => ({ ...f, assetType: value, page: 1 }));
+            else if (key === 'status') setFilters(f => ({ ...f, status: value, page: 1 }));
+          }}
+          onClearAll={() => setFilters(f => ({ ...f, assetType: '', status: '', page: 1 }))}
+        />
       </div>
 
       {/* Table */}
@@ -306,18 +326,10 @@ export default function AssetRegistryPage() {
             </table>
           </TableScrollWrapper>
 
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div className="maint-pagination-left">
-                <span>Rows per page:</span>
-                <select
-                  value={filters.limit}
-                  onChange={(e) => setFilters(f => ({ ...f, limit: Number(e.target.value), page: 1 }))}
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                </select>
+              <div className="pagination-left">
+                <span className="page-info">{(filters.page - 1) * 25 + 1}–{Math.min(filters.page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="maint-pagination-right">
                 <button

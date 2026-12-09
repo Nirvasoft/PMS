@@ -1003,7 +1003,7 @@ const EVENT_LABELS: Record<string, { label: string; icon: React.ReactNode }> = {
 
 function ActivityTab({ userId }: { userId: string }) {
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const limit = 25;
   const { data, isLoading } = useGetAuditLogsQuery({
     userId,
     page: String(page),
@@ -1082,27 +1082,11 @@ function ActivityTab({ userId }: { userId: string }) {
             </table>
           </TableScrollWrapper>
 
-          {totalCount > 0 && (
+          {totalCount > 25 && (
             <div className="billing-pagination">
               <div className="pagination-left">
-                <div className="page-size-selector">
-                  <label htmlFor="user-activity-page-size">Rows per page:</label>
-                  <select
-                    id="user-activity-page-size"
-                    value={limit}
-                    onChange={(e) => {
-                      setLimit(Number(e.target.value));
-                      setPage(1);
-                    }}
-                  >
-                    <option value={10}>10</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
-                </div>
                 <span className="page-info">
-                  Showing {startItem}–{endItem} of {totalCount}
+                  {startItem}–{endItem} of {totalCount}
                 </span>
               </div>
 

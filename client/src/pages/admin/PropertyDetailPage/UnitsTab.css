@@ -674,7 +674,7 @@
   color: var(--text-muted);
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   min-width: 640px;
-  height: 40px;
+  height: 36px;
   align-items: center;
   box-sizing: border-box;
 }
@@ -693,7 +693,7 @@
   transition: background 0.12s;
   font-size: 0.82rem;
   min-width: 640px;
-  height: 48px;
+  height: 40px;
   box-sizing: border-box;
 }
 .ul-row.with-select {

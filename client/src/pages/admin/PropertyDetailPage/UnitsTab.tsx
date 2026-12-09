@@ -20,7 +20,7 @@ import type { UnitListItem, Tower, FloorPlanMatrix } from '../../../store/api/un
 import {
   List, Layers, Plus, Building2,
   Zap, Droplets, Wind, X, Grid3x3, ChevronRight, ChevronLeft,
-  Filter, Trash2,
+  Trash2,
   Car, Bike,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -34,6 +34,7 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { ZONE_OPTIONS } from './zoneOptions';
 import { UNIT_LEVEL_OPTIONS } from './unitLevelOptions';
 import { preloadUnitPhotosBatch } from '../../../utils/unitPhotoCache';
@@ -126,7 +127,7 @@ export default function UnitsTab() {
   /* list / grid data — send comma-separated statuses for multi-select */
   const statusParam = statusFilter.length > 0 ? statusFilter.join(',') : undefined;
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const PAGE_SIZE = viewMode === 'grid' ? 16 : pageSize;
 
   /* Reset to page 1 whenever the query filters or view (page size) change */
@@ -269,6 +270,33 @@ export default function UnitsTab() {
   const { data: unitTypesData } = useGetUnitTypesQuery();
   const unitTypes = unitTypesData?.data || [];
 
+  const unitFilterFields = useMemo<FilterFieldDef[]>(() => {
+    const unitTypeOptions = ['residential', 'commercial', 'storage', 'parking'].flatMap((cat) =>
+      unitTypes
+        .filter((t) => t.category === cat)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((t) => ({ value: t.code, label: t.name })),
+    );
+    return [
+      {
+        key: 'unitType',
+        label: 'Unit Type',
+        searchable: true,
+        options: unitTypeOptions,
+      },
+      ...(distinctFloors.length > 1
+        ? [{
+            key: 'floor',
+            label: 'Floor',
+            options: distinctFloors.map((f) => ({
+              value: String(f),
+              label: floorSetupLabelMap.get(f) ?? String(f),
+            })),
+          }]
+        : []),
+    ];
+  }, [unitTypes, distinctFloors, floorSetupLabelMap]);
+
   /* Set of unit type codes that belong to the "parking" category */
   const parkingTypeCodes = useMemo(
     () => new Set(unitTypes.filter((t) => t.category === 'parking').map((t) => t.code)),
@@ -351,39 +379,22 @@ export default function UnitsTab() {
             onChange={(val) => dispatch(setSearchQuery(val))}
           />
 
-          {/* Filter dropdowns */}
-          <div className="ut-filter-dropdowns">
-            <div className="ut-filter-select">
-              <Filter size={11} />
-              <select
-                value={unitTypeFilter || ''}
-                onChange={(e) => dispatch(setUnitTypeFilter(e.target.value || null))}
-              >
-                <option value="">All Types</option>
-                {['residential', 'commercial', 'storage', 'parking'].map((cat) => (
-                  <optgroup key={cat} label={cat.charAt(0).toUpperCase() + cat.slice(1)}>
-                    {unitTypes.filter((t) => t.category === cat).sort((a, b) => a.name.localeCompare(b.name)).map((t) => (
-                      <option key={t.id} value={t.code}>{t.name}</option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-            {distinctFloors.length > 1 && (
-              <div className="ut-filter-select">
-                <Layers size={11} />
-                <select
-                  value={floorFilter ?? ''}
-                  onChange={(e) => dispatch(setFloorFilter(e.target.value !== '' ? parseInt(e.target.value, 10) : null))}
-                >
-                  <option value="">All Floors</option>
-                  {distinctFloors.map((f) => (
-                    <option key={f} value={f}>{floorSetupLabelMap.get(f) ?? String(f)}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
+          {/* Filters */}
+          <AddFilterBar
+            fields={unitFilterFields}
+            values={{
+              unitType: unitTypeFilter || '',
+              floor: floorFilter !== null ? String(floorFilter) : '',
+            }}
+            onChange={(key, value) => {
+              if (key === 'unitType') dispatch(setUnitTypeFilter(value || null));
+              else if (key === 'floor') dispatch(setFloorFilter(value !== '' ? parseInt(value, 10) : null));
+            }}
+            onClearAll={() => {
+              dispatch(setUnitTypeFilter(null));
+              dispatch(setFloorFilter(null));
+            }}
+          />
 
           {/* Right-side controls */}
           <div className="ut-actions">
@@ -629,25 +640,10 @@ export default function UnitsTab() {
                 </TableScrollWrapper>
 
                 {/* Pagination Toolbar (Tenants List format) */}
-                {meta && meta.total >= 10 && (
+                {meta && meta.total > 25 && (
                   <div className="ut-pagination tenant-pagination billing-pagination">
                     <div className="pagination-left">
-                      <div className="page-size-selector">
-                        <label htmlFor="unit-page-size">Rows per page:</label>
-                        <select
-                          id="unit-page-size"
-                          value={pageSize}
-                          onChange={(e) => {
-                            setPageSize(Number(e.target.value));
-                            setPage(1);
-                          }}
-                        >
-                          <option value={10}>10</option>
-                          <option value={25}>25</option>
-                          <option value={50}>50</option>
-                          <option value={100}>100</option>
-                        </select>
-                      </div>
+                      <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
                     </div>
 
                     <div className="page-btns">
@@ -694,7 +690,7 @@ export default function UnitsTab() {
             <div className="ut-pagination tenant-pagination billing-pagination">
               <div className="pagination-left">
                 <span className="page-num-display">
-                  Showing {(meta.page - 1) * meta.limit + 1}–{Math.min(meta.page * meta.limit, meta.total)} of {meta.total}
+                  {(meta.page - 1) * meta.limit + 1}–{Math.min(meta.page * meta.limit, meta.total)} of {meta.total}
                 </span>
               </div>
               <div className="page-btns">

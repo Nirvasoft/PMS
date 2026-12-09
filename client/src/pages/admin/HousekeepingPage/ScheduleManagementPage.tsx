@@ -1,7 +1,8 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   useGetHkSchedulesQuery, useCreateHkScheduleMutation, useGetHkZonesQuery,
 } from '../../../store/api/housekeepingApi';
@@ -99,6 +100,14 @@ export default function ScheduleManagementPage() {
     return acc;
   }, {});
 
+  const scheduleFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'frequency',
+      label: 'Frequency',
+      options: Object.entries(FREQ_META).map(([value, v]) => ({ value, label: v.label })),
+    },
+  ], []);
+
   return (
     <div className="maint-page">
       {/* ── Header ── */}
@@ -161,15 +170,14 @@ export default function ScheduleManagementPage() {
             )}
           </select>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Repeat size={13} style={{ color: 'var(--text-tertiary)' }} />
-          <select className="filter-select" value={filterFreq}
-            onChange={(e) => setFilterFreq(e.target.value)}
-            style={{ borderRadius: 10, fontSize: 12, padding: '7px 28px 7px 10px' }}>
-            <option value="">All Frequencies</option>
-            {Object.entries(FREQ_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </select>
-        </div>
+        <AddFilterBar
+          fields={scheduleFilterFields}
+          values={{ frequency: filterFreq }}
+          onChange={(key, value) => {
+            if (key === 'frequency') setFilterFreq(value);
+          }}
+          onClearAll={() => setFilterFreq('')}
+        />
       </div>
 
       {/* ── Schedule Cards ── */}

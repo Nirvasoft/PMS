@@ -58,7 +58,7 @@ function LogsTab() {
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
 
-  const params: Record<string, string> = { page: String(page), limit: '20' };
+  const params: Record<string, string> = { page: String(page), limit: '25' };
   if (statusFilter) params.status = statusFilter;
   if (channelFilter) params.channel = channelFilter;
 
@@ -156,10 +156,10 @@ function LogsTab() {
               </tbody>
             </table>
           </TableScrollWrapper>
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div className="maint-pagination-left">
-                <span>Rows per page: 20</span>
+              <div className="pagination-left">
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="maint-pagination-right">
                 <button disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={16} /></button>

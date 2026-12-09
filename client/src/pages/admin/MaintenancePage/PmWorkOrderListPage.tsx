@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -15,13 +16,18 @@ import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import TableScrollWrapper from '../../../components/TableScrollWrapper';
 
-const STATUS_OPTIONS = [
-  { value: '', label: 'All Statuses' },
-  { value: 'scheduled', label: 'Scheduled' },
-  { value: 'in_progress', label: 'In Progress' },
-  { value: 'overdue', label: 'Overdue' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'skipped', label: 'Skipped' },
+const WORK_ORDER_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'scheduled', label: 'Scheduled' },
+      { value: 'in_progress', label: 'In Progress' },
+      { value: 'overdue', label: 'Overdue' },
+      { value: 'completed', label: 'Completed' },
+      { value: 'skipped', label: 'Skipped' },
+    ],
+  },
 ];
 
 const WO_STATUS_MAP: Record<string, string> = {
@@ -35,7 +41,7 @@ const WO_STATUS_MAP: Record<string, string> = {
 export default function PmWorkOrderListPage() {
   const navigate = useNavigate();
   const [filters, setFilters] = useState({
-    status: '', page: 1, limit: 20,
+    status: '', page: 1, limit: 25,
   });
 
   // Active property from the sidebar — follows the same pattern as Parking Overview.
@@ -97,15 +103,19 @@ export default function PmWorkOrderListPage() {
       {/* Filters */}
       <div className="maint-toolbar">
         <div className="filter-group">
-          <select className="filter-select" value={filters.status}
-            onChange={(e) => setFilters(f => ({ ...f, status: e.target.value, page: 1 }))}>
-            {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
           {/* Property follows the sidebar's "Active Property" selector — not independently choosable here. */}
           <select className="filter-select" value={selectedProperty} disabled>
             {!selectedProperty && <option value="">All Properties</option>}
             {selectedProperty && <option value={selectedProperty}>{selectedPropertyName || 'Loading…'}</option>}
           </select>
+          <AddFilterBar
+            fields={WORK_ORDER_FILTER_FIELDS}
+            values={{ status: filters.status }}
+            onChange={(key, value) => {
+              if (key === 'status') setFilters(f => ({ ...f, status: value, page: 1 }));
+            }}
+            onClearAll={() => setFilters(f => ({ ...f, status: '', page: 1 }))}
+          />
         </div>
         <div className="toolbar-stats">
           <span className="stat-chip">
@@ -223,20 +233,10 @@ export default function PmWorkOrderListPage() {
               </table>
             </TableScrollWrapper>
 
-            {meta && meta.total >= 10 && (
+            {meta && meta.total > 25 && (
               <div className="maint-pagination">
                 <div className="pagination-left">
-                  <div className="page-size-selector">
-                    <span>Rows per page:</span>
-                    <select
-                      value={filters.limit}
-                      onChange={(e) => setFilters(f => ({ ...f, limit: Number(e.target.value), page: 1 }))}
-                    >
-                      <option value={10}>10</option>
-                      <option value={20}>20</option>
-                      <option value={50}>50</option>
-                    </select>
-                  </div>
+                  <span className="page-info">{(filters.page - 1) * 25 + 1}–{Math.min(filters.page * 25, meta.total)} of {meta.total}</span>
                 </div>
                 <div className="page-btns">
                   <button

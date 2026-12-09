@@ -30,7 +30,7 @@ export default function PortalInvoices() {
   const { data: invoiceData, isLoading: loadingInvoices } = useGetPortalInvoicesQuery({
     status: statusFilter || undefined,
     page,
-    limit: 10,
+    limit: 25,
   });
 
   const { data: payments, isLoading: loadingPayments } = useGetPortalPaymentHistoryQuery(undefined, {

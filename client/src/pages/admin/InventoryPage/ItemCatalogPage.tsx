@@ -1,5 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState, useEffect } from 'react';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
@@ -15,7 +16,6 @@ import {
   Plus,
   Package,
   AlertTriangle,
-  Filter,
   Warehouse,
   TrendingDown,
   DollarSign,
@@ -34,13 +34,25 @@ const UNITS = ['pcs', 'meters', 'kg', 'litres', 'roll', 'box', 'set'];
 const CATEGORY_ICONS: Record<string, string> = {
   plumbing: '🔧', electrical: '⚡', hvac: '❄️', cleaning: '🧹', general: '📦', other: '🔩',
 };
+const ITEM_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'category',
+    label: 'Category',
+    options: CATEGORIES.map((c) => ({ value: c, label: `${CATEGORY_ICONS[c]} ${c}` })),
+  },
+  {
+    key: 'lowStock',
+    label: 'Stock',
+    options: [{ value: 'true', label: 'Low Stock Only' }],
+  },
+];
 
 export default function ItemCatalogPage() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [lowStock, setLowStock] = useState(false);
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
   const [showStoreModal, setShowStoreModal] = useState(false);
@@ -211,13 +223,23 @@ export default function ItemCatalogPage() {
           value={search}
           onChange={(val) => { setSearch(val); setPage(1); }}
         />
-        <select className="filter-select" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
-          <option value="">All Categories</option>
-          {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_ICONS[c]} {c}</option>)}
-        </select>
-        <button className={`filter-chip ${lowStock ? 'active' : ''}`} onClick={() => { setLowStock(!lowStock); setPage(1); }}>
-          <Filter size={12} /> Low Stock
-        </button>
+        <AddFilterBar
+          fields={ITEM_FILTER_FIELDS}
+          values={{
+            category,
+            lowStock: lowStock ? 'true' : '',
+          }}
+          onChange={(key, value) => {
+            if (key === 'category') setCategory(value);
+            else if (key === 'lowStock') setLowStock(value === 'true');
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setCategory('');
+            setLowStock(false);
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Table */}
@@ -286,18 +308,10 @@ export default function ItemCatalogPage() {
           </TableScrollWrapper>
 
           {/* Pagination */}
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div className="maint-pagination-left">
-                <span>Rows per page:</span>
-                <select
-                  value={limit}
-                  onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                </select>
+              <div className="pagination-left">
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="maint-pagination-right">
                 <button className="maint-page-btn" disabled={page <= 1} onClick={() => setPage(page - 1)}>

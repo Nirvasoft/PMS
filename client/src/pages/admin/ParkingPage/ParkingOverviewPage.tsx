@@ -9,13 +9,13 @@ import {
   useGetOccupancyAllQuery, useGetZonesAllQuery, useGetSlotsAllQuery,
   type ParkingZone, type ParkingSlot, type ParkingUnitType,
 } from '../../../store/api/parkingApi';
-import { Car, Plus, Pencil, Trash2, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Car, Plus, Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import './ParkingPage.css';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -137,53 +137,48 @@ export default function ParkingOverviewPage() {
   const scopeReady = !!(selectedProperty && selectedType && selectedUnit);
   const isAllPropertiesMode = !propertyLocked && !selectedProperty;
 
-  const selectedUnitNumber = filteredUnits.find((u) => u.id === selectedUnit)?.unitNumber || '';
-  const scopeLabel = [selectedTypeName, selectedFloor, selectedUnitNumber].filter(Boolean).join(' · ');
-
-  const scopeControls: ParkingScopeControls | undefined =
-    selectedProperty && parkingTypes.length > 0
-      ? {
-          scopeLabel,
-          renderSelects: () => (
-            <>
-              <select
-                aria-label="Parking Type"
-                className="filter-select"
-                value={selectedType}
-                onChange={(e) => handleTypeChange(e.target.value)}
-              >
-                {parkingTypes.map((t: ParkingUnitType) => (
-                  <option key={t.code} value={t.code}>{t.name}</option>
-                ))}
-              </select>
-              <select
-                aria-label="Floor"
-                className="filter-select"
-                value={selectedFloor}
-                onChange={(e) => handleFloorChange(e.target.value)}
-                disabled={floorOptions.length === 0}
-              >
-                {floorOptions.length === 0 && <option value="">—</option>}
-                {floorOptions.map((fl) => (
-                  <option key={fl} value={fl}>{fl}</option>
-                ))}
-              </select>
-              <select
-                aria-label="Unit"
-                className="filter-select"
-                value={selectedUnit}
-                onChange={(e) => setUnitId(e.target.value)}
-                disabled={filteredUnits.length === 0}
-              >
-                {filteredUnits.length === 0 && <option value="">—</option>}
-                {filteredUnits.map((u: UnitListItem) => (
-                  <option key={u.id} value={u.id}>{u.unitNumber}</option>
-                ))}
-              </select>
-            </>
-          ),
-        }
-      : undefined;
+  const scopeControls = useMemo<ParkingScopeControls | undefined>(() => {
+    if (!selectedProperty || parkingTypes.length === 0) return undefined;
+    const fields: FilterFieldDef[] = [
+      {
+        key: 'parkingType',
+        label: 'Parking Type',
+        options: parkingTypes.map((t: ParkingUnitType) => ({ value: t.code, label: t.name })),
+      },
+      ...(floorOptions.length > 0
+        ? [{
+            key: 'floor',
+            label: 'Floor',
+            options: floorOptions.map((fl) => ({ value: fl, label: fl })),
+          }]
+        : []),
+      ...(filteredUnits.length > 0
+        ? [{
+            key: 'unitId',
+            label: 'Unit',
+            options: filteredUnits.map((u: UnitListItem) => ({ value: u.id, label: u.unitNumber })),
+          }]
+        : []),
+    ];
+    return {
+      fields,
+      values: {
+        parkingType: selectedType,
+        floor: selectedFloor,
+        unitId: selectedUnit,
+      },
+      onChange: (key: string, value: string) => {
+        if (key === 'parkingType') handleTypeChange(value);
+        else if (key === 'floor') handleFloorChange(value);
+        else if (key === 'unitId') setUnitId(value);
+      },
+      onReset: () => {
+        setParkingType('');
+        setFloor('');
+        setUnitId('');
+      },
+    };
+  }, [selectedProperty, parkingTypes, floorOptions, filteredUnits, selectedType, selectedFloor, selectedUnit]);
 
   const { data: occAllCountData, isFetching: isFetchingOccAll } = useGetOccupancyAllQuery(undefined, {
     skip: !isAllPropertiesMode || activeTab === 'zones',
@@ -344,8 +339,10 @@ export default function ParkingOverviewPage() {
 // ── Occupancy Overview ─────────────────────────
 
 interface ParkingScopeControls {
-  scopeLabel: string;
-  renderSelects: () => React.ReactNode;
+  fields: FilterFieldDef[];
+  values: Record<string, string>;
+  onChange: (key: string, value: string) => void;
+  onReset: () => void;
 }
 
 interface OccupancyBreakdownGroup {
@@ -382,7 +379,6 @@ function OccupancyDashboard({
   scopeControls?: ParkingScopeControls;
 }) {
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const inUse = occ.allocated + occ.visitor;
   const totalForBar = Math.max(occ.total, 1);
 
@@ -413,30 +409,14 @@ function OccupancyDashboard({
           onChange={setSearch}
         />
         {scopeControls && (
-          <FilterButton
-            active={showFilters}
-            count={0}
-            onClick={() => setShowFilters((v) => !v)}
-            title="Filters"
+          <AddFilterBar
+            fields={scopeControls.fields}
+            values={scopeControls.values}
+            onChange={scopeControls.onChange}
+            onClearAll={scopeControls.onReset}
           />
         )}
-        {scopeControls?.scopeLabel && (
-          <button
-            type="button"
-            className="pk-scope-chip"
-            onClick={() => setShowFilters((v) => !v)}
-            title="Click to change parking type, floor, or unit"
-          >
-            {scopeControls.scopeLabel}
-          </button>
-        )}
       </div>
-
-      {showFilters && scopeControls && (
-        <div className="pk-filter-bar" style={{ marginBottom: 0 }}>
-          {scopeControls.renderSelects()}
-        </div>
-      )}
 
       {/* Unified Occupancy Hero Card */}
       <div className="pk-overview-hero">
@@ -639,11 +619,10 @@ function SlotsManager({
   scopeControls?: ParkingScopeControls;
 }) {
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [zoneFilter, setZoneFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
   const [editingSlot, setEditingSlot] = useState<ParkingSlot | null>(null);
   const [deletingSlot, setDeletingSlot] = useState<ParkingSlot | null>(null);
 
@@ -675,8 +654,21 @@ function SlotsManager({
     );
   }, [rawSlots, search]);
 
-  const activeFilterCount = [zoneFilter, statusFilter].filter(Boolean).length;
-  const hasFilters = !!search.trim() || activeFilterCount > 0;
+  const slotFilterFields = useMemo<FilterFieldDef[]>(() => [
+    ...(scopeControls?.fields ?? []),
+    {
+      key: 'zoneId',
+      label: 'Zone',
+      options: zones.map((z: ParkingZone) => ({ value: z.id, label: z.name })),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      options: Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label })),
+    },
+  ], [scopeControls?.fields, zones]);
+
+  const hasFilters = !!search.trim() || !!zoneFilter || !!statusFilter;
 
   const handleBulkCreate = async (form: Record<string, unknown>) => {
     try {
@@ -724,45 +716,26 @@ function SlotsManager({
           value={search}
           onChange={setSearch}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters((v) => !v)}
-          title="Filters"
+        <AddFilterBar
+          fields={slotFilterFields}
+          values={{
+            ...(scopeControls?.values ?? {}),
+            zoneId: zoneFilter,
+            status: statusFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'zoneId') { setZoneFilter(value); setPage(1); }
+            else if (key === 'status') { setStatusFilter(value); setPage(1); }
+            else scopeControls?.onChange(key, value);
+          }}
+          onClearAll={() => {
+            scopeControls?.onReset();
+            setZoneFilter('');
+            setStatusFilter('');
+            setPage(1);
+          }}
         />
-        {scopeControls?.scopeLabel && (
-          <button
-            type="button"
-            className="pk-scope-chip"
-            onClick={() => setShowFilters((v) => !v)}
-            title="Click to change parking type, floor, or unit"
-          >
-            {scopeControls.scopeLabel}
-          </button>
-        )}
       </div>
-
-      {showFilters && (
-        <div className="pk-filter-bar">
-          {scopeControls?.renderSelects()}
-          <select className="filter-select" value={zoneFilter} onChange={(e) => { setZoneFilter(e.target.value); setPage(1); }}>
-            <option value="">All Zones</option>
-            {zones.map((z: ParkingZone) => <option key={z.id} value={z.id}>{z.name}</option>)}
-          </select>
-          <select className="filter-select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
-            <option value="">All Statuses</option>
-            {Object.entries(STATUS_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </select>
-          <button
-            type="button"
-            className="btn-ghost pk-reset-btn"
-            onClick={() => { setZoneFilter(''); setStatusFilter(''); setPage(1); }}
-            disabled={activeFilterCount === 0}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       {/* Standard PMS Table */}
       <div className="billing-table-wrap">
@@ -831,18 +804,10 @@ function SlotsManager({
           </table>
         </TableScrollWrapper>
 
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="parking-pagination billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <span>Rows per page:</span>
-                <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}>
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
             <div className="page-btns">
               <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} title="Previous Page">
@@ -876,12 +841,19 @@ function SlotsManager({
 
 // ── Slots Manager — All Properties (combined, read-only) ─
 
+const SLOTS_ALL_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label })),
+  },
+];
+
 function SlotsManagerAll() {
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
 
   const { data, isLoading } = useGetSlotsAllQuery(
     { status: statusFilter || undefined, page, limit: pageSize },
@@ -901,8 +873,7 @@ function SlotsManagerAll() {
     );
   }, [rawSlots, search]);
 
-  const activeFilterCount = statusFilter ? 1 : 0;
-  const hasFilters = !!search.trim() || activeFilterCount > 0;
+  const hasFilters = !!search.trim() || !!statusFilter;
 
   return (
     <div>
@@ -911,31 +882,16 @@ function SlotsManagerAll() {
           value={search}
           onChange={setSearch}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters((v) => !v)}
-          title="Filters"
+        <AddFilterBar
+          fields={SLOTS_ALL_FILTER_FIELDS}
+          values={{ status: statusFilter }}
+          onChange={(key, value) => {
+            if (key === 'status') { setStatusFilter(value); setPage(1); }
+          }}
+          onClearAll={() => { setStatusFilter(''); setPage(1); }}
         />
         <span className="pk-readonly-hint">Select a property to add or edit slots</span>
       </div>
-
-      {showFilters && (
-        <div className="pk-filter-bar">
-          <select className="filter-select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
-            <option value="">All Statuses</option>
-            {Object.entries(STATUS_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </select>
-          <button
-            type="button"
-            className="btn-ghost pk-reset-btn"
-            onClick={() => { setStatusFilter(''); setPage(1); }}
-            disabled={activeFilterCount === 0}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       <div className="billing-table-wrap">
         <TableScrollWrapper>
@@ -982,18 +938,10 @@ function SlotsManagerAll() {
           </table>
         </TableScrollWrapper>
 
-        {meta && meta.total >= 10 && (
+        {meta && meta.total > 25 && (
           <div className="parking-pagination billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <span>Rows per page:</span>
-                <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}>
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
             </div>
             <div className="page-btns">
               <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} title="Previous Page">
@@ -1027,7 +975,6 @@ function ZonesManager({
   scopeControls?: ParkingScopeControls;
 }) {
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
   const { data, isLoading } = useGetZonesQuery({ propertyId, unitId }, { refetchOnMountOrArgChange: true });
   const [createZone] = useCreateZoneMutation();
@@ -1050,8 +997,12 @@ function ZonesManager({
     });
   }, [allZones, search, typeFilter]);
 
-  const activeFilterCount = typeFilter ? 1 : 0;
-  const hasFilters = !!search.trim() || activeFilterCount > 0;
+  const zoneFilterFields = useMemo<FilterFieldDef[]>(() => [
+    ...(scopeControls?.fields ?? []),
+    { key: 'zoneType', label: 'Zone Type', options: ZONE_TYPES },
+  ], [scopeControls?.fields]);
+
+  const hasFilters = !!search.trim() || !!typeFilter;
 
   const handleCreate = async (form: { name: string; code: string; zoneType: string }) => {
     try {
@@ -1092,41 +1043,22 @@ function ZonesManager({
           value={search}
           onChange={setSearch}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters((v) => !v)}
-          title="Filters"
+        <AddFilterBar
+          fields={zoneFilterFields}
+          values={{
+            ...(scopeControls?.values ?? {}),
+            zoneType: typeFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'zoneType') setTypeFilter(value);
+            else scopeControls?.onChange(key, value);
+          }}
+          onClearAll={() => {
+            scopeControls?.onReset();
+            setTypeFilter('');
+          }}
         />
-        {scopeControls?.scopeLabel && (
-          <button
-            type="button"
-            className="pk-scope-chip"
-            onClick={() => setShowFilters((v) => !v)}
-            title="Click to change parking type, floor, or unit"
-          >
-            {scopeControls.scopeLabel}
-          </button>
-        )}
       </div>
-
-      {showFilters && (
-        <div className="pk-filter-bar">
-          {scopeControls?.renderSelects()}
-          <select className="filter-select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-            <option value="">All Zone Types</option>
-            {ZONE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select>
-          <button
-            type="button"
-            className="btn-ghost pk-reset-btn"
-            onClick={() => setTypeFilter('')}
-            disabled={activeFilterCount === 0}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       <div className="billing-table-wrap">
         <TableScrollWrapper>
@@ -1210,9 +1142,12 @@ function ZonesManager({
 
 // ── Zones Manager — All Properties (combined, read-only) ─
 
+const ZONES_ALL_FILTER_FIELDS: FilterFieldDef[] = [
+  { key: 'zoneType', label: 'Zone Type', options: ZONE_TYPES },
+];
+
 function ZonesManagerAll() {
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
   const { data, isLoading } = useGetZonesAllQuery(undefined, { refetchOnMountOrArgChange: true });
   const allZones = data?.data || [];
@@ -1231,8 +1166,7 @@ function ZonesManagerAll() {
     });
   }, [allZones, search, typeFilter]);
 
-  const activeFilterCount = typeFilter ? 1 : 0;
-  const hasFilters = !!search.trim() || activeFilterCount > 0;
+  const hasFilters = !!search.trim() || !!typeFilter;
 
   return (
     <div>
@@ -1241,31 +1175,16 @@ function ZonesManagerAll() {
           value={search}
           onChange={setSearch}
         />
-        <FilterButton
-          active={showFilters}
-          count={activeFilterCount}
-          onClick={() => setShowFilters((v) => !v)}
-          title="Filters"
+        <AddFilterBar
+          fields={ZONES_ALL_FILTER_FIELDS}
+          values={{ zoneType: typeFilter }}
+          onChange={(key, value) => {
+            if (key === 'zoneType') setTypeFilter(value);
+          }}
+          onClearAll={() => setTypeFilter('')}
         />
         <span className="pk-readonly-hint">Select a property to add or edit zones</span>
       </div>
-
-      {showFilters && (
-        <div className="pk-filter-bar">
-          <select className="filter-select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-            <option value="">All Zone Types</option>
-            {ZONE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select>
-          <button
-            type="button"
-            className="btn-ghost pk-reset-btn"
-            onClick={() => setTypeFilter('')}
-            disabled={activeFilterCount === 0}
-          >
-            <X size={14} /> Reset
-          </button>
-        </div>
-      )}
 
       <div className="billing-table-wrap">
         <TableScrollWrapper>

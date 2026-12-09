@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { useState } from 'react';
 import { Plus, Layers, Pencil, Trash2 } from 'lucide-react';
@@ -103,6 +104,7 @@ export default function CostCentersPage() {
         <TableSkeleton columns={6} rows={6} />
       ) : (
         <div className="gl-table-wrap">
+          <TableScrollWrapper>
           <table className="gl-table">
             <thead>
               <tr>
@@ -178,6 +180,7 @@ export default function CostCentersPage() {
               )}
             </tbody>
           </table>
+          </TableScrollWrapper>
         </div>
       )}
 

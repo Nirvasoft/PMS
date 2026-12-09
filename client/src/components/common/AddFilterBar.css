@@ -1,0 +1,464 @@
+/* ═══════════════════════════════════════════════════════════
+   AddFilterBar — Stripe / Linear style cascading filter chips
+   Dark (Deep Forest Emerald) & Light (Clean Slate) Compatible
+   ═══════════════════════════════════════════════════════════ */
+
+.afb-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Active Filter Chip */
+.afb-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  background: rgba(52, 211, 153, 0.08);
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.afb-chip:hover {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(52, 211, 153, 0.13);
+}
+[data-theme="light"] .afb-chip {
+  background: rgba(5, 150, 105, 0.08);
+  border-color: rgba(5, 150, 105, 0.28);
+}
+[data-theme="light"] .afb-chip:hover {
+  background: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.45);
+}
+
+.afb-chip-body {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 6px 0 11px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+}
+.afb-chip-field {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.afb-chip-sep {
+  color: var(--text-muted);
+}
+.afb-chip-val {
+  color: #34d399;
+  font-weight: 600;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-theme="light"] .afb-chip-val {
+  color: #047857;
+}
+
+.afb-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-left: 1px solid rgba(52, 211, 153, 0.2);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.afb-chip-remove:hover {
+  background: rgba(248, 113, 113, 0.16);
+  color: #f87171;
+}
+[data-theme="light"] .afb-chip-remove {
+  border-left-color: rgba(5, 150, 105, 0.18);
+  color: #64748b;
+}
+[data-theme="light"] .afb-chip-remove:hover {
+  background: rgba(220, 38, 38, 0.1);
+  color: #dc2626;
+}
+
+/* + Add filter Trigger Button */
+.afb-trigger-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.afb-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.afb-add-btn:hover,
+.afb-add-btn.is-open {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-subtle);
+}
+[data-theme="light"] .afb-add-btn {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+[data-theme="light"] .afb-add-btn:hover,
+[data-theme="light"] .afb-add-btn.is-open {
+  background: rgba(5, 150, 105, 0.06);
+  border-color: #059669;
+  color: #047857;
+}
+
+/* Clear All Link */
+.afb-clear-all {
+  height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+.afb-clear-all:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+[data-theme="light"] .afb-clear-all:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+/* Cascading Popover */
+.afb-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 230px;
+  max-width: 280px;
+  background: var(--surface-card, #162a23);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  padding: 6px;
+  z-index: 60;
+  animation: afbFadeIn 0.12s ease-out;
+}
+[data-theme="light"] .afb-popover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 4px 10px rgba(15, 23, 42, 0.06);
+}
+@keyframes afbFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.afb-popover-heading {
+  padding: 5px 10px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.afb-popover-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+[data-theme="light"] .afb-popover-subhead {
+  border-bottom-color: #e2e8f0;
+}
+
+.afb-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.afb-back-btn:hover {
+  background: var(--surface-hover);
+}
+[data-theme="light"] .afb-back-btn:hover {
+  background: #f1f5f9;
+}
+
+.afb-clear-field-btn {
+  padding: 3px 7px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.afb-clear-field-btn:hover {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.1);
+}
+[data-theme="light"] .afb-clear-field-btn:hover {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+}
+
+/* Search inside long option lists */
+.afb-option-search {
+  position: relative;
+  margin: 2px 4px 6px;
+}
+.afb-option-search-icon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.afb-option-search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px 0 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+  box-sizing: border-box;
+}
+.afb-option-search input:focus {
+  border-color: var(--accent);
+}
+[data-theme="light"] .afb-option-search input {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.afb-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.afb-popover-list--scroll {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.afb-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.afb-menu-item:hover {
+  background: var(--surface-hover);
+}
+[data-theme="light"] .afb-menu-item:hover {
+  background: #f1f5f9;
+}
+.afb-menu-item.is-selected {
+  background: var(--accent-subtle);
+  color: #34d399;
+  font-weight: 600;
+}
+[data-theme="light"] .afb-menu-item.is-selected {
+  background: rgba(5, 150, 105, 0.1);
+  color: #047857;
+}
+
+.afb-menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.afb-menu-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.afb-menu-current {
+  font-size: 11px;
+  font-weight: 600;
+  color: #34d399;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-theme="light"] .afb-menu-current {
+  color: #047857;
+}
+.afb-menu-chevron {
+  color: var(--text-muted);
+}
+.afb-check-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.afb-empty {
+  padding: 14px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Date & Date Range Popover Body */
+.afb-popover--wide {
+  min-width: 264px;
+  max-width: 300px;
+}
+.afb-date-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 6px 6px;
+}
+.afb-date-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.afb-date-presets button {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+.afb-date-presets button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-subtle);
+}
+[data-theme="light"] .afb-date-presets button {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+[data-theme="light"] .afb-date-presets button:hover {
+  border-color: #059669;
+  color: #047857;
+  background: rgba(5, 150, 105, 0.08);
+}
+
+.afb-date-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.afb-date-field span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.afb-date-field input[type="date"] {
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+  box-sizing: border-box;
+  color-scheme: dark;
+}
+.afb-date-field input[type="date"]:focus {
+  border-color: var(--accent);
+}
+[data-theme="light"] .afb-date-field input[type="date"] {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+  color-scheme: light;
+}
+.afb-date-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+.afb-done-btn {
+  padding: 4px 12px;
+  border-radius: 7px;
+  border: none;
+  background: var(--accent, #34d399);
+  color: var(--text-inverse, #080f0d);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-theme="light"] .afb-done-btn {
+  background: #059669;
+  color: #ffffff;
+}

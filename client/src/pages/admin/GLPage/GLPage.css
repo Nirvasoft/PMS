@@ -92,11 +92,11 @@
 
 .gl-table thead tr {
   background: rgba(255, 255, 255, 0.03);
-  height: 40px;
+  height: 36px;
 }
 
 .gl-table th {
-  padding: 10px 12px;
+  padding: 6px 12px;
   text-align: left;
   font-weight: 700;
   font-size: 0.68rem;
@@ -105,17 +105,17 @@
   color: var(--text-muted);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   white-space: nowrap;
-  height: 40px;
+  height: 36px;
   box-sizing: border-box;
 }
 
 .gl-table td {
-  padding: 10px 12px;
+  padding: 4px 12px;
   font-size: 0.82rem;
   color: var(--text-primary);
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
   vertical-align: middle;
-  height: 48px;
+  height: 40px;
   box-sizing: border-box;
   white-space: nowrap;
 }
@@ -133,7 +133,7 @@
 }
 
 .gl-table tbody tr {
-  height: 48px;
+  height: 40px;
   transition: background 0.12s;
 }
 

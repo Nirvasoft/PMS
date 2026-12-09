@@ -1,6 +1,6 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useState, useEffect } from 'react';
 import {
   useGetChargeCategoriesQuery, useCreateChargeCategoryMutation,
@@ -14,6 +14,25 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 import './BillingPage.css';
+
+const CHARGE_CATEGORY_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'monthly',
+    label: 'Frequency',
+    options: [
+      { value: 'monthly', label: 'Monthly Only' },
+      { value: 'non_monthly', label: 'Non-Monthly' },
+    ],
+  },
+  {
+    key: 'type',
+    label: 'Type',
+    options: [
+      { value: 'custom', label: 'Custom Categories' },
+      { value: 'system', label: 'System Categories' },
+    ],
+  },
+];
 
 export default function ChargeCategoriesPage() {
   const propertyId = useSelectedPropertyId();
@@ -36,15 +55,12 @@ export default function ChargeCategoriesPage() {
 
   // Search and filter state
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [monthlyFilter, setMonthlyFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
 
   // Pagination state
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-
-  const activeFilterCount = [monthlyFilter, typeFilter].filter(Boolean).length;
+  const pageSize = 25;
 
   const handleResetFilters = () => {
     setSearch('');
@@ -147,58 +163,32 @@ export default function ChargeCategoriesPage() {
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
+      <div className="billing-filters">
         <div className="billing-filters-left">
           <SearchInput
             value={search}
             onChange={setSearch}
           />
 
-          <FilterButton
-            active={showFilters}
-            count={activeFilterCount}
-            onClick={() => setShowFilters(!showFilters)}
-          />
-        </div>
-      </div>
-
-      {showFilters && (
-        <div className="billing-filter-bar">
-          <select
-            className="filter-select"
-            value={monthlyFilter}
-            onChange={(e) => setMonthlyFilter(e.target.value)}
-            title="Frequency"
-          >
-            <option value="">All Frequencies</option>
-            <option value="monthly">Monthly Only</option>
-            <option value="non_monthly">Non-Monthly</option>
-          </select>
-
-          <select
-            className="filter-select"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            title="Type"
-          >
-            <option value="">All Types</option>
-            <option value="custom">Custom Categories</option>
-            <option value="system">System Categories</option>
-          </select>
-
-          <button
-            type="button"
-            className="btn-ghost billing-filter-reset-btn"
-            onClick={() => {
+          <AddFilterBar
+            fields={CHARGE_CATEGORY_FILTER_FIELDS}
+            values={{
+              monthly: monthlyFilter,
+              type: typeFilter,
+            }}
+            onChange={(key, value) => {
+              if (key === 'monthly') setMonthlyFilter(value);
+              else if (key === 'type') setTypeFilter(value);
+              setPage(1);
+            }}
+            onClearAll={() => {
               setMonthlyFilter('');
               setTypeFilter('');
               setPage(1);
             }}
-          >
-            <X size={14} /> Reset
-          </button>
+          />
         </div>
-      )}
+      </div>
 
       {/* Charge Categories Table */}
       <div className="billing-table-wrap">
@@ -285,25 +275,10 @@ export default function ChargeCategoriesPage() {
         </TableScrollWrapper>
 
         {/* Pagination */}
-        {totalItems >= 10 && (
+        {totalItems > 25 && (
           <div className="billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="cc-page-size">Rows per page:</label>
-                <select
-                  id="cc-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, totalItems)} of {totalItems}</span>
             </div>
 
             <div className="page-btns">

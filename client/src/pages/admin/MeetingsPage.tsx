@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
 import {
   useGetMeetingsQuery, useCreateMeetingMutation, useGetMeetingDetailQuery,
   useAddResolutionMutation, useUpdateMeetingStatusMutation,
@@ -92,6 +93,17 @@ export default function MeetingsPage() {
 
   const filteredMeetings = statusFilter ? meetings.filter((m: any) => m.status === statusFilter) : meetings;
 
+  const meetingFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'status',
+      label: 'Status',
+      options: STATUSES.map((s) => ({
+        value: s,
+        label: s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      })),
+    },
+  ], []);
+
   const handleCreateMeeting = async () => {
     setMeetingSubmitted(true);
     if (!meetingForm.title.trim() || !meetingForm.scheduledAt) return;
@@ -183,11 +195,14 @@ export default function MeetingsPage() {
 
       {/* Status Filters */}
       <div className="condo-filter-bar">
-        <button className={`condo-filter-chip ${!statusFilter ? 'active' : ''}`} onClick={() => setStatusFilter('')}>All</button>
-        {STATUSES.map(s => (
-          <button key={s} className={`condo-filter-chip ${statusFilter === s ? 'active' : ''}`}
-            onClick={() => setStatusFilter(s)}>{s.replace('_', ' ')}</button>
-        ))}
+        <AddFilterBar
+          fields={meetingFilterFields}
+          values={{ status: statusFilter }}
+          onChange={(key, value) => {
+            if (key === 'status') setStatusFilter(value);
+          }}
+          onClearAll={() => setStatusFilter('')}
+        />
         <span className="condo-filter-count">{filteredMeetings.length} meetings</span>
       </div>
 

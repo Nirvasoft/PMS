@@ -45,7 +45,7 @@ export default function PortalVisitors() {
   const { data: result, isLoading } = useGetPortalVisitorsQuery({
     status: statusFilter === 'all' ? undefined : statusFilter,
     page,
-    limit: 15,
+    limit: 25,
   });
   const [preRegister, { isLoading: isRegistering }] = usePreRegisterVisitorMutation();
   const [cancelVisitor] = useCancelVisitorMutation();

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
 import {
   useGetCamPoolsQuery, useCreateCamPoolMutation,
   useGetCamBillingsQuery, useGetCamReconciliationsQuery,
@@ -20,7 +21,17 @@ export default function CamManagementPage() {
   const propertyId = useSelectedPropertyId();
 
   const [activeTab, setActiveTab] = useState(0);
-  const [year, setYear] = useState(new Date().getFullYear());
+  const currentYear = new Date().getFullYear();
+  const [year, setYear] = useState(currentYear);
+  const camFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'year',
+      label: 'Year',
+      options: Array.from(new Set([2024, 2025, 2026, currentYear]))
+        .sort((a, b) => a - b)
+        .map((y) => ({ value: String(y), label: String(y) })),
+    },
+  ], [currentYear]);
   const [showCreate, setShowCreate] = useState(false);
   const [createSubmitted, setCreateSubmitted] = useState(false);
   const [formData, setFormData] = useState<any>({
@@ -80,9 +91,14 @@ export default function CamManagementPage() {
           </div>
         </div>
         <div className="mall-header-actions">
-          <select className="mall-filter-select" value={year} onChange={e => setYear(Number(e.target.value))}>
-            {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
-          </select>
+          <AddFilterBar
+            fields={camFilterFields}
+            values={{ year: String(year) }}
+            onChange={(key, value) => {
+              if (key === 'year') setYear(value ? Number(value) : currentYear);
+            }}
+            onClearAll={() => setYear(currentYear)}
+          />
           {activeTab === 0 && (
             <PermissionGuard permission="mall-cam.write">
               <button className="btn btn-primary btn-sm" onClick={() => { setCreateSubmitted(false); setShowCreate(true); }}><Plus size={14} /> New</button>

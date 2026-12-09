@@ -1,6 +1,6 @@
 import { TableSkeleton, TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { FilterButton } from '../../../components/common/FilterButton';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useState, useEffect, useMemo } from 'react';
 import {
   useGetChargeTypesQuery, useCreateChargeTypeMutation, useUpdateChargeTypeMutation,
@@ -132,17 +132,52 @@ export default function ChargeTypesPage() {
 
   // Search and filter state
   const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [taxFilter, setTaxFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
   // Pagination state
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 25;
 
-  const activeFilterCount = [categoryFilter, taxFilter, statusFilter, floorFilter !== ''].filter(Boolean).length;
-  const hasFilterSelections = activeFilterCount > 0;
+  const hasFilterSelections = Boolean(categoryFilter || taxFilter || statusFilter || floorFilter !== '');
+
+  const chargeTypeFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'category',
+      label: 'Category',
+      options: categories.map((cat) => ({
+        value: cat.code,
+        label: cat.description || cat.code,
+      })),
+    },
+    {
+      key: 'tax',
+      label: 'Tax Status',
+      options: [
+        { value: 'taxable', label: 'Taxable' },
+        { value: 'non_taxable', label: 'Non-Taxable' },
+      ],
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      options: [
+        { value: 'active', label: 'Active' },
+        { value: 'inactive', label: 'Inactive' },
+      ],
+    },
+    ...(floorOptions.length > 0
+      ? [{
+          key: 'floor',
+          label: 'Floor',
+          options: floorOptions.map((f) => ({
+            value: String(f.floorNumber),
+            label: f.floorLabel,
+          })),
+        }]
+      : []),
+  ], [categories, floorOptions]);
 
   const handleResetFilters = () => {
     setSearch('');
@@ -275,88 +310,38 @@ export default function ChargeTypesPage() {
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="billing-filters" style={showFilters ? { marginBottom: 12 } : undefined}>
+      <div className="billing-filters">
         <div className="billing-filters-left">
           <SearchInput
             value={search}
             onChange={setSearch}
           />
 
-          <FilterButton
-            active={showFilters}
-            count={activeFilterCount}
-            onClick={() => setShowFilters(!showFilters)}
-          />
-        </div>
-      </div>
-
-      {showFilters && (
-        <div className="billing-filter-bar">
-          <select
-            className="filter-select"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            title="Category"
-          >
-            <option value="">All Categories</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.code}>
-                {cat.description || cat.code}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="filter-select"
-            value={taxFilter}
-            onChange={(e) => setTaxFilter(e.target.value)}
-            title="Tax Status"
-          >
-            <option value="">All Tax Status</option>
-            <option value="taxable">Taxable</option>
-            <option value="non_taxable">Non-Taxable</option>
-          </select>
-
-          <select
-            className="filter-select"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            title="Status"
-          >
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-
-          <select
-            className="filter-select"
-            value={floorFilter}
-            onChange={(e) => setFloorFilter(e.target.value)}
-            title="Floor Level"
-          >
-            <option value="">All Floors</option>
-            {floorOptions.map((f) => (
-              <option key={f.floorNumber} value={String(f.floorNumber)}>
-                {f.floorLabel}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            className="btn-ghost billing-filter-reset-btn"
-            onClick={() => {
+          <AddFilterBar
+            fields={chargeTypeFilterFields}
+            values={{
+              category: categoryFilter,
+              tax: taxFilter,
+              status: statusFilter,
+              floor: floorFilter,
+            }}
+            onChange={(key, value) => {
+              if (key === 'category') setCategoryFilter(value);
+              else if (key === 'tax') setTaxFilter(value);
+              else if (key === 'status') setStatusFilter(value);
+              else if (key === 'floor') setFloorFilter(value);
+              setPage(1);
+            }}
+            onClearAll={() => {
               setCategoryFilter('');
               setTaxFilter('');
               setStatusFilter('');
               setFloorFilter('');
               setPage(1);
             }}
-          >
-            <X size={14} /> Reset
-          </button>
+          />
         </div>
-      )}
+      </div>
 
       {/* Charge Types Table */}
       <div className="billing-table-wrap">
@@ -454,25 +439,10 @@ export default function ChargeTypesPage() {
         </TableScrollWrapper>
 
         {/* Pagination */}
-        {totalItems >= 10 && (
+        {totalItems > 25 && (
           <div className="billing-pagination">
             <div className="pagination-left">
-              <div className="page-size-selector">
-                <label htmlFor="ct-page-size">Rows per page:</label>
-                <select
-                  id="ct-page-size"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
+              <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, totalItems)} of {totalItems}</span>
             </div>
 
             <div className="page-btns">

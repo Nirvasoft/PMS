@@ -226,7 +226,7 @@
 .cron-table thead tr {
   background: rgba(255, 255, 255, 0.03);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  height: 40px;
+  height: 36px;
 }
 
 .cron-table th {
@@ -235,13 +235,13 @@
   font-size: 0.68rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  padding: 0 14px;
+  padding: 6px 12px;
   white-space: nowrap;
 }
 
 .cron-table tbody tr {
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-  height: 48px;
+  height: 40px;
   transition: background-color 0.15s ease;
 }
 
@@ -250,7 +250,7 @@
 }
 
 .cron-table td {
-  padding: 0 14px;
+  padding: 4px 12px;
   color: var(--text-primary);
   vertical-align: middle;
 }

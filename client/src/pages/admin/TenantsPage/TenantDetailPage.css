@@ -327,10 +327,10 @@
 
 .tenant-leases-table thead tr {
   background: rgba(255, 255, 255, 0.03);
-  height: 40px;
+  height: 36px;
 }
 .tenant-leases-table th {
-  padding: 10px 14px;
+  padding: 6px 12px;
   font-size: 0.68rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -345,12 +345,12 @@
   text-align: right;
 }
 .tenant-leases-table td {
-  padding: 10px 14px;
+  padding: 4px 12px;
   font-size: 0.8rem;
   color: var(--text-primary);
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   vertical-align: middle;
-  height: 46px;
+  height: 40px;
 }
 .tenant-leases-table tbody tr:last-child td {
   border-bottom: none;

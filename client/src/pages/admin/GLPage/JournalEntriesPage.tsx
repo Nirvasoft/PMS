@@ -1,5 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useState, useEffect } from 'react';
 import { Plus, BookOpen, ChevronLeft, ChevronRight, Eye, X } from 'lucide-react';
 import {
@@ -15,6 +16,18 @@ import './GLPage.css';
 
 import { formatCompactAmount as fmtAmt } from '../../../utils/formatCurrency';
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+
+const JOURNAL_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'draft', label: 'Draft' },
+      { value: 'posted', label: 'Posted' },
+      { value: 'reversed', label: 'Reversed' },
+    ],
+  },
+];
 
 const getLineDept = (line: any): { id?: string; code: string; name: string } | null =>
   line?.departmentCenter || line?.account?.departmentCenter || null;
@@ -51,7 +64,7 @@ const getEntryCcs = (je: any): Array<{ id?: string; code: string; name: string }
 export default function JournalEntriesPage() {
   const selectedPropertyId = useSelectedPropertyFilter();
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const limit = 25;
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -129,12 +142,17 @@ export default function JournalEntriesPage() {
           value={search}
           onChange={setSearch}
         />
-        <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }}>
-          <option value="">All Status</option>
-          <option value="draft">Draft</option>
-          <option value="posted">Posted</option>
-          <option value="reversed">Reversed</option>
-        </select>
+        <AddFilterBar
+          fields={JOURNAL_FILTER_FIELDS}
+          values={{ status: statusFilter }}
+          onChange={(key, value) => {
+            if (key === 'status') { setStatusFilter(value); setPage(1); }
+          }}
+          onClearAll={() => {
+            setStatusFilter('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {isLoading ? <TableSkeleton columns={6} rows={6} /> : (
@@ -233,17 +251,10 @@ export default function JournalEntriesPage() {
             </table>
           </TableScrollWrapper>
 
-          {meta.total >= 10 && (
+          {meta.total > 25 && (
             <div className="gl-pagination">
               <div className="pagination-left">
-                <div className="page-size-selector">
-                  <span>Rows per page:</span>
-                  <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}>
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                  </select>
-                </div>
+                <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="page-btns">
                 <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} title="Previous Page">

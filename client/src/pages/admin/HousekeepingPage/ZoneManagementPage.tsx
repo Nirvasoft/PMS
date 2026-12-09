@@ -1,7 +1,8 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useGetHkZonesQuery, useCreateHkZoneMutation } from '../../../store/api/housekeepingApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
@@ -12,7 +13,6 @@ import {
   XCircle,
   Building2,
   Filter,
-  Layers,
   Ruler,
   StickyNote,
   Map,
@@ -98,6 +98,17 @@ export default function ZoneManagementPage() {
 
   const totalArea = zones.reduce((s: number, z: any) => s + (Number(z.areaSqm) || 0), 0);
 
+  const zoneFilterFields = useMemo<FilterFieldDef[]>(() => [
+    {
+      key: 'zoneType',
+      label: 'Zone Type',
+      options: ZONE_TYPES.map((t) => ({
+        value: t,
+        label: `${ZONE_META[t]?.emoji || ''} ${t.replace('_', ' ')}`.trim(),
+      })),
+    },
+  ], []);
+
   return (
     <div className="maint-page">
       {/* ── Header ── */}
@@ -170,15 +181,14 @@ export default function ZoneManagementPage() {
             )}
           </select>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Layers size={13} style={{ color: 'var(--text-tertiary)' }} />
-          <select className="filter-select" value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            style={{ borderRadius: 10, fontSize: 12, padding: '7px 28px 7px 10px' }}>
-            <option value="">All Types</option>
-            {ZONE_TYPES.map(t => <option key={t} value={t}>{ZONE_META[t]?.emoji} {t.replace('_', ' ')}</option>)}
-          </select>
-        </div>
+        <AddFilterBar
+          fields={zoneFilterFields}
+          values={{ zoneType: filterType }}
+          onChange={(key, value) => {
+            if (key === 'zoneType') setFilterType(value);
+          }}
+          onClearAll={() => setFilterType('')}
+        />
       </div>
 
       {/* ── Zone Cards ── */}

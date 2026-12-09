@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState, useEffect } from 'react';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
@@ -16,13 +17,18 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { formatCompactAmount } from '../../../utils/formatCurrency';
 
-const STATUS_OPTIONS = [
-  { value: '', label: 'All Statuses' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'submitted', label: 'Submitted' },
-  { value: 'approved', label: 'Approved' },
-  { value: 'rejected', label: 'Rejected' },
-  { value: 'ordered', label: 'Ordered' },
+const PR_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'draft', label: 'Draft' },
+      { value: 'submitted', label: 'Submitted' },
+      { value: 'approved', label: 'Approved' },
+      { value: 'rejected', label: 'Rejected' },
+      { value: 'ordered', label: 'Ordered' },
+    ],
+  },
 ];
 
 const STATUS_STYLE: Record<string, string> = {
@@ -42,7 +48,7 @@ const STATUS_ICON: Record<string, typeof Clock> = {
 };
 
 export default function PurchaseRequisitionsPage() {
-  const [filters, setFilters] = useState({ status: '', page: 1, limit: 20 });
+  const [filters, setFilters] = useState({ status: '', page: 1, limit: 25 });
   const [detailPr, setDetailPr] = useState<any>(null);
 
   const filterProperty = useSelectedPropertyFilter();
@@ -152,10 +158,14 @@ export default function PurchaseRequisitionsPage() {
       {/* Filters */}
       <div className="maint-toolbar">
         <div className="filter-group">
-          <select className="filter-select" value={filters.status}
-            onChange={(e) => setFilters(f => ({ ...f, status: e.target.value, page: 1 }))}>
-            {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
+          <AddFilterBar
+            fields={PR_FILTER_FIELDS}
+            values={{ status: filters.status }}
+            onChange={(key, value) => {
+              if (key === 'status') setFilters(f => ({ ...f, status: value, page: 1 }));
+            }}
+            onClearAll={() => setFilters(f => ({ ...f, status: '', page: 1 }))}
+          />
         </div>
       </div>
 
@@ -273,18 +283,10 @@ export default function PurchaseRequisitionsPage() {
             </table>
           </TableScrollWrapper>
 
-          {meta && meta.total >= 10 && (
+          {meta && meta.total > 25 && (
             <div className="maint-pagination">
-              <div className="maint-pagination-left">
-                <span>Rows per page:</span>
-                <select
-                  value={filters.limit}
-                  onChange={(e) => setFilters(f => ({ ...f, limit: Number(e.target.value), page: 1 }))}
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                </select>
+              <div className="pagination-left">
+                <span className="page-info">{(filters.page - 1) * 25 + 1}–{Math.min(filters.page * 25, meta.total)} of {meta.total}</span>
               </div>
               <div className="maint-pagination-right">
                 <button

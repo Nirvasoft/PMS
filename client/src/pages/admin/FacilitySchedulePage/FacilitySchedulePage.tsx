@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import '../MaintenancePage/MaintenancePage.css';
 import { useState, useEffect } from 'react';
 import {
@@ -13,7 +14,16 @@ import {
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 
-const STATUSES = ['', 'pending', 'confirmed', 'completed', 'cancelled', 'no_show'];
+const SCHEDULE_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: ['pending', 'confirmed', 'completed', 'cancelled', 'no_show'].map((s) => ({
+      value: s,
+      label: s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()),
+    })),
+  },
+];
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -58,6 +68,7 @@ export default function FacilitySchedulePage() {
     startDate,
     endDate,
     page,
+    limit: 25,
   });
   const [approveBooking] = useApproveBookingMutation();
   const [rejectBooking] = useRejectBookingMutation();
@@ -147,16 +158,20 @@ export default function FacilitySchedulePage() {
           {!selectedProperty && <option value="">All Properties</option>}
           {selectedProperty && <option value={selectedProperty}>{selectedPropertyName || 'Loading…'}</option>}
         </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-          className="form-select"
-          style={{ width: 140 }}
-        >
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>{s ? s.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()) : 'All Status'}</option>
-          ))}
-        </select>
+        <AddFilterBar
+          fields={SCHEDULE_FILTER_FIELDS}
+          values={{ status: statusFilter }}
+          onChange={(key, value) => {
+            if (key === 'status') {
+              setStatusFilter(value);
+              setPage(1);
+            }
+          }}
+          onClearAll={() => {
+            setStatusFilter('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Reject Modal */}
@@ -268,9 +283,11 @@ export default function FacilitySchedulePage() {
       )}
 
       {/* Pagination */}
-      {meta && meta.total >= 10 && (
+      {meta && meta.total > 25 && (
         <div className="maint-pagination" style={{ marginTop: 16 }}>
-          <div className="maint-pagination-left" />
+          <div className="pagination-left">
+            <span className="page-info">{(page - 1) * 25 + 1}–{Math.min(page * 25, meta.total)} of {meta.total}</span>
+          </div>
           <div className="maint-pagination-right">
             <button className="maint-page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
               <ChevronLeft size={16} />

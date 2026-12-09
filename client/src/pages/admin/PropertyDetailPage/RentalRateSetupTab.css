@@ -121,7 +121,8 @@
 
 .rrs-table thead th {
   text-align: left;
-  padding: 12px 14px;
+  height: 36px;
+  padding: 6px 12px;
   font-size: 0.74rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -130,6 +131,7 @@
   background: rgba(255, 255, 255, 0.03);
   border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
   white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .rrs-table thead th.text-right,
@@ -143,11 +145,13 @@
 }
 
 .rrs-table tbody td {
-  padding: 12px 14px;
-  font-size: 0.86rem;
+  height: 40px;
+  padding: 4px 12px;
+  font-size: 0.84rem;
   color: var(--text-primary);
   border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
   vertical-align: middle;
+  box-sizing: border-box;
 }
 
 .rrs-table tbody tr:last-child td {
