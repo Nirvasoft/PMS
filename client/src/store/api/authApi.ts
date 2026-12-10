@@ -80,6 +80,8 @@ export interface PasswordPolicyRequirements {
   requireSpecial: boolean;
   maxAgeDays: number;
   historyCount: number;
+  maxFailedAttempts: number;
+  lockoutDurationMins: number;
   sessionTimeoutMins: number;
   mfaRequired: boolean;
 }
@@ -88,6 +90,7 @@ export interface SecurityAlertPrefs {
   newDeviceLogin: { inApp: boolean; email: boolean };
   accountLockout: { inApp: boolean; email: boolean };
   passwordChanged: { inApp: boolean; email: boolean };
+  ipBlocked: { inApp: boolean; email: boolean };
 }
 
 export interface LockedAccountItem {

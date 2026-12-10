@@ -251,14 +251,26 @@ export class TokenService {
   }
 
   /**
-   * Revoke all sessions for a user
+   * Revoke all sessions for a user (and immediately blacklist active access-token sessions).
    */
   async revokeAllUserTokens(userId: string): Promise<void> {
+    const families = new Set<string>();
+
+    const activeDbTokens = await prisma.refreshToken.findMany({
+      where: { userId, revokedAt: null },
+      select: { family: true },
+    });
+    for (const t of activeDbTokens) families.add(t.family);
+
     // Clear Redis
     const keys = await redis.keys(`${KEY_PREFIX}refresh:${userId}:*`);
     if (keys.length > 0) {
       // Strip prefix for del() which auto-prefixes
       const stripped = keys.map(k => k.startsWith(KEY_PREFIX) ? k.slice(KEY_PREFIX.length) : k);
+      for (const key of stripped) {
+        const fam = key.split(':').pop();
+        if (fam) families.add(fam);
+      }
       await redis.del(...stripped);
     }
 
@@ -267,12 +279,17 @@ export class TokenService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date(), revokeReason: 'all_sessions_revoked' },
     });
+
+    // Blacklist every active access-token session immediately
+    for (const family of families) {
+      await redis.set(`blacklist:session:${family}`, '1', 'EX', config.jwt.accessExpiry);
+    }
   }
 
   /**
    * Revoke all tokens belonging to a specific device and immediately block its active access sessions.
    */
-  async revokeDeviceTokens(userId: string, deviceId: string): Promise<void> {
+  async revokeDeviceTokens(userId: string, deviceId: string): Promise<string[]> {
     const families = new Set<string>();
 
     // Collect families from DB tokens for this device
@@ -309,6 +326,8 @@ export class TokenService {
       await redis.del(`refresh:${userId}:${family}`);
       await redis.set(`blacklist:session:${family}`, '1', 'EX', config.jwt.accessExpiry);
     }
+
+    return Array.from(families);
   }
 
   /**

@@ -23,9 +23,15 @@ notificationsRouter.post('/send', asyncHandler(async (req: Request, res: Respons
 
 notificationsRouter.get('/in-app', asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!.sub;
+  const isSuperAdmin = req.user!.roles.includes('Super Admin');
   const { isRead, page = '1', limit = '20' } = req.query;
 
-  const where: Record<string, unknown> = { userId };
+  const baseFilter: Record<string, unknown> = { userId };
+  if (!isSuperAdmin) {
+    baseFilter.NOT = { entityType: 'security_alert' };
+  }
+
+  const where: Record<string, unknown> = { ...baseFilter };
   if (isRead !== undefined) where.isRead = isRead === 'true';
 
   const pageNum = parseInt(page as string);
@@ -39,7 +45,7 @@ notificationsRouter.get('/in-app', asyncHandler(async (req: Request, res: Respon
       take: limitNum,
     }),
     prisma.inAppNotification.count({ where }),
-    prisma.inAppNotification.count({ where: { userId, isRead: false } }),
+    prisma.inAppNotification.count({ where: { ...baseFilter, isRead: false } }),
   ]);
 
   res.json({
@@ -82,8 +88,12 @@ notificationsRouter.delete('/in-app/:id', asyncHandler(async (req: Request, res:
 notificationsRouter.get('/preferences', asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!.sub;
 
-  // Get all templates
-  const templates = await templateService.findAll(req.user!.companyId);
+  // Get all templates (hide security_* templates from non-Super Admin users)
+  const isSuperAdmin = req.user!.roles.includes('Super Admin');
+  const allTemplates = await templateService.findAll(req.user!.companyId);
+  const templates = isSuperAdmin
+    ? allTemplates
+    : allTemplates.filter(t => !t.code.toLowerCase().startsWith('security_'));
 
   // Get user prefs
   const prefs = await prisma.notificationPreference.findMany({
@@ -97,6 +107,8 @@ notificationsRouter.get('/preferences', asyncHandler(async (req: Request, res: R
     return {
       templateCode: t.code,
       name: t.name,
+      description: t.description ?? null,
+      isCritical: Boolean(t.isCritical),
       channels: t.channels,
       emailEnabled: p?.emailEnabled ?? true,
       smsEnabled: p?.smsEnabled ?? false,
@@ -105,7 +117,7 @@ notificationsRouter.get('/preferences', asyncHandler(async (req: Request, res: R
     };
   });
 
-  const anyPref = prefs[0];
+  const anyPref = prefs.find(p => p.quietHoursStart && p.quietHoursEnd) ?? prefs[0];
   res.json({
     success: true,
     data: {

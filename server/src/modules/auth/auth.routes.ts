@@ -6,10 +6,14 @@ import { mfaService } from './services/mfa.service';
 import { deviceService } from './services/device.service';
 import { auditService, AuthEventType } from './services/audit.service';
 import { ipPolicyService } from './services/ip-policy.service';
-import { enforceCompanyIpPolicyOnSockets } from '../../common/socket';
+import {
+  emitToCompany,
+  emitToUser,
+  enforceCompanyIpPolicyOnSockets,
+  forceLogoutDeviceSockets,
+} from '../../common/socket';
 import { prisma } from '../../common/database';
 import { setTenantContext } from '../../common/database';
-import { emitToUser } from '../../common/socket';
 import type { RequestContext } from './interfaces/auth.interfaces';
 import { requireRole } from './guards/roleGuard';
 import {
@@ -277,6 +281,7 @@ authRouter.post('/mfa/enable', validateRequest(mfaEnableSchema), asyncHandler(as
     status: 'success',
     context: getContext(req),
   });
+  emitToUser(req.user!.sub, 'security:updated', { tags: ['Me', 'AuditLogs'] });
   res.json({ success: true, data: { mfaEnabled: true } });
 }));
 
@@ -291,6 +296,7 @@ authRouter.post('/mfa/disable', validateRequest(mfaDisableSchema), asyncHandler(
     status: 'success',
     context: getContext(req),
   });
+  emitToUser(req.user!.sub, 'security:updated', { tags: ['Me', 'AuditLogs'] });
   res.json({ success: true, data: { mfaEnabled: false } });
 }));
 
@@ -310,6 +316,7 @@ authRouter.post('/mfa/backup-codes/regenerate', validateRequest(mfaRegenerateBac
     context: getContext(req),
     metadata: { action: 'backup_codes_regenerated' },
   });
+  emitToUser(req.user!.sub, 'security:updated', { tags: ['Me', 'AuditLogs'] });
   res.json({ success: true, data: { backupCodes, remainingCount: backupCodes.length } });
 }));
 
@@ -333,23 +340,33 @@ authRouter.delete('/devices/others', asyncHandler(async (req: Request, res: Resp
       context: getContext(req),
       metadata: { scope: 'other_devices', revokedCount: result.revokedCount },
     });
+    await forceLogoutDeviceSockets(req.user!.sub, {
+      fingerprints: result.revokedFingerprints,
+      sessionIds: result.revokedSessionIds,
+      message: 'This device was signed out from another session.',
+    });
     emitToUser(req.user!.sub, 'devices:updated', {
       action: 'revoke_others',
       revokedCount: result.revokedCount,
     });
   }
-  res.json({ success: true, data: result });
+  res.json({ success: true, data: { revokedCount: result.revokedCount } });
 }));
 
 authRouter.delete('/devices/:deviceId', validateRequest(deviceIdParamSchema), asyncHandler(async (req: Request, res: Response) => {
   const deviceId = String(req.params.deviceId);
-  await deviceService.revokeDevice(deviceId, req.user!.sub);
+  const revoked = await deviceService.revokeDevice(deviceId, req.user!.sub);
   await auditService.log({
     userId: req.user!.sub,
     companyId: req.user!.companyId,
     eventType: AuthEventType.DEVICE_REVOKED,
     status: 'success',
     context: getContext(req),
+  });
+  await forceLogoutDeviceSockets(req.user!.sub, {
+    fingerprints: revoked.revokedFingerprints,
+    sessionIds: revoked.revokedSessionIds,
+    message: 'This device was revoked from Security Settings.',
   });
   emitToUser(req.user!.sub, 'devices:updated', { action: 'revoke', deviceId });
   res.status(204).send();
@@ -431,6 +448,9 @@ authRouter.post('/ip-policies', adminOnly, validateRequest(createIpPolicySchema)
     ipPolicyService.revokeBlockedSessions(req.user!.companyId),
     enforceCompanyIpPolicyOnSockets(req.user!.companyId),
   ]);
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['IpPolicies', 'AuditLogs'],
+  });
 
   res.status(201).json({
     success: true,
@@ -478,6 +498,9 @@ authRouter.patch('/ip-policies/:id/toggle', adminOnly, validateRequest(toggleIpP
     ipPolicyService.revokeBlockedSessions(req.user!.companyId),
     enforceCompanyIpPolicyOnSockets(req.user!.companyId),
   ]);
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['IpPolicies', 'AuditLogs'],
+  });
 
   const currentIpAllowed = await ipPolicyService.checkIp(req.user!.companyId, req.user!.sub, currentIp);
   res.json({
@@ -516,6 +539,9 @@ authRouter.delete('/ip-policies/:id', adminOnly, validateRequest(uuidParamSchema
     ipPolicyService.revokeBlockedSessions(req.user!.companyId),
     enforceCompanyIpPolicyOnSockets(req.user!.companyId),
   ]);
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['IpPolicies', 'AuditLogs'],
+  });
   res.status(204).send();
 }));
 
@@ -596,6 +622,9 @@ authRouter.post('/locked-accounts/unlock-all', adminOnly, asyncHandler(async (re
     ),
   );
 
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['LockedAccounts', 'AuditLogs'],
+  });
   res.json({ success: true, data: { unlockedCount: lockedUsers.length } });
 }));
 
@@ -625,23 +654,9 @@ authRouter.post('/locked-accounts/:id/unlock', adminOnly, validateRequest(uuidPa
     context: getContext(req),
     metadata: { reason: 'admin_manual_unlock', unlockedBy: req.user!.sub },
   });
-
-  try {
-    await prisma.inAppNotification.create({
-      data: {
-        companyId: req.user!.companyId,
-        userId: user.id,
-        title: 'Account Unlocked',
-        body: 'Your account has been unlocked by an administrator. You may sign in again.',
-        icon: 'shield',
-        actionType: 'navigate',
-        actionUrl: '/security',
-        entityType: 'security_alert',
-      },
-    });
-  } catch {
-    // Non-blocking notification
-  }
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['LockedAccounts', 'AuditLogs'],
+  });
 
   res.json({ success: true, data: { id: user.id, unlocked: true } });
 }));
@@ -662,7 +677,7 @@ const DEFAULT_PASSWORD_POLICY = {
   mfaRequired: false,
 };
 
-// Read-only requirements for any authenticated user (used by Change Password checklist & MFA prompt)
+// Read-only requirements for any authenticated user (used by Change Password checklist & read-only Password Policy view)
 authRouter.get('/password-policy/requirements', asyncHandler(async (req: Request, res: Response) => {
   const policy = await prisma.passwordPolicy.findUnique({
     where: { companyId: req.user!.companyId },
@@ -678,6 +693,8 @@ authRouter.get('/password-policy/requirements', asyncHandler(async (req: Request
           requireSpecial: policy.requireSpecial,
           maxAgeDays: policy.maxAgeDays ?? 0,
           historyCount: policy.historyCount,
+          maxFailedAttempts: policy.maxFailedAttempts,
+          lockoutDurationMins: policy.lockoutDurationMins,
           sessionTimeoutMins: policy.sessionTimeoutMins,
           mfaRequired: policy.mfaRequired,
         }
@@ -689,6 +706,8 @@ authRouter.get('/password-policy/requirements', asyncHandler(async (req: Request
           requireSpecial: DEFAULT_PASSWORD_POLICY.requireSpecial,
           maxAgeDays: DEFAULT_PASSWORD_POLICY.maxAgeDays,
           historyCount: DEFAULT_PASSWORD_POLICY.historyCount,
+          maxFailedAttempts: DEFAULT_PASSWORD_POLICY.maxFailedAttempts,
+          lockoutDurationMins: DEFAULT_PASSWORD_POLICY.lockoutDurationMins,
           sessionTimeoutMins: DEFAULT_PASSWORD_POLICY.sessionTimeoutMins,
           mfaRequired: DEFAULT_PASSWORD_POLICY.mfaRequired,
         },
@@ -728,18 +747,24 @@ authRouter.put('/password-policy', adminOnly, validateRequest(updatePasswordPoli
     create: { companyId: req.user!.companyId, ...data },
     update: data,
   });
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['PasswordPolicy', 'Me'],
+  });
   res.json({ success: true, data: policy });
 }));
 
-// ─── Security Alert Preferences ───────────────
+// ─── Security Alert Preferences (Super Admin Only) ──
+
+const superAdminOnly = requireRole('Super Admin');
 
 const SECURITY_ALERT_CODES = [
   { key: 'newDeviceLogin', code: 'security_new_device_login' },
   { key: 'accountLockout', code: 'security_account_locked' },
   { key: 'passwordChanged', code: 'security_password_changed' },
+  { key: 'ipBlocked', code: 'security_ip_blocked' },
 ] as const;
 
-authRouter.get('/security-alerts', asyncHandler(async (req: Request, res: Response) => {
+authRouter.get('/security-alerts', superAdminOnly, asyncHandler(async (req: Request, res: Response) => {
   const prefs = await prisma.notificationPreference.findMany({
     where: {
       userId: req.user!.sub,
@@ -760,11 +785,15 @@ authRouter.get('/security-alerts', asyncHandler(async (req: Request, res: Respon
       inApp: byCode.get('security_password_changed')?.inAppEnabled ?? true,
       email: byCode.get('security_password_changed')?.emailEnabled ?? true,
     },
+    ipBlocked: {
+      inApp: byCode.get('security_ip_blocked')?.inAppEnabled ?? true,
+      email: byCode.get('security_ip_blocked')?.emailEnabled ?? true,
+    },
   };
   res.json({ success: true, data: result });
 }));
 
-authRouter.put('/security-alerts', validateRequest(updateSecurityAlertsSchema), asyncHandler(async (req: Request, res: Response) => {
+authRouter.put('/security-alerts', superAdminOnly, validateRequest(updateSecurityAlertsSchema), asyncHandler(async (req: Request, res: Response) => {
   const body = req.body as Record<string, { inApp: boolean; email: boolean } | undefined>;
   await Promise.all(
     SECURITY_ALERT_CODES.map(async ({ key, code }) => {
@@ -785,6 +814,7 @@ authRouter.put('/security-alerts', validateRequest(updateSecurityAlertsSchema), 
       });
     }),
   );
+  emitToUser(req.user!.sub, 'security:updated', { tags: ['SecurityAlerts'] });
   res.json({ success: true, data: body });
 }));
 

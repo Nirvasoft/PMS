@@ -366,7 +366,6 @@ export const NAV_GROUPS: NavTopGroup[] = [
         items: [
           { to: '/tasks', label: 'My Tasks', description: 'Assigned approvals and workflow tasks', icon: Inbox, permission: 'workflows-tasks.read', flag: 'workflowEnabled' },
           { to: '/admin/workflows', label: 'Workflow Engine', description: 'Approval workflows', icon: Workflow, permission: 'workflows-engine.read', flag: 'workflowEnabled' },
-          { to: '/admin/notifications', label: 'Notification Templates', description: 'Notification logs and templates', icon: FileText, permission: 'notifications.logs', flag: 'notificationsAdminEnabled' },
           { to: '/admin/developer/integrations', label: 'Integrations', description: 'Connected systems such as V6 ERP', icon: Plug, permission: 'developer-integrations.read' },
           { to: '/admin/developer/webhooks', label: 'Webhooks', description: 'Event callbacks to other systems', icon: Webhook, permission: 'developer-webhooks.read' },
           { to: '/admin/developer/api-keys', label: 'API Keys', description: 'Keys for external access', icon: Key, permission: 'developer-api-keys.read' },

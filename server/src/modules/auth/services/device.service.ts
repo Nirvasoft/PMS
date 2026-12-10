@@ -93,27 +93,39 @@ export class DeviceService {
   }
 
   async revokeDevice(deviceId: string, userId: string) {
+    const device = await prisma.userDevice.findFirst({
+      where: { id: deviceId, userId },
+      select: { fingerprint: true },
+    });
     const result = await prisma.userDevice.updateMany({
       where: { id: deviceId, userId },
       data: { revokedAt: new Date() },
     });
-    await tokenService.revokeDeviceTokens(userId, deviceId);
-    return result;
+    const revokedSessionIds = await tokenService.revokeDeviceTokens(userId, deviceId);
+    return {
+      count: result.count,
+      revokedFingerprints: device?.fingerprint ? [device.fingerprint] : [],
+      revokedSessionIds,
+    };
   }
 
   async revokeOtherDevices(userId: string, currentSessionId?: string, currentFingerprint?: string) {
     const devices = await this.getUserDevices(userId, currentSessionId, currentFingerprint);
     const others = devices.filter((d) => !d.isCurrent);
-    if (others.length === 0) return { revokedCount: 0 };
+    if (others.length === 0) {
+      return { revokedCount: 0, revokedFingerprints: [] as string[], revokedSessionIds: [] as string[] };
+    }
 
     const otherIds = others.map((d) => d.id);
+    const revokedFingerprints = others.map((d) => d.fingerprint).filter(Boolean);
     await prisma.userDevice.updateMany({
       where: { id: { in: otherIds }, userId },
       data: { revokedAt: new Date() },
     });
 
-    await Promise.all(otherIds.map((id) => tokenService.revokeDeviceTokens(userId, id)));
-    return { revokedCount: otherIds.length };
+    const sessionLists = await Promise.all(otherIds.map((id) => tokenService.revokeDeviceTokens(userId, id)));
+    const revokedSessionIds = Array.from(new Set(sessionLists.flat()));
+    return { revokedCount: otherIds.length, revokedFingerprints, revokedSessionIds };
   }
 
   async hasExistingDevice(userId: string, fingerprint?: string, userAgent?: string): Promise<boolean> {

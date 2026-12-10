@@ -163,6 +163,7 @@ export const updateSecurityAlertsSchema = z.object({
     newDeviceLogin: z.object({ inApp: z.boolean(), email: z.boolean() }).optional(),
     accountLockout: z.object({ inApp: z.boolean(), email: z.boolean() }).optional(),
     passwordChanged: z.object({ inApp: z.boolean(), email: z.boolean() }).optional(),
+    ipBlocked: z.object({ inApp: z.boolean(), email: z.boolean() }).optional(),
   }),
 });
 

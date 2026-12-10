@@ -932,14 +932,6 @@ export default function DashboardLayout() {
                 <Bell size={18} />
                 <span>All Notifications</span>
               </NavLink>
-              <FeatureGate flag="notificationsAdminEnabled">
-                <PermissionGuard hideWhenDenied permission="notifications.logs">
-                  <NavLink to="/admin/notifications" className="nav-item" title="Logs & Templates">
-                    <FileText size={18} />
-                    <span>Logs & Templates</span>
-                  </NavLink>
-                </PermissionGuard>
-              </FeatureGate>
             </NavSection>
           </PermissionGuard>
 

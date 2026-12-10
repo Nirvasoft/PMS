@@ -4,74 +4,164 @@ import { useAppSelector, useAppDispatch } from '../store';
 import { clearAuth } from '../store/slices/authSlice';
 import { notificationsApi } from '../store/api/notificationsApi';
 import { authApi } from '../store/api/authApi';
+import { getDeviceFingerprint } from '../utils/deviceFingerprint';
 import toast from 'react-hot-toast';
+
+type AuthTag =
+  | 'Devices'
+  | 'AuditLogs'
+  | 'IpPolicies'
+  | 'PasswordPolicy'
+  | 'Me'
+  | 'SsoConfigs'
+  | 'SecurityAlerts'
+  | 'LockedAccounts';
+
+const VALID_AUTH_TAGS = new Set<AuthTag>([
+  'Devices',
+  'AuditLogs',
+  'IpPolicies',
+  'PasswordPolicy',
+  'Me',
+  'SsoConfigs',
+  'SecurityAlerts',
+  'LockedAccounts',
+]);
 
 let socketInstance: Socket | null = null;
 
 export function useRealtimeNotifications() {
   const { accessToken } = useAppSelector((s) => s.auth);
   const dispatch = useAppDispatch();
-  const connectedRef = useRef(false);
+  const tokenRef = useRef<string | null>(accessToken);
+  tokenRef.current = accessToken;
 
   useEffect(() => {
-    if (!accessToken || connectedRef.current) return;
+    if (!accessToken) {
+      if (socketInstance) {
+        socketInstance.disconnect();
+        socketInstance = null;
+      }
+      return;
+    }
+
+    // Reuse existing live socket when accessToken rotates (refresh) — just update auth payload
+    if (socketInstance) {
+      socketInstance.auth = {
+        token: accessToken,
+        deviceFingerprint: getDeviceFingerprint(),
+      };
+      if (!socketInstance.connected) {
+        socketInstance.connect();
+      }
+      return;
+    }
 
     // Connect to same-origin root namespace so Vite dev proxy and production /socket.io route both work seamlessly
-    socketInstance = io({
-      auth: { token: accessToken },
+    const sock = io({
+      auth: {
+        token: accessToken,
+        deviceFingerprint: getDeviceFingerprint(),
+      },
       path: '/socket.io',
       transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
     });
+    socketInstance = sock;
 
-    socketInstance.on('connect', () => {
+    sock.on('connect', () => {
       console.info('[WS] Connected');
-      connectedRef.current = true;
     });
 
-    socketInstance.on('notification', (payload: { id: string; title: string; body: string; icon?: string }) => {
-      // Invalidate in-app notifications cache to trigger refetch
+    sock.on('notification', (payload: { id: string; title: string; body: string; icon?: string }) => {
       dispatch(notificationsApi.util.invalidateTags(['InAppNotifications']));
-      // Show toast
       toast(payload.title, { icon: payload.icon === 'warning' ? '⚠️' : '🔔', duration: 5000 });
     });
 
-    socketInstance.on('devices:updated', () => {
+    sock.on('devices:updated', () => {
       dispatch(authApi.util.invalidateTags(['Devices', 'AuditLogs']));
     });
 
-    socketInstance.on('auth:force-logout', (payload?: { code?: string; message?: string }) => {
-      const msg = payload?.message || 'Access from your IP address has been blocked.';
-      toast.error(msg, { id: 'ip-blocked-logout', duration: 6000 });
-      // Best-effort clear of httpOnly refresh cookie before clearing local auth state
+    sock.on('security:updated', (payload?: { tags?: string[] }) => {
+      const validTags = (payload?.tags || []).filter((t): t is AuthTag =>
+        VALID_AUTH_TAGS.has(t as AuthTag),
+      );
+      if (validTags.length > 0) {
+        dispatch(authApi.util.invalidateTags(validTags));
+      } else {
+        dispatch(
+          authApi.util.invalidateTags([
+            'Devices',
+            'AuditLogs',
+            'IpPolicies',
+            'PasswordPolicy',
+            'LockedAccounts',
+            'SecurityAlerts',
+            'Me',
+          ]),
+        );
+      }
+    });
+
+    sock.on('auth:force-logout', (payload?: { code?: string; message?: string }) => {
+      const msg = payload?.message || 'Your session has been terminated.';
+      toast.error(msg, { id: 'security-force-logout', duration: 6000 });
       void fetch('/api/v1/auth/logout', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: '{}',
       }).catch(() => {});
+      sock.disconnect();
+      socketInstance = null;
       dispatch(clearAuth());
       dispatch(authApi.util.resetApiState());
     });
 
-    socketInstance.on('disconnect', () => {
+    sock.on('disconnect', () => {
       console.info('[WS] Disconnected');
-      connectedRef.current = false;
     });
 
-    socketInstance.on('connect_error', (err) => {
+    sock.on('connect_error', (err) => {
       if (err.message === 'IP_BLOCKED') {
-        toast.error('Access from your IP address is not allowed', { id: 'ip-blocked-logout', duration: 6000 });
+        toast.error('Access from your IP address is not allowed', {
+          id: 'security-force-logout',
+          duration: 6000,
+        });
+        sock.disconnect();
+        socketInstance = null;
         dispatch(clearAuth());
         dispatch(authApi.util.resetApiState());
         return;
+      }
+      // If token expired while reconnecting, keep latest token ready
+      if (tokenRef.current) {
+        sock.auth = {
+          token: tokenRef.current,
+          deviceFingerprint: getDeviceFingerprint(),
+        };
       }
       console.warn('[WS] Connection error:', err.message);
     });
 
     return () => {
-      socketInstance?.disconnect();
-      socketInstance = null;
-      connectedRef.current = false;
+      // Only disconnect on unmount if token was cleared; avoid churn across token refresh renders
+      if (!tokenRef.current && socketInstance === sock) {
+        sock.disconnect();
+        socketInstance = null;
+      }
     };
   }, [accessToken, dispatch]);
+
+  // Clean disconnect on full DashboardLayout unmount
+  useEffect(() => {
+    return () => {
+      if (socketInstance) {
+        socketInstance.disconnect();
+        socketInstance = null;
+      }
+    };
+  }, []);
 }

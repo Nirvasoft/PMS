@@ -2,7 +2,7 @@ import { prisma } from '../../../common/database';
 import { setTenantContext } from '../../../common/database';
 import { AppError } from '../../../common/errors';
 import { logger } from '../../../common/logger';
-import { emitNotification, emitToUser } from '../../../common/socket';
+import { emitNotification, emitToCompany, emitToUser, forceLogoutUserSockets } from '../../../common/socket';
 import { passwordService } from './password.service';
 import { tokenService } from './token.service';
 import { mfaService } from './mfa.service';
@@ -85,6 +85,12 @@ export class AuthService {
         status: 'failure',
         context,
       });
+      await this.notifySuperAdminsSecurityAlert(
+        user.companyId,
+        'security_ip_blocked',
+        'Blocked IP Access Attempt',
+        `Blocked login attempt for ${user.email} from IP ${context.ipAddress}.`,
+      );
       throw AppError.ipBlocked();
     }
 
@@ -163,12 +169,22 @@ export class AuthService {
           context,
         });
         const lockoutMins = policy?.lockoutDurationMins ?? 30;
-        await this.sendSecurityAlert(
+        // Immediately terminate any already-signed-in sessions of this locked account
+        await tokenService.revokeAllUserTokens(user.id);
+        await forceLogoutUserSockets(
           user.id,
+          'ACCOUNT_LOCKED',
+          `Your account has been temporarily locked for ${lockoutMins} minutes due to too many failed login attempts.`,
+        );
+        emitToCompany(user.companyId, 'security:updated', {
+          tags: ['LockedAccounts', 'AuditLogs'],
+        });
+        const actorLabel = await this.formatUserLabel(user.id, user.email);
+        await this.notifySuperAdminsSecurityAlert(
           user.companyId,
           'security_account_locked',
           'Account Temporarily Locked',
-          `Your account was locked for ${lockoutMins} minutes after ${newAttempts} failed login attempts from IP ${context.ipAddress}.`,
+          `${actorLabel} was locked for ${lockoutMins} minutes after ${newAttempts} failed login attempts from IP ${context.ipAddress}.`,
         );
         throw AppError.accountLocked(new Date(Date.now() + lockoutMins * 60 * 1000));
       } else {
@@ -221,12 +237,12 @@ export class AuthService {
     const deviceId = device.id;
 
     if (!isKnownDevice) {
-      await this.sendSecurityAlert(
-        user.id,
+      const actorLabel = await this.formatUserLabel(user.id, user.email);
+      await this.notifySuperAdminsSecurityAlert(
         user.companyId,
         'security_new_device_login',
         'New Device Sign-In Detected',
-        `A new sign-in occurred from ${device.deviceName || 'an unrecognized device'} (IP ${context.ipAddress}). If this wasn't you, revoke the device and change your password.`,
+        `${actorLabel} signed in from a new device (${device.deviceName || 'Unrecognized device'}, IP ${context.ipAddress}).`,
       );
     }
 
@@ -318,6 +334,13 @@ export class AuthService {
       throw AppError.invalidMfaCode();
     }
 
+    // Detect whether this is a newly seen device before upserting
+    const isKnownMfaDevice = await deviceService.hasExistingDevice(
+      user.id,
+      deviceInfo?.deviceFingerprint,
+      context.userAgent,
+    );
+
     // Register/update device on MFA completion
     const mfaDevice = await deviceService.upsertDevice(user.id, {
       fingerprint: deviceInfo?.deviceFingerprint,
@@ -326,6 +349,16 @@ export class AuthService {
       ipAddress: context.ipAddress,
     });
     const mfaDeviceId = mfaDevice.id;
+
+    if (!isKnownMfaDevice) {
+      const actorLabel = await this.formatUserLabel(user.id, user.email);
+      await this.notifySuperAdminsSecurityAlert(
+        user.companyId,
+        'security_new_device_login',
+        'New Device Sign-In Detected',
+        `${actorLabel} signed in via MFA from a new device (${mfaDevice.deviceName || 'Unrecognized device'}, IP ${context.ipAddress}).`,
+      );
+    }
 
     await auditService.log({
       userId: user.id,
@@ -416,6 +449,13 @@ export class AuthService {
           context,
           metadata: { action: 'refresh_blocked' },
         });
+        const actorLabel = await this.formatUserLabel(userId);
+        await this.notifySuperAdminsSecurityAlert(
+          companyId,
+          'security_ip_blocked',
+          'Blocked IP Session Terminated',
+          `${actorLabel} was signed out due to a blocked IP address (${context.ipAddress}).`,
+        );
         throw AppError.ipBlocked();
       }
 
@@ -543,8 +583,13 @@ export class AuthService {
       },
     });
 
-    // Revoke all sessions except current
+    // Revoke all sessions and kick all active devices
     await tokenService.revokeAllUserTokens(userId);
+    await forceLogoutUserSockets(
+      userId,
+      'PASSWORD_CHANGED',
+      'Your password was changed. Please sign in again.',
+    );
 
     await auditService.log({
       userId,
@@ -554,50 +599,97 @@ export class AuthService {
       context,
     });
 
-    await this.sendSecurityAlert(
-      userId,
+    const actorLabel = await this.formatUserLabel(userId, user.email);
+    await this.notifySuperAdminsSecurityAlert(
       user.companyId,
       'security_password_changed',
       'Password Changed',
-      `Your account password was changed from IP ${context.ipAddress}. All other active sessions have been signed out.`,
+      `${actorLabel} changed their password from IP ${context.ipAddress}.`,
     );
   }
 
-  /** Emit an in-app security notification when the user's alert preference is enabled */
-  private async sendSecurityAlert(
-    userId: string,
+  private async formatUserLabel(userId: string, fallbackEmail?: string): Promise<string> {
+    try {
+      const u = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          email: true,
+          profile: { select: { firstName: true, lastName: true } },
+        },
+      });
+      const email = u?.email || fallbackEmail || 'Unknown user';
+      const fullName = u?.profile ? `${u.profile.firstName} ${u.profile.lastName}`.trim() : '';
+      return fullName ? `${fullName} (${email})` : email;
+    } catch {
+      return fallbackEmail || 'Unknown user';
+    }
+  }
+
+  /**
+   * Deliver security notifications ONLY to active Super Admins in the company
+   * (including across all devices of a Super Admin, while never exposing security alerts to regular users).
+   */
+  private async notifySuperAdminsSecurityAlert(
     companyId: string,
-    templateCode: 'security_new_device_login' | 'security_account_locked' | 'security_password_changed',
+    templateCode:
+      | 'security_new_device_login'
+      | 'security_account_locked'
+      | 'security_password_changed'
+      | 'security_ip_blocked',
     title: string,
     body: string,
   ): Promise<void> {
     try {
-      const pref = await prisma.notificationPreference.findUnique({
-        where: { userId_templateCode: { userId, templateCode } },
-        select: { inAppEnabled: true },
-      });
-      // Default to enabled when user hasn't explicitly disabled it
-      if (pref && !pref.inAppEnabled) return;
-
-      const notif = await prisma.inAppNotification.create({
-        data: {
+      const superAdmins = await prisma.user.findMany({
+        where: {
           companyId,
-          userId,
-          title,
-          body,
-          icon: 'shield',
-          actionType: 'navigate',
-          actionUrl: '/settings/security',
-          entityType: 'security_alert',
+          isActive: true,
+          deletedAt: null,
+          userRoles: {
+            some: {
+              role: { name: 'Super Admin', isActive: true },
+            },
+          },
         },
+        select: { id: true },
       });
-      emitNotification(userId, {
-        id: notif.id,
-        title: notif.title,
-        body: notif.body,
-        icon: notif.icon ?? 'shield',
-        actionUrl: notif.actionUrl,
+      if (superAdmins.length === 0) return;
+
+      const superAdminIds = superAdmins.map((sa) => sa.id);
+      const prefs = await prisma.notificationPreference.findMany({
+        where: {
+          userId: { in: superAdminIds },
+          templateCode,
+        },
+        select: { userId: true, inAppEnabled: true },
       });
+      const prefByUser = new Map(prefs.map((p) => [p.userId, p.inAppEnabled]));
+
+      await Promise.all(
+        superAdmins.map(async (sa) => {
+          // Default to enabled when the Super Admin hasn't explicitly turned this alert off
+          if (prefByUser.get(sa.id) === false) return;
+          const notif = await prisma.inAppNotification.create({
+            data: {
+              companyId,
+              userId: sa.id,
+              title,
+              body,
+              icon: 'shield',
+              actionType: 'navigate',
+              actionUrl: '/settings/security',
+              entityType: 'security_alert',
+            },
+          });
+          emitNotification(sa.id, {
+            id: notif.id,
+            title: notif.title,
+            body: notif.body,
+            icon: notif.icon ?? 'shield',
+            actionUrl: notif.actionUrl,
+          });
+        }),
+      );
     } catch {
       // Never block authentication flows if notification persistence fails
     }

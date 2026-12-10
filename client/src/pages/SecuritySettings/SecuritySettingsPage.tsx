@@ -130,32 +130,33 @@ export default function SecuritySettingsPage() {
     return meRoles.length > 0 ? meRoles : (authUser?.roles ?? []);
   }, [meData?.data?.roles, authUser?.roles]);
 
-  const isAdmin = roles.includes('Super Admin') || roles.includes('Admin');
+  const isSuperAdmin = roles.includes('Super Admin');
   const mfaEnabled = Boolean(meData?.data?.mfaEnabled);
   const mfaRequired = Boolean(meData?.data?.mfaRequired);
 
   const [activeTab, setActiveTab] = useState<TabId>('password');
   const [showAddIpModal, setShowAddIpModal] = useState(false);
 
-  // Guard admin-only tabs if user lacks admin role
+  // Non-Super Admin users only see Password, MFA, and Password Policy (read-only)
+  const allowedForNonSuperAdmin: TabId[] = ['password', 'mfa', 'pw-policy'];
   const normalizedTab: TabId =
-    !isAdmin && (activeTab === 'ip-policy' || activeTab === 'pw-policy' || activeTab === 'locked-accounts')
+    !isSuperAdmin && !allowedForNonSuperAdmin.includes(activeTab)
       ? 'password'
       : activeTab;
   const effectiveTab: TabId = mustChangePassword ? 'password' : normalizedTab;
 
-  // Lightweight counts for the standard page header on list tabs
+  // Lightweight counts for the standard page header on list tabs (Super Admin only)
   const { data: devicesHeaderData, isLoading: devicesHeaderLoading } = useGetDevicesQuery(undefined, {
-    skip: effectiveTab !== 'devices',
+    skip: !isSuperAdmin || effectiveTab !== 'devices',
     refetchOnFocus: true,
     refetchOnReconnect: true,
     refetchOnMountOrArgChange: true,
   });
   const { data: ipPoliciesHeaderData, isLoading: ipHeaderLoading } = useGetIpPoliciesQuery(undefined, {
-    skip: !isAdmin || effectiveTab !== 'ip-policy',
+    skip: !isSuperAdmin || effectiveTab !== 'ip-policy',
   });
   const { data: lockedHeaderData, isLoading: lockedHeaderLoading } = useGetLockedAccountsQuery(undefined, {
-    skip: !isAdmin,
+    skip: !isSuperAdmin,
   });
   const lockedAccountsCount = lockedHeaderData?.data?.length ?? 0;
   const [auditHeaderTotal, setAuditHeaderTotal] = useState<number | null>(null);
@@ -240,14 +241,14 @@ export default function SecuritySettingsPage() {
             className="btn btn-primary"
             id="add-ip-policy-btn"
             onClick={() => setShowAddIpModal(true)}
-            tabIndex={effectiveTab === 'ip-policy' && isAdmin ? undefined : -1}
-            aria-hidden={!(effectiveTab === 'ip-policy' && isAdmin) || undefined}
+            tabIndex={effectiveTab === 'ip-policy' && isSuperAdmin ? undefined : -1}
+            aria-hidden={!(effectiveTab === 'ip-policy' && isSuperAdmin) || undefined}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
-              visibility: effectiveTab === 'ip-policy' && isAdmin ? 'visible' : 'hidden',
-              pointerEvents: effectiveTab === 'ip-policy' && isAdmin ? undefined : 'none',
+              visibility: effectiveTab === 'ip-policy' && isSuperAdmin ? 'visible' : 'hidden',
+              pointerEvents: effectiveTab === 'ip-policy' && isSuperAdmin ? undefined : 'none',
             }}
           >
             <Plus size={14} /> New
@@ -296,33 +297,43 @@ export default function SecuritySettingsPage() {
         >
           MFA
         </button>
-        <button
-          type="button"
-          className={`tab ${effectiveTab === 'devices' ? 'active' : ''}`}
-          onClick={() => !mustChangePassword && setActiveTab('devices')}
-          disabled={mustChangePassword}
-        >
-          Devices
-        </button>
-        <button
-          type="button"
-          className={`tab ${effectiveTab === 'audit' ? 'active' : ''}`}
-          onClick={() => !mustChangePassword && setActiveTab('audit')}
-          disabled={mustChangePassword}
-        >
-          Audit Log
-        </button>
-        <button
-          type="button"
-          className={`tab ${effectiveTab === 'alerts' ? 'active' : ''}`}
-          onClick={() => !mustChangePassword && setActiveTab('alerts')}
-          disabled={mustChangePassword}
-        >
-          Alerts
-        </button>
+        {!isSuperAdmin && (
+          <button
+            type="button"
+            className={`tab ${effectiveTab === 'pw-policy' ? 'active' : ''}`}
+            onClick={() => !mustChangePassword && setActiveTab('pw-policy')}
+            disabled={mustChangePassword}
+          >
+            Password Policy
+          </button>
+        )}
 
-        {isAdmin && (
+        {isSuperAdmin && (
           <>
+            <button
+              type="button"
+              className={`tab ${effectiveTab === 'devices' ? 'active' : ''}`}
+              onClick={() => !mustChangePassword && setActiveTab('devices')}
+              disabled={mustChangePassword}
+            >
+              Devices
+            </button>
+            <button
+              type="button"
+              className={`tab ${effectiveTab === 'audit' ? 'active' : ''}`}
+              onClick={() => !mustChangePassword && setActiveTab('audit')}
+              disabled={mustChangePassword}
+            >
+              Audit Log
+            </button>
+            <button
+              type="button"
+              className={`tab ${effectiveTab === 'alerts' ? 'active' : ''}`}
+              onClick={() => !mustChangePassword && setActiveTab('alerts')}
+              disabled={mustChangePassword}
+            >
+              Alerts
+            </button>
             <span className="sec-tabs-divider" aria-hidden="true" />
             <button
               type="button"
@@ -356,17 +367,17 @@ export default function SecuritySettingsPage() {
       <div className="tab-content">
         {effectiveTab === 'password' && <ChangePasswordSection />}
         {effectiveTab === 'mfa' && <MfaSetupSection />}
-        {effectiveTab === 'devices' && <DevicesSection />}
-        {effectiveTab === 'audit' && <AuditLogSection onTotalChange={setAuditHeaderTotal} />}
-        {effectiveTab === 'alerts' && <SecurityAlertsSection />}
-        {effectiveTab === 'ip-policy' && isAdmin && (
+        {effectiveTab === 'devices' && isSuperAdmin && <DevicesSection />}
+        {effectiveTab === 'audit' && isSuperAdmin && <AuditLogSection onTotalChange={setAuditHeaderTotal} />}
+        {effectiveTab === 'alerts' && isSuperAdmin && <SecurityAlertsSection />}
+        {effectiveTab === 'ip-policy' && isSuperAdmin && (
           <IpPolicySection
             showAddModal={showAddIpModal}
             onCloseAddModal={() => setShowAddIpModal(false)}
           />
         )}
-        {effectiveTab === 'pw-policy' && isAdmin && <PasswordPolicySection />}
-        {effectiveTab === 'locked-accounts' && isAdmin && <LockedAccountsSection />}
+        {effectiveTab === 'pw-policy' && <PasswordPolicySection readOnly={!isSuperAdmin} />}
+        {effectiveTab === 'locked-accounts' && isSuperAdmin && <LockedAccountsSection />}
       </div>
     </div>
   );
@@ -1781,23 +1792,29 @@ const DEFAULT_ALERTS: SecurityAlertPrefs = {
   newDeviceLogin: { inApp: true, email: true },
   accountLockout: { inApp: true, email: true },
   passwordChanged: { inApp: true, email: true },
+  ipBlocked: { inApp: true, email: true },
 };
 
 const ALERT_ROWS: { key: keyof SecurityAlertPrefs; title: string; description: string }[] = [
   {
     key: 'newDeviceLogin',
     title: 'New Device Sign-In',
-    description: 'Notify when your account signs in from an unrecognized device or browser.',
+    description: 'Notify Super Admins when any user or a Super Admin signs in from an unrecognized device.',
   },
   {
     key: 'accountLockout',
     title: 'Account Lockout',
-    description: 'Notify when repeated failed login attempts temporarily lock your account.',
+    description: 'Notify Super Admins when repeated failed login attempts temporarily lock any user account.',
   },
   {
     key: 'passwordChanged',
     title: 'Password Changed',
-    description: 'Notify whenever your account password is updated.',
+    description: 'Notify Super Admins whenever any user updates their account password.',
+  },
+  {
+    key: 'ipBlocked',
+    title: 'Blocked IP Access Attempt',
+    description: 'Notify Super Admins when a login or session is blocked by an active IP policy rule.',
   },
 ];
 
@@ -1839,9 +1856,9 @@ function SecurityAlertsSection() {
     <div className="sec-panel">
       <div className="sec-panel-header">
         <div>
-          <h2 className="sec-panel-title">Security Alerts</h2>
+          <h2 className="sec-panel-title">Security Alerts (Super Admin)</h2>
           <p className="sec-panel-subtitle">
-            Choose how you want to be notified about suspicious or critical account events.
+            Only Super Admins receive organization-wide security alerts across all users and Super Admin devices.
           </p>
         </div>
         <div className="sec-panel-actions">
@@ -2405,21 +2422,31 @@ function mapPolicyToForm(policy: Record<string, unknown>): PasswordPolicyFormSta
   };
 }
 
-function PasswordPolicySection() {
-  const { data, isLoading } = useGetPasswordPolicyQuery();
+function PasswordPolicySection({ readOnly = false }: { readOnly?: boolean }) {
+  const { data: adminPolicyData, isLoading: adminLoading } = useGetPasswordPolicyQuery(undefined, {
+    skip: readOnly,
+  });
+  const { data: reqPolicyData, isLoading: reqLoading } = useGetPasswordRequirementsQuery(undefined, {
+    skip: !readOnly,
+  });
+  const isLoading = readOnly ? reqLoading : adminLoading;
+  const rawPolicy = readOnly
+    ? (reqPolicyData?.data as unknown as Record<string, unknown> | undefined)
+    : (adminPolicyData?.data ?? undefined);
+
   const [updatePolicy, { isLoading: saving }] = useUpdatePasswordPolicyMutation();
   const [form, setForm] = useState<PasswordPolicyFormState>(STANDARD_POLICY_PRESET);
   const [savedSnapshot, setSavedSnapshot] = useState<PasswordPolicyFormState>(STANDARD_POLICY_PRESET);
 
   useEffect(() => {
-    if (data?.data) {
-      const mapped = mapPolicyToForm(data.data);
+    if (rawPolicy) {
+      const mapped = mapPolicyToForm(rawPolicy);
       setForm(mapped);
       setSavedSnapshot(mapped);
     }
-  }, [data?.data]);
+  }, [rawPolicy]);
 
-  const isDirty = !policiesEqual(form, savedSnapshot);
+  const isDirty = !readOnly && !policiesEqual(form, savedSnapshot);
   const activePreset: 'standard' | 'strict' | 'custom' = policiesEqual(form, STANDARD_POLICY_PRESET)
     ? 'standard'
     : policiesEqual(form, STRICT_POLICY_PRESET)
@@ -2430,6 +2457,7 @@ function PasswordPolicySection() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnly) return;
     try {
       await updatePolicy(form as unknown as Record<string, unknown>).unwrap();
       setSavedSnapshot(form);
@@ -2443,41 +2471,43 @@ function PasswordPolicySection() {
 
   return (
     <form onSubmit={handleSave}>
-      <div className="sec-policy-topbar">
-        <div className="sec-policy-presets">
-          <span className="sec-policy-presets-label">Preset:</span>
-          <button
-            type="button"
-            className={`sec-preset-pill${activePreset === 'standard' ? ' is-active' : ''}`}
-            onClick={() => setForm(STANDARD_POLICY_PRESET)}
-          >
-            Standard
-          </button>
-          <button
-            type="button"
-            className={`sec-preset-pill${activePreset === 'strict' ? ' is-active' : ''}`}
-            onClick={() => setForm(STRICT_POLICY_PRESET)}
-          >
-            Strict
-          </button>
-          {activePreset === 'custom' && (
-            <span className="sec-preset-pill is-active" style={{ cursor: 'default' }}>
-              Custom
-            </span>
-          )}
-        </div>
-
-        <div className="sec-panel-actions">
-          {isDirty && (
-            <button type="button" className="btn" onClick={() => setForm(savedSnapshot)} disabled={saving}>
-              Reset
+      {!readOnly && (
+        <div className="sec-policy-topbar">
+          <div className="sec-policy-presets">
+            <span className="sec-policy-presets-label">Preset:</span>
+            <button
+              type="button"
+              className={`sec-preset-pill${activePreset === 'standard' ? ' is-active' : ''}`}
+              onClick={() => setForm(STANDARD_POLICY_PRESET)}
+            >
+              Standard
             </button>
-          )}
-          <button type="submit" className="btn btn-primary" disabled={saving || !isDirty}>
-            {saving ? 'Saving...' : 'Save Policy'}
-          </button>
+            <button
+              type="button"
+              className={`sec-preset-pill${activePreset === 'strict' ? ' is-active' : ''}`}
+              onClick={() => setForm(STRICT_POLICY_PRESET)}
+            >
+              Strict
+            </button>
+            {activePreset === 'custom' && (
+              <span className="sec-preset-pill is-active" style={{ cursor: 'default' }}>
+                Custom
+              </span>
+            )}
+          </div>
+
+          <div className="sec-panel-actions">
+            {isDirty && (
+              <button type="button" className="btn" onClick={() => setForm(savedSnapshot)} disabled={saving}>
+                Reset
+              </button>
+            )}
+            <button type="submit" className="btn btn-primary" disabled={saving || !isDirty}>
+              {saving ? 'Saving...' : 'Save Policy'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="sec-policy-grid">
         {/* Card 1: Password Strength & Expiry */}
@@ -2494,6 +2524,7 @@ function PasswordPolicySection() {
                   className="input-full"
                   min={6}
                   max={128}
+                  disabled={readOnly}
                   value={form.minLength}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -2514,6 +2545,7 @@ function PasswordPolicySection() {
                   className="input-full"
                   min={0}
                   max={365}
+                  disabled={readOnly}
                   value={form.maxAgeDays}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -2534,6 +2566,7 @@ function PasswordPolicySection() {
                   className="input-full"
                   min={0}
                   max={24}
+                  disabled={readOnly}
                   value={form.historyCount}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -2570,6 +2603,7 @@ function PasswordPolicySection() {
                 <span className="sec-switch-row-label">{label}</span>
                 <ToggleSwitch
                   checked={form[key]}
+                  disabled={readOnly}
                   onChange={(next) => setForm((prev) => ({ ...prev, [key]: next }))}
                   ariaLabel={`Require ${label}`}
                 />
@@ -2592,6 +2626,7 @@ function PasswordPolicySection() {
                   className="input-full"
                   min={1}
                   max={20}
+                  disabled={readOnly}
                   value={form.maxFailedAttempts}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -2612,6 +2647,7 @@ function PasswordPolicySection() {
                   className="input-full"
                   min={1}
                   max={1440}
+                  disabled={readOnly}
                   value={form.lockoutDurationMins}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -2641,6 +2677,7 @@ function PasswordPolicySection() {
             <select
               className="input-full"
               aria-label="Idle session timeout"
+              disabled={readOnly}
               value={form.sessionTimeoutMins}
               onChange={(e) => setForm((prev) => ({ ...prev, sessionTimeoutMins: Number(e.target.value) }))}
             >
@@ -2668,6 +2705,7 @@ function PasswordPolicySection() {
             </div>
             <ToggleSwitch
               checked={form.mfaRequired}
+              disabled={readOnly}
               onChange={(next) => setForm((prev) => ({ ...prev, mfaRequired: next }))}
               ariaLabel="Enforce two-factor authentication"
             />

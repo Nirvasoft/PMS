@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.2 - 2026-12-10
+- Added Notifications,security: Redesign notification prefs and live device logout
+
 ## v2.17.1 - 2026-12-10
 - Added Security: Enforce live ip policy and refine realtime alerts
 

@@ -184,7 +184,6 @@ const NotificationsPage = lazy(() => import('./pages/NotificationsPage/Notificat
 const NotificationPreferencesPage = lazy(() => import('./pages/NotificationsPage/NotificationPreferencesPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage/ProfilePage'));
 const PositionsPage = lazy(() => import('./pages/admin/PositionsPage/PositionsPage'));
-const NotificationAdminPage = lazy(() => import('./pages/admin/NotificationAdminPage/NotificationAdminPage'));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage/VerifyEmailPage'));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage/DocumentsPage'));
 const SharedDocumentPage = lazy(() => import('./pages/SharedDocumentPage/SharedDocumentPage'));
@@ -499,7 +498,6 @@ function AppRoutes() {
           <Route path="/admin/visitors" element={<Navigate to="/admin/security/dashboard" replace />} />
           <Route path="/admin/workflows" element={<WorkflowsPage />} />
           <Route path="/admin/workflows/instances/:id" element={<WorkflowInstancePage />} />
-          <Route path="/admin/notifications" element={<NotificationAdminPage />} />
           <Route path="/tasks" element={<MyTasksPage />} />
           <Route path="/settings/security" element={<SecuritySettingsPage />} />
           <Route path="/settings/notifications" element={<NotificationPreferencesPage />} />

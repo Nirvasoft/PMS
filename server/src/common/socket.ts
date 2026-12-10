@@ -42,6 +42,10 @@ export function initSocketIO(httpServer: HttpServer, frontendUrl: string): Socke
       socket.data.companyId = payload.companyId;
       socket.data.sessionId = payload.sessionId;
       socket.data.ipAddress = ipAddress;
+      socket.data.deviceFingerprint =
+        typeof socket.handshake.auth?.deviceFingerprint === 'string'
+          ? socket.handshake.auth.deviceFingerprint.trim()
+          : '';
       socket.data.userAgent =
         (typeof socket.handshake.headers['user-agent'] === 'string' && socket.handshake.headers['user-agent']) ||
         'unknown';
@@ -139,6 +143,66 @@ export async function enforceCompanyIpPolicyOnSockets(companyId: string): Promis
     }
   } catch (err) {
     logger.warn('Failed to enforce IP policy on active sockets', { error: (err as Error).message });
+  }
+  return kicked;
+}
+
+/**
+ * Immediately force-logout and disconnect sockets belonging to specific revoked devices/sessions of a user.
+ */
+export async function forceLogoutDeviceSockets(
+  userId: string,
+  options: { fingerprints?: string[]; sessionIds?: string[]; message?: string },
+): Promise<number> {
+  if (!io) return 0;
+  const fpSet = new Set((options.fingerprints || []).filter(Boolean));
+  const sessSet = new Set((options.sessionIds || []).filter(Boolean));
+  if (fpSet.size === 0 && sessSet.size === 0) return 0;
+
+  let kicked = 0;
+  try {
+    const sockets = await io.in(`user:${userId}`).fetchSockets();
+    for (const sock of sockets) {
+      const sockFp = (sock.data.deviceFingerprint as string) || '';
+      const sockSess = (sock.data.sessionId as string) || '';
+      if ((sockFp && fpSet.has(sockFp)) || (sockSess && sessSet.has(sockSess))) {
+        kicked++;
+        sock.emit('auth:force-logout', {
+          code: 'DEVICE_REVOKED',
+          message: options.message || 'This device has been signed out from another session.',
+        });
+        setTimeout(() => {
+          sock.disconnect(true);
+        }, 150);
+      }
+    }
+  } catch (err) {
+    logger.warn('Failed to force-logout revoked device sockets', { error: (err as Error).message });
+  }
+  return kicked;
+}
+
+/**
+ * Immediately force-logout and disconnect ALL active sockets of a specific user (e.g., on account lockout).
+ */
+export async function forceLogoutUserSockets(
+  userId: string,
+  code: string,
+  message: string,
+): Promise<number> {
+  if (!io) return 0;
+  let kicked = 0;
+  try {
+    const sockets = await io.in(`user:${userId}`).fetchSockets();
+    for (const sock of sockets) {
+      kicked++;
+      sock.emit('auth:force-logout', { code, message });
+      setTimeout(() => {
+        sock.disconnect(true);
+      }, 150);
+    }
+  } catch (err) {
+    logger.warn('Failed to force-logout user sockets', { error: (err as Error).message });
   }
   return kicked;
 }

@@ -20,6 +20,8 @@ export interface InAppNotification {
 export interface NotificationPref {
   templateCode: string;
   name: string;
+  description?: string | null;
+  isCritical?: boolean;
   channels: string[];
   emailEnabled: boolean;
   smsEnabled: boolean;
@@ -106,7 +108,7 @@ export const notificationsApi = createApi({
       providesTags: ['Preferences'],
     }),
 
-    updatePreferences: builder.mutation<void, { preferences: Partial<NotificationPref>[]; quietHoursStart?: string; quietHoursEnd?: string }>({
+    updatePreferences: builder.mutation<void, { preferences: Partial<NotificationPref>[]; quietHoursStart?: string | null; quietHoursEnd?: string | null }>({
       query: (body) => ({ url: '/notifications/preferences', method: 'PUT', body }),
       invalidatesTags: ['Preferences'],
     }),

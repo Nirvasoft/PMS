@@ -991,17 +991,6 @@ const GLOBAL_SEARCH_ITEMS: GlobalSearchItem[] = [
     icon: Bell,
     permission: ['notifications.send', 'notifications.logs', 'notifications.manage'],
   },
-  {
-    id: 'notif-admin',
-    title: 'Logs & Templates',
-    description: 'Notification delivery logs and email templates',
-    module: 'Notifications',
-    moduleCode: 'NOTIF',
-    path: '/admin/notifications',
-    icon: FileText,
-    permission: 'notifications.logs',
-    featureFlag: 'notificationsAdminEnabled',
-  },
 
   // Shopping Mall
   {
