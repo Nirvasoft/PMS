@@ -799,6 +799,33 @@
 [data-theme="light"] .sched-bill-date-inline input[type="date"] {
   color-scheme: light;
 }
+.sched-bill-period-inline {
+  gap: 6px;
+}
+.sched-bill-period-inline.is-error {
+  border-color: var(--error, #ef4444) !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
+}
+.sched-period-sep {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  user-select: none;
+}
+.sched-period-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+}
+.sched-period-current {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent, #10b981);
+}
+.sched-period-prev {
+  font-size: 11px;
+  color: var(--text-muted);
+}
 
 .sched-review-info-wrap {
   position: relative;

@@ -33,21 +33,42 @@ const computeTotals = (rows: BillingScheduleReviewRow[]): Record<string, number>
   return totals;
 };
 
+const fmtPeriod = (start?: string | null, end?: string | null) => {
+  if (!start || !end) return null;
+  const s = new Date(`${start.split('T')[0]}T00:00:00`);
+  const e = new Date(`${end.split('T')[0]}T00:00:00`);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return null;
+  return `${format(s, 'MMM d, yyyy')} – ${format(e, 'MMM d, yyyy')}`;
+};
+
 interface Props {
   propertyId?: string;
   currency?: string;
   floorNumber?: number;
   billDate: string;
-  search: string;
+  billPeriodFrom: string;
+  billPeriodTo: string;
+  onBillPeriodInvalid?: () => void;
   categoryFilter: string;
   categoryLabel?: string;
 }
 
 /**
  * Review & Confirm: due schedules grouped by Charge Category. Staff check Unit, Tenant and
- * Amount, then Confirm — only Confirmed schedules are invoiced by Run Billing.
+ * Amount, choose Billing Period From – To, then Confirm — only Confirmed schedules are
+ * invoiced by Run Billing.
  */
-export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDate, search, categoryFilter, categoryLabel }: Props) {
+export function ScheduleReviewPanel({
+  propertyId,
+  currency,
+  floorNumber,
+  billDate,
+  billPeriodFrom,
+  billPeriodTo,
+  onBillPeriodInvalid,
+  categoryFilter,
+  categoryLabel,
+}: Props) {
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -59,42 +80,51 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
   useEffect(() => {
     setPage(1);
     setSelectedIds(new Set());
-  }, [billDate, categoryFilter, propertyId, currency, floorNumber, search]);
+  }, [billDate, categoryFilter, propertyId, currency, floorNumber]);
 
   const { data, isFetching } = useGetBillingScheduleReviewQuery({ asOfDate: billDate, propertyId, currency, floorNumber });
   const [setConfirmation] = useSetBillingScheduleConfirmationMutation();
   const review = data?.data;
 
-  const categoryScoped = useMemo(() => {
+  const categories = useMemo(() => {
     if (!categoryFilter) return [];
     const key = categoryFilter.trim().toLowerCase();
     return (review?.categories ?? []).filter((c) => c.categoryCode.trim().toLowerCase() === key);
   }, [review, categoryFilter]);
 
-  // Client-side search over tenant / unit / charge so the category totals stay server-accurate.
-  const categories = useMemo(() => {
-    const list = categoryScoped;
-    const q = search.trim().toLowerCase();
-    if (!q) return list;
-    return list
-      .map((c) => ({
-        ...c,
-        schedules: c.schedules.filter((s) =>
-          [tenantName(s.tenant), s.tenant.firstName, s.unit?.unitNumber, s.chargeType.name, s.description]
-            .some((v) => (v || '').toLowerCase().includes(q)),
-        ),
-      }))
-      .filter((c) => c.schedules.length > 0);
-  }, [categoryScoped, search]);
+  const validateBillingPeriod = (): boolean => {
+    if (!billPeriodFrom || !billPeriodTo) {
+      onBillPeriodInvalid?.();
+      toast.error('Please select Billing Period From and To dates before confirming.');
+      return false;
+    }
+    if (billPeriodFrom > billPeriodTo) {
+      onBillPeriodInvalid?.();
+      toast.error('Billing Period To must be on or after Billing Period From.');
+      return false;
+    }
+    return true;
+  };
 
   const run = async (
     key: string,
     body: { action: 'confirm' | 'unconfirm'; category?: string; scheduleIds?: string[] },
     successMsg: (n: number) => string,
   ) => {
+    if (body.action === 'confirm' && !validateBillingPeriod()) return;
     setBusyKey(key);
     try {
-      const res = await setConfirmation({ asOfDate: billDate, propertyId, currency, floorNumber, ...body }).unwrap();
+      const payload = {
+        asOfDate: billDate,
+        propertyId,
+        currency,
+        floorNumber,
+        ...body,
+        ...(body.action === 'confirm'
+          ? { currentBillStartDate: billPeriodFrom, currentBillEndDate: billPeriodTo }
+          : {}),
+      };
+      const res = await setConfirmation(payload).unwrap();
       toast.success(successMsg(res.data.updatedCount));
       setSelectedIds(new Set());
     } catch (err: any) {
@@ -107,9 +137,11 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
   const handleCategory = async (cat: BillingScheduleReviewCategory, action: 'confirm' | 'unconfirm') => {
     const count = action === 'confirm' ? cat.activeCount : cat.confirmedCount;
     if (count === 0) return;
+    if (action === 'confirm' && !validateBillingPeriod()) return;
+    const periodText = fmtPeriod(billPeriodFrom, billPeriodTo) || `${billPeriodFrom} – ${billPeriodTo}`;
     const msg = action === 'confirm'
-      ? `Confirm ${count} schedule(s) in "${cat.categoryName}" (${totalsLabel(cat.totalsByCurrency)}) for billing as of ${billDate}?\n\nRun Billing will only invoice Confirmed schedules.`
-      : `Revert ${count} confirmed schedule(s) in "${cat.categoryName}" back to Active?`;
+      ? `Confirm ${count} schedule(s) in "${cat.categoryName}" (${totalsLabel(cat.totalsByCurrency)})?\n\nBilling Period: ${periodText}\nBill Date: ${billDate}\n\nRun Billing will only invoice Confirmed schedules.`
+      : `Revert ${count} confirmed schedule(s) in "${cat.categoryName}" back to Active?\n\nSaved current billing period dates will be cleared.`;
     if (!(await confirmDialog(msg, { confirmText: action === 'confirm' ? 'Confirm' : 'Unconfirm' }))) return;
     await run(`cat:${cat.categoryCode}`, { action, category: cat.categoryCode }, (n) =>
       action === 'confirm'
@@ -124,11 +156,13 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
     action: 'confirm' | 'unconfirm',
   ) => {
     if (rows.length === 0) return;
+    if (action === 'confirm' && !validateBillingPeriod()) return;
     const ids = rows.map((r) => r.id);
     const selectedTotals = computeTotals(rows);
+    const periodText = fmtPeriod(billPeriodFrom, billPeriodTo) || `${billPeriodFrom} – ${billPeriodTo}`;
     const msg = action === 'confirm'
-      ? `Confirm ${ids.length} selected schedule(s) (${totalsLabel(selectedTotals)}) in "${cat.categoryName}"?`
-      : `Revert ${ids.length} selected schedule(s) in "${cat.categoryName}" back to Active?`;
+      ? `Confirm ${ids.length} selected schedule(s) (${totalsLabel(selectedTotals)}) in "${cat.categoryName}"?\n\nBilling Period: ${periodText}`
+      : `Revert ${ids.length} selected schedule(s) in "${cat.categoryName}" back to Active?\n\nSaved current billing period dates will be cleared.`;
     if (!(await confirmDialog(msg, { confirmText: action === 'confirm' ? 'Confirm' : 'Unconfirm' }))) return;
     await run(`bulk:${action}`, { action, scheduleIds: ids }, (n) =>
       action === 'confirm'
@@ -287,6 +321,7 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
                         <th>Tenant</th>
                         <th>Charge</th>
                         <th>Next Billing</th>
+                        <th>Billing Period</th>
                         <th className="text-center">Qty</th>
                         <th className="text-right">Amount</th>
                         <th className="text-right">Total</th>
@@ -335,6 +370,22 @@ export function ScheduleReviewPanel({ propertyId, currency, floorNumber, billDat
                               {s.isProrated && <div className="sched-row-note">First invoice is prorated</div>}
                             </td>
                             <td>{s.nextBillingDate ? format(new Date(`${s.nextBillingDate.split('T')[0]}T00:00:00`), 'MMM d, yyyy') : '—'}</td>
+                            <td>
+                              {(() => {
+                                const cur = fmtPeriod(s.currentBillStartDate, s.currentBillEndDate);
+                                const prev = fmtPeriod(s.preBillStartDate, s.preBillEndDate);
+                                return (
+                                  <div className="sched-period-cell">
+                                    {cur ? (
+                                      <div className="sched-period-current">{cur}</div>
+                                    ) : (
+                                      <span style={{ color: 'var(--text-tertiary)' }}>—</span>
+                                    )}
+                                    {prev && <div className="sched-period-prev">Prev: {prev}</div>}
+                                  </div>
+                                );
+                              })()}
+                            </td>
                             <td className="text-center">{Number(s.quantity) || 1}</td>
                             <td className="text-right">{fmt(s.amount)}</td>
                             <td className="text-right"><span className="cell-amount">{s.currency} {fmt(s.lineTotal)}</span></td>

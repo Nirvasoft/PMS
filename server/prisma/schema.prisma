@@ -3119,9 +3119,13 @@ model BillingSchedule {
   billingCycle       String    @default("monthly") @map("billing_cycle") @db.VarChar(50)
   billingDay         Int       @default(1) @map("billing_day") @db.SmallInt
   paymentDueDays     Int       @default(7) @map("payment_due_days") @db.SmallInt
-  startDate          DateTime  @map("start_date") @db.Date
-  endDate            DateTime? @map("end_date") @db.Date
-  nextBillingDate    DateTime? @map("next_billing_date") @db.Date
+  startDate            DateTime  @map("start_date") @db.Date
+  endDate              DateTime? @map("end_date") @db.Date
+  nextBillingDate      DateTime? @map("next_billing_date") @db.Date
+  currentBillStartDate DateTime? @map("current_bill_start_date") @db.Date
+  currentBillEndDate   DateTime? @map("current_bill_end_date") @db.Date
+  preBillStartDate     DateTime? @map("pre_bill_start_date") @db.Date
+  preBillEndDate       DateTime? @map("pre_bill_end_date") @db.Date
   status             String    @default("active") @db.VarChar(50) // 'active'|'paused'|'cancelled'|'completed'
   lastInvoicedAt     DateTime? @map("last_invoiced_at") @db.Timestamptz
   invoiceCount       Int       @default(0) @map("invoice_count")

@@ -122,6 +122,10 @@ export interface BillingSchedule {
   startDate: string;
   endDate: string | null;
   nextBillingDate: string | null;
+  currentBillStartDate?: string | null;
+  currentBillEndDate?: string | null;
+  preBillStartDate?: string | null;
+  preBillEndDate?: string | null;
   status: string;
   invoiceCount: number;
   isTemporary?: boolean;
@@ -157,6 +161,10 @@ export interface BillingScheduleReviewRow {
   currency: string;
   billingCycle: string;
   nextBillingDate: string | null;
+  currentBillStartDate?: string | null;
+  currentBillEndDate?: string | null;
+  preBillStartDate?: string | null;
+  preBillEndDate?: string | null;
   isProrated: boolean;
   chargeType: { id: string; code: string; name: string; category: string };
   tenant: { id: string; firstName: string | null; lastName: string | null; companyName: string | null; tenantType: string };
@@ -479,7 +487,7 @@ export const billingApi = createApi({
     }),
 
     setBillingScheduleConfirmation: builder.mutation<ApiResponse<{ updatedCount: number; status: string }>, {
-      asOfDate: string; action: 'confirm' | 'unconfirm'; propertyId?: string; currency?: string; floorNumber?: number; category?: string; scheduleIds?: string[];
+      asOfDate: string; action: 'confirm' | 'unconfirm'; propertyId?: string; currency?: string; floorNumber?: number; category?: string; scheduleIds?: string[]; currentBillStartDate?: string; currentBillEndDate?: string;
     }>({
       query: (body) => ({ url: '/billing/schedules/confirm', method: 'POST', body }),
       invalidatesTags: ['BillingSchedules'],

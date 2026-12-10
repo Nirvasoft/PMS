@@ -213,6 +213,8 @@ billingSchedulesRouter.post('/confirm', validateRequest(confirmBillingSchedulesS
     floorNumber: req.body.floorNumber !== undefined ? req.body.floorNumber : undefined,
     category: req.body.category || undefined,
     scheduleIds: req.body.scheduleIds,
+    currentBillStartDate: req.body.currentBillStartDate ? new Date(req.body.currentBillStartDate) : undefined,
+    currentBillEndDate: req.body.currentBillEndDate ? new Date(req.body.currentBillEndDate) : undefined,
   });
   res.json({ success: true, data });
 }));

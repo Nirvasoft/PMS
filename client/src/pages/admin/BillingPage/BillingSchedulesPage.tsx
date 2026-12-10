@@ -69,6 +69,9 @@ export default function BillingSchedulesPage() {
   const initialCategory = searchParams.get('category') || undefined;
   const [activeView, setActiveView] = useState<'list' | 'review'>(initialView);
   const [reviewBillDate, setReviewBillDate] = useState(initialBillDate || todayIso());
+  const [reviewPeriodFrom, setReviewPeriodFrom] = useState('');
+  const [reviewPeriodTo, setReviewPeriodTo] = useState('');
+  const [billPeriodError, setBillPeriodError] = useState(false);
   const [reviewCategoryFilter, setReviewCategoryFilter] = useState(initialCategory || '');
   const [page, setPage] = useState(1);
   const pageSize = 25;
@@ -672,19 +675,48 @@ export default function BillingSchedulesPage() {
       {/* Search & Filter Toolbar */}
       <div className="billing-filters">
         <div className="billing-filters-left">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-          />
+          {activeView === 'list' && (
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+            />
+          )}
           {activeView === 'review' && (
-            <label className="sched-bill-date-inline" title="Bill Date (schedules due on or before this date)">
-              <span className="sched-bill-date-label">Bill Date</span>
-              <input
-                type="date"
-                value={reviewBillDate}
-                onChange={(e) => setReviewBillDate(e.target.value || todayIso())}
-              />
-            </label>
+            <>
+              <label className="sched-bill-date-inline" title="Bill Date (schedules due on or before this date)">
+                <span className="sched-bill-date-label">Bill Date</span>
+                <input
+                  type="date"
+                  value={reviewBillDate}
+                  onChange={(e) => setReviewBillDate(e.target.value || todayIso())}
+                />
+              </label>
+              <div
+                className={`sched-bill-date-inline sched-bill-period-inline${billPeriodError ? ' is-error' : ''}`}
+                title="Billing Period (saved on confirmed schedules as Current Bill Start / End Date)"
+              >
+                <span className="sched-bill-date-label">Billing Period</span>
+                <input
+                  type="date"
+                  aria-label="Billing Period From"
+                  value={reviewPeriodFrom}
+                  onChange={(e) => {
+                    setReviewPeriodFrom(e.target.value);
+                    setBillPeriodError(false);
+                  }}
+                />
+                <span className="sched-period-sep">–</span>
+                <input
+                  type="date"
+                  aria-label="Billing Period To"
+                  value={reviewPeriodTo}
+                  onChange={(e) => {
+                    setReviewPeriodTo(e.target.value);
+                    setBillPeriodError(false);
+                  }}
+                />
+              </div>
+            </>
           )}
           <AddFilterBar
             fields={scheduleFilterFields}
@@ -708,8 +740,13 @@ export default function BillingSchedulesPage() {
               if (activeView === 'list') {
                 setStatusFilter('');
                 setCycleFilter('');
-              } else if (reviewCategoryOptions.length > 0) {
-                setReviewCategoryFilter(reviewCategoryOptions[0].id);
+              } else {
+                setReviewPeriodFrom('');
+                setReviewPeriodTo('');
+                setBillPeriodError(false);
+                if (reviewCategoryOptions.length > 0) {
+                  setReviewCategoryFilter(reviewCategoryOptions[0].id);
+                }
               }
               setPage(1);
             }}
@@ -723,7 +760,9 @@ export default function BillingSchedulesPage() {
           currency={activeListCurrency}
           floorNumber={activeListFloorNumber}
           billDate={reviewBillDate}
-          search={debouncedSearch}
+          billPeriodFrom={reviewPeriodFrom}
+          billPeriodTo={reviewPeriodTo}
+          onBillPeriodInvalid={() => setBillPeriodError(true)}
           categoryFilter={reviewCategoryFilter}
           categoryLabel={activeReviewCategoryLabel}
         />
@@ -1302,6 +1341,40 @@ export default function BillingSchedulesPage() {
                     <input placeholder="e.g. Monthly rent for Unit A101" value={form.description} disabled={isViewOnly}
                       onChange={e => setForm({ ...form, description: e.target.value })} />
                   </div>
+
+                  {/* Row 9: Current & Previous Billing Period (read-only audit info on existing schedules) */}
+                  {editId && selectedSchedule && (
+                    <>
+                      <div className="inv-field">
+                        <label>Current Bill Period</label>
+                        <input
+                          type="text"
+                          readOnly
+                          disabled
+                          value={
+                            selectedSchedule.currentBillStartDate && selectedSchedule.currentBillEndDate
+                              ? `${format(new Date(`${selectedSchedule.currentBillStartDate.split('T')[0]}T00:00:00`), 'MMM d, yyyy')} – ${format(new Date(`${selectedSchedule.currentBillEndDate.split('T')[0]}T00:00:00`), 'MMM d, yyyy')}`
+                              : '—'
+                          }
+                          style={{ background: 'var(--bg-tertiary)', color: selectedSchedule.currentBillStartDate ? 'var(--text-primary)' : 'var(--text-muted)', cursor: 'not-allowed' }}
+                        />
+                      </div>
+                      <div className="inv-field">
+                        <label>Previous Bill Period</label>
+                        <input
+                          type="text"
+                          readOnly
+                          disabled
+                          value={
+                            selectedSchedule.preBillStartDate && selectedSchedule.preBillEndDate
+                              ? `${format(new Date(`${selectedSchedule.preBillStartDate.split('T')[0]}T00:00:00`), 'MMM d, yyyy')} – ${format(new Date(`${selectedSchedule.preBillEndDate.split('T')[0]}T00:00:00`), 'MMM d, yyyy')}`
+                              : '—'
+                          }
+                          style={{ background: 'var(--bg-tertiary)', color: selectedSchedule.preBillStartDate ? 'var(--text-primary)' : 'var(--text-muted)', cursor: 'not-allowed' }}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
               <div className="modal-footer">

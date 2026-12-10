@@ -13,7 +13,69 @@ import {
   findLeaseDepositChargeType,
 } from './chargeCategory.helper';
 
+export interface ScheduleBillPeriods {
+  currentBillStartDate: Date | null;
+  currentBillEndDate: Date | null;
+  preBillStartDate: Date | null;
+  preBillEndDate: Date | null;
+}
+
 export class BillingSchedulesService {
+  private billPeriodColsEnsured = false;
+
+  /**
+   * Ensures the 4 billing-period tracking columns exist on billing_schedules
+   * without destructive schema pushes. Safe to call repeatedly (runs DDL once per process).
+   */
+  public async ensureBillPeriodColumns(): Promise<void> {
+    if (this.billPeriodColsEnsured) return;
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "billing_schedules" ADD COLUMN IF NOT EXISTS "current_bill_start_date" DATE',
+    );
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "billing_schedules" ADD COLUMN IF NOT EXISTS "current_bill_end_date" DATE',
+    );
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "billing_schedules" ADD COLUMN IF NOT EXISTS "pre_bill_start_date" DATE',
+    );
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "billing_schedules" ADD COLUMN IF NOT EXISTS "pre_bill_end_date" DATE',
+    );
+    this.billPeriodColsEnsured = true;
+  }
+
+  public async getBillPeriodMap(ids: string[]): Promise<Map<string, ScheduleBillPeriods>> {
+    const map = new Map<string, ScheduleBillPeriods>();
+    if (ids.length === 0) return map;
+    try {
+      await this.ensureBillPeriodColumns();
+      const rows = await prisma.$queryRaw<
+        Array<{
+          id: string;
+          current_bill_start_date: Date | null;
+          current_bill_end_date: Date | null;
+          pre_bill_start_date: Date | null;
+          pre_bill_end_date: Date | null;
+        }>
+      >`
+        SELECT "id", "current_bill_start_date", "current_bill_end_date", "pre_bill_start_date", "pre_bill_end_date"
+        FROM "billing_schedules"
+        WHERE "id"::text = ANY(${ids})
+      `;
+      for (const r of rows) {
+        map.set(r.id, {
+          currentBillStartDate: r.current_bill_start_date ? new Date(r.current_bill_start_date) : null,
+          currentBillEndDate: r.current_bill_end_date ? new Date(r.current_bill_end_date) : null,
+          preBillStartDate: r.pre_bill_start_date ? new Date(r.pre_bill_start_date) : null,
+          preBillEndDate: r.pre_bill_end_date ? new Date(r.pre_bill_end_date) : null,
+        });
+      }
+    } catch (err: any) {
+      logger.warn(`Failed to load billing period columns: ${err.message}`);
+    }
+    return map;
+  }
+
   // Fields every schedule spawned from an activated lease shares (RENT, SERVICE_CHARGE,
   // and any future auto-created charge) — only chargeTypeId/description/amount/proration
   // differ per charge.
@@ -107,9 +169,9 @@ export class BillingSchedulesService {
     }
 
     const tempMap = new Map<string, boolean>();
-    if (rawData.length > 0) {
+    const ids = rawData.map((s) => s.id);
+    if (ids.length > 0) {
       try {
-        const ids = rawData.map((s) => s.id);
         const tempRows = await prisma.$queryRaw<Array<{ id: string; is_temporary: boolean }>>`
           SELECT "id", "is_temporary" FROM "billing_schedules" WHERE "id"::text = ANY(${ids})
         `;
@@ -118,15 +180,24 @@ export class BillingSchedulesService {
         }
       } catch (_e) {}
     }
+    const billPeriodMap = await this.getBillPeriodMap(ids);
 
     const data = rawData.map((s) => {
       const isTemporary = tempMap.get(s.id) ?? Boolean((s as any).isTemporary);
-      if (!s.unit) return { ...s, isTemporary };
+      const bp = billPeriodMap.get(s.id);
+      const periodFields = {
+        currentBillStartDate: bp?.currentBillStartDate ?? null,
+        currentBillEndDate: bp?.currentBillEndDate ?? null,
+        preBillStartDate: bp?.preBillStartDate ?? null,
+        preBillEndDate: bp?.preBillEndDate ?? null,
+      };
+      if (!s.unit) return { ...s, isTemporary, ...periodFields };
       const resolvedFloorLabel = s.unit.floorLabel
         ?? (s.unit.floorNumber != null ? floorLookup.get(`${s.propertyId}|${s.unit.floorNumber}`) ?? null : null);
       return {
         ...s,
         isTemporary,
+        ...periodFields,
         unit: {
           ...s.unit,
           floorLabel: resolvedFloorLabel,
@@ -811,6 +882,16 @@ export class BillingSchedulesService {
         UPDATE "billing_schedules" SET "is_temporary" = ${nextIsTemporary} WHERE "id" = ${id}::uuid
       `;
     }
+    if (updateData.status === 'active' && schedule.status === 'confirmed') {
+      try {
+        await this.ensureBillPeriodColumns();
+        await prisma.$executeRaw`
+          UPDATE "billing_schedules"
+          SET "current_bill_start_date" = NULL, "current_bill_end_date" = NULL
+          WHERE "id" = ${id}::uuid
+        `;
+      } catch (_e) {}
+    }
     (updated as any).isTemporary = nextIsTemporary;
 
     if (nextIsTemporary && updated.unitId) {
@@ -948,9 +1029,17 @@ export class BillingSchedulesService {
       for (const f of floorRows) floorLookup.set(`${f.propertyId}|${f.floorNumber}`, f.floorLabel);
     }
 
+    // Load saved current/previous billing period dates for all due rows
+    const billPeriodMap = await this.getBillPeriodMap(rows.map((r) => r.id));
+
     // Invoices already issued for the same period are skipped by Run Billing (date still advances)
     const periodFromByScheduleId = new Map<string, Date>();
     for (const s of rows) {
+      const savedBp = billPeriodMap.get(s.id);
+      if (savedBp?.currentBillStartDate) {
+        periodFromByScheduleId.set(s.id, savedBp.currentBillStartDate);
+        continue;
+      }
       const { periodFrom } = this.computeScheduleBillingPeriod({
         billingCycle: s.billingCycle,
         billingDay: s.billingDay,
@@ -1022,6 +1111,7 @@ export class BillingSchedulesService {
 
       const effectivePeriodFrom = periodFromByScheduleId.get(s.id) ?? s.nextBillingDate!;
       const invoicedKey = [s.propertyId, s.tenantId, s.unitId ?? '', s.chargeTypeId, effectivePeriodFrom.toISOString()].join('|');
+      const bp = billPeriodMap.get(s.id);
       group.schedules.push({
         id: s.id,
         status: s.status,
@@ -1032,6 +1122,10 @@ export class BillingSchedulesService {
         currency: s.currency,
         billingCycle: s.billingCycle,
         nextBillingDate: s.nextBillingDate,
+        currentBillStartDate: bp?.currentBillStartDate ?? null,
+        currentBillEndDate: bp?.currentBillEndDate ?? null,
+        preBillStartDate: bp?.preBillStartDate ?? null,
+        preBillEndDate: bp?.preBillEndDate ?? null,
         isProrated: s.isProrated && s.invoiceCount === 0,
         chargeType: s.chargeType,
         tenant: s.tenant,
@@ -1082,12 +1176,35 @@ export class BillingSchedulesService {
       floorNumber?: number;
       category?: string;
       scheduleIds?: string[];
+      currentBillStartDate?: Date;
+      currentBillEndDate?: Date;
     },
   ) {
-    const { asOfDate, action, propertyId, currency, floorNumber, category, scheduleIds } = dto;
+    const {
+      asOfDate,
+      action,
+      propertyId,
+      currency,
+      floorNumber,
+      category,
+      scheduleIds,
+      currentBillStartDate,
+      currentBillEndDate,
+    } = dto;
     if (!category && !(scheduleIds && scheduleIds.length > 0)) {
       throw AppError.validation('Select a charge category or at least one schedule');
     }
+    if (action === 'confirm') {
+      if (!currentBillStartDate || !currentBillEndDate) {
+        throw AppError.validation('Billing Period From and To dates are required when confirming schedules');
+      }
+      if (currentBillStartDate > currentBillEndDate) {
+        throw AppError.validation('Billing Period To must be on or after Billing Period From');
+      }
+    }
+
+    await this.ensureBillPeriodColumns();
+
     const fromStatus = action === 'unconfirm' ? 'confirmed' : 'active';
     const toStatus = action === 'unconfirm' ? 'active' : 'confirmed';
 
@@ -1103,7 +1220,40 @@ export class BillingSchedulesService {
     if (category) where.chargeType = { category: { equals: category.trim(), mode: 'insensitive' } };
     if (scheduleIds && scheduleIds.length > 0) where.id = { in: scheduleIds };
 
-    const result = await prisma.billingSchedule.updateMany({ where, data: { status: toStatus } });
+    const matching = await prisma.billingSchedule.findMany({
+      where,
+      select: { id: true },
+    });
+    const matchedIds = matching.map((m) => m.id);
+    if (matchedIds.length === 0) {
+      return { updatedCount: 0, status: toStatus };
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const upd = await tx.billingSchedule.updateMany({
+        where: { id: { in: matchedIds } },
+        data: { status: toStatus },
+      });
+      if (action === 'confirm') {
+        const startIso = currentBillStartDate!.toISOString().split('T')[0];
+        const endIso = currentBillEndDate!.toISOString().split('T')[0];
+        await tx.$executeRaw`
+          UPDATE "billing_schedules"
+          SET "current_bill_start_date" = ${startIso}::date,
+              "current_bill_end_date" = ${endIso}::date
+          WHERE "id"::text = ANY(${matchedIds})
+        `;
+      } else {
+        await tx.$executeRaw`
+          UPDATE "billing_schedules"
+          SET "current_bill_start_date" = NULL,
+              "current_bill_end_date" = NULL
+          WHERE "id"::text = ANY(${matchedIds})
+        `;
+      }
+      return upd;
+    });
+
     return { updatedCount: result.count, status: toStatus };
   }
 

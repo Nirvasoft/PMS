@@ -1768,16 +1768,29 @@ export class InvoicesService {
 
     type LineInput = {
       schedule: (typeof schedules)[number];
-      periodFrom: Date; periodTo: Date; nextBillingDate: Date; nextPeriodFrom: Date; amount: number; taxRate: number; taxAmount: number; lineTotal: number;
+      periodFrom: Date;
+      periodTo: Date;
+      nextBillingDate: Date;
+      nextPeriodFrom: Date;
+      rollPreStart: Date;
+      rollPreEnd: Date;
+      amount: number;
+      taxRate: number;
+      taxAmount: number;
+      lineTotal: number;
     };
     type SkippedScheduleUpdate = {
       scheduleId: string;
       nextBillingDate: Date;
       nextPeriodFrom: Date;
       endDate: Date | null;
+      rollPreStart: Date | null;
+      rollPreEnd: Date | null;
     };
     const lineInputs: LineInput[] = [];
     const skippedUpdates: SkippedScheduleUpdate[] = [];
+
+    const billPeriodMap = await billingSchedulesService.getBillPeriodMap(schedules.map((s) => s.id));
 
     // Pre-fetch all active tax configs for this company once before the loop
     // so getApplicableRate() is resolved in-memory instead of hitting the DB per schedule
@@ -1802,7 +1815,7 @@ export class InvoicesService {
     };
 
     for (const schedule of schedules) {
-      const { periodFrom, periodTo, nextBillingDate, nextPeriodFrom } = billingSchedulesService.computeScheduleBillingPeriod({
+      const computedPeriod = billingSchedulesService.computeScheduleBillingPeriod({
         billingCycle: schedule.billingCycle,
         billingDay: schedule.billingDay,
         startDate: schedule.startDate,
@@ -1810,6 +1823,11 @@ export class InvoicesService {
         nextBillingDate: schedule.nextBillingDate!,
         meterNo: (schedule as any).meterNo ?? null,
       });
+      const savedBp = billPeriodMap.get(schedule.id);
+      const hasCustomBillPeriod = Boolean(savedBp?.currentBillStartDate && savedBp?.currentBillEndDate);
+      const periodFrom = hasCustomBillPeriod ? new Date(savedBp!.currentBillStartDate!) : computedPeriod.periodFrom;
+      const periodTo = hasCustomBillPeriod ? new Date(savedBp!.currentBillEndDate!) : computedPeriod.periodTo;
+      const { nextBillingDate, nextPeriodFrom } = computedPeriod;
 
       // Idempotency: check if this schedule already has an invoice for this period.
       // Scoped to tenant/property/unit/charge type (not just leaseId) — multiple ad-hoc
@@ -1836,6 +1854,8 @@ export class InvoicesService {
           nextBillingDate,
           nextPeriodFrom,
           endDate: schedule.endDate,
+          rollPreStart: hasCustomBillPeriod ? savedBp!.currentBillStartDate! : null,
+          rollPreEnd: hasCustomBillPeriod ? savedBp!.currentBillEndDate! : null,
         });
         continue;
       }
@@ -1850,7 +1870,19 @@ export class InvoicesService {
       // Resolve tax rate from pre-fetched configs (no DB call)
       const taxRate = resolveRate(schedule.chargeType.code, periodFrom);
       const taxAmount = Math.round(amount * taxRate * 100) / 100;
-      lineInputs.push({ schedule, periodFrom, periodTo, nextBillingDate, nextPeriodFrom, amount, taxRate, taxAmount, lineTotal: amount + taxAmount });
+      lineInputs.push({
+        schedule,
+        periodFrom,
+        periodTo,
+        nextBillingDate,
+        nextPeriodFrom,
+        rollPreStart: periodFrom,
+        rollPreEnd: periodTo,
+        amount,
+        taxRate,
+        taxAmount,
+        lineTotal: amount + taxAmount,
+      });
     }
 
     const buildSkippedScheduleUpdate = (s: SkippedScheduleUpdate) => {
@@ -1865,9 +1897,48 @@ export class InvoicesService {
       });
     };
 
+    const rollSchedulePeriodDates = async (
+      entries: Array<{ scheduleId: string; preStart: Date | null; preEnd: Date | null }>,
+    ) => {
+      if (entries.length === 0) return;
+      try {
+        await billingSchedulesService.ensureBillPeriodColumns();
+        for (const e of entries) {
+          if (e.preStart && e.preEnd) {
+            const preStartIso = e.preStart.toISOString().split('T')[0];
+            const preEndIso = e.preEnd.toISOString().split('T')[0];
+            await prisma.$executeRaw`
+              UPDATE "billing_schedules"
+              SET "pre_bill_start_date" = ${preStartIso}::date,
+                  "pre_bill_end_date" = ${preEndIso}::date,
+                  "current_bill_start_date" = NULL,
+                  "current_bill_end_date" = NULL
+              WHERE "id" = ${e.scheduleId}::uuid
+            `;
+          } else {
+            await prisma.$executeRaw`
+              UPDATE "billing_schedules"
+              SET "current_bill_start_date" = NULL,
+                  "current_bill_end_date" = NULL
+              WHERE "id" = ${e.scheduleId}::uuid
+            `;
+          }
+        }
+      } catch (err: any) {
+        logger.warn(`Failed to roll billing period dates on schedules: ${err.message}`);
+      }
+    };
+
     if (lineInputs.length === 0) {
       if (skippedUpdates.length > 0) {
         await prisma.$transaction(skippedUpdates.map(buildSkippedScheduleUpdate));
+        await rollSchedulePeriodDates(
+          skippedUpdates.map((s) => ({
+            scheduleId: s.scheduleId,
+            preStart: s.rollPreStart,
+            preEnd: s.rollPreEnd,
+          })),
+        );
       }
       return null;
     }
@@ -2027,6 +2098,20 @@ export class InvoicesService {
         });
       }),
       ...skippedUpdates.map(buildSkippedScheduleUpdate),
+    ]);
+
+    // Roll confirmed current bill period -> pre bill period and clear current bill period for next cycle
+    await rollSchedulePeriodDates([
+      ...lineInputs.map((l) => ({
+        scheduleId: l.schedule.id,
+        preStart: l.rollPreStart,
+        preEnd: l.rollPreEnd,
+      })),
+      ...skippedUpdates.map((s) => ({
+        scheduleId: s.scheduleId,
+        preStart: s.rollPreStart,
+        preEnd: s.rollPreEnd,
+      })),
     ]);
 
     // GL auto-posting: Dr AR (linked to Invoice Dept/CC) / Cr per ChargeType GL Account / Cr Tax Payable

@@ -181,6 +181,37 @@ export const confirmBillingSchedulesSchema = z.object({
     floorNumber: z.number().int().optional(),
     category: z.string().min(1).optional(),
     scheduleIds: z.array(z.string().uuid()).optional(),
+    currentBillStartDate: dateString.optional(),
+    currentBillEndDate: dateString.optional(),
+  }).superRefine((data, ctx) => {
+    const action = data.action ?? 'confirm';
+    if (action === 'confirm') {
+      if (!data.currentBillStartDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['currentBillStartDate'],
+          message: 'Billing Period From date is required when confirming schedules',
+        });
+      }
+      if (!data.currentBillEndDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['currentBillEndDate'],
+          message: 'Billing Period To date is required when confirming schedules',
+        });
+      }
+      if (data.currentBillStartDate && data.currentBillEndDate) {
+        const from = new Date(data.currentBillStartDate);
+        const to = new Date(data.currentBillEndDate);
+        if (from > to) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['currentBillEndDate'],
+            message: 'Billing Period To must be on or after Billing Period From',
+          });
+        }
+      }
+    }
   }),
 });
 
