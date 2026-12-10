@@ -117,6 +117,16 @@ export class AuthService {
 
     // Check account lockout
     if (user.isLocked) {
+      // Manual administrator locks never auto-unlock — require explicit admin unlock
+      if (user.manualLock) {
+        const reasonSuffix = user.lockedReason ? ` (${user.lockedReason})` : '';
+        throw new AppError(
+          423,
+          'ACCOUNT_LOCKED',
+          `Your account has been locked by an administrator${reasonSuffix}. Please contact your Super Admin.`,
+        );
+      }
+
       const policy = await prisma.passwordPolicy.findUnique({
         where: { companyId: user.companyId },
       });
@@ -130,7 +140,7 @@ export class AuthService {
       // Auto-unlock: lockout period has expired
       await prisma.user.update({
         where: { id: user.id },
-        data: { isLocked: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
+        data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
       });
       await auditService.log({
         userId: user.id,
@@ -227,6 +237,42 @@ export class AuthService {
         where: { id: user.id },
         data: { failedAttempts: 0 },
       });
+    }
+
+    // Enforce concurrent active device limit (block new device when limit reached)
+    const loginPolicy = await prisma.passwordPolicy.findUnique({
+      where: { companyId: user.companyId },
+      select: { maxConcurrentDevices: true },
+    });
+    const maxDevices = loginPolicy?.maxConcurrentDevices ?? 0;
+    if (maxDevices > 0) {
+      const limitCheck = await deviceService.checkConcurrentDeviceLimit(
+        user.id,
+        maxDevices,
+        dto.deviceFingerprint,
+        context.userAgent,
+      );
+      if (!limitCheck.allowed) {
+        await auditService.log({
+          userId: user.id,
+          email,
+          companyId: user.companyId,
+          eventType: AuthEventType.LOGIN_FAILURE,
+          status: 'failure',
+          context,
+          metadata: {
+            reason: 'max_concurrent_devices',
+            activeCount: limitCheck.activeCount,
+            limit: limitCheck.limit,
+          },
+        });
+        emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
+        throw new AppError(
+          403,
+          'MAX_DEVICES_REACHED',
+          `Maximum active devices (${limitCheck.limit}) reached. Please sign out or revoke an existing device before signing in.`,
+        );
+      }
     }
 
     // Check MFA
@@ -368,6 +414,42 @@ export class AuthService {
         `${mfaFailActor} entered an invalid MFA verification code from IP ${context.ipAddress}.`,
       );
       throw AppError.invalidMfaCode();
+    }
+
+    // Re-check concurrent device limit on MFA completion
+    const mfaPolicy = await prisma.passwordPolicy.findUnique({
+      where: { companyId: user.companyId },
+      select: { maxConcurrentDevices: true },
+    });
+    const mfaMaxDevices = mfaPolicy?.maxConcurrentDevices ?? 0;
+    if (mfaMaxDevices > 0) {
+      const limitCheck = await deviceService.checkConcurrentDeviceLimit(
+        user.id,
+        mfaMaxDevices,
+        deviceInfo?.deviceFingerprint,
+        context.userAgent,
+      );
+      if (!limitCheck.allowed) {
+        await auditService.log({
+          userId: user.id,
+          email: user.email,
+          companyId: user.companyId,
+          eventType: AuthEventType.LOGIN_FAILURE,
+          status: 'failure',
+          context,
+          metadata: {
+            reason: 'max_concurrent_devices',
+            activeCount: limitCheck.activeCount,
+            limit: limitCheck.limit,
+          },
+        });
+        emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
+        throw new AppError(
+          403,
+          'MAX_DEVICES_REACHED',
+          `Maximum active devices (${limitCheck.limit}) reached. Please sign out or revoke an existing device before signing in.`,
+        );
+      }
     }
 
     // Inspect previous device state before upserting so the alert highlights new device / new IP
@@ -672,6 +754,23 @@ export class AuthService {
     } catch {
       return fallbackEmail || 'Unknown user';
     }
+  }
+
+  /**
+   * Public wrapper for routes (e.g., manual account lock) to deliver Super Admin security alerts
+   */
+  async notifySecurityAlert(
+    companyId: string,
+    templateCode:
+      | 'security_new_device_login'
+      | 'security_login_failed'
+      | 'security_account_locked'
+      | 'security_password_changed'
+      | 'security_ip_blocked',
+    title: string,
+    body: string,
+  ): Promise<void> {
+    await this.notifySuperAdminsSecurityAlert(companyId, templateCode, title, body);
   }
 
   /**

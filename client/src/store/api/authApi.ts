@@ -83,6 +83,7 @@ export interface PasswordPolicyRequirements {
   maxFailedAttempts: number;
   lockoutDurationMins: number;
   sessionTimeoutMins: number;
+  maxConcurrentDevices: number;
   mfaRequired: boolean;
 }
 
@@ -98,6 +99,7 @@ export interface LockedAccountItem {
   id: string;
   email: string;
   fullName: string;
+  isManualLock?: boolean;
   failedAttempts: number;
   lockedAt: string | null;
   lockedReason: string;
@@ -105,10 +107,28 @@ export interface LockedAccountItem {
   isExpired: boolean;
 }
 
+export interface LockableUserItem {
+  id: string;
+  email: string;
+  fullName: string;
+  roles: string[];
+}
+
+export interface MfaUserItem {
+  id: string;
+  email: string;
+  fullName: string;
+  roles: string[];
+  mfaEnabled: boolean;
+  mfaBackupCodesCount: number;
+  lastLoginAt: string | null;
+  isLocked: boolean;
+}
+
 export const authApi = createApi({
   reducerPath: 'authApi',
   baseQuery: baseQueryWithReauth,
-  tagTypes: ['Devices', 'AuditLogs', 'IpPolicies', 'PasswordPolicy', 'Me', 'SsoConfigs', 'SecurityAlerts', 'LockedAccounts'],
+  tagTypes: ['Devices', 'AuditLogs', 'IpPolicies', 'PasswordPolicy', 'Me', 'SsoConfigs', 'SecurityAlerts', 'LockedAccounts', 'MfaUsers'],
   endpoints: (builder) => ({
     login: builder.mutation<ApiResponse<LoginSuccessData | MfaChallengeData>, LoginRequest>({
       query: (body) => ({ url: '/auth/login', method: 'POST', body }),
@@ -195,6 +215,19 @@ export const authApi = createApi({
       invalidatesTags: ['Me'],
     }),
 
+    getMfaUsers: builder.query<
+      { success: boolean; data: MfaUserItem[]; meta: { total: number; enabled: number; disabled: number } },
+      void
+    >({
+      query: () => '/auth/mfa/users',
+      providesTags: ['MfaUsers'],
+    }),
+
+    resetUserMfa: builder.mutation<ApiResponse<{ id: string; mfaEnabled: boolean }>, string>({
+      query: (id) => ({ url: `/auth/mfa/users/${id}/reset`, method: 'POST' }),
+      invalidatesTags: ['MfaUsers', 'Me', 'AuditLogs'],
+    }),
+
     // Devices
     getDevices: builder.query<ApiResponse<Array<Record<string, unknown>>>, { scope?: 'all' | 'mine' } | void>({
       query: (arg) => ({
@@ -203,6 +236,15 @@ export const authApi = createApi({
         headers: { 'X-Device-Fingerprint': getDeviceFingerprint() },
       }),
       providesTags: ['Devices'],
+    }),
+
+    renameDevice: builder.mutation<ApiResponse<Record<string, unknown>>, { deviceId: string; deviceName: string }>({
+      query: ({ deviceId, deviceName }) => ({
+        url: `/auth/devices/${deviceId}`,
+        method: 'PATCH',
+        body: { deviceName },
+      }),
+      invalidatesTags: ['Devices'],
     }),
 
     revokeDevice: builder.mutation<void, string>({
@@ -262,14 +304,27 @@ export const authApi = createApi({
       providesTags: ['LockedAccounts'],
     }),
 
+    getLockableUsers: builder.query<ApiResponse<LockableUserItem[]>, void>({
+      query: () => '/auth/lockable-users',
+      providesTags: ['LockedAccounts'],
+    }),
+
+    lockAccount: builder.mutation<
+      ApiResponse<{ id: string; isLocked: boolean; isManualLock: boolean }>,
+      { userId: string; reason?: string }
+    >({
+      query: (body) => ({ url: '/auth/locked-accounts/lock', method: 'POST', body }),
+      invalidatesTags: ['LockedAccounts', 'Devices', 'AuditLogs', 'MfaUsers'],
+    }),
+
     unlockAccount: builder.mutation<ApiResponse<{ id: string; unlocked: boolean }>, string>({
       query: (id) => ({ url: `/auth/locked-accounts/${id}/unlock`, method: 'POST' }),
-      invalidatesTags: ['LockedAccounts', 'AuditLogs'],
+      invalidatesTags: ['LockedAccounts', 'AuditLogs', 'MfaUsers'],
     }),
 
     unlockAllAccounts: builder.mutation<ApiResponse<{ unlockedCount: number }>, void>({
       query: () => ({ url: '/auth/locked-accounts/unlock-all', method: 'POST' }),
-      invalidatesTags: ['LockedAccounts', 'AuditLogs'],
+      invalidatesTags: ['LockedAccounts', 'AuditLogs', 'MfaUsers'],
     }),
 
     // Password Policy
@@ -356,7 +411,10 @@ export const {
   useEnableMfaMutation,
   useDisableMfaMutation,
   useRegenerateMfaBackupCodesMutation,
+  useGetMfaUsersQuery,
+  useResetUserMfaMutation,
   useGetDevicesQuery,
+  useRenameDeviceMutation,
   useRevokeDeviceMutation,
   useRevokeOtherDevicesMutation,
   useGetAuditLogsQuery,
@@ -366,6 +424,8 @@ export const {
   useToggleIpPolicyMutation,
   useDeleteIpPolicyMutation,
   useGetLockedAccountsQuery,
+  useGetLockableUsersQuery,
+  useLockAccountMutation,
   useUnlockAccountMutation,
   useUnlockAllAccountsMutation,
   useGetPasswordRequirementsQuery,

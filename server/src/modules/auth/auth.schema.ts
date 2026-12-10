@@ -152,6 +152,7 @@ export const updatePasswordPolicySchema = z.object({
     lockoutDurationMins: z.number().int().min(1).max(1440).optional(),
     lockoutDurationMinutes: z.number().int().min(1).max(1440).optional(),
     sessionTimeoutMins: z.number().int().min(1).max(1440).optional(),
+    maxConcurrentDevices: z.number().int().min(0).max(20).optional(),
     mfaRequired: z.boolean().optional(),
   }),
 });
@@ -231,5 +232,21 @@ export const uuidParamSchema = z.object({
 export const deviceIdParamSchema = z.object({
   params: z.object({
     deviceId: z.string().uuid('Invalid device ID'),
+  }),
+});
+
+export const renameDeviceSchema = z.object({
+  params: z.object({
+    deviceId: z.string().uuid('Invalid device ID'),
+  }),
+  body: z.object({
+    deviceName: z.string().trim().min(1, 'Device label is required').max(100, 'Device label is too long'),
+  }),
+});
+
+export const lockAccountSchema = z.object({
+  body: z.object({
+    userId: z.string().uuid('Valid user is required'),
+    reason: z.string().trim().max(255, 'Reason is too long').optional(),
   }),
 });

@@ -4,6 +4,7 @@ import { validateRequest } from '../../middleware/validateRequest';
 import { authService } from './services/auth.service';
 import { mfaService } from './services/mfa.service';
 import { deviceService } from './services/device.service';
+import { tokenService } from './services/token.service';
 import { auditService, AuthEventType } from './services/audit.service';
 import { ipPolicyService } from './services/ip-policy.service';
 import {
@@ -11,6 +12,7 @@ import {
   emitToUser,
   enforceCompanyIpPolicyOnSockets,
   forceLogoutDeviceSockets,
+  forceLogoutUserSockets,
 } from '../../common/socket';
 import { prisma } from '../../common/database';
 import { setTenantContext } from '../../common/database';
@@ -24,10 +26,12 @@ import {
   createIpPolicySchema, toggleIpPolicySchema, updatePasswordPolicySchema,
   updateSecurityAlertsSchema,
   createSsoConfigSchema, updateSsoConfigSchema, toggleSsoConfigSchema,
-  uuidParamSchema, deviceIdParamSchema,
+  uuidParamSchema, deviceIdParamSchema, renameDeviceSchema, lockAccountSchema,
 } from './auth.schema';
 
 export const authRouter = Router();
+const adminOnly = requireRole('Super Admin', 'Admin');
+const superAdminOnly = requireRole('Super Admin');
 
 function getContext(req: Request): RequestContext {
   return {
@@ -320,6 +324,80 @@ authRouter.post('/mfa/backup-codes/regenerate', validateRequest(mfaRegenerateBac
   res.json({ success: true, data: { backupCodes, remainingCount: backupCodes.length } });
 }));
 
+// ─── MFA Adoption Overview & Admin Reset (Super Admin) ───
+
+authRouter.get('/mfa/users', superAdminOnly, asyncHandler(async (req: Request, res: Response) => {
+  const users = await prisma.user.findMany({
+    where: { companyId: req.user!.companyId, isActive: true, deletedAt: null },
+    select: {
+      id: true,
+      email: true,
+      mfaEnabled: true,
+      mfaBackupCodes: true,
+      lastLoginAt: true,
+      isLocked: true,
+      profile: { select: { firstName: true, lastName: true } },
+      userRoles: {
+        where: { role: { isActive: true } },
+        select: { role: { select: { name: true } } },
+      },
+    },
+    orderBy: [{ mfaEnabled: 'asc' }, { email: 'asc' }],
+  });
+
+  const data = users.map((u) => {
+    const fullName = u.profile ? `${u.profile.firstName} ${u.profile.lastName}`.trim() : '';
+    return {
+      id: u.id,
+      email: u.email,
+      fullName: fullName || u.email,
+      roles: u.userRoles.map((ur) => ur.role.name),
+      mfaEnabled: u.mfaEnabled,
+      mfaBackupCodesCount: u.mfaBackupCodes.length,
+      lastLoginAt: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,
+      isLocked: u.isLocked,
+    };
+  });
+
+  const enabled = data.filter((u) => u.mfaEnabled).length;
+  res.json({
+    success: true,
+    data,
+    meta: { total: data.length, enabled, disabled: data.length - enabled },
+  });
+}));
+
+authRouter.post('/mfa/users/:id/reset', superAdminOnly, validateRequest(uuidParamSchema), asyncHandler(async (req: Request, res: Response) => {
+  const targetUserId = String(req.params.id);
+  const targetUser = await prisma.user.findFirst({
+    where: { id: targetUserId, companyId: req.user!.companyId, deletedAt: null },
+    select: { id: true, email: true, mfaEnabled: true },
+  });
+  if (!targetUser) {
+    res.status(404).json({ success: false, errors: [{ code: 'NOT_FOUND', message: 'User not found' }] });
+    return;
+  }
+
+  await prisma.user.update({
+    where: { id: targetUser.id },
+    data: { mfaEnabled: false, mfaSecret: null, mfaBackupCodes: [] },
+  });
+
+  await auditService.log({
+    userId: targetUser.id,
+    email: targetUser.email,
+    companyId: req.user!.companyId,
+    eventType: AuthEventType.MFA_DISABLED,
+    status: 'success',
+    context: getContext(req),
+    metadata: { reason: 'admin_mfa_reset', resetBy: req.user!.sub },
+  });
+
+  emitToUser(targetUser.id, 'security:updated', { tags: ['Me'] });
+  emitToCompany(req.user!.companyId, 'security:updated', { tags: ['MfaUsers', 'AuditLogs'] });
+  res.json({ success: true, data: { id: targetUser.id, mfaEnabled: false } });
+}));
+
 // ─── Devices ───────────────────────────────────
 
 authRouter.get('/devices', asyncHandler(async (req: Request, res: Response) => {
@@ -358,6 +436,21 @@ authRouter.delete('/devices/others', asyncHandler(async (req: Request, res: Resp
     });
   }
   res.json({ success: true, data: { revokedCount: result.revokedCount } });
+}));
+
+authRouter.patch('/devices/:deviceId', superAdminOnly, validateRequest(renameDeviceSchema), asyncHandler(async (req: Request, res: Response) => {
+  const deviceId = String(req.params.deviceId);
+  const updated = await deviceService.renameCompanyDevice(
+    deviceId,
+    req.user!.companyId,
+    String(req.body.deviceName),
+  );
+  if (!updated) {
+    res.status(404).json({ success: false, errors: [{ code: 'NOT_FOUND', message: 'Device not found' }] });
+    return;
+  }
+  emitToCompany(req.user!.companyId, 'security:updated', { tags: ['Devices'] });
+  res.json({ success: true, data: updated });
 }));
 
 authRouter.delete('/devices/:deviceId', validateRequest(deviceIdParamSchema), asyncHandler(async (req: Request, res: Response) => {
@@ -443,8 +536,6 @@ authRouter.get('/audit-logs', asyncHandler(async (req: Request, res: Response) =
 }));
 
 // ─── IP Policies (Admin) ──────────────────────
-
-const adminOnly = requireRole('Super Admin', 'Admin');
 
 authRouter.get('/ip-policies', adminOnly, asyncHandler(async (req: Request, res: Response) => {
   const policies = await ipPolicyService.getPolicies(req.user!.companyId);
@@ -606,6 +697,7 @@ authRouter.get('/locked-accounts', adminOnly, asyncHandler(async (req: Request, 
       select: {
         id: true,
         email: true,
+        manualLock: true,
         failedAttempts: true,
         lockedAt: true,
         lockedReason: true,
@@ -625,21 +717,129 @@ authRouter.get('/locked-accounts', adminOnly, asyncHandler(async (req: Request, 
     const fullName = u.profile
       ? `${u.profile.firstName} ${u.profile.lastName}`.trim()
       : u.email;
-    const autoUnlockMs = u.lockedAt ? u.lockedAt.getTime() + lockoutMins * 60 * 1000 : null;
+    const autoUnlockMs =
+      !u.manualLock && u.lockedAt ? u.lockedAt.getTime() + lockoutMins * 60 * 1000 : null;
     const autoUnlockAt = autoUnlockMs ? new Date(autoUnlockMs).toISOString() : null;
     return {
       id: u.id,
       email: u.email,
       fullName: fullName || u.email,
+      isManualLock: u.manualLock,
       failedAttempts: u.failedAttempts,
       lockedAt: u.lockedAt ? u.lockedAt.toISOString() : null,
-      lockedReason: u.lockedReason || 'Too many failed login attempts',
+      lockedReason: u.lockedReason || (u.manualLock ? 'Locked by administrator' : 'Too many failed login attempts'),
       autoUnlockAt,
       isExpired: autoUnlockMs !== null ? now >= autoUnlockMs : false,
     };
   });
 
   res.json({ success: true, data });
+}));
+
+authRouter.get('/lockable-users', superAdminOnly, asyncHandler(async (req: Request, res: Response) => {
+  const users = await prisma.user.findMany({
+    where: {
+      companyId: req.user!.companyId,
+      isActive: true,
+      isLocked: false,
+      deletedAt: null,
+      id: { not: req.user!.sub },
+    },
+    select: {
+      id: true,
+      email: true,
+      profile: { select: { firstName: true, lastName: true } },
+      userRoles: {
+        where: { role: { isActive: true } },
+        select: { role: { select: { name: true } } },
+      },
+    },
+    orderBy: { email: 'asc' },
+  });
+
+  const data = users.map((u) => {
+    const fullName = u.profile ? `${u.profile.firstName} ${u.profile.lastName}`.trim() : '';
+    return {
+      id: u.id,
+      email: u.email,
+      fullName: fullName || u.email,
+      roles: u.userRoles.map((ur) => ur.role.name),
+    };
+  });
+
+  res.json({ success: true, data });
+}));
+
+authRouter.post('/locked-accounts/lock', superAdminOnly, validateRequest(lockAccountSchema), asyncHandler(async (req: Request, res: Response) => {
+  const targetUserId = String(req.body.userId);
+  const reason = typeof req.body.reason === 'string' && req.body.reason.trim()
+    ? req.body.reason.trim()
+    : 'Locked by administrator';
+
+  if (targetUserId === req.user!.sub) {
+    res.status(400).json({
+      success: false,
+      errors: [{ code: 'SELF_LOCK_FORBIDDEN', message: 'You cannot lock your own account.' }],
+    });
+    return;
+  }
+
+  const targetUser = await prisma.user.findFirst({
+    where: { id: targetUserId, companyId: req.user!.companyId, deletedAt: null },
+    select: {
+      id: true,
+      email: true,
+      profile: { select: { firstName: true, lastName: true } },
+    },
+  });
+  if (!targetUser) {
+    res.status(404).json({ success: false, errors: [{ code: 'NOT_FOUND', message: 'User not found' }] });
+    return;
+  }
+
+  await prisma.user.update({
+    where: { id: targetUser.id },
+    data: {
+      isLocked: true,
+      manualLock: true,
+      lockedAt: new Date(),
+      lockedReason: reason,
+    },
+  });
+
+  // Immediately revoke all sessions and disconnect live sockets of the locked user
+  await tokenService.revokeAllUserTokens(targetUser.id);
+  await forceLogoutUserSockets(
+    targetUser.id,
+    'ACCOUNT_LOCKED',
+    `Your account has been locked by an administrator: ${reason}`,
+  );
+
+  await auditService.log({
+    userId: targetUser.id,
+    email: targetUser.email,
+    companyId: req.user!.companyId,
+    eventType: AuthEventType.ACCOUNT_LOCKED,
+    status: 'success',
+    context: getContext(req),
+    metadata: { manual: true, reason, lockedBy: req.user!.sub },
+  });
+
+  const targetName = targetUser.profile
+    ? `${targetUser.profile.firstName} ${targetUser.profile.lastName}`.trim()
+    : '';
+  const targetLabel = targetName ? `${targetName} (${targetUser.email})` : targetUser.email;
+  await authService.notifySecurityAlert(
+    req.user!.companyId,
+    'security_account_locked',
+    'Account Manually Locked',
+    `${targetLabel} was manually locked by an administrator (${reason}).`,
+  );
+
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['LockedAccounts', 'Devices', 'AuditLogs', 'MfaUsers'],
+  });
+  res.json({ success: true, data: { id: targetUser.id, isLocked: true, isManualLock: true } });
 }));
 
 authRouter.post('/locked-accounts/unlock-all', adminOnly, asyncHandler(async (req: Request, res: Response) => {
@@ -656,7 +856,7 @@ authRouter.post('/locked-accounts/unlock-all', adminOnly, asyncHandler(async (re
   const ids = lockedUsers.map((u) => u.id);
   await prisma.user.updateMany({
     where: { id: { in: ids }, companyId: req.user!.companyId },
-    data: { isLocked: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
+    data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
   });
 
   const ctx = getContext(req);
@@ -675,7 +875,7 @@ authRouter.post('/locked-accounts/unlock-all', adminOnly, asyncHandler(async (re
   );
 
   emitToCompany(req.user!.companyId, 'security:updated', {
-    tags: ['LockedAccounts', 'AuditLogs'],
+    tags: ['LockedAccounts', 'AuditLogs', 'MfaUsers'],
   });
   res.json({ success: true, data: { unlockedCount: lockedUsers.length } });
 }));
@@ -694,7 +894,7 @@ authRouter.post('/locked-accounts/:id/unlock', adminOnly, validateRequest(uuidPa
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { isLocked: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
+    data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
   });
 
   await auditService.log({
@@ -707,7 +907,7 @@ authRouter.post('/locked-accounts/:id/unlock', adminOnly, validateRequest(uuidPa
     metadata: { reason: 'admin_manual_unlock', unlockedBy: req.user!.sub },
   });
   emitToCompany(req.user!.companyId, 'security:updated', {
-    tags: ['LockedAccounts', 'AuditLogs'],
+    tags: ['LockedAccounts', 'AuditLogs', 'MfaUsers'],
   });
 
   res.json({ success: true, data: { id: user.id, unlocked: true } });
@@ -726,6 +926,7 @@ const DEFAULT_PASSWORD_POLICY = {
   maxFailedAttempts: 5,
   lockoutDurationMins: 30,
   sessionTimeoutMins: 480,
+  maxConcurrentDevices: 0,
   mfaRequired: false,
 };
 
@@ -748,6 +949,7 @@ authRouter.get('/password-policy/requirements', asyncHandler(async (req: Request
           maxFailedAttempts: policy.maxFailedAttempts,
           lockoutDurationMins: policy.lockoutDurationMins,
           sessionTimeoutMins: policy.sessionTimeoutMins,
+          maxConcurrentDevices: policy.maxConcurrentDevices,
           mfaRequired: policy.mfaRequired,
         }
       : {
@@ -761,6 +963,7 @@ authRouter.get('/password-policy/requirements', asyncHandler(async (req: Request
           maxFailedAttempts: DEFAULT_PASSWORD_POLICY.maxFailedAttempts,
           lockoutDurationMins: DEFAULT_PASSWORD_POLICY.lockoutDurationMins,
           sessionTimeoutMins: DEFAULT_PASSWORD_POLICY.sessionTimeoutMins,
+          maxConcurrentDevices: DEFAULT_PASSWORD_POLICY.maxConcurrentDevices,
           mfaRequired: DEFAULT_PASSWORD_POLICY.mfaRequired,
         },
   });
@@ -792,6 +995,7 @@ authRouter.put('/password-policy', adminOnly, validateRequest(updatePasswordPoli
   if (typeof b.lockoutDurationMins === 'number') data.lockoutDurationMins = b.lockoutDurationMins;
   else if (typeof b.lockoutDurationMinutes === 'number') data.lockoutDurationMins = b.lockoutDurationMinutes;
   if (typeof b.sessionTimeoutMins === 'number') data.sessionTimeoutMins = b.sessionTimeoutMins;
+  if (typeof b.maxConcurrentDevices === 'number') data.maxConcurrentDevices = b.maxConcurrentDevices;
   if (typeof b.mfaRequired === 'boolean') data.mfaRequired = b.mfaRequired;
 
   const policy = await prisma.passwordPolicy.upsert({
@@ -806,8 +1010,6 @@ authRouter.put('/password-policy', adminOnly, validateRequest(updatePasswordPoli
 }));
 
 // ─── Security Alert Preferences (Super Admin Only) ──
-
-const superAdminOnly = requireRole('Super Admin');
 
 const SECURITY_ALERT_CODES = [
   { key: 'newDeviceLogin', code: 'security_new_device_login' },

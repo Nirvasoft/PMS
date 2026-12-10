@@ -25,12 +25,19 @@ export class DeviceService {
     const osLabel = os.name ? `${os.name} ${os.version || ''}`.trim() : null;
     const browserLabel = browser.name ? `${browser.name} ${browser.version || ''}`.trim() : null;
 
+    const existing = await prisma.userDevice.findUnique({
+      where: { uq_device_fingerprint_user: { fingerprint, userId } },
+      select: { id: true, isCustomName: true, revokedAt: true },
+    });
+    const preserveCustomName = Boolean(existing && !existing.revokedAt && existing.isCustomName);
+
     return prisma.userDevice.upsert({
       where: { uq_device_fingerprint_user: { fingerprint, userId } },
       create: {
         userId,
         fingerprint,
         deviceName: computedName,
+        isCustomName: false,
         deviceType,
         os: osLabel,
         browser: browserLabel,
@@ -39,7 +46,7 @@ export class DeviceService {
         revokedAt: null,
       },
       update: {
-        deviceName: computedName,
+        ...(preserveCustomName ? {} : { deviceName: computedName, isCustomName: false }),
         deviceType,
         lastSeenAt: new Date(),
         lastIp: data.ipAddress,
@@ -237,6 +244,43 @@ export class DeviceService {
     });
     if (!existing || existing.revokedAt) return null;
     return { id: existing.id, lastIp: existing.lastIp };
+  }
+
+  /** Check whether a user can sign in on this device without exceeding maxConcurrentDevices (0 = unlimited) */
+  async checkConcurrentDeviceLimit(
+    userId: string,
+    maxConcurrentDevices: number,
+    fingerprint?: string,
+    userAgent?: string,
+  ): Promise<{ allowed: boolean; activeCount: number; limit: number }> {
+    if (!maxConcurrentDevices || maxConcurrentDevices <= 0) {
+      return { allowed: true, activeCount: 0, limit: 0 };
+    }
+    const existing = await this.getExistingDevice(userId, fingerprint, userAgent);
+    if (existing) {
+      return { allowed: true, activeCount: 0, limit: maxConcurrentDevices };
+    }
+    const activeCount = await prisma.userDevice.count({
+      where: { userId, revokedAt: null },
+    });
+    return {
+      allowed: activeCount < maxConcurrentDevices,
+      activeCount,
+      limit: maxConcurrentDevices,
+    };
+  }
+
+  /** Rename / label any active device in a company (Super Admin) */
+  async renameCompanyDevice(deviceId: string, companyId: string, deviceName: string) {
+    const existing = await prisma.userDevice.findFirst({
+      where: { id: deviceId, revokedAt: null, user: { companyId } },
+      select: { id: true },
+    });
+    if (!existing) return null;
+    return prisma.userDevice.update({
+      where: { id: existing.id },
+      data: { deviceName: deviceName.trim(), isCustomName: true },
+    });
   }
 }
 

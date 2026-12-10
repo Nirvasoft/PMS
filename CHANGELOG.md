@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.5 - 2026-12-10
+- Added Security: Admin MFA management, manual lock, and device rename
+
 ## v2.17.4 - 2026-12-10
 - Added Security: Idle session guard and failed login alerts
 

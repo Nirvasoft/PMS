@@ -26,10 +26,14 @@ import {
   Key,
   Circle,
   Unlock,
+  Lock,
+  Pencil,
+  RotateCcw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   useGetDevicesQuery,
+  useRenameDeviceMutation,
   useRevokeDeviceMutation,
   useRevokeOtherDevicesMutation,
   useGetAuditLogsQuery,
@@ -39,11 +43,15 @@ import {
   useEnableMfaMutation,
   useDisableMfaMutation,
   useRegenerateMfaBackupCodesMutation,
+  useGetMfaUsersQuery,
+  useResetUserMfaMutation,
   useGetIpPoliciesQuery,
   useCreateIpPolicyMutation,
   useToggleIpPolicyMutation,
   useDeleteIpPolicyMutation,
   useGetLockedAccountsQuery,
+  useGetLockableUsersQuery,
+  useLockAccountMutation,
   useUnlockAccountMutation,
   useUnlockAllAccountsMutation,
   useGetPasswordRequirementsQuery,
@@ -136,6 +144,7 @@ export default function SecuritySettingsPage() {
 
   const [activeTab, setActiveTab] = useState<TabId>('password');
   const [showAddIpModal, setShowAddIpModal] = useState(false);
+  const [showLockAccountModal, setShowLockAccountModal] = useState(false);
 
   // Non-Super Admin users only see Password, MFA, and Password Policy (read-only)
   const allowedForNonSuperAdmin: TabId[] = ['password', 'mfa', 'pw-policy'];
@@ -231,23 +240,35 @@ export default function SecuritySettingsPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary"
-            id="add-ip-policy-btn"
-            onClick={() => setShowAddIpModal(true)}
-            tabIndex={effectiveTab === 'ip-policy' && isSuperAdmin ? undefined : -1}
-            aria-hidden={!(effectiveTab === 'ip-policy' && isSuperAdmin) || undefined}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              visibility: effectiveTab === 'ip-policy' && isSuperAdmin ? 'visible' : 'hidden',
-              pointerEvents: effectiveTab === 'ip-policy' && isSuperAdmin ? undefined : 'none',
-            }}
-          >
-            <Plus size={14} /> New
-          </button>
+          {effectiveTab === 'locked-accounts' && isSuperAdmin ? (
+            <button
+              type="button"
+              className="btn btn-danger"
+              id="lock-account-btn"
+              onClick={() => setShowLockAccountModal(true)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Lock size={14} /> Lock Account
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              id="add-ip-policy-btn"
+              onClick={() => setShowAddIpModal(true)}
+              tabIndex={effectiveTab === 'ip-policy' && isSuperAdmin ? undefined : -1}
+              aria-hidden={!(effectiveTab === 'ip-policy' && isSuperAdmin) || undefined}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                visibility: effectiveTab === 'ip-policy' && isSuperAdmin ? 'visible' : 'hidden',
+                pointerEvents: effectiveTab === 'ip-policy' && isSuperAdmin ? undefined : 'none',
+              }}
+            >
+              <Plus size={14} /> New
+            </button>
+          )}
         </div>
       </div>
 
@@ -361,7 +382,12 @@ export default function SecuritySettingsPage() {
 
       <div className="tab-content">
         {effectiveTab === 'password' && <ChangePasswordSection />}
-        {effectiveTab === 'mfa' && <MfaSetupSection />}
+        {effectiveTab === 'mfa' && (
+          <>
+            <MfaSetupSection />
+            {isSuperAdmin && <OrganizationMfaSection />}
+          </>
+        )}
         {effectiveTab === 'devices' && isSuperAdmin && <DevicesSection onTotalChange={setDevicesHeaderTotal} />}
         {effectiveTab === 'audit' && isSuperAdmin && <AuditLogSection onTotalChange={setAuditHeaderTotal} />}
         {effectiveTab === 'alerts' && isSuperAdmin && <SecurityAlertsSection />}
@@ -372,7 +398,12 @@ export default function SecuritySettingsPage() {
           />
         )}
         {effectiveTab === 'pw-policy' && <PasswordPolicySection readOnly={!isSuperAdmin} />}
-        {effectiveTab === 'locked-accounts' && isSuperAdmin && <LockedAccountsSection />}
+        {effectiveTab === 'locked-accounts' && isSuperAdmin && (
+          <LockedAccountsSection
+            showLockModal={showLockAccountModal}
+            onCloseLockModal={() => setShowLockAccountModal(false)}
+          />
+        )}
       </div>
     </div>
   );
@@ -392,6 +423,7 @@ function ChangePasswordSection() {
     maxAgeDays: 90,
     historyCount: 5,
     sessionTimeoutMins: 480,
+    maxConcurrentDevices: 0,
     mfaRequired: false,
   };
 
@@ -1102,6 +1134,228 @@ function MfaSetupSection() {
   );
 }
 
+/* ─── Organization MFA Status (Super Admin inside MFA Tab) ───── */
+
+const MFA_USER_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'mfaStatus',
+    label: 'MFA Status',
+    options: [
+      { value: 'enabled', label: 'Enabled' },
+      { value: 'disabled', label: 'Not Enabled' },
+    ],
+  },
+];
+
+function OrganizationMfaSection() {
+  const confirmDialog = useConfirm();
+  const { data, isLoading } = useGetMfaUsersQuery();
+  const [resetUserMfa] = useResetUserMfaMutation();
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [resettingId, setResettingId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+
+  const users = useMemo(() => data?.data ?? [], [data?.data]);
+  const summary = data?.meta ?? { total: users.length, enabled: 0, disabled: users.length };
+
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return users.filter((u) => {
+      if (statusFilter === 'enabled' && !u.mfaEnabled) return false;
+      if (statusFilter === 'disabled' && u.mfaEnabled) return false;
+      if (q) {
+        const hay = `${u.fullName} ${u.email} ${u.roles.join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [users, search, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const currentPage = Math.min(page, totalPages);
+  const pagedUsers = filteredUsers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const handleResetMfa = async (id: string, displayName: string) => {
+    if (
+      !(await confirmDialog(
+        `Reset two-factor authentication for "${displayName}"? They will be able to sign in without an authenticator code until they set up MFA again.`,
+        { danger: true, confirmText: 'Reset MFA' },
+      ))
+    ) {
+      return;
+    }
+    setResettingId(id);
+    try {
+      await resetUserMfa(id).unwrap();
+      toast.success(`MFA reset for ${displayName}`);
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to reset MFA'));
+    } finally {
+      setResettingId(null);
+    }
+  };
+
+  return (
+    <div className="sec-org-mfa-section">
+      <div className="sec-org-mfa-head">
+        <div>
+          <h3 className="sec-org-mfa-title">Organization MFA Status</h3>
+          <p className="sec-org-mfa-sub">
+            Monitor two-factor authentication adoption and reset MFA for users who lost their authenticator device.
+          </p>
+        </div>
+        <div className="sec-org-mfa-pill">
+          <ShieldCheck size={14} />
+          <span>
+            <strong>{summary.enabled}</strong> / {summary.total} enabled
+          </span>
+        </div>
+      </div>
+
+      <div className="users-toolbar">
+        <SearchInput
+          id="mfa-users-search"
+          value={search}
+          onChange={(val) => {
+            setSearch(val);
+            setPage(1);
+          }}
+        />
+        <AddFilterBar
+          fields={MFA_USER_FILTER_FIELDS}
+          values={{ mfaStatus: statusFilter }}
+          onChange={(key, value) => {
+            if (key === 'mfaStatus') setStatusFilter(value);
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setStatusFilter('');
+            setPage(1);
+          }}
+        />
+      </div>
+
+      {isLoading ? (
+        <TableSkeleton columns={6} rows={4} />
+      ) : (
+        <>
+          <div className="users-table-wrap billing-table-wrap">
+            <TableScrollWrapper>
+              <table className="audit-table billing-table users-table" id="mfa-users-table">
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: 210 }}>User</th>
+                    <th style={{ minWidth: 150 }}>Role</th>
+                    <th style={{ width: 130 }}>MFA Status</th>
+                    <th style={{ width: 120, textAlign: 'right' }}>Backup Codes</th>
+                    <th style={{ width: 175 }}>Last Sign-In</th>
+                    <th style={{ width: 115, textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', padding: '40px 16px' }} className="text-muted">
+                        No users match your search or filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedUsers.map((u) => (
+                      <tr key={u.id}>
+                        <td>
+                          <div className="sec-locked-user-cell">
+                            <span className="sec-locked-user-name">{u.fullName}</span>
+                            {u.fullName !== u.email && (
+                              <span className="sec-locked-user-email">{u.email}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>{u.roles.length > 0 ? u.roles.join(', ') : <span className="text-muted">—</span>}</td>
+                        <td>
+                          {u.mfaEnabled ? (
+                            <span className="status-badge active">Enabled</span>
+                          ) : (
+                            <span className="status-badge inactive">Not Enabled</span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                          {u.mfaEnabled ? `${u.mfaBackupCodesCount} / 10` : <span className="text-muted">—</span>}
+                        </td>
+                        <td>
+                          {u.lastLoginAt
+                            ? new Date(u.lastLoginAt).toLocaleString()
+                            : <span className="text-muted">Never</span>}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {u.mfaEnabled ? (
+                            <button
+                              type="button"
+                              className="sec-reset-mfa-btn"
+                              disabled={resettingId === u.id}
+                              onClick={() => handleResetMfa(u.id, u.fullName)}
+                            >
+                              {resettingId === u.id ? (
+                                <Loader2 size={13} className="spin" />
+                              ) : (
+                                <RotateCcw size={13} />
+                              )}
+                              <span>Reset</span>
+                            </button>
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </TableScrollWrapper>
+          </div>
+
+          {filteredUsers.length > PAGE_SIZE && (
+            <div className="billing-pagination">
+              <div className="pagination-left">
+                <span className="page-info">
+                  {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredUsers.length)} of{' '}
+                  {filteredUsers.length}
+                </span>
+              </div>
+              <div className="page-btns">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  title="Previous page"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <span className="page-num-display">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  title="Next page"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ─── Tab 3: Active Devices (Standard Table + Revoke Others) ─── */
 
 interface SecurityUserRef {
@@ -1117,6 +1371,9 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
   const currentUserId = useAppSelector((s) => s.auth.user?.id);
 
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [renamingDevice, setRenamingDevice] = useState<{ id: string; deviceName: string } | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [renameSubmitted, setRenameSubmitted] = useState(false);
   const [search, setSearch] = useState('');
   const [scopeFilter, setScopeFilter] = useState('');
   const [userFilter, setUserFilter] = useState('');
@@ -1133,6 +1390,7 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
     refetchOnReconnect: true,
     refetchOnMountOrArgChange: true,
   });
+  const [renameDevice, { isLoading: savingRename }] = useRenameDeviceMutation();
   const [revokeDevice] = useRevokeDeviceMutation();
   const [revokeOtherDevices, { isLoading: revokingOthers }] = useRevokeOtherDevicesMutation();
 
@@ -1293,6 +1551,22 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
     }
   };
 
+  const handleSaveRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRenameSubmitted(true);
+    const trimmed = renameValue.trim();
+    if (!renamingDevice || !trimmed) return;
+    try {
+      await renameDevice({ deviceId: renamingDevice.id, deviceName: trimmed }).unwrap();
+      toast.success('Device label updated');
+      setRenamingDevice(null);
+      setRenameValue('');
+      setRenameSubmitted(false);
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to rename device'));
+    }
+  };
+
   return (
     <>
       <div className="users-toolbar">
@@ -1363,7 +1637,7 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
                     <th style={{ minWidth: 170 }}>OS / Browser</th>
                     <th style={{ width: 145 }}>IP Address</th>
                     <th style={{ width: 175 }}>Last Seen</th>
-                    <th style={{ width: 80, textAlign: 'right' }}>Actions</th>
+                    <th style={{ width: 96, textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1428,20 +1702,35 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
                               : <span className="text-muted">Never</span>}
                           </td>
                           <td style={{ textAlign: 'right' }}>
-                            <button
-                              type="button"
-                              className="sec-row-action-btn is-danger"
-                              disabled={revokingId === id}
-                              onClick={() => handleRevoke(id, isCurrent, deviceName, ownerLabel, isOwnDevice)}
-                              title="Revoke device"
-                              aria-label={`Revoke ${deviceName}`}
-                            >
-                              {revokingId === id ? (
-                                <Loader2 size={14} className="spin" />
-                              ) : (
-                                <Trash2 size={14} />
-                              )}
-                            </button>
+                            <div className="sec-row-actions-group">
+                              <button
+                                type="button"
+                                className="sec-row-action-btn"
+                                onClick={() => {
+                                  setRenamingDevice({ id, deviceName });
+                                  setRenameValue(deviceName);
+                                  setRenameSubmitted(false);
+                                }}
+                                title="Rename device"
+                                aria-label={`Rename ${deviceName}`}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="sec-row-action-btn is-danger"
+                                disabled={revokingId === id}
+                                onClick={() => handleRevoke(id, isCurrent, deviceName, ownerLabel, isOwnDevice)}
+                                title="Revoke device"
+                                aria-label={`Revoke ${deviceName}`}
+                              >
+                                {revokingId === id ? (
+                                  <Loader2 size={14} className="spin" />
+                                ) : (
+                                  <Trash2 size={14} />
+                                )}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1484,6 +1773,52 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
             </div>
           )}
         </>
+      )}
+
+      {renamingDevice && (
+        <div className="modal-overlay" onClick={() => setRenamingDevice(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <h2>Rename Device</h2>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setRenamingDevice(null)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveRename} className="modal-body" noValidate>
+              <div className="form-group">
+                <label>Device Label *</label>
+                <input
+                  type="text"
+                  className={`input-full${renameSubmitted && !renameValue.trim() ? ' input-error' : ''}`}
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  placeholder="e.g. Reception PC, Finance Laptop, MD iPhone"
+                  maxLength={100}
+                  autoFocus
+                />
+                {renameSubmitted && !renameValue.trim() && (
+                  <span className="field-error-text">Device label is required</span>
+                )}
+                <span className="sec-hint-text">
+                  Custom labels are preserved across future sign-ins for easier device tracking.
+                </span>
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn" onClick={() => setRenamingDevice(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={savingRename}>
+                  {savingRename ? 'Saving...' : 'Save Label'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </>
   );
@@ -2480,6 +2815,7 @@ interface PasswordPolicyFormState {
   maxFailedAttempts: number;
   lockoutDurationMins: number;
   sessionTimeoutMins: number;
+  maxConcurrentDevices: number;
   mfaRequired: boolean;
 }
 
@@ -2494,6 +2830,7 @@ const STANDARD_POLICY_PRESET: PasswordPolicyFormState = {
   maxFailedAttempts: 5,
   lockoutDurationMins: 30,
   sessionTimeoutMins: 480,
+  maxConcurrentDevices: 0,
   mfaRequired: false,
 };
 
@@ -2508,8 +2845,18 @@ const STRICT_POLICY_PRESET: PasswordPolicyFormState = {
   maxFailedAttempts: 3,
   lockoutDurationMins: 60,
   sessionTimeoutMins: 60,
+  maxConcurrentDevices: 2,
   mfaRequired: true,
 };
+
+const MAX_DEVICES_OPTIONS = [
+  { label: 'Unlimited', count: 0 },
+  { label: '1 device', count: 1 },
+  { label: '2 devices', count: 2 },
+  { label: '3 devices', count: 3 },
+  { label: '5 devices', count: 5 },
+  { label: '10 devices', count: 10 },
+];
 
 const SESSION_TIMEOUT_OPTIONS = [
   { label: '1 minute', mins: 1 },
@@ -2537,6 +2884,7 @@ function policiesEqual(a: PasswordPolicyFormState, b: PasswordPolicyFormState): 
     a.maxFailedAttempts === b.maxFailedAttempts &&
     a.lockoutDurationMins === b.lockoutDurationMins &&
     a.sessionTimeoutMins === b.sessionTimeoutMins &&
+    a.maxConcurrentDevices === b.maxConcurrentDevices &&
     a.mfaRequired === b.mfaRequired
   );
 }
@@ -2561,6 +2909,7 @@ function mapPolicyToForm(policy: Record<string, unknown>): PasswordPolicyFormSta
     maxFailedAttempts: Number(policy.maxFailedAttempts ?? policy.lockoutThreshold ?? 5),
     lockoutDurationMins: Number(policy.lockoutDurationMins ?? policy.lockoutDurationMinutes ?? 30),
     sessionTimeoutMins: Number(policy.sessionTimeoutMins ?? 480),
+    maxConcurrentDevices: Number(policy.maxConcurrentDevices ?? 0),
     mfaRequired: Boolean(policy.mfaRequired ?? false),
   };
 }
@@ -2597,6 +2946,7 @@ function PasswordPolicySection({ readOnly = false }: { readOnly?: boolean }) {
       : 'custom';
 
   const hasCustomTimeout = !SESSION_TIMEOUT_OPTIONS.some((o) => o.mins === form.sessionTimeoutMins);
+  const hasCustomDeviceLimit = !MAX_DEVICES_OPTIONS.some((o) => o.count === form.maxConcurrentDevices);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2813,29 +3163,59 @@ function PasswordPolicySection({ readOnly = false }: { readOnly?: boolean }) {
         {/* Card 4: Session & MFA */}
         <div className="sec-policy-card">
           <h3 className="sec-policy-card-title">Session &amp; MFA</h3>
-          <p className="sec-policy-card-sub">Idle session timeout and organization-wide 2FA enforcement.</p>
+          <p className="sec-policy-card-sub">Idle timeout, concurrent device cap, and 2FA enforcement.</p>
 
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label>Idle Session Timeout</label>
-            <select
-              className="input-full"
-              aria-label="Idle session timeout"
-              disabled={readOnly}
-              value={form.sessionTimeoutMins}
-              onChange={(e) => setForm((prev) => ({ ...prev, sessionTimeoutMins: Number(e.target.value) }))}
-            >
-              {hasCustomTimeout && (
-                <option value={form.sessionTimeoutMins}>
-                  {formatTimeoutLabel(form.sessionTimeoutMins)} (Custom)
-                </option>
-              )}
-              {SESSION_TIMEOUT_OPTIONS.map((opt) => (
-                <option key={opt.mins} value={opt.mins}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+          <div className="sec-policy-fields-2">
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label>Idle Session Timeout</label>
+              <select
+                className="input-full"
+                aria-label="Idle session timeout"
+                disabled={readOnly}
+                value={form.sessionTimeoutMins}
+                onChange={(e) => setForm((prev) => ({ ...prev, sessionTimeoutMins: Number(e.target.value) }))}
+              >
+                {hasCustomTimeout && (
+                  <option value={form.sessionTimeoutMins}>
+                    {formatTimeoutLabel(form.sessionTimeoutMins)} (Custom)
+                  </option>
+                )}
+                {SESSION_TIMEOUT_OPTIONS.map((opt) => (
+                  <option key={opt.mins} value={opt.mins}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label>Max Active Devices</label>
+              <select
+                className="input-full"
+                aria-label="Max active devices per user"
+                disabled={readOnly}
+                value={form.maxConcurrentDevices}
+                onChange={(e) => setForm((prev) => ({ ...prev, maxConcurrentDevices: Number(e.target.value) }))}
+              >
+                {hasCustomDeviceLimit && (
+                  <option value={form.maxConcurrentDevices}>
+                    {form.maxConcurrentDevices} devices (Custom)
+                  </option>
+                )}
+                {MAX_DEVICES_OPTIONS.map((opt) => (
+                  <option key={opt.count} value={opt.count}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+
+          <p className="sec-policy-note">
+            {form.maxConcurrentDevices > 0
+              ? `Blocks new device sign-ins once a user reaches ${form.maxConcurrentDevices} active device${form.maxConcurrentDevices === 1 ? '' : 's'}.`
+              : 'Users can stay signed in on unlimited devices simultaneously.'}
+          </p>
 
           <div className="sec-policy-divider" />
 
@@ -2863,6 +3243,14 @@ function PasswordPolicySection({ readOnly = false }: { readOnly?: boolean }) {
 
 const LOCKED_ACCOUNT_FILTER_FIELDS: FilterFieldDef[] = [
   {
+    key: 'lockType',
+    label: 'Type',
+    options: [
+      { value: 'manual', label: 'Manual Lock' },
+      { value: 'auto', label: 'Auto-Lock' },
+    ],
+  },
+  {
     key: 'lockStatus',
     label: 'Status',
     options: [
@@ -2873,7 +3261,7 @@ const LOCKED_ACCOUNT_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 function formatRemainingUnlock(autoUnlockAt: string | null, isExpired: boolean): string {
-  if (!autoUnlockAt) return 'Manual unlock required';
+  if (!autoUnlockAt) return 'Admin unlock only';
   if (isExpired) return 'Expired';
   const diffMins = Math.max(1, Math.ceil((new Date(autoUnlockAt).getTime() - Date.now()) / 60000));
   if (diffMins < 60) return `In ${diffMins}m (${new Date(autoUnlockAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
@@ -2882,22 +3270,40 @@ function formatRemainingUnlock(autoUnlockAt: string | null, isExpired: boolean):
   return `In ${hrs}h${mins > 0 ? ` ${mins}m` : ''}`;
 }
 
-function LockedAccountsSection() {
+function LockedAccountsSection({
+  showLockModal,
+  onCloseLockModal,
+}: {
+  showLockModal: boolean;
+  onCloseLockModal: () => void;
+}) {
   const confirmDialog = useConfirm();
   const { data, isLoading } = useGetLockedAccountsQuery();
+  const { data: lockableData, isLoading: loadingLockable } = useGetLockableUsersQuery(undefined, {
+    skip: !showLockModal,
+  });
+  const [lockAccount, { isLoading: locking }] = useLockAccountMutation();
   const [unlockAccount] = useUnlockAccountMutation();
   const [unlockAllAccounts, { isLoading: unlockingAll }] = useUnlockAllAccountsMutation();
 
   const [search, setSearch] = useState('');
+  const [lockTypeFilter, setLockTypeFilter] = useState('');
   const [lockStatusFilter, setLockStatusFilter] = useState('');
   const [unlockingId, setUnlockingId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
 
+  const [selectedLockUserId, setSelectedLockUserId] = useState('');
+  const [lockReason, setLockReason] = useState('');
+  const [lockSubmitted, setLockSubmitted] = useState(false);
+
   const lockedAccounts = useMemo(() => data?.data ?? [], [data?.data]);
+  const lockableUsers = useMemo(() => lockableData?.data ?? [], [lockableData?.data]);
 
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return lockedAccounts.filter((acc) => {
+      if (lockTypeFilter === 'manual' && !acc.isManualLock) return false;
+      if (lockTypeFilter === 'auto' && acc.isManualLock) return false;
       if (lockStatusFilter === 'active' && acc.isExpired) return false;
       if (lockStatusFilter === 'expired' && !acc.isExpired) return false;
       if (q) {
@@ -2906,7 +3312,7 @@ function LockedAccountsSection() {
       }
       return true;
     });
-  }, [lockedAccounts, search, lockStatusFilter]);
+  }, [lockedAccounts, search, lockTypeFilter, lockStatusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAccounts.length / PAGE_SIZE));
   useEffect(() => {
@@ -2915,6 +3321,30 @@ function LockedAccountsSection() {
 
   const currentPage = Math.min(page, totalPages);
   const pagedAccounts = filteredAccounts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const handleCloseLockModal = () => {
+    setSelectedLockUserId('');
+    setLockReason('');
+    setLockSubmitted(false);
+    onCloseLockModal();
+  };
+
+  const handleSubmitLock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLockSubmitted(true);
+    if (!selectedLockUserId) return;
+    try {
+      await lockAccount({
+        userId: selectedLockUserId,
+        reason: lockReason.trim() || undefined,
+      }).unwrap();
+      const lockedUser = lockableUsers.find((u) => u.id === selectedLockUserId);
+      toast.success(`Locked ${lockedUser?.fullName || 'account'} and signed out all sessions`);
+      handleCloseLockModal();
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to lock account'));
+    }
+  };
 
   const handleUnlock = async (id: string, displayName: string) => {
     if (
@@ -2966,12 +3396,14 @@ function LockedAccountsSection() {
         />
         <AddFilterBar
           fields={LOCKED_ACCOUNT_FILTER_FIELDS}
-          values={{ lockStatus: lockStatusFilter }}
+          values={{ lockType: lockTypeFilter, lockStatus: lockStatusFilter }}
           onChange={(key, value) => {
-            if (key === 'lockStatus') setLockStatusFilter(value);
+            if (key === 'lockType') setLockTypeFilter(value);
+            else if (key === 'lockStatus') setLockStatusFilter(value);
             setPage(1);
           }}
           onClearAll={() => {
+            setLockTypeFilter('');
             setLockStatusFilter('');
             setPage(1);
           }}
@@ -3004,7 +3436,7 @@ function LockedAccountsSection() {
                     <th style={{ minWidth: 200 }}>Reason</th>
                     <th style={{ width: 130, textAlign: 'right' }}>Failed Attempts</th>
                     <th style={{ width: 175 }}>Locked At</th>
-                    <th style={{ width: 170 }}>Auto-Unlock</th>
+                    <th style={{ width: 175 }}>Unlock Policy</th>
                     <th style={{ width: 110, textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
@@ -3036,7 +3468,9 @@ function LockedAccountsSection() {
                           {acc.lockedAt ? new Date(acc.lockedAt).toLocaleString() : <span className="text-muted">—</span>}
                         </td>
                         <td>
-                          {acc.isExpired ? (
+                          {acc.isManualLock ? (
+                            <span className="status-badge warning">Manual Lock</span>
+                          ) : acc.isExpired ? (
                             <span className="status-badge active">Expired</span>
                           ) : (
                             <span className="text-small">
@@ -3099,6 +3533,76 @@ function LockedAccountsSection() {
             </div>
           )}
         </>
+      )}
+
+      {showLockModal && (
+        <div className="modal-overlay" onClick={handleCloseLockModal}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="modal-header">
+              <h2>Lock User Account</h2>
+              <button type="button" className="btn-icon" onClick={handleCloseLockModal} aria-label="Close">
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitLock} className="modal-body" noValidate>
+              <div className="sec-alert-banner is-warning" style={{ marginBottom: 16 }}>
+                <div className="sec-alert-banner-left">
+                  <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                  <span>
+                    The user will be signed out of all active devices immediately and will remain locked until an administrator manually unlocks the account.
+                  </span>
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label>User *</label>
+                <select
+                  className={`input-full${lockSubmitted && !selectedLockUserId ? ' input-error' : ''}`}
+                  value={selectedLockUserId}
+                  disabled={loadingLockable}
+                  onChange={(e) => setSelectedLockUserId(e.target.value)}
+                >
+                  <option value="">
+                    {loadingLockable ? 'Loading users...' : 'Select a user to lock'}
+                  </option>
+                  {lockableUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName !== u.email ? `${u.fullName} (${u.email})` : u.email}
+                      {u.roles.length > 0 ? ` — ${u.roles.join(', ')}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {lockSubmitted && !selectedLockUserId && (
+                  <span className="field-error-text">Please select a user to lock</span>
+                )}
+              </div>
+
+              <div className="form-group">
+                <label>Reason</label>
+                <input
+                  type="text"
+                  className="input-full"
+                  value={lockReason}
+                  onChange={(e) => setLockReason(e.target.value)}
+                  placeholder="e.g. Suspicious activity, employee offboarding"
+                  maxLength={255}
+                />
+                <span className="sec-hint-text">
+                  Shown in Locked Accounts and the Authentication Audit Log.
+                </span>
+              </div>
+
+              <div className="modal-actions">
+                <button type="button" className="btn" onClick={handleCloseLockModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-danger" disabled={locking}>
+                  {locking ? 'Locking...' : 'Lock Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </>
   );

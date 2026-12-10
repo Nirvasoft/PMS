@@ -15,7 +15,8 @@ type AuthTag =
   | 'Me'
   | 'SsoConfigs'
   | 'SecurityAlerts'
-  | 'LockedAccounts';
+  | 'LockedAccounts'
+  | 'MfaUsers';
 
 const VALID_AUTH_TAGS = new Set<AuthTag>([
   'Devices',
@@ -26,6 +27,7 @@ const VALID_AUTH_TAGS = new Set<AuthTag>([
   'SsoConfigs',
   'SecurityAlerts',
   'LockedAccounts',
+  'MfaUsers',
 ]);
 
 let socketInstance: Socket | null = null;
@@ -102,6 +104,7 @@ export function useRealtimeNotifications() {
             'PasswordPolicy',
             'LockedAccounts',
             'SecurityAlerts',
+            'MfaUsers',
             'Me',
           ]),
         );
