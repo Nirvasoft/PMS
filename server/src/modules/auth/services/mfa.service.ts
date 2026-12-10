@@ -9,6 +9,9 @@ import { AppError } from '../../../common/errors';
 const BACKUP_CODE_COUNT = 10;
 const APP_NAME = 'PMS';
 
+// Allow ±1 TOTP step (±30s) to tolerate minor client/server clock drift (RFC 6238)
+authenticator.options = { window: 1 };
+
 export class MfaService {
   async generateMfaSetup(user: { id: string; email: string }) {
     const secret = authenticator.generateSecret();
@@ -18,10 +21,12 @@ export class MfaService {
     return { secret, qrCodeUrl: otpauthUrl, qrCodeDataUrl, backupCodes };
   }
 
-  async enableMfa(userId: string, secret: string, code: string, backupCodes: string[]) {
-    if (!authenticator.verify({ token: code, secret })) throw AppError.invalidMfaCode();
+  async enableMfa(userId: string, secret: string, code: string, backupCodes?: string[]) {
+    const normalizedCode = code.trim();
+    if (!authenticator.verify({ token: normalizedCode, secret })) throw AppError.invalidMfaCode();
     const encryptedSecret = this.encryptSecret(secret);
-    const hashedCodes = await Promise.all(backupCodes.map((c) => bcrypt.hash(c, 10)));
+    const codesToStore = backupCodes && backupCodes.length > 0 ? backupCodes : this.generateBackupCodes();
+    const hashedCodes = await Promise.all(codesToStore.map((c) => bcrypt.hash(c.trim().toUpperCase(), 10)));
     await prisma.user.update({
       where: { id: userId },
       data: { mfaEnabled: true, mfaSecret: encryptedSecret, mfaBackupCodes: hashedCodes },
@@ -34,11 +39,13 @@ export class MfaService {
   ): Promise<boolean> {
     if (!user.mfaSecret) return false;
     const secret = this.decryptSecret(user.mfaSecret);
-    if (code.length === 6 && /^\d+$/.test(code)) {
-      return authenticator.verify({ token: code, secret });
+    const normalizedCode = code.trim();
+    if (normalizedCode.length === 6 && /^\d+$/.test(normalizedCode)) {
+      return authenticator.verify({ token: normalizedCode, secret });
     }
+    const candidateBackup = normalizedCode.toUpperCase();
     for (let i = 0; i < user.mfaBackupCodes.length; i++) {
-      if (await bcrypt.compare(code, user.mfaBackupCodes[i])) {
+      if (await bcrypt.compare(candidateBackup, user.mfaBackupCodes[i])) {
         const updatedCodes = [...user.mfaBackupCodes];
         updatedCodes.splice(i, 1);
         await prisma.user.update({ where: { id: user.id }, data: { mfaBackupCodes: updatedCodes } });
@@ -51,7 +58,7 @@ export class MfaService {
   async disableMfa(userId: string, mfaSecret: string | null, code: string) {
     if (!mfaSecret) throw new AppError(400, 'MFA_NOT_ENABLED', 'MFA is not enabled');
     const secret = this.decryptSecret(mfaSecret);
-    if (!authenticator.verify({ token: code, secret })) throw AppError.invalidMfaCode();
+    if (!authenticator.verify({ token: code.trim(), secret })) throw AppError.invalidMfaCode();
     await prisma.user.update({
       where: { id: userId },
       data: { mfaEnabled: false, mfaSecret: null, mfaBackupCodes: [] },
@@ -65,6 +72,17 @@ export class MfaService {
     return codes;
   }
 
+  async regenerateBackupCodesWithVerification(
+    userId: string,
+    mfaSecret: string | null,
+    code: string,
+  ): Promise<string[]> {
+    if (!mfaSecret) throw new AppError(400, 'MFA_NOT_ENABLED', 'MFA is not enabled');
+    const secret = this.decryptSecret(mfaSecret);
+    if (!authenticator.verify({ token: code, secret })) throw AppError.invalidMfaCode();
+    return this.regenerateBackupCodes(userId);
+  }
+
   private generateBackupCodes(): string[] {
     return Array.from({ length: BACKUP_CODE_COUNT }, () => {
       const p1 = crypto.randomBytes(2).toString('hex').toUpperCase();
@@ -73,16 +91,25 @@ export class MfaService {
     });
   }
 
+  private getEncryptionKey(): Buffer {
+    const raw = config.encryption.key;
+    // Use 64-hex-char (32-byte) AES-256 keys directly; otherwise derive a 32-byte key via SHA-256
+    if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+      return Buffer.from(raw, 'hex');
+    }
+    return crypto.createHash('sha256').update(raw, 'utf8').digest();
+  }
+
   private encryptSecret(secret: string): string {
     const iv = crypto.randomBytes(config.encryption.ivLength);
-    const key = Buffer.from(config.encryption.key, 'hex');
+    const key = this.getEncryptionKey();
     const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
     return `${iv.toString('hex')}:${cipher.update(secret, 'utf8', 'hex')}${cipher.final('hex')}`;
   }
 
   private decryptSecret(encrypted: string): string {
     const [ivHex, data] = encrypted.split(':');
-    const key = Buffer.from(config.encryption.key, 'hex');
+    const key = this.getEncryptionKey();
     const decipher = crypto.createDecipheriv('aes-256-cbc', key, Buffer.from(ivHex, 'hex'));
     return `${decipher.update(data, 'hex', 'utf8')}${decipher.final('utf8')}`;
   }

@@ -6,6 +6,7 @@ import { Eye, EyeOff, Building2, Lock, Mail, AlertTriangle, Loader2, ExternalLin
 import toast from 'react-hot-toast';
 import AuthLayout from '../../components/AuthLayout';
 import { getDefaultRoute } from '../../utils/defaultRoute';
+import { getDeviceFingerprint, getDeviceName } from '../../utils/deviceFingerprint';
 
 interface LoginApiError {
   status?: number | string;
@@ -170,12 +171,21 @@ export default function LoginPage() {
 
     setFieldErrors({});
     try {
-      const result = await login({ companyCode: trimmedCode, email: trimmedEmail, password, rememberMe }).unwrap();
-      if (!mfaPending) {
-        toast.success('Welcome back!');
-        const user = 'user' in result.data ? result.data.user : undefined;
-        navigate(getDefaultRoute(user?.permissions ?? [], user?.roles ?? []));
+      const result = await login({
+        companyCode: trimmedCode,
+        email: trimmedEmail,
+        password,
+        rememberMe,
+        deviceFingerprint: getDeviceFingerprint(),
+        deviceName: getDeviceName(),
+      }).unwrap();
+      if ('mfaRequired' in result.data && result.data.mfaRequired) {
+        navigate('/login/mfa', { replace: true });
+        return;
       }
+      toast.success('Welcome back!');
+      const user = 'user' in result.data ? result.data.user : undefined;
+      navigate(getDefaultRoute(user?.permissions ?? [], user?.roles ?? []));
     } catch (err: unknown) {
       const parsed = parseLoginError(err);
       if (parsed.code === 'ACCOUNT_LOCKED' && parsed.unlockAt) {
@@ -211,9 +221,14 @@ export default function LoginPage() {
     return () => clearInterval(interval);
   }, [lockoutUntil]);
 
-  // Redirect to MFA page if needed
+  // Redirect to MFA page if already pending
+  useEffect(() => {
+    if (mfaPending) {
+      navigate('/login/mfa', { replace: true });
+    }
+  }, [mfaPending, navigate]);
+
   if (mfaPending) {
-    navigate('/login/mfa');
     return null;
   }
 

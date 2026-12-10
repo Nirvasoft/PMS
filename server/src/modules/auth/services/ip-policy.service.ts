@@ -34,7 +34,7 @@ export class IpPolicyService {
   }
 
   /** Normalize loopback and IPv4-mapped IPv6 addresses to match requestContextMiddleware */
-  private normalizeIp(raw: string): string {
+  normalizeIp(raw: string): string {
     const trimmed = raw.trim();
     if (trimmed === '::1' || trimmed === '0:0:0:0:0:0:0:1') return '127.0.0.1';
     if (/^::ffff:/i.test(trimmed)) return trimmed.slice(7);
@@ -120,6 +120,15 @@ export class IpPolicyService {
     createdBy: string;
   }) {
     return prisma.ipPolicy.create({ data });
+  }
+
+  async togglePolicy(id: string, companyId: string, isActive: boolean) {
+    const existing = await prisma.ipPolicy.findFirst({ where: { id, companyId } });
+    if (!existing) return null;
+    return prisma.ipPolicy.update({
+      where: { id },
+      data: { isActive },
+    });
   }
 
   async deletePolicy(id: string, companyId: string) {

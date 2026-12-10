@@ -1,14 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useVerifyMfaMutation } from '../../store/api/authApi';
-import { useAppSelector } from '../../store';
+import { useAppDispatch, useAppSelector } from '../../store';
+import { clearAuth } from '../../store/slices/authSlice';
 import { AlertTriangle, Loader2, ArrowLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import AuthLayout from '../../components/AuthLayout';
 import { getDefaultRoute } from '../../utils/defaultRoute';
+import { getDeviceFingerprint, getDeviceName } from '../../utils/deviceFingerprint';
 
 export default function MfaVerifyPage() {
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const { mfaToken, mfaPending } = useAppSelector((s) => s.auth);
   const [verifyMfa, { isLoading }] = useVerifyMfaMutation();
   const [code, setCode] = useState<string[]>(Array(6).fill(''));
@@ -62,17 +65,26 @@ export default function MfaVerifyPage() {
   };
 
   const handleSubmit = async (codeStr?: string) => {
-    const finalCode = codeStr || (useBackup ? backupCode : code.join(''));
+    const finalCode = (codeStr || (useBackup ? backupCode : code.join(''))).trim();
     if (!finalCode || !mfaToken) return;
 
     try {
-      const result = await verifyMfa({ mfaToken, code: finalCode }).unwrap();
+      const result = await verifyMfa({
+        mfaToken,
+        code: useBackup ? finalCode.toUpperCase() : finalCode,
+        deviceFingerprint: getDeviceFingerprint(),
+        deviceName: getDeviceName(),
+      }).unwrap();
       toast.success('Authentication successful!');
       navigate(getDefaultRoute(result.data.user.permissions ?? [], result.data.user.roles ?? []));
-    } catch {
-      setError('Invalid or expired code. Please try again.');
-      setCode(Array(6).fill(''));
-      inputRefs.current[0]?.focus();
+    } catch (err: unknown) {
+      const apiErr = err as { data?: { errors?: Array<{ message: string }>; message?: string } };
+      const msg = apiErr?.data?.errors?.[0]?.message || apiErr?.data?.message;
+      setError(msg || 'Invalid or expired code. Please try again.');
+      if (!useBackup) {
+        setCode(Array(6).fill(''));
+        inputRefs.current[0]?.focus();
+      }
     }
   };
 
@@ -136,7 +148,14 @@ export default function MfaVerifyPage() {
       </div>
 
       <div className="auth-links">
-        <button className="link-subtle" onClick={() => navigate('/login')}>
+        <button
+          type="button"
+          className="link-subtle"
+          onClick={() => {
+            dispatch(clearAuth());
+            navigate('/login', { replace: true });
+          }}
+        >
           <ArrowLeft size={14} /> Back to Sign In
         </button>
       </div>

@@ -266,6 +266,48 @@ export class TokenService {
   }
 
   /**
+   * Revoke all tokens belonging to a specific device and immediately block its active access sessions.
+   */
+  async revokeDeviceTokens(userId: string, deviceId: string): Promise<void> {
+    const families = new Set<string>();
+
+    // Collect families from DB tokens for this device
+    const dbTokens = await prisma.refreshToken.findMany({
+      where: { userId, deviceId, revokedAt: null },
+      select: { family: true },
+    });
+    for (const t of dbTokens) families.add(t.family);
+
+    // Also scan Redis refresh keys in case any session matches this deviceId
+    const keys = await redis.keys(`${KEY_PREFIX}refresh:${userId}:*`);
+    for (const rawKey of keys) {
+      const key = rawKey.startsWith(KEY_PREFIX) ? rawKey.slice(KEY_PREFIX.length) : rawKey;
+      const stored = await redis.get(key);
+      if (!stored) continue;
+      try {
+        const data = JSON.parse(stored) as { deviceId?: string };
+        if (data.deviceId === deviceId) {
+          const family = key.split(':').pop();
+          if (family) families.add(family);
+          await redis.del(key);
+        }
+      } catch { /* ignore malformed entry */ }
+    }
+
+    // Revoke in DB
+    await prisma.refreshToken.updateMany({
+      where: { userId, deviceId, revokedAt: null },
+      data: { revokedAt: new Date(), revokeReason: 'device_revoked' },
+    });
+
+    // Immediately blacklist active access-token sessions for every revoked family
+    for (const family of families) {
+      await redis.del(`refresh:${userId}:${family}`);
+      await redis.set(`blacklist:session:${family}`, '1', 'EX', config.jwt.accessExpiry);
+    }
+  }
+
+  /**
    * Blacklist an access token in Redis until its natural expiry
    */
   async blacklistAccessToken(jti: string, expiresIn: number): Promise<void> {
@@ -277,6 +319,15 @@ export class TokenService {
    */
   async isAccessTokenBlacklisted(jti: string): Promise<boolean> {
     const result = await redis.get(`blacklist:at:${jti}`);
+    return result !== null;
+  }
+
+  /**
+   * Check if a session family was explicitly revoked (e.g. device revoked)
+   */
+  async isSessionRevoked(sessionId: string): Promise<boolean> {
+    if (!sessionId) return false;
+    const result = await redis.get(`blacklist:session:${sessionId}`);
     return result !== null;
   }
 

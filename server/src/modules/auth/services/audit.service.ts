@@ -61,6 +61,7 @@ export class AuditService {
     companyId?: string;
     eventType?: string;
     status?: string;
+    search?: string;
     from?: Date;
     to?: Date;
     page: number;
@@ -72,6 +73,14 @@ export class AuditService {
     if (params.companyId) where.companyId = params.companyId;
     if (params.eventType) where.eventType = params.eventType;
     if (params.status) where.status = params.status;
+    if (params.search) {
+      where.OR = [
+        { eventType: { contains: params.search, mode: 'insensitive' } },
+        { ipAddress: { contains: params.search, mode: 'insensitive' } },
+        { userAgent: { contains: params.search, mode: 'insensitive' } },
+        { email: { contains: params.search, mode: 'insensitive' } },
+      ];
+    }
     if (params.from || params.to) {
       where.createdAt = {
         ...(params.from && { gte: params.from }),

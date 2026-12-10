@@ -162,6 +162,13 @@ export class AuthService {
           context,
         });
         const lockoutMins = policy?.lockoutDurationMins ?? 30;
+        await this.sendSecurityAlert(
+          user.id,
+          user.companyId,
+          'security_account_locked',
+          'Account Temporarily Locked',
+          `Your account was locked for ${lockoutMins} minutes after ${newAttempts} failed login attempts from IP ${context.ipAddress}.`,
+        );
         throw AppError.accountLocked(new Date(Date.now() + lockoutMins * 60 * 1000));
       } else {
         await prisma.user.update({
@@ -196,16 +203,30 @@ export class AuthService {
       return { mfa };
     }
 
-    // Register/update device
-    let deviceId: string | undefined;
-    if (dto.deviceFingerprint) {
-      const device = await deviceService.upsertDevice(user.id, {
-        fingerprint: dto.deviceFingerprint,
-        deviceName: dto.deviceName,
-        userAgent: context.userAgent,
-        ipAddress: context.ipAddress,
-      });
-      deviceId = device.id;
+    // Detect whether this is a newly seen device before upserting
+    const isKnownDevice = await deviceService.hasExistingDevice(
+      user.id,
+      dto.deviceFingerprint,
+      context.userAgent,
+    );
+
+    // Register/update device (always record — falls back to UA hash if client omits fingerprint)
+    const device = await deviceService.upsertDevice(user.id, {
+      fingerprint: dto.deviceFingerprint,
+      deviceName: dto.deviceName,
+      userAgent: context.userAgent,
+      ipAddress: context.ipAddress,
+    });
+    const deviceId = device.id;
+
+    if (!isKnownDevice) {
+      await this.sendSecurityAlert(
+        user.id,
+        user.companyId,
+        'security_new_device_login',
+        'New Device Sign-In Detected',
+        `A new sign-in occurred from ${device.deviceName || 'an unrecognized device'} (IP ${context.ipAddress}). If this wasn't you, revoke the device and change your password.`,
+      );
     }
 
     // Resolve roles and permissions
@@ -260,6 +281,7 @@ export class AuthService {
     mfaToken: string,
     code: string,
     context: RequestContext,
+    deviceInfo?: { deviceFingerprint?: string; deviceName?: string },
   ): Promise<{ tokens: AuthTokens; user: Record<string, unknown> }> {
     const { sub: userId, companyId: mfaCompanyId, rememberMe } = tokenService.verifyMfaToken(mfaToken);
 
@@ -286,6 +308,15 @@ export class AuthService {
       throw AppError.invalidMfaCode();
     }
 
+    // Register/update device on MFA completion
+    const mfaDevice = await deviceService.upsertDevice(user.id, {
+      fingerprint: deviceInfo?.deviceFingerprint,
+      deviceName: deviceInfo?.deviceName,
+      userAgent: context.userAgent,
+      ipAddress: context.ipAddress,
+    });
+    const mfaDeviceId = mfaDevice.id;
+
     await auditService.log({
       userId: user.id,
       email: user.email,
@@ -293,6 +324,7 @@ export class AuthService {
       eventType: AuthEventType.MFA_VERIFY_SUCCESS,
       status: 'success',
       context,
+      deviceId: mfaDeviceId,
     });
 
     // Resolve roles and permissions
@@ -305,7 +337,7 @@ export class AuthService {
 
     const tokens = await tokenService.issueTokens(
       { id: user.id, email: user.email, companyId: user.companyId },
-      { rememberMe, roles, permissions },
+      { deviceId: mfaDeviceId, rememberMe, roles, permissions },
     );
 
     await prisma.user.update({
@@ -338,6 +370,7 @@ export class AuthService {
     userId: string,
     companyId: string,
     context: RequestContext,
+    deviceInfo?: { deviceFingerprint?: string; deviceName?: string },
   ): Promise<AuthTokens> {
     const existingPromise = this.inFlightRefreshes.get(refreshToken);
     if (existingPromise) {
@@ -350,13 +383,31 @@ export class AuthService {
         return graceTokens;
       }
 
-      const { family, deviceId, rememberMe } = await tokenService.validateRefreshToken(refreshToken, userId);
+      const { family, deviceId: existingDeviceId, rememberMe } = await tokenService.validateRefreshToken(refreshToken, userId);
 
       // Set tenant context so RLS allows user lookup
       await setTenantContext(companyId);
 
       const user = await prisma.user.findUnique({ where: { id: userId } });
       if (!user || !user.isActive) throw AppError.tokenInvalid();
+
+      let activeDeviceId = existingDeviceId ?? undefined;
+      if (activeDeviceId) {
+        if (await deviceService.isDeviceRevoked(activeDeviceId, user.id)) {
+          await tokenService.revokeDeviceTokens(user.id, activeDeviceId);
+          throw AppError.tokenInvalid();
+        }
+        await deviceService.touchDevice(activeDeviceId, user.id, context.ipAddress);
+      } else if (deviceInfo?.deviceFingerprint) {
+        // Backfill device registration for sessions created before device tracking was enabled
+        const dev = await deviceService.upsertDevice(user.id, {
+          fingerprint: deviceInfo.deviceFingerprint,
+          deviceName: deviceInfo.deviceName,
+          userAgent: context.userAgent,
+          ipAddress: context.ipAddress,
+        });
+        activeDeviceId = dev.id;
+      }
 
       // Resolve roles and permissions
       const userRoles3 = await prisma.userRole.findMany({
@@ -371,7 +422,7 @@ export class AuthService {
 
       const tokens = await tokenService.issueTokens(
         { id: user.id, email: user.email, companyId: user.companyId },
-        { family, deviceId: deviceId ?? undefined, rememberMe, roles, permissions },
+        { family, deviceId: activeDeviceId, rememberMe, roles, permissions },
       );
 
       await tokenService.setRotatedGraceTokens(refreshToken, tokens, 30);
@@ -458,6 +509,47 @@ export class AuthService {
       status: 'success',
       context,
     });
+
+    await this.sendSecurityAlert(
+      userId,
+      user.companyId,
+      'security_password_changed',
+      'Password Changed',
+      `Your account password was changed from IP ${context.ipAddress}. All other active sessions have been signed out.`,
+    );
+  }
+
+  /** Emit an in-app security notification when the user's alert preference is enabled */
+  private async sendSecurityAlert(
+    userId: string,
+    companyId: string,
+    templateCode: 'security_new_device_login' | 'security_account_locked' | 'security_password_changed',
+    title: string,
+    body: string,
+  ): Promise<void> {
+    try {
+      const pref = await prisma.notificationPreference.findUnique({
+        where: { userId_templateCode: { userId, templateCode } },
+        select: { inAppEnabled: true },
+      });
+      // Default to enabled when user hasn't explicitly disabled it
+      if (pref && !pref.inAppEnabled) return;
+
+      await prisma.inAppNotification.create({
+        data: {
+          companyId,
+          userId,
+          title,
+          body,
+          icon: 'shield',
+          actionType: 'navigate',
+          actionUrl: '/security',
+          entityType: 'security_alert',
+        },
+      });
+    } catch {
+      // Never block authentication flows if notification persistence fails
+    }
   }
 
   /**

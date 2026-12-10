@@ -2,6 +2,7 @@ import { fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import type { RootState } from '../index';
 import { setCredentials, clearAuth } from '../slices/authSlice';
+import { getDeviceFingerprint, getDeviceName } from '../../utils/deviceFingerprint';
 
 /**
  * Base fetch query with auth headers.
@@ -52,7 +53,14 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
       refreshPromise = (async () => {
         try {
           const refreshResult = await rawBaseQuery(
-            { url: '/auth/refresh', method: 'POST' },
+            {
+              url: '/auth/refresh',
+              method: 'POST',
+              body: {
+                deviceFingerprint: getDeviceFingerprint(),
+                deviceName: getDeviceName(),
+              },
+            },
             api,
             extraOptions,
           );

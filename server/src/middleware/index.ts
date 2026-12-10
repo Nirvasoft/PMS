@@ -68,9 +68,12 @@ export function authMiddleware(req: Request, _res: Response, next: NextFunction)
 
   const payload = tokenService.verifyAccessToken(token);
 
-  // Check blacklist (async but we handle it)
-  tokenService.isAccessTokenBlacklisted(payload.jti).then((blacklisted) => {
-    if (blacklisted) {
+  // Check access token blacklist & revoked device sessions (async)
+  Promise.all([
+    tokenService.isAccessTokenBlacklisted(payload.jti),
+    tokenService.isSessionRevoked(payload.sessionId),
+  ]).then(([blacklisted, sessionRevoked]) => {
+    if (blacklisted || sessionRevoked) {
       return next(AppError.tokenInvalid());
     }
     req.user = payload;

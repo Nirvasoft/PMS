@@ -1,355 +1,1645 @@
-import { TableSkeleton } from '../../components/common/SkeletonLoaders';
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  useGetDevicesQuery, useRevokeDeviceMutation, useGetAuditLogsQuery, useChangePasswordMutation,
-  useSetupMfaMutation, useEnableMfaMutation, useDisableMfaMutation,
-  useGetIpPoliciesQuery, useCreateIpPolicyMutation, useDeleteIpPolicyMutation,
-  useGetPasswordPolicyQuery, useUpdatePasswordPolicyMutation,
-  useGetMeQuery,
-} from '../../store/api/authApi';
-import { useAppSelector } from '../../store';
-import { Shield, Smartphone, Monitor, Clock, Trash2, Lock, AlertTriangle, Loader2, CheckCircle, Key, Globe, ShieldCheck, ChevronLeft, ChevronRight } from 'lucide-react';
+  Shield,
+  Smartphone,
+  Tablet,
+  Monitor,
+  Trash2,
+  AlertTriangle,
+  Loader2,
+  CheckCircle,
+  ShieldCheck,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  X,
+  Eye,
+  EyeOff,
+  Check,
+  Copy,
+  Download,
+  ArrowRight,
+  ArrowLeft,
+  RefreshCw,
+  LogOut,
+  Key,
+  Circle,
+  Unlock,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
+import {
+  useGetDevicesQuery,
+  useRevokeDeviceMutation,
+  useRevokeOtherDevicesMutation,
+  useGetAuditLogsQuery,
+  useLazyGetAuditLogsQuery,
+  useChangePasswordMutation,
+  useSetupMfaMutation,
+  useEnableMfaMutation,
+  useDisableMfaMutation,
+  useRegenerateMfaBackupCodesMutation,
+  useGetIpPoliciesQuery,
+  useCreateIpPolicyMutation,
+  useToggleIpPolicyMutation,
+  useDeleteIpPolicyMutation,
+  useGetLockedAccountsQuery,
+  useUnlockAccountMutation,
+  useUnlockAllAccountsMutation,
+  useGetPasswordRequirementsQuery,
+  useGetPasswordPolicyQuery,
+  useUpdatePasswordPolicyMutation,
+  useGetSecurityAlertsQuery,
+  useUpdateSecurityAlertsMutation,
+  useGetMeQuery,
+  type SecurityAlertPrefs,
+} from '../../store/api/authApi';
+import { useAppDispatch, useAppSelector } from '../../store';
+import { clearAuth } from '../../store/slices/authSlice';
+import { TableSkeleton } from '../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 import { useConfirm } from '../../components/DialogProvider';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
 import { formatUserAgent, formatIpAddress } from '../../utils/userAgent';
+import './SecuritySettingsPage.css';
 
-type TabId = 'password' | 'mfa' | 'devices' | 'audit' | 'ip-policy' | 'pw-policy';
+type TabId = 'password' | 'mfa' | 'devices' | 'audit' | 'alerts' | 'ip-policy' | 'pw-policy' | 'locked-accounts';
+
+const PAGE_SIZE = 25;
+
+function extractError(err: unknown, fallback: string): string {
+  const e = err as { data?: { errors?: Array<{ message: string }>; message?: string } };
+  return e?.data?.errors?.[0]?.message || e?.data?.message || fallback;
+}
+
+function downloadFile(filename: string, content: string, mimeType = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function escapeCsvCell(value: unknown): string {
+  const s = value == null ? '' : String(value);
+  if (/[",\r\n]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  disabled,
+  ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  disabled?: boolean;
+  ariaLabel: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      className={`sec-switch${checked ? ' is-on' : ''}`}
+      onClick={() => !disabled && onChange(!checked)}
+    >
+      <span className="sec-switch-thumb" />
+    </button>
+  );
+}
 
 export default function SecuritySettingsPage() {
-  const mustChangePassword = useAppSelector((s) => s.auth.user?.mustChangePassword);
-  const [activeTab, setActiveTab] = useState<TabId>('password');
+  const authUser = useAppSelector((s) => s.auth.user);
+  const mustChangePassword = authUser?.mustChangePassword ?? false;
+  const { data: meData } = useGetMeQuery();
 
-  // Force password tab when mustChangePassword is true
-  const effectiveTab = mustChangePassword ? 'password' : activeTab;
+  const roles = useMemo(() => {
+    const meRoles = Array.isArray(meData?.data?.roles) ? (meData?.data?.roles as string[]) : [];
+    return meRoles.length > 0 ? meRoles : (authUser?.roles ?? []);
+  }, [meData?.data?.roles, authUser?.roles]);
+
+  const isAdmin = roles.includes('Super Admin') || roles.includes('Admin');
+  const mfaEnabled = Boolean(meData?.data?.mfaEnabled);
+  const mfaRequired = Boolean(meData?.data?.mfaRequired);
+
+  const [activeTab, setActiveTab] = useState<TabId>('password');
+  const [showAddIpModal, setShowAddIpModal] = useState(false);
+
+  // Guard admin-only tabs if user lacks admin role
+  const normalizedTab: TabId =
+    !isAdmin && (activeTab === 'ip-policy' || activeTab === 'pw-policy' || activeTab === 'locked-accounts')
+      ? 'password'
+      : activeTab;
+  const effectiveTab: TabId = mustChangePassword ? 'password' : normalizedTab;
+
+  // Lightweight counts for the standard page header on list tabs
+  const { data: devicesHeaderData, isLoading: devicesHeaderLoading } = useGetDevicesQuery(undefined, {
+    skip: effectiveTab !== 'devices',
+  });
+  const { data: ipPoliciesHeaderData, isLoading: ipHeaderLoading } = useGetIpPoliciesQuery(undefined, {
+    skip: !isAdmin || effectiveTab !== 'ip-policy',
+  });
+  const { data: lockedHeaderData, isLoading: lockedHeaderLoading } = useGetLockedAccountsQuery(undefined, {
+    skip: !isAdmin,
+  });
+  const lockedAccountsCount = lockedHeaderData?.data?.length ?? 0;
+  const [auditHeaderTotal, setAuditHeaderTotal] = useState<number | null>(null);
+
+  const headerCountText = (() => {
+    if (effectiveTab === 'devices') {
+      if (devicesHeaderLoading && !devicesHeaderData) return null;
+      return `${devicesHeaderData?.data?.length ?? 0} total`;
+    }
+    if (effectiveTab === 'audit') {
+      if (auditHeaderTotal === null) return null;
+      return `${auditHeaderTotal} total`;
+    }
+    if (effectiveTab === 'ip-policy') {
+      if (ipHeaderLoading && !ipPoliciesHeaderData) return null;
+      return `${ipPoliciesHeaderData?.data?.length ?? 0} total`;
+    }
+    if (effectiveTab === 'locked-accounts') {
+      if (lockedHeaderLoading && !lockedHeaderData) return null;
+      return `${lockedAccountsCount} total`;
+    }
+    return '';
+  })();
+
+  const isListTab =
+    effectiveTab === 'devices' ||
+    effectiveTab === 'audit' ||
+    effectiveTab === 'ip-policy' ||
+    effectiveTab === 'locked-accounts';
 
   return (
     <div className="page-content">
       <div className="page-header">
-        <div className="page-title-row">
-          <div className="page-icon-lg">
-            <Shield size={22} />
+        <div className="page-header-row" style={{ alignItems: 'center' }}>
+          <div className="page-title-row" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div
+              className="page-icon-lg"
+              style={{
+                width: 46,
+                height: 46,
+                borderRadius: 12,
+                background: 'rgba(16, 185, 129, 0.15)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--accent)',
+                flexShrink: 0,
+              }}
+            >
+              <Shield size={22} />
+            </div>
+            <div>
+              <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Security Settings</h1>
+              <p
+                style={{
+                  fontSize: '0.82rem',
+                  color: 'var(--text-muted)',
+                  margin: '2px 0 0',
+                  minHeight: 18,
+                  visibility: isListTab ? 'visible' : 'hidden',
+                }}
+                aria-hidden={!isListTab || undefined}
+              >
+                {isListTab ? (
+                  headerCountText === null ? (
+                    <span
+                      className="pms-skeleton-line"
+                      style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }}
+                    />
+                  ) : (
+                    headerCountText
+                  )
+                ) : (
+                  '\u00A0'
+                )}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1>Security Settings</h1>
-            <p>Manage your account security, MFA, and policies</p>
-          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            id="add-ip-policy-btn"
+            onClick={() => setShowAddIpModal(true)}
+            tabIndex={effectiveTab === 'ip-policy' && isAdmin ? undefined : -1}
+            aria-hidden={!(effectiveTab === 'ip-policy' && isAdmin) || undefined}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              visibility: effectiveTab === 'ip-policy' && isAdmin ? 'visible' : 'hidden',
+              pointerEvents: effectiveTab === 'ip-policy' && isAdmin ? undefined : 'none',
+            }}
+          >
+            <Plus size={14} /> New
+          </button>
         </div>
       </div>
 
       {mustChangePassword && (
-        <div className="alert alert-error" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <AlertTriangle size={18} />
-          <span><strong>Password change required.</strong> You must change your password before you can continue using the system.</span>
+        <div className="sec-alert-banner is-danger">
+          <div className="sec-alert-banner-left">
+            <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Password change required.</strong> You must change your password before you can continue using the system.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {!mustChangePassword && mfaRequired && !mfaEnabled && effectiveTab !== 'mfa' && (
+        <div className="sec-alert-banner is-warning">
+          <div className="sec-alert-banner-left">
+            <ShieldCheck size={18} style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Two-factor authentication is required</strong> by your organization policy. Please set up MFA to secure your account.
+            </span>
+          </div>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => setActiveTab('mfa')}>
+            Set Up MFA
+          </button>
         </div>
       )}
 
       <div className="tabs" style={{ flexWrap: 'wrap' }}>
-        <button className={`tab ${effectiveTab === 'password' ? 'active' : ''}`} onClick={() => setActiveTab('password')}>
-          <Lock size={16} /> Password
+        <button
+          type="button"
+          className={`tab ${effectiveTab === 'password' ? 'active' : ''}`}
+          onClick={() => setActiveTab('password')}
+        >
+          Password
         </button>
-        <button className={`tab ${effectiveTab === 'mfa' ? 'active' : ''}`} onClick={() => !mustChangePassword && setActiveTab('mfa')} disabled={!!mustChangePassword}>
-          <Key size={16} /> MFA
+        <button
+          type="button"
+          className={`tab ${effectiveTab === 'mfa' ? 'active' : ''}`}
+          onClick={() => !mustChangePassword && setActiveTab('mfa')}
+          disabled={mustChangePassword}
+        >
+          MFA
         </button>
-        <button className={`tab ${effectiveTab === 'devices' ? 'active' : ''}`} onClick={() => !mustChangePassword && setActiveTab('devices')} disabled={!!mustChangePassword}>
-          <Smartphone size={16} /> Devices
+        <button
+          type="button"
+          className={`tab ${effectiveTab === 'devices' ? 'active' : ''}`}
+          onClick={() => !mustChangePassword && setActiveTab('devices')}
+          disabled={mustChangePassword}
+        >
+          Devices
         </button>
-        <button className={`tab ${effectiveTab === 'audit' ? 'active' : ''}`} onClick={() => !mustChangePassword && setActiveTab('audit')} disabled={!!mustChangePassword}>
-          <Clock size={16} /> Audit Log
+        <button
+          type="button"
+          className={`tab ${effectiveTab === 'audit' ? 'active' : ''}`}
+          onClick={() => !mustChangePassword && setActiveTab('audit')}
+          disabled={mustChangePassword}
+        >
+          Audit Log
         </button>
-        <button className={`tab ${effectiveTab === 'ip-policy' ? 'active' : ''}`} onClick={() => !mustChangePassword && setActiveTab('ip-policy')} disabled={!!mustChangePassword}>
-          <Globe size={16} /> IP Policy
+        <button
+          type="button"
+          className={`tab ${effectiveTab === 'alerts' ? 'active' : ''}`}
+          onClick={() => !mustChangePassword && setActiveTab('alerts')}
+          disabled={mustChangePassword}
+        >
+          Alerts
         </button>
-        <button className={`tab ${effectiveTab === 'pw-policy' ? 'active' : ''}`} onClick={() => !mustChangePassword && setActiveTab('pw-policy')} disabled={!!mustChangePassword}>
-          <ShieldCheck size={16} /> Password Policy
-        </button>
+
+        {isAdmin && (
+          <>
+            <span className="sec-tabs-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className={`tab ${effectiveTab === 'ip-policy' ? 'active' : ''}`}
+              onClick={() => !mustChangePassword && setActiveTab('ip-policy')}
+              disabled={mustChangePassword}
+            >
+              IP Policy
+            </button>
+            <button
+              type="button"
+              className={`tab ${effectiveTab === 'pw-policy' ? 'active' : ''}`}
+              onClick={() => !mustChangePassword && setActiveTab('pw-policy')}
+              disabled={mustChangePassword}
+            >
+              Password Policy
+            </button>
+            <button
+              type="button"
+              className={`tab ${effectiveTab === 'locked-accounts' ? 'active' : ''}`}
+              onClick={() => !mustChangePassword && setActiveTab('locked-accounts')}
+              disabled={mustChangePassword}
+            >
+              Locked Accounts
+              {lockedAccountsCount > 0 && <span className="sec-tab-count">{lockedAccountsCount}</span>}
+            </button>
+          </>
+        )}
       </div>
 
       <div className="tab-content">
         {effectiveTab === 'password' && <ChangePasswordSection />}
         {effectiveTab === 'mfa' && <MfaSetupSection />}
         {effectiveTab === 'devices' && <DevicesSection />}
-        {effectiveTab === 'audit' && <AuditLogSection />}
-        {effectiveTab === 'ip-policy' && <IpPolicySection />}
-        {effectiveTab === 'pw-policy' && <PasswordPolicySection />}
+        {effectiveTab === 'audit' && <AuditLogSection onTotalChange={setAuditHeaderTotal} />}
+        {effectiveTab === 'alerts' && <SecurityAlertsSection />}
+        {effectiveTab === 'ip-policy' && isAdmin && (
+          <IpPolicySection
+            showAddModal={showAddIpModal}
+            onCloseAddModal={() => setShowAddIpModal(false)}
+          />
+        )}
+        {effectiveTab === 'pw-policy' && isAdmin && <PasswordPolicySection />}
+        {effectiveTab === 'locked-accounts' && isAdmin && <LockedAccountsSection />}
       </div>
     </div>
   );
 }
 
+/* ─── Tab 1: Change Password ─────────────────────────────────── */
+
 function ChangePasswordSection() {
   const [changePassword, { isLoading }] = useChangePasswordMutation();
+  const { data: reqData } = useGetPasswordRequirementsQuery();
+  const reqs = reqData?.data ?? {
+    minLength: 8,
+    requireUppercase: true,
+    requireLowercase: true,
+    requireNumber: true,
+    requireSpecial: true,
+    maxAgeDays: 90,
+    historyCount: 5,
+    sessionTimeoutMins: 480,
+    mfaRequired: false,
+  };
+
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+
+  const checklist = useMemo(() => {
+    const items: { label: string; met: boolean }[] = [
+      { label: `At least ${reqs.minLength} characters`, met: newPassword.length >= reqs.minLength },
+    ];
+    if (reqs.requireUppercase) {
+      items.push({ label: 'Uppercase letter (A–Z)', met: /[A-Z]/.test(newPassword) });
+    }
+    if (reqs.requireLowercase) {
+      items.push({ label: 'Lowercase letter (a–z)', met: /[a-z]/.test(newPassword) });
+    }
+    if (reqs.requireNumber) {
+      items.push({ label: 'Number (0–9)', met: /[0-9]/.test(newPassword) });
+    }
+    if (reqs.requireSpecial) {
+      items.push({
+        label: 'Special character (!@#$)',
+        met: /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(newPassword),
+      });
+    }
+    return items;
+  }, [reqs, newPassword]);
+
+  const allChecklistMet = checklist.every((c) => c.met);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (!currentPassword || !newPassword || newPassword.length < 8 || !confirmPassword || newPassword !== confirmPassword) {
+    if (!currentPassword || !newPassword || !allChecklistMet || !confirmPassword || newPassword !== confirmPassword) {
       return;
     }
     try {
       await changePassword({ currentPassword, newPassword, confirmPassword }).unwrap();
       toast.success('Password changed! Please sign in again.');
-      setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
       setSubmitted(false);
-      // Force re-login — backend has already cleared the refresh token cookie
-      // and set mustChangePassword = false on the user record
       window.location.href = '/login';
     } catch (err: unknown) {
-      const msg = (err as { data?: { errors?: Array<{ message: string }> } })?.data?.errors?.[0]?.message;
-      setError(msg || 'Failed to change password');
+      setError(extractError(err, 'Failed to change password'));
     }
   };
 
   return (
-    <div className="settings-section">
-      <h2>Change Password</h2>
-      {error && <div className="alert alert-error"><AlertTriangle size={16} /> {error}</div>}
-      <form onSubmit={handleSubmit} className="settings-form" noValidate>
-        <div className="form-group">
-          <label>Current Password *</label>
-          <input
-            type="password"
-            className={submitted && !currentPassword ? 'input-error' : ''}
-            value={currentPassword}
-            onChange={(e) => { setCurrentPassword(e.target.value); setError(''); }}
-          />
-          {submitted && !currentPassword && <span className="field-error-text">Current password is required</span>}
-        </div>
-        <div className="form-group">
-          <label>New Password *</label>
-          <input
-            type="password"
-            className={submitted && (!newPassword || newPassword.length < 8) ? 'input-error' : ''}
-            value={newPassword}
-            onChange={(e) => { setNewPassword(e.target.value); setError(''); }}
-          />
-          {submitted && !newPassword && <span className="field-error-text">New password is required</span>}
-          {submitted && newPassword && newPassword.length < 8 && <span className="field-error-text">New password must be at least 8 characters</span>}
-          <PasswordStrengthMeter password={newPassword} />
-        </div>
-        <div className="form-group">
-          <label>Confirm New Password *</label>
-          <input
-            type="password"
-            className={submitted && (!confirmPassword || newPassword !== confirmPassword) ? 'input-error' : ''}
-            value={confirmPassword}
-            onChange={(e) => { setConfirmPassword(e.target.value); setError(''); }}
-          />
-          {submitted && !confirmPassword && <span className="field-error-text">Please confirm your new password</span>}
-          {submitted && confirmPassword && newPassword !== confirmPassword && <span className="field-error-text">Passwords do not match</span>}
-        </div>
-        <button type="submit" className="btn btn-primary" disabled={isLoading}>
-          {isLoading ? <><Loader2 size={16} className="spin" /> Changing...</> : 'Change Password'}
-        </button>
-      </form>
-    </div>
-  );
-}
+    <form onSubmit={handleSubmit} className="sec-pw-card" noValidate>
+      <div className="sec-pw-card-head">
+        <h2 className="sec-panel-title">Change Password</h2>
+        <p className="sec-panel-subtitle">
+          Updating your password signs out all other active sessions.
+        </p>
+      </div>
 
-function DevicesSection() {
-  const { data, isLoading } = useGetDevicesQuery();
-  const [revokeDevice] = useRevokeDeviceMutation();
-  const devices = data?.data || [];
-  const confirmDialog = useConfirm();
-
-  const handleRevoke = async (id: string) => {
-    if (await confirmDialog('Revoke this device? It will be signed out.', { danger: true, confirmText: 'Revoke' })) {
-      await revokeDevice(id);
-      toast.success('Device revoked');
-    }
-  };
-
-  if (isLoading) return <TableSkeleton columns={5} rows={5} />;
-
-  return (
-    <div className="settings-section">
-      <h2>Active Devices</h2>
-      {devices.length === 0 ? (
-        <p className="text-muted">No registered devices</p>
-      ) : (
-        <div className="device-list">
-          {devices.map((d: Record<string, unknown>) => (
-            <div key={d.id as string} className="device-card">
-              <div className="device-icon">
-                {(d.deviceType as string) === 'mobile' ? <Smartphone size={24} /> : <Monitor size={24} />}
-              </div>
-              <div className="device-info">
-                <span className="device-name">{d.deviceName as string || 'Unknown Device'}</span>
-                <span className="device-meta">
-                  {d.os as string} · {d.browser as string} · Last seen {d.lastSeenAt ? new Date(d.lastSeenAt as string).toLocaleDateString() : 'Never'}
-                </span>
-              </div>
-              <button className="btn-icon btn-danger" onClick={() => handleRevoke(d.id as string)} title="Revoke">
-                <Trash2 size={16} />
-              </button>
+      <div className="sec-pw-card-body">
+        {error && (
+          <div className="sec-alert-banner is-danger" style={{ marginBottom: 0 }}>
+            <div className="sec-alert-banner-left">
+              <AlertTriangle size={16} />
+              <span>{error}</span>
             </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function AuditLogSection() {
-  const [page, setPage] = useState(1);
-  const limit = 25;
-  const [eventType, setEventType] = useState('');
-  const [status, setStatus] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-
-  const params: Record<string, string> = { page: String(page), limit: String(limit) };
-  if (eventType) params.eventType = eventType;
-  if (status) params.status = status;
-  if (dateFrom) params.from = new Date(dateFrom).toISOString();
-  if (dateTo) params.to = new Date(dateTo + 'T23:59:59').toISOString();
-
-  const { data, isLoading, isFetching } = useGetAuditLogsQuery(params);
-  const logs = data?.data || [];
-  const meta = data?.meta || { total: 0, totalPages: 0, page: 1 };
-  const totalCount = meta.total ?? logs.length;
-  const totalPages = Math.max(1, meta.totalPages || Math.ceil(totalCount / limit));
-  const startItem = totalCount === 0 ? 0 : (page - 1) * limit + 1;
-  const endItem = Math.min(page * limit, totalCount);
-
-  const hasFilters = eventType || status || dateFrom || dateTo;
-  const clearFilters = () => {
-    setEventType('');
-    setStatus('');
-    setDateFrom('');
-    setDateTo('');
-    setPage(1);
-  };
-
-  const handleFilterChange = (setter: (v: string) => void) => (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => {
-    setter(e.target.value);
-    setPage(1);
-  };
-
-  const EVENT_TYPES = [
-    { value: 'login_success', label: 'Login Success' },
-    { value: 'login_failure', label: 'Login Failure' },
-    { value: 'logout', label: 'Logout' },
-    { value: 'token_refresh', label: 'Token Refresh' },
-    { value: 'mfa_enabled', label: 'MFA Enabled' },
-    { value: 'mfa_disabled', label: 'MFA Disabled' },
-    { value: 'mfa_verify_success', label: 'MFA Verify Success' },
-    { value: 'mfa_verify_failure', label: 'MFA Verify Failure' },
-    { value: 'password_change', label: 'Password Change' },
-    { value: 'password_reset_request', label: 'Password Reset Request' },
-    { value: 'password_reset_complete', label: 'Password Reset Complete' },
-    { value: 'account_locked', label: 'Account Locked' },
-    { value: 'account_unlocked', label: 'Account Unlocked' },
-    { value: 'device_trusted', label: 'Device Trusted' },
-    { value: 'device_revoked', label: 'Device Revoked' },
-    { value: 'sso_login', label: 'SSO Login' },
-    { value: 'ip_blocked', label: 'IP Blocked' },
-    { value: 'token_reuse', label: 'Token Reuse' },
-  ];
-
-  return (
-    <div className="settings-section">
-      <h2>Authentication Audit Log</h2>
-
-      {/* Filters */}
-      <div className="audit-filters">
-        <div className="audit-filter-row">
-          <div className="form-group compact">
-            <label>Event Type</label>
-            <select value={eventType} onChange={handleFilterChange(setEventType)}>
-              <option value="">All Events</option>
-              {EVENT_TYPES.map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
-            </select>
           </div>
-          <div className="form-group compact">
-            <label>Status</label>
-            <select value={status} onChange={handleFilterChange(setStatus)}>
-              <option value="">All</option>
-              <option value="success">Success</option>
-              <option value="failure">Failure</option>
-            </select>
-          </div>
-          <div className="form-group compact">
-            <label>From</label>
-            <input type="date" value={dateFrom} onChange={handleFilterChange(setDateFrom)} max={dateTo || undefined} />
-          </div>
-          <div className="form-group compact">
-            <label>To</label>
-            <input type="date" value={dateTo} onChange={handleFilterChange(setDateTo)} min={dateFrom || undefined} />
-          </div>
-          {hasFilters && (
-            <button className="btn btn-sm btn-outline" onClick={clearFilters} style={{ alignSelf: 'flex-end', marginBottom: 4 }}>
-              Clear
+        )}
+
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label>Current Password *</label>
+          <div className="sec-password-wrap">
+            <input
+              type={showCurrent ? 'text' : 'password'}
+              className={`input-full${submitted && !currentPassword ? ' input-error' : ''}`}
+              value={currentPassword}
+              onChange={(e) => {
+                setCurrentPassword(e.target.value);
+                setError('');
+              }}
+              autoComplete="current-password"
+            />
+            <button
+              type="button"
+              className="sec-eye-btn"
+              onClick={() => setShowCurrent((v) => !v)}
+              aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
+            >
+              {showCurrent ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
+          </div>
+          {submitted && !currentPassword && (
+            <span className="field-error-text">Current password is required</span>
           )}
         </div>
-        <div className="text-small text-muted" style={{ marginTop: 4 }}>
-          {isFetching ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${totalCount} event${totalCount === 1 ? '' : 's'} found`}
+
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label>New Password *</label>
+          <div className="sec-password-wrap">
+            <input
+              type={showNew ? 'text' : 'password'}
+              className={`input-full${submitted && (!newPassword || !allChecklistMet) ? ' input-error' : ''}`}
+              value={newPassword}
+              onChange={(e) => {
+                setNewPassword(e.target.value);
+                setError('');
+              }}
+              autoComplete="new-password"
+            />
+            <button
+              type="button"
+              className="sec-eye-btn"
+              onClick={() => setShowNew((v) => !v)}
+              aria-label={showNew ? 'Hide new password' : 'Show new password'}
+            >
+              {showNew ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          </div>
+          {submitted && !newPassword && (
+            <span className="field-error-text">New password is required</span>
+          )}
+          {submitted && newPassword && !allChecklistMet && (
+            <span className="field-error-text">New password does not meet all requirements</span>
+          )}
+          <PasswordStrengthMeter password={newPassword} />
+
+          <div className="sec-pw-checklist-inline">
+            {checklist.map((item) => (
+              <span key={item.label} className={`sec-pw-check${item.met ? ' is-met' : ''}`}>
+                {item.met ? <Check size={13} /> : <Circle size={11} />}
+                <span>{item.label}</span>
+              </span>
+            ))}
+          </div>
         </div>
+
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label>Confirm New Password *</label>
+          <div className="sec-password-wrap">
+            <input
+              type={showConfirm ? 'text' : 'password'}
+              className={`input-full${submitted && (!confirmPassword || newPassword !== confirmPassword) ? ' input-error' : ''}`}
+              value={confirmPassword}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                setError('');
+              }}
+              autoComplete="new-password"
+            />
+            <button
+              type="button"
+              className="sec-eye-btn"
+              onClick={() => setShowConfirm((v) => !v)}
+              aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+            >
+              {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          </div>
+          {submitted && !confirmPassword && (
+            <span className="field-error-text">Please confirm your new password</span>
+          )}
+          {submitted && confirmPassword && newPassword !== confirmPassword && (
+            <span className="field-error-text">Passwords do not match</span>
+          )}
+        </div>
+      </div>
+
+      <div className="sec-pw-card-foot">
+        <button type="submit" className="btn btn-primary" disabled={isLoading}>
+          {isLoading ? (
+            <>
+              <Loader2 size={15} className="spin" /> Updating...
+            </>
+          ) : (
+            'Update Password'
+          )}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/* ─── Tab 2: MFA Setup & Backup Codes ────────────────────────── */
+
+function MfaSetupSection() {
+  const { data: meData } = useGetMeQuery();
+  const mfaEnabled = Boolean(meData?.data?.mfaEnabled);
+  const backupCodesCount = Number(meData?.data?.mfaBackupCodesCount ?? 0);
+
+  const [setupMfa, { isLoading: settingUp }] = useSetupMfaMutation();
+  const [enableMfa, { isLoading: enabling }] = useEnableMfaMutation();
+  const [disableMfa, { isLoading: disabling }] = useDisableMfaMutation();
+  const [regenerateBackupCodes, { isLoading: regenerating }] = useRegenerateMfaBackupCodesMutation();
+
+  const [wizardStep, setWizardStep] = useState(0); // 0=idle, 1=scan, 2=verify, 3=backup, 4=done
+  const [setupData, setSetupData] = useState<{ secret: string; qrCodeDataUrl: string; backupCodes: string[] } | null>(
+    null,
+  );
+  const [code, setCode] = useState('');
+  const [disableCode, setDisableCode] = useState('');
+  const [verifySubmitted, setVerifySubmitted] = useState(false);
+  const [disableSubmitted, setDisableSubmitted] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
+  const [copiedSecret, setCopiedSecret] = useState(false);
+  const [copiedBackup, setCopiedBackup] = useState(false);
+
+  const [showRegenForm, setShowRegenForm] = useState(false);
+  const [regenCode, setRegenCode] = useState('');
+  const [regenSubmitted, setRegenSubmitted] = useState(false);
+  const [regeneratedCodes, setRegeneratedCodes] = useState<string[] | null>(null);
+
+  const handleStart = async () => {
+    try {
+      const res = await setupMfa().unwrap();
+      setSetupData(res.data);
+      setWizardStep(1);
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to generate MFA secret'));
+    }
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVerifySubmitted(true);
+    if (!setupData || code.length < 6) return;
+    setVerifyError('');
+    try {
+      await enableMfa({ secret: setupData.secret, code, backupCodes: setupData.backupCodes }).unwrap();
+      setWizardStep(3);
+    } catch (err: unknown) {
+      setVerifyError(extractError(err, 'Invalid code. Please check your authenticator app and try again.'));
+    }
+  };
+
+  const handleDisable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDisableSubmitted(true);
+    if (disableCode.trim().length < 6) return;
+    try {
+      await disableMfa({ code: disableCode.trim() }).unwrap();
+      toast.success('MFA has been disabled');
+      setDisableCode('');
+      setDisableSubmitted(false);
+      setRegeneratedCodes(null);
+      setShowRegenForm(false);
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Invalid authenticator code'));
+    }
+  };
+
+  const handleRegenerateCodes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegenSubmitted(true);
+    if (regenCode.trim().length < 6) return;
+    try {
+      const res = await regenerateBackupCodes({ code: regenCode.trim() }).unwrap();
+      setRegeneratedCodes(res.data.backupCodes);
+      setShowRegenForm(false);
+      setRegenCode('');
+      setRegenSubmitted(false);
+      toast.success('New backup codes generated');
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Invalid authenticator code'));
+    }
+  };
+
+  const copyToClipboard = (text: string, type: 'secret' | 'backup') => {
+    navigator.clipboard.writeText(text);
+    if (type === 'secret') {
+      setCopiedSecret(true);
+      setTimeout(() => setCopiedSecret(false), 2000);
+    } else {
+      setCopiedBackup(true);
+      setTimeout(() => setCopiedBackup(false), 2000);
+    }
+  };
+
+  const downloadBackupCodes = (codes: string[]) => {
+    const content = `PMS Backup Codes\nGenerated: ${new Date().toLocaleString()}\n${'-'.repeat(30)}\n${codes.join('\n')}\n\nEach code can only be used once. Store this file securely.`;
+    downloadFile('pms-mfa-backup-codes.txt', content);
+  };
+
+  const STEPS = ['Scan QR Code', 'Verify Code', 'Save Backup Codes'];
+
+  // ── MFA Already Enabled ──
+  if (mfaEnabled && wizardStep < 3) {
+    const lowCodes = backupCodesCount <= 3;
+
+    return (
+      <div className="sec-panel">
+        <div className="sec-panel-header">
+          <div>
+            <h2 className="sec-panel-title">Two-Factor Authentication</h2>
+            <p className="sec-panel-subtitle">
+              Your account is protected with TOTP-based two-factor authentication.
+            </p>
+          </div>
+          <span className="status-badge active">Enabled</span>
+        </div>
+
+        <div className="sec-setting-row">
+          <div className="sec-row-info">
+            <p className="sec-row-title">Authenticator App (TOTP)</p>
+            <p className="sec-row-desc">
+              6-digit verification codes are required on sign-in from Google Authenticator, Authy, or similar apps.
+            </p>
+          </div>
+          <div className="sec-row-control">
+            <span className="status-badge active">Active</span>
+          </div>
+        </div>
+
+        <div className="sec-setting-row">
+          <div className="sec-row-info">
+            <p className="sec-row-title">
+              Recovery Backup Codes
+              {lowCodes && <span className="status-badge warning">Low</span>}
+            </p>
+            <p className="sec-row-desc">
+              {backupCodesCount} of 10 one-time backup codes remaining.
+            </p>
+          </div>
+          <div className="sec-row-control">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={() => {
+                setShowRegenForm((v) => !v);
+                setRegeneratedCodes(null);
+                setRegenCode('');
+                setRegenSubmitted(false);
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <RefreshCw size={14} /> Regenerate Codes
+            </button>
+          </div>
+        </div>
+
+        {showRegenForm && (
+          <form onSubmit={handleRegenerateCodes} className="sec-mfa-inline-drawer" noValidate>
+            <p className="text-muted text-small" style={{ marginBottom: 10 }}>
+              Enter a 6-digit code from your authenticator app to invalidate old codes and generate 10 new ones:
+            </p>
+            <div className="sec-inline-input-row">
+              <input
+                type="text"
+                className={`input-full${regenSubmitted && regenCode.trim().length < 6 ? ' input-error' : ''}`}
+                value={regenCode}
+                onChange={(e) => setRegenCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="6-digit code"
+                maxLength={6}
+                style={{ maxWidth: 180 }}
+                autoFocus
+              />
+              <button type="submit" className="btn btn-primary btn-sm" disabled={regenerating}>
+                {regenerating ? 'Generating...' : 'Confirm & Regenerate'}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setShowRegenForm(false)}>
+                Cancel
+              </button>
+            </div>
+            {regenSubmitted && regenCode.trim().length < 6 && (
+              <span className="field-error-text" style={{ display: 'block', marginTop: 6 }}>
+                6-digit authenticator code is required
+              </span>
+            )}
+          </form>
+        )}
+
+        {regeneratedCodes && (
+          <div className="sec-mfa-inline-drawer">
+            <div className="sec-alert-banner is-success" style={{ marginBottom: 12 }}>
+              <div className="sec-alert-banner-left">
+                <CheckCircle size={16} />
+                <span>
+                  <strong>New backup codes generated.</strong> Previous codes are now invalid — save these securely.
+                </span>
+              </div>
+            </div>
+            <div className="mfa-backup-grid" style={{ maxWidth: 520 }}>
+              {regeneratedCodes.map((c, i) => (
+                <div key={i} className="mfa-backup-code">
+                  {c}
+                </div>
+              ))}
+            </div>
+            <div className="mfa-backup-actions" style={{ marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                onClick={() => copyToClipboard(regeneratedCodes.join('\n'), 'backup')}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                {copiedBackup ? <Check size={14} /> : <Copy size={14} />}
+                {copiedBackup ? 'Copied' : 'Copy All'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                onClick={() => downloadBackupCodes(regeneratedCodes)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Download size={14} /> Download .txt
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setRegeneratedCodes(null)}>
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="sec-setting-row is-danger">
+          <div className="sec-row-info">
+            <p className="sec-row-title">Disable Two-Factor Authentication</p>
+            <p className="sec-row-desc">
+              Enter a current 6-digit authenticator code to remove MFA protection from your account.
+            </p>
+            {disableSubmitted && disableCode.trim().length < 6 && (
+              <span className="field-error-text" style={{ display: 'block', marginTop: 4 }}>
+                6-digit authenticator code is required
+              </span>
+            )}
+          </div>
+          <form onSubmit={handleDisable} className="sec-row-control" noValidate>
+            <input
+              type="text"
+              className={`input-full${disableSubmitted && disableCode.trim().length < 6 ? ' input-error' : ''}`}
+              value={disableCode}
+              onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="6-digit code"
+              maxLength={6}
+              style={{ width: 140 }}
+            />
+            <button type="submit" className="btn btn-danger" disabled={disabling}>
+              {disabling ? 'Disabling...' : 'Disable MFA'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Idle State (Not Enabled) ──
+  if (wizardStep === 0) {
+    return (
+      <div className="sec-panel">
+        <div className="sec-panel-header">
+          <div>
+            <h2 className="sec-panel-title">Two-Factor Authentication</h2>
+            <p className="sec-panel-subtitle">
+              Add an extra layer of security with Google Authenticator, Authy, or any TOTP app.
+            </p>
+          </div>
+          <div className="sec-panel-actions">
+            <span className="status-badge">Not Enabled</span>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleStart}
+              disabled={settingUp}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              {settingUp ? <Loader2 size={15} className="spin" /> : <ShieldCheck size={15} />}
+              Set Up MFA
+            </button>
+          </div>
+        </div>
+
+        <div className="sec-panel-body">
+          <div className="sec-mfa-benefits-grid">
+            <div className="sec-mfa-benefit-box">
+              <span className="sec-mfa-benefit-icon">
+                <ShieldCheck size={16} />
+              </span>
+              <div>
+                <p className="sec-row-title">Password Theft Protection</p>
+                <p className="sec-row-desc">Blocks unauthorized logins even if your password is compromised.</p>
+              </div>
+            </div>
+            <div className="sec-mfa-benefit-box">
+              <span className="sec-mfa-benefit-icon">
+                <Smartphone size={16} />
+              </span>
+              <div>
+                <p className="sec-row-title">Standard TOTP Apps</p>
+                <p className="sec-row-desc">Works with Google Authenticator, Authy, Microsoft Authenticator, and 1Password.</p>
+              </div>
+            </div>
+            <div className="sec-mfa-benefit-box">
+              <span className="sec-mfa-benefit-icon">
+                <Key size={16} />
+              </span>
+              <div>
+                <p className="sec-row-title">Recovery Backup Codes</p>
+                <p className="sec-row-desc">Includes 10 one-time recovery codes in case you lose access to your phone.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Setup Wizard ──
+  return (
+    <div className="sec-panel">
+      <div className="sec-panel-header">
+        <div>
+          <h2 className="sec-panel-title">Set Up Two-Factor Authentication</h2>
+          <p className="sec-panel-subtitle">Complete the steps below to enable MFA.</p>
+        </div>
+      </div>
+
+      <div className="sec-panel-body" style={{ maxWidth: 640 }}>
+        <div className="mfa-stepper">
+          {STEPS.map((label, i) => {
+            const stepNum = i + 1;
+            const isActive = wizardStep === stepNum;
+            const isComplete = wizardStep > stepNum;
+            return (
+              <div key={label} className={`mfa-step ${isActive ? 'active' : ''} ${isComplete ? 'complete' : ''}`}>
+                <div className="mfa-step-circle">{isComplete ? <CheckCircle size={16} /> : stepNum}</div>
+                <span className="mfa-step-label">{label}</span>
+                {i < STEPS.length - 1 && <div className="mfa-step-line" />}
+              </div>
+            );
+          })}
+        </div>
+
+        {wizardStep === 1 && setupData && (
+          <div className="mfa-wizard-panel">
+            <div className="mfa-qr-section">
+              <p className="text-muted" style={{ marginBottom: 12 }}>
+                Open your authenticator app and scan this QR code:
+              </p>
+              <div className="mfa-qr-wrapper">
+                <img src={setupData.qrCodeDataUrl} alt="MFA QR Code" width={200} height={200} />
+              </div>
+              <div className="mfa-manual-entry">
+                <p className="text-small text-muted">Can&apos;t scan? Enter this secret key manually:</p>
+                <div className="mfa-secret-row">
+                  <code className="mfa-secret-code">{setupData.secret}</code>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline"
+                    onClick={() => copyToClipboard(setupData.secret, 'secret')}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    {copiedSecret ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedSecret ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="mfa-wizard-actions">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => {
+                  setWizardStep(0);
+                  setSetupData(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setWizardStep(2)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                Next: Verify Code <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {wizardStep === 2 && (
+          <div className="mfa-wizard-panel">
+            <p className="text-muted" style={{ marginBottom: 16 }}>
+              Enter the 6-digit code shown in your authenticator app to verify setup:
+            </p>
+            <form onSubmit={handleVerify} noValidate>
+              <div className="mfa-code-input-wrapper">
+                <input
+                  type="text"
+                  value={code}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/\D/g, '').slice(0, 6);
+                    setCode(v);
+                    setVerifyError('');
+                  }}
+                  placeholder="000000"
+                  maxLength={6}
+                  autoFocus
+                  className={`mfa-code-input${verifySubmitted && code.length < 6 ? ' input-error' : ''}`}
+                />
+                {verifySubmitted && code.length < 6 && (
+                  <span className="field-error-text" style={{ display: 'block', marginTop: 6 }}>
+                    6-digit verification code is required
+                  </span>
+                )}
+              </div>
+              {verifyError && (
+                <div className="sec-alert-banner is-danger" style={{ marginTop: 12 }}>
+                  <div className="sec-alert-banner-left">
+                    <AlertTriangle size={14} />
+                    <span>{verifyError}</span>
+                  </div>
+                </div>
+              )}
+              <div className="mfa-wizard-actions">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setWizardStep(1)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <ArrowLeft size={14} /> Back
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={enabling}>
+                  {enabling ? (
+                    <>
+                      <Loader2 size={15} className="spin" /> Verifying...
+                    </>
+                  ) : (
+                    'Verify & Enable'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {wizardStep === 3 && setupData && (
+          <div className="mfa-wizard-panel">
+            <div className="sec-alert-banner is-success" style={{ marginBottom: 16 }}>
+              <div className="sec-alert-banner-left">
+                <CheckCircle size={16} />
+                <span>
+                  <strong>MFA is now active.</strong> Save your recovery backup codes below.
+                </span>
+              </div>
+            </div>
+            <p className="text-muted" style={{ marginBottom: 12 }}>
+              If you lose access to your authenticator app, you can use these one-time codes to sign in.
+            </p>
+            <div className="mfa-backup-grid">
+              {setupData.backupCodes.map((c, i) => (
+                <div key={i} className="mfa-backup-code">
+                  {c}
+                </div>
+              ))}
+            </div>
+            <div className="mfa-backup-actions">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                onClick={() => copyToClipboard(setupData.backupCodes.join('\n'), 'backup')}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                {copiedBackup ? <Check size={14} /> : <Copy size={14} />}
+                {copiedBackup ? 'Copied' : 'Copy All'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                onClick={() => downloadBackupCodes(setupData.backupCodes)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Download size={14} /> Download .txt
+              </button>
+            </div>
+            <div className="sec-alert-banner is-warning" style={{ marginTop: 16 }}>
+              <div className="sec-alert-banner-left">
+                <AlertTriangle size={15} />
+                <span>Store these codes in a safe place. You will not be able to see them again.</span>
+              </div>
+            </div>
+            <div className="mfa-wizard-actions">
+              <button type="button" className="btn btn-primary" onClick={() => setWizardStep(4)}>
+                Done
+              </button>
+            </div>
+          </div>
+        )}
+
+        {wizardStep === 4 && (
+          <div className="mfa-wizard-panel" style={{ textAlign: 'center', padding: '28px 0' }}>
+            <CheckCircle size={44} style={{ color: 'var(--accent)', marginBottom: 12 }} />
+            <h3 style={{ margin: '0 0 6px' }}>Two-Factor Authentication Enabled</h3>
+            <p className="text-muted" style={{ margin: '0 0 18px' }}>
+              You will be prompted for a TOTP code on your next login.
+            </p>
+            <button type="button" className="btn btn-outline" onClick={() => setWizardStep(0)}>
+              Back to MFA Settings
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── Tab 3: Active Devices (Standard Table + Revoke Others) ─── */
+
+const DEVICE_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'deviceType',
+    label: 'Type',
+    options: [
+      { value: 'desktop', label: 'Desktop' },
+      { value: 'mobile', label: 'Mobile' },
+      { value: 'tablet', label: 'Tablet' },
+    ],
+  },
+  {
+    key: 'session',
+    label: 'Session',
+    options: [
+      { value: 'current', label: 'Current Device' },
+      { value: 'other', label: 'Other Devices' },
+    ],
+  },
+];
+
+function DevicesSection() {
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const confirmDialog = useConfirm();
+  const { data, isLoading } = useGetDevicesQuery();
+  const [revokeDevice] = useRevokeDeviceMutation();
+  const [revokeOtherDevices, { isLoading: revokingOthers }] = useRevokeOtherDevicesMutation();
+
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [deviceTypeFilter, setDeviceTypeFilter] = useState('');
+  const [sessionFilter, setSessionFilter] = useState('');
+  const [page, setPage] = useState(1);
+
+  const devices = useMemo(() => data?.data ?? [], [data?.data]);
+  const otherDevicesCount = useMemo(
+    () => devices.filter((d) => !d.isCurrent).length,
+    [devices],
+  );
+
+  const filteredDevices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return devices.filter((d) => {
+      const dtype = ((d.deviceType as string) || 'desktop').toLowerCase();
+      const isCurrent = Boolean(d.isCurrent);
+      if (deviceTypeFilter && dtype !== deviceTypeFilter) return false;
+      if (sessionFilter === 'current' && !isCurrent) return false;
+      if (sessionFilter === 'other' && isCurrent) return false;
+      if (q) {
+        const hay = [
+          d.deviceName,
+          d.os,
+          d.browser,
+          d.lastIp ? formatIpAddress(d.lastIp) : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [devices, search, deviceTypeFilter, sessionFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredDevices.length / PAGE_SIZE));
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const currentPage = Math.min(page, totalPages);
+  const pagedDevices = filteredDevices.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const handleRevoke = async (id: string, isCurrent: boolean) => {
+    const promptMsg = isCurrent
+      ? 'Revoke your current device? You will be signed out immediately.'
+      : 'Revoke this device? It will be signed out immediately.';
+    if (!(await confirmDialog(promptMsg, { danger: true, confirmText: 'Revoke' }))) return;
+    setRevokingId(id);
+    try {
+      await revokeDevice(id).unwrap();
+      if (isCurrent) {
+        toast.success('Device revoked — signing out');
+        dispatch(clearAuth());
+        navigate('/login', { replace: true });
+      } else {
+        toast.success('Device revoked');
+      }
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to revoke device'));
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const handleRevokeOthers = async () => {
+    if (
+      !(await confirmDialog(
+        `Sign out all ${otherDevicesCount} other device${otherDevicesCount === 1 ? '' : 's'}? Your current session will stay active.`,
+        { danger: true, confirmText: 'Sign Out Others' },
+      ))
+    ) {
+      return;
+    }
+    try {
+      const res = await revokeOtherDevices().unwrap();
+      const count = res.data?.revokedCount ?? 0;
+      toast.success(
+        count > 0
+          ? `Signed out ${count} other device${count === 1 ? '' : 's'}`
+          : 'No other active devices found',
+      );
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to revoke other devices'));
+    }
+  };
+
+  return (
+    <>
+      <div className="users-toolbar">
+        <SearchInput
+          id="devices-search"
+          value={search}
+          onChange={(val) => {
+            setSearch(val);
+            setPage(1);
+          }}
+        />
+        <AddFilterBar
+          fields={DEVICE_FILTER_FIELDS}
+          values={{
+            deviceType: deviceTypeFilter,
+            session: sessionFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'deviceType') setDeviceTypeFilter(value);
+            else if (key === 'session') setSessionFilter(value);
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setDeviceTypeFilter('');
+            setSessionFilter('');
+            setPage(1);
+          }}
+        />
+        {otherDevicesCount > 0 && (
+          <div className="sec-toolbar-actions">
+            <button
+              type="button"
+              className="sec-toolbar-btn is-danger"
+              disabled={revokingOthers}
+              onClick={handleRevokeOthers}
+            >
+              {revokingOthers ? <Loader2 size={14} className="spin" /> : <LogOut size={14} />}
+              <span>Revoke Others ({otherDevicesCount})</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {isLoading ? (
         <TableSkeleton columns={5} rows={5} />
       ) : (
-        <div className="audit-table-container">
-          <TableScrollWrapper>
-            <table className="audit-table billing-table">
-              <thead>
-                <tr>
-                  <th>Event</th>
-                  <th>Status</th>
-                  <th>IP Address</th>
-                  <th>Device</th>
-                  <th>Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {logs.length === 0 ? (
+        <>
+          <div className="users-table-wrap billing-table-wrap">
+            <TableScrollWrapper>
+              <table className="audit-table billing-table users-table" id="devices-table">
+                <thead>
                   <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: '40px' }} className="text-muted">
-                      {hasFilters ? 'No events match your filters' : 'No audit logs found'}
-                    </td>
+                    <th style={{ minWidth: 220 }}>Device</th>
+                    <th style={{ minWidth: 180 }}>OS / Browser</th>
+                    <th style={{ width: 150 }}>IP Address</th>
+                    <th style={{ width: 180 }}>Last Seen</th>
+                    <th style={{ width: 90, textAlign: 'right' }}>Actions</th>
                   </tr>
-                ) : (
-                  logs.map((log: Record<string, unknown>) => {
-                    const ua = String(log.userAgent || '');
-                    return (
-                      <tr key={log.id as string}>
-                        <td data-label="Event">
-                          <span className={`event-badge ${log.eventType as string}`}>
-                            {(log.eventType as string).replace(/_/g, ' ')}
-                          </span>
-                        </td>
-                        <td data-label="Status">
-                          {log.status === 'success'
-                            ? <span className="status-success"><CheckCircle size={14} /> Success</span>
-                            : <span className="status-failure"><AlertTriangle size={14} /> Failure</span>}
-                        </td>
-                        <td data-label="IP Address" className="text-mono">{formatIpAddress(log.ipAddress)}</td>
-                        <td data-label="Device" className="text-small text-muted" title={ua || undefined}>{formatUserAgent(ua)}</td>
-                        <td data-label="Date">{new Date(log.createdAt as string).toLocaleString()}</td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </TableScrollWrapper>
+                </thead>
+                <tbody>
+                  {pagedDevices.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
+                        {devices.length === 0
+                          ? 'No registered devices yet. Sign in again to register this device.'
+                          : 'No devices match your search or filters.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedDevices.map((d) => {
+                      const id = d.id as string;
+                      const deviceType = ((d.deviceType as string) || 'desktop').toLowerCase();
+                      const isCurrent = Boolean(d.isCurrent);
+                      const osBrowser = [d.os as string | null, d.browser as string | null]
+                        .filter(Boolean)
+                        .join(' · ');
 
-          {totalCount > 25 && (
+                      return (
+                        <tr key={id}>
+                          <td>
+                            <div className="sec-device-cell">
+                              <span className="sec-device-icon" aria-hidden="true">
+                                {deviceType === 'mobile' ? (
+                                  <Smartphone size={16} />
+                                ) : deviceType === 'tablet' ? (
+                                  <Tablet size={16} />
+                                ) : (
+                                  <Monitor size={16} />
+                                )}
+                              </span>
+                              <div className="sec-device-name-wrap">
+                                <span className="sec-device-name">
+                                  {(d.deviceName as string) || 'Unknown Device'}
+                                </span>
+                                {isCurrent && <span className="status-badge active">Current</span>}
+                              </div>
+                            </div>
+                          </td>
+                          <td>{osBrowser || <span className="text-muted">—</span>}</td>
+                          <td className="text-mono">
+                            {d.lastIp ? formatIpAddress(d.lastIp) : <span className="text-muted">—</span>}
+                          </td>
+                          <td>
+                            {d.lastSeenAt
+                              ? new Date(d.lastSeenAt as string).toLocaleString()
+                              : <span className="text-muted">Never</span>}
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              className="sec-row-action-btn is-danger"
+                              disabled={revokingId === id}
+                              onClick={() => handleRevoke(id, isCurrent)}
+                              title="Revoke device"
+                              aria-label={`Revoke ${(d.deviceName as string) || 'device'}`}
+                            >
+                              {revokingId === id ? (
+                                <Loader2 size={14} className="spin" />
+                              ) : (
+                                <Trash2 size={14} />
+                              )}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </TableScrollWrapper>
+          </div>
+
+          {filteredDevices.length > PAGE_SIZE && (
+            <div className="billing-pagination">
+              <div className="pagination-left">
+                <span className="page-info">
+                  {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredDevices.length)} of{' '}
+                  {filteredDevices.length}
+                </span>
+              </div>
+              <div className="page-btns">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  title="Previous page"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <span className="page-num-display">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  title="Next page"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/* ─── Tab 4: Authentication Audit Log ────────────────────────── */
+
+const AUDIT_EVENT_TYPES = [
+  { value: 'login_success', label: 'Login Success' },
+  { value: 'login_failure', label: 'Login Failure' },
+  { value: 'logout', label: 'Logout' },
+  { value: 'token_refresh', label: 'Token Refresh' },
+  { value: 'mfa_enabled', label: 'MFA Enabled' },
+  { value: 'mfa_disabled', label: 'MFA Disabled' },
+  { value: 'mfa_verify_success', label: 'MFA Verify Success' },
+  { value: 'mfa_verify_failure', label: 'MFA Verify Failure' },
+  { value: 'password_change', label: 'Password Change' },
+  { value: 'password_reset_request', label: 'Password Reset Request' },
+  { value: 'password_reset_complete', label: 'Password Reset Complete' },
+  { value: 'account_locked', label: 'Account Locked' },
+  { value: 'account_unlocked', label: 'Account Unlocked' },
+  { value: 'device_trusted', label: 'Device Trusted' },
+  { value: 'device_revoked', label: 'Device Revoked' },
+  { value: 'sso_login', label: 'SSO Login' },
+  { value: 'ip_blocked', label: 'IP Blocked' },
+  { value: 'token_reuse', label: 'Token Reuse' },
+];
+
+const AUDIT_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'eventType',
+    label: 'Event Type',
+    options: AUDIT_EVENT_TYPES,
+  },
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'success', label: 'Success' },
+      { value: 'failure', label: 'Failure' },
+    ],
+  },
+  {
+    key: 'dateRange',
+    label: 'Date Range',
+    type: 'date-range',
+    fromKey: 'dateFrom',
+    toKey: 'dateTo',
+  },
+];
+
+function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | null) => void }) {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [eventType, setEventType] = useState('');
+  const [status, setStatus] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [selectedLog, setSelectedLog] = useState<Record<string, unknown> | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  const filterParams = useMemo(() => {
+    const p: Record<string, string> = {};
+    if (debouncedSearch) p.search = debouncedSearch;
+    if (eventType) p.eventType = eventType;
+    if (status) p.status = status;
+    if (dateFrom) p.from = new Date(dateFrom).toISOString();
+    if (dateTo) p.to = new Date(dateTo + 'T23:59:59').toISOString();
+    return p;
+  }, [debouncedSearch, eventType, status, dateFrom, dateTo]);
+
+  const queryParams = useMemo(
+    () => ({ page: String(page), limit: String(PAGE_SIZE), ...filterParams }),
+    [page, filterParams],
+  );
+
+  const { data, isLoading } = useGetAuditLogsQuery(queryParams);
+  const [fetchLogsForExport] = useLazyGetAuditLogsQuery();
+
+  const logs = data?.data ?? [];
+  const meta = data?.meta ?? { total: 0, totalPages: 0, page: 1 };
+  const totalCount = meta.total ?? logs.length;
+  const totalPages = Math.max(1, meta.totalPages || Math.ceil(totalCount / PAGE_SIZE));
+  const startItem = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const endItem = Math.min(page * PAGE_SIZE, totalCount);
+
+  useEffect(() => {
+    onTotalChange(isLoading && !data ? null : totalCount);
+  }, [isLoading, data, totalCount, onTotalChange]);
+
+  const hasFilters = Boolean(debouncedSearch || eventType || status || dateFrom || dateTo);
+
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      const res = await fetchLogsForExport({ ...filterParams, page: '1', limit: '500' }).unwrap();
+      const rows = res.data ?? [];
+      if (rows.length === 0) {
+        toast.error('No audit logs to export');
+        return;
+      }
+      const header = ['Event', 'Status', 'IP Address', 'Device', 'User Agent', 'Date'];
+      const lines = [
+        header.join(','),
+        ...rows.map((r) =>
+          [
+            escapeCsvCell(r.eventType),
+            escapeCsvCell(r.status),
+            escapeCsvCell(formatIpAddress(r.ipAddress)),
+            escapeCsvCell(formatUserAgent(String(r.userAgent || ''))),
+            escapeCsvCell(r.userAgent || ''),
+            escapeCsvCell(r.createdAt ? new Date(String(r.createdAt)).toISOString() : ''),
+          ].join(','),
+        ),
+      ];
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      downloadFile(`auth-audit-log-${dateStamp}.csv`, lines.join('\r\n'), 'text/csv;charset=utf-8');
+      toast.success(`Exported ${rows.length} audit log${rows.length === 1 ? '' : 's'}`);
+    } catch {
+      toast.error('Failed to export audit logs');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="users-toolbar">
+        <SearchInput
+          id="audit-log-search"
+          value={search}
+          onChange={(val) => {
+            setSearch(val);
+            setPage(1);
+          }}
+        />
+        <AddFilterBar
+          fields={AUDIT_FILTER_FIELDS}
+          values={{
+            eventType,
+            status,
+            dateFrom,
+            dateTo,
+          }}
+          onChange={(key, value) => {
+            if (key === 'eventType') setEventType(value);
+            else if (key === 'status') setStatus(value);
+            else if (key === 'dateFrom') setDateFrom(value);
+            else if (key === 'dateTo') setDateTo(value);
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setEventType('');
+            setStatus('');
+            setDateFrom('');
+            setDateTo('');
+            setPage(1);
+          }}
+        />
+        <div className="sec-toolbar-actions">
+          <button
+            type="button"
+            className="sec-toolbar-btn"
+            disabled={exporting || totalCount === 0}
+            onClick={handleExportCsv}
+            title="Export filtered audit logs as CSV"
+          >
+            {exporting ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+            <span>Export CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <TableSkeleton columns={6} rows={5} />
+      ) : (
+        <>
+          <div className="users-table-wrap billing-table-wrap">
+            <TableScrollWrapper>
+              <table className="audit-table billing-table users-table" id="audit-logs-table">
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: 160 }}>Event</th>
+                    <th style={{ width: 110 }}>Status</th>
+                    <th style={{ width: 140 }}>IP Address</th>
+                    <th style={{ minWidth: 180 }}>Device</th>
+                    <th style={{ width: 175 }}>Date</th>
+                    <th style={{ width: 70, textAlign: 'right' }}>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logs.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
+                        {hasFilters ? 'No events match your search or filters.' : 'No audit logs found.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    logs.map((log) => {
+                      const ua = String(log.userAgent || '');
+                      return (
+                        <tr
+                          key={log.id as string}
+                          className="sec-clickable-row"
+                          onClick={() => setSelectedLog(log)}
+                        >
+                          <td data-label="Event">
+                            <span className={`event-badge ${log.eventType as string}`}>
+                              {(log.eventType as string).replace(/_/g, ' ')}
+                            </span>
+                          </td>
+                          <td data-label="Status">
+                            {log.status === 'success' ? (
+                              <span className="status-success">
+                                <CheckCircle size={14} /> Success
+                              </span>
+                            ) : (
+                              <span className="status-failure">
+                                <AlertTriangle size={14} /> Failure
+                              </span>
+                            )}
+                          </td>
+                          <td data-label="IP Address" className="text-mono">
+                            {formatIpAddress(log.ipAddress)}
+                          </td>
+                          <td data-label="Device" className="text-small text-muted" title={ua || undefined}>
+                            {formatUserAgent(ua)}
+                          </td>
+                          <td data-label="Date">{new Date(log.createdAt as string).toLocaleString()}</td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              className="sec-row-action-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedLog(log);
+                              }}
+                              title="View event details"
+                              aria-label="View event details"
+                            >
+                              <Eye size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </TableScrollWrapper>
+          </div>
+
+          {totalCount > PAGE_SIZE && (
             <div className="billing-pagination">
               <div className="pagination-left">
                 <span className="page-info">
                   {startItem}–{endItem} of {totalCount}
                 </span>
               </div>
-
               <div className="page-btns">
                 <button
                   type="button"
@@ -373,461 +1663,1243 @@ function AuditLogSection() {
               </div>
             </div>
           )}
-        </div>
+        </>
       )}
+
+      {selectedLog && <AuditLogDetailModal log={selectedLog} onClose={() => setSelectedLog(null)} />}
+    </>
+  );
+}
+
+function AuditLogDetailModal({
+  log,
+  onClose,
+}: {
+  log: Record<string, unknown>;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const ua = String(log.userAgent || '');
+  const geo = [log.geoCity, log.geoCountry].filter(Boolean).join(', ');
+  const metadata = log.metadata && typeof log.metadata === 'object' ? log.metadata : null;
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
+        <div className="modal-header">
+          <h2>Audit Event Details</h2>
+          <button type="button" className="btn-icon" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="modal-body">
+          <div className="sec-detail-grid">
+            <span className="sec-detail-label">Event</span>
+            <span className="sec-detail-value">
+              <span className={`event-badge ${log.eventType as string}`}>
+                {(log.eventType as string).replace(/_/g, ' ')}
+              </span>
+            </span>
+
+            <span className="sec-detail-label">Status</span>
+            <span className="sec-detail-value">
+              {log.status === 'success' ? (
+                <span className="status-success">
+                  <CheckCircle size={14} /> Success
+                </span>
+              ) : (
+                <span className="status-failure">
+                  <AlertTriangle size={14} /> Failure
+                </span>
+              )}
+            </span>
+
+            <span className="sec-detail-label">Timestamp</span>
+            <span className="sec-detail-value">
+              {log.createdAt ? new Date(String(log.createdAt)).toLocaleString() : '—'}
+            </span>
+
+            <span className="sec-detail-label">IP Address</span>
+            <span className="sec-detail-value text-mono">{formatIpAddress(log.ipAddress)}</span>
+
+            {Boolean(log.email) && (
+              <>
+                <span className="sec-detail-label">Email</span>
+                <span className="sec-detail-value">{String(log.email)}</span>
+              </>
+            )}
+
+            <span className="sec-detail-label">Device</span>
+            <span className="sec-detail-value">{formatUserAgent(ua)}</span>
+
+            {geo && (
+              <>
+                <span className="sec-detail-label">Location</span>
+                <span className="sec-detail-value">{geo}</span>
+              </>
+            )}
+
+            <span className="sec-detail-label">User-Agent</span>
+            <span className="sec-detail-value text-small text-muted">{ua || '—'}</span>
+
+            {metadata && Object.keys(metadata).length > 0 && (
+              <>
+                <span className="sec-detail-label">Metadata</span>
+                <pre className="sec-detail-pre">{JSON.stringify(metadata, null, 2)}</pre>
+              </>
+            )}
+          </div>
+
+          <div className="modal-actions" style={{ marginTop: 20 }}>
+            <button type="button" className="btn btn-primary" onClick={onClose}>
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
-function MfaSetupSection() {
-  const { data: meData } = useGetMeQuery();
-  const mfaEnabled = meData?.data?.mfaEnabled ?? false;
-  const [setupMfa] = useSetupMfaMutation();
-  const [enableMfa, { isLoading: enabling }] = useEnableMfaMutation();
-  const [disableMfa, { isLoading: disabling }] = useDisableMfaMutation();
+/* ─── Tab 5: Security & Login Alerts ─────────────────────────── */
 
-  const [wizardStep, setWizardStep] = useState(0); // 0=idle, 1=scan, 2=verify, 3=backup, 4=done
-  const [setupData, setSetupData] = useState<{ secret: string; qrCodeDataUrl: string; backupCodes: string[] } | null>(null);
-  const [code, setCode] = useState('');
-  const [disableCode, setDisableCode] = useState('');
-  const [verifySubmitted, setVerifySubmitted] = useState(false);
-  const [disableSubmitted, setDisableSubmitted] = useState(false);
-  const [verifyError, setVerifyError] = useState('');
-  const [copiedSecret, setCopiedSecret] = useState(false);
-  const [copiedBackup, setCopiedBackup] = useState(false);
+const DEFAULT_ALERTS: SecurityAlertPrefs = {
+  newDeviceLogin: { inApp: true, email: true },
+  accountLockout: { inApp: true, email: true },
+  passwordChanged: { inApp: true, email: true },
+};
 
-  const handleStart = async () => {
-    try {
-      const res = await setupMfa().unwrap();
-      setSetupData(res.data);
-      setWizardStep(1);
-    } catch { toast.error('Failed to generate MFA secret'); }
+const ALERT_ROWS: { key: keyof SecurityAlertPrefs; title: string; description: string }[] = [
+  {
+    key: 'newDeviceLogin',
+    title: 'New Device Sign-In',
+    description: 'Notify when your account signs in from an unrecognized device or browser.',
+  },
+  {
+    key: 'accountLockout',
+    title: 'Account Lockout',
+    description: 'Notify when repeated failed login attempts temporarily lock your account.',
+  },
+  {
+    key: 'passwordChanged',
+    title: 'Password Changed',
+    description: 'Notify whenever your account password is updated.',
+  },
+];
+
+function SecurityAlertsSection() {
+  const { data, isLoading } = useGetSecurityAlertsQuery();
+  const [updateAlerts, { isLoading: saving }] = useUpdateSecurityAlertsMutation();
+  const [prefs, setPrefs] = useState<SecurityAlertPrefs>(DEFAULT_ALERTS);
+  const [savedSnapshot, setSavedSnapshot] = useState<SecurityAlertPrefs>(DEFAULT_ALERTS);
+
+  useEffect(() => {
+    if (data?.data) {
+      setPrefs(data.data);
+      setSavedSnapshot(data.data);
+    }
+  }, [data?.data]);
+
+  const isDirty = JSON.stringify(prefs) !== JSON.stringify(savedSnapshot);
+
+  const toggleChannel = (key: keyof SecurityAlertPrefs, channel: 'inApp' | 'email', next: boolean) => {
+    setPrefs((prev) => ({
+      ...prev,
+      [key]: { ...prev[key], [channel]: next },
+    }));
   };
 
-  const handleVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setVerifySubmitted(true);
-    if (!setupData || code.length < 6) return;
-    setVerifyError('');
+  const handleSave = async () => {
     try {
-      await enableMfa({ secret: setupData.secret, code, backupCodes: setupData.backupCodes }).unwrap();
-      setWizardStep(3);
-    } catch {
-      setVerifyError('Invalid code. Please check your authenticator app and try again.');
+      await updateAlerts(prefs).unwrap();
+      setSavedSnapshot(prefs);
+      toast.success('Security alert preferences saved');
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to save alert preferences'));
     }
   };
 
-  const handleDisable = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setDisableSubmitted(true);
-    if (!disableCode.trim() || disableCode.trim().length < 6) return;
-    try {
-      await disableMfa({ code: disableCode }).unwrap();
-      toast.success('MFA has been disabled.');
-      setDisableCode('');
-      setDisableSubmitted(false);
-    } catch { toast.error('Invalid code.'); }
-  };
+  if (isLoading) return <TableSkeleton columns={3} rows={4} />;
 
-  const copyToClipboard = (text: string, type: 'secret' | 'backup') => {
-    navigator.clipboard.writeText(text);
-    if (type === 'secret') { setCopiedSecret(true); setTimeout(() => setCopiedSecret(false), 2000); }
-    else { setCopiedBackup(true); setTimeout(() => setCopiedBackup(false), 2000); }
-  };
-
-  const downloadBackupCodes = () => {
-    if (!setupData) return;
-    const content = `PMS Backup Codes\nGenerated: ${new Date().toLocaleString()}\n${'─'.repeat(30)}\n${setupData.backupCodes.join('\n')}\n\n⚠ Each code can only be used once.\n   Store this file securely.`;
-    const blob = new Blob([content], { type: 'text/plain' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'pms-mfa-backup-codes.txt';
-    a.click();
-  };
-
-  const STEPS = ['Scan QR Code', 'Verify Code', 'Save Backup Codes'];
-
-  // ── MFA Already Enabled ──
-  if (mfaEnabled && wizardStep < 3) {
-    return (
-      <div className="settings-section">
-        <h2><Key size={20} /> Two-Factor Authentication</h2>
-        <div className="info-card" style={{ borderLeft: '4px solid var(--success)', marginBottom: 16 }}>
-          <p><CheckCircle size={16} style={{ color: 'var(--success)' }} /> <strong>MFA is enabled</strong> — your account is protected with TOTP-based two-factor authentication.</p>
-        </div>
-        <form onSubmit={handleDisable} className="settings-form" noValidate>
-          <p className="text-muted">To disable MFA, enter a current authenticator code:</p>
-          <div className="form-group">
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input
-                type="text"
-                className={disableSubmitted && disableCode.trim().length < 6 ? 'input-error' : ''}
-                value={disableCode}
-                onChange={(e) => setDisableCode(e.target.value)}
-                placeholder="6-digit code"
-                maxLength={6}
-                style={{ maxWidth: 180 }}
-              />
-              <button type="submit" className="btn btn-danger" disabled={disabling}>{disabling ? 'Disabling...' : 'Disable MFA'}</button>
-            </div>
-            {disableSubmitted && disableCode.trim().length < 6 && (
-              <span className="field-error-text">6-digit authenticator code is required</span>
-            )}
-          </div>
-        </form>
-      </div>
-    );
-  }
-
-  // ── Idle State (Not started) ──
-  if (wizardStep === 0) {
-    return (
-      <div className="settings-section">
-        <h2><Key size={20} /> Two-Factor Authentication</h2>
-        <p className="text-muted">Add an extra layer of security with TOTP-based two-factor authentication using Google Authenticator, Authy, or similar apps.</p>
-        <div className="mfa-benefits">
-          <div className="mfa-benefit-item"><ShieldCheck size={16} /> Protects against password theft</div>
-          <div className="mfa-benefit-item"><Smartphone size={16} /> Works with any TOTP authenticator app</div>
-          <div className="mfa-benefit-item"><Key size={16} /> Backup codes for account recovery</div>
-        </div>
-        <button className="btn btn-primary" onClick={handleStart} style={{ marginTop: 16 }}>🔐 Set Up MFA</button>
-      </div>
-    );
-  }
-
-  // ── Wizard Steps ──
   return (
-    <div className="settings-section">
-      <h2><Key size={20} /> Set Up Two-Factor Authentication</h2>
-
-      {/* Stepper */}
-      <div className="mfa-stepper">
-        {STEPS.map((label, i) => {
-          const stepNum = i + 1;
-          const isActive = wizardStep === stepNum;
-          const isComplete = wizardStep > stepNum;
-          return (
-            <div key={label} className={`mfa-step ${isActive ? 'active' : ''} ${isComplete ? 'complete' : ''}`}>
-              <div className="mfa-step-circle">
-                {isComplete ? <CheckCircle size={16} /> : stepNum}
-              </div>
-              <span className="mfa-step-label">{label}</span>
-              {i < STEPS.length - 1 && <div className="mfa-step-line" />}
-            </div>
-          );
-        })}
+    <div className="sec-panel">
+      <div className="sec-panel-header">
+        <div>
+          <h2 className="sec-panel-title">Security Alerts</h2>
+          <p className="sec-panel-subtitle">
+            Choose how you want to be notified about suspicious or critical account events.
+          </p>
+        </div>
+        <div className="sec-panel-actions">
+          {isDirty && (
+            <button type="button" className="btn" onClick={() => setPrefs(savedSnapshot)} disabled={saving}>
+              Reset
+            </button>
+          )}
+          <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving || !isDirty}>
+            {saving ? 'Saving...' : 'Save Preferences'}
+          </button>
+        </div>
       </div>
 
-      {/* Step 1: Scan QR Code */}
-      {wizardStep === 1 && setupData && (
-        <div className="mfa-wizard-panel">
-          <div className="mfa-qr-section">
-            <p className="text-muted" style={{ marginBottom: 12 }}>
-              Open your authenticator app and scan this QR code:
-            </p>
-            <div className="mfa-qr-wrapper">
-              <img src={setupData.qrCodeDataUrl} alt="MFA QR Code" width={200} height={200} />
-            </div>
-            <div className="mfa-manual-entry">
-              <p className="text-small text-muted">Can't scan? Enter this code manually:</p>
-              <div className="mfa-secret-row">
-                <code className="mfa-secret-code">{setupData.secret}</code>
-                <button
-                  className="btn btn-sm btn-outline"
-                  onClick={() => copyToClipboard(setupData.secret, 'secret')}
-                >
-                  {copiedSecret ? '✓ Copied' : 'Copy'}
-                </button>
-              </div>
-            </div>
+      {ALERT_ROWS.map((row) => (
+        <div key={row.key} className="sec-setting-row">
+          <div className="sec-row-info">
+            <p className="sec-row-title">{row.title}</p>
+            <p className="sec-row-desc">{row.description}</p>
           </div>
-          <div className="mfa-wizard-actions">
-            <button className="btn btn-outline" onClick={() => { setWizardStep(0); setSetupData(null); }}>Cancel</button>
-            <button className="btn btn-primary" onClick={() => setWizardStep(2)}>Next: Verify Code →</button>
+          <div className="sec-row-control">
+            <div className="sec-alert-channels">
+              <label className="sec-channel-toggle">
+                <span>In-App</span>
+                <ToggleSwitch
+                  checked={prefs[row.key].inApp}
+                  onChange={(next) => toggleChannel(row.key, 'inApp', next)}
+                  ariaLabel={`${row.title} in-app notification`}
+                />
+              </label>
+              <label className="sec-channel-toggle">
+                <span>Email</span>
+                <ToggleSwitch
+                  checked={prefs[row.key].email}
+                  onChange={(next) => toggleChannel(row.key, 'email', next)}
+                  ariaLabel={`${row.title} email notification`}
+                />
+              </label>
+            </div>
           </div>
         </div>
-      )}
-
-      {/* Step 2: Enter Verification Code */}
-      {wizardStep === 2 && (
-        <div className="mfa-wizard-panel">
-          <p className="text-muted" style={{ marginBottom: 16 }}>
-            Enter the 6-digit code shown in your authenticator app to verify the setup:
-          </p>
-          <form onSubmit={handleVerify} noValidate>
-            <div className="mfa-code-input-wrapper">
-              <input
-                type="text"
-                value={code}
-                onChange={(e) => {
-                  const v = e.target.value.replace(/\D/g, '').slice(0, 6);
-                  setCode(v);
-                  setVerifyError('');
-                }}
-                placeholder="000000"
-                maxLength={6}
-                autoFocus
-                className={`mfa-code-input${verifySubmitted && code.length < 6 ? ' input-error' : ''}`}
-              />
-              {verifySubmitted && code.length < 6 && (
-                <span className="field-error-text" style={{ display: 'block', marginTop: 6 }}>6-digit verification code is required</span>
-              )}
-            </div>
-            {verifyError && (
-              <div className="alert alert-error" style={{ marginTop: 12 }}>
-                <AlertTriangle size={14} /> {verifyError}
-              </div>
-            )}
-            <div className="mfa-wizard-actions">
-              <button type="button" className="btn btn-outline" onClick={() => setWizardStep(1)}>← Back</button>
-              <button type="submit" className="btn btn-primary" disabled={enabling}>
-                {enabling ? <><Loader2 size={16} className="spin" /> Verifying...</> : 'Verify & Enable'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Step 3: Save Backup Codes */}
-      {wizardStep === 3 && setupData && (
-        <div className="mfa-wizard-panel">
-          <div className="info-card" style={{ borderLeft: '4px solid var(--success)', marginBottom: 16 }}>
-            <p><CheckCircle size={16} style={{ color: 'var(--success)' }} /> <strong>MFA is now active!</strong> Save your backup codes below.</p>
-          </div>
-          <p className="text-muted" style={{ marginBottom: 12 }}>
-            If you lose access to your authenticator app, you can use these one-time codes to sign in. Each code can only be used once.
-          </p>
-          <div className="mfa-backup-grid">
-            {setupData.backupCodes.map((c, i) => (
-              <div key={i} className="mfa-backup-code">{c}</div>
-            ))}
-          </div>
-          <div className="mfa-backup-actions">
-            <button
-              className="btn btn-sm btn-outline"
-              onClick={() => copyToClipboard(setupData.backupCodes.join('\n'), 'backup')}
-            >
-              {copiedBackup ? '✓ Copied!' : '📋 Copy All'}
-            </button>
-            <button className="btn btn-sm btn-outline" onClick={downloadBackupCodes}>
-              📥 Download .txt
-            </button>
-          </div>
-          <div className="alert alert-warning" style={{ marginTop: 16, padding: 10, borderRadius: 8, fontSize: 13 }}>
-            <AlertTriangle size={14} style={{ color: 'var(--warning)', marginRight: 6 }} />
-            Store these codes in a safe place. You won't be able to see them again.
-          </div>
-          <div className="mfa-wizard-actions">
-            <button className="btn btn-primary" onClick={() => setWizardStep(4)}>Done</button>
-          </div>
-        </div>
-      )}
-
-      {/* Step 4: Complete */}
-      {wizardStep === 4 && (
-        <div className="mfa-wizard-panel" style={{ textAlign: 'center', padding: '32px 0' }}>
-          <CheckCircle size={48} style={{ color: 'var(--success)', marginBottom: 12 }} />
-          <h3>Two-Factor Authentication Enabled</h3>
-          <p className="text-muted">You'll be asked for a TOTP code on your next login.</p>
-        </div>
-      )}
+      ))}
     </div>
   );
 }
 
-/* ─── IP Policy ───────────────────────────── */
+/* ─── Tab 6: IP Access Policy (Admin Only) ───────────────────── */
 
-function IpPolicySection() {
+const IP_POLICY_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'policyType',
+    label: 'Type',
+    options: [
+      { value: 'allow', label: 'Allow' },
+      { value: 'deny', label: 'Block' },
+    ],
+  },
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'active', label: 'Active' },
+      { value: 'inactive', label: 'Inactive' },
+    ],
+  },
+];
+
+function IpPolicySection({
+  showAddModal,
+  onCloseAddModal,
+}: {
+  showAddModal: boolean;
+  onCloseAddModal: () => void;
+}) {
+  const confirmDialog = useConfirm();
   const { data, isLoading } = useGetIpPoliciesQuery();
-  const [createPolicy, { isLoading: creating }] = useCreateIpPolicyMutation();
+  const [togglePolicy] = useToggleIpPolicyMutation();
   const [deletePolicy] = useDeleteIpPolicyMutation();
-  const policies = data?.data || [];
-  const [form, setForm] = useState<{ cidr: string; policyType: 'allow' | 'deny'; description: string }>({
-    cidr: '',
-    policyType: 'allow',
-    description: '',
-  });
-  const [ipSubmitted, setIpSubmitted] = useState(false);
 
-  const handleAdd = async (e: React.FormEvent) => {
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+
+  const policies = useMemo(() => data?.data ?? [], [data?.data]);
+  const currentIp = data?.meta?.currentIp || '';
+  const currentIpAllowed = data?.meta?.currentIpAllowed ?? true;
+
+  const filteredPolicies = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return policies.filter((p) => {
+      const ruleType = String(p.policyType ?? p.type ?? 'allow');
+      const isActive = p.isActive !== false;
+      if (typeFilter && ruleType !== typeFilter) return false;
+      if (statusFilter === 'active' && !isActive) return false;
+      if (statusFilter === 'inactive' && isActive) return false;
+      if (q) {
+        const cidr = String(p.cidr ?? p.ipAddress ?? '').toLowerCase();
+        const desc = String(p.description ?? '').toLowerCase();
+        if (!cidr.includes(q) && !desc.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [policies, search, typeFilter, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPolicies.length / PAGE_SIZE));
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const currentPage = Math.min(page, totalPages);
+  const pagedPolicies = filteredPolicies.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const handleToggle = async (id: string, nextActive: boolean) => {
+    setTogglingId(id);
+    try {
+      await togglePolicy({ id, isActive: nextActive }).unwrap();
+      toast.success(nextActive ? 'IP rule enabled' : 'IP rule disabled');
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to update rule status'));
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const handleDelete = async (id: string, cidr: string) => {
+    if (
+      !(await confirmDialog(`Delete IP rule "${cidr}"?`, {
+        danger: true,
+        confirmText: 'Delete',
+      }))
+    ) {
+      return;
+    }
+    try {
+      await deletePolicy(id).unwrap();
+      toast.success('IP rule deleted');
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to delete IP rule'));
+    }
+  };
+
+  const hasActiveAllowRules = useMemo(
+    () => policies.some((p) => p.isActive !== false && String(p.policyType ?? p.type) === 'allow'),
+    [policies],
+  );
+
+  return (
+    <>
+      {!currentIpAllowed && currentIp && (
+        <div className="sec-alert-banner is-warning">
+          <div className="sec-alert-banner-left">
+            <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Self-lockout warning:</strong> Your current IP (<code className="text-mono">{currentIp}</code>) is not permitted by the active IP policies. Add <code className="text-mono">{currentIp}/32</code> as an Allow rule before signing out.
+            </span>
+          </div>
+        </div>
+      )}
+
+      <div className="users-toolbar">
+        <SearchInput
+          id="ip-policy-search"
+          value={search}
+          onChange={(val) => {
+            setSearch(val);
+            setPage(1);
+          }}
+        />
+        <AddFilterBar
+          fields={IP_POLICY_FILTER_FIELDS}
+          values={{
+            policyType: typeFilter,
+            status: statusFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'policyType') setTypeFilter(value);
+            else if (key === 'status') setStatusFilter(value);
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setTypeFilter('');
+            setStatusFilter('');
+            setPage(1);
+          }}
+        />
+      </div>
+
+      {isLoading ? (
+        <TableSkeleton columns={5} rows={5} />
+      ) : (
+        <>
+          <div className="users-table-wrap billing-table-wrap">
+            <TableScrollWrapper>
+              <table className="audit-table billing-table users-table" id="ip-policies-table">
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: 180 }}>IP / CIDR</th>
+                    <th style={{ width: 110 }}>Type</th>
+                    <th style={{ minWidth: 200 }}>Description</th>
+                    <th style={{ width: 110 }}>Status</th>
+                    <th style={{ width: 90, textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedPolicies.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
+                        {policies.length === 0
+                          ? 'No IP policies configured. All IP addresses are currently allowed.'
+                          : 'No IP policies match your search or filters.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedPolicies.map((p) => {
+                      const id = p.id as string;
+                      const ruleType = String(p.policyType ?? p.type ?? 'allow');
+                      const ruleCidr = String(p.cidr ?? p.ipAddress ?? '');
+                      const isAllow = ruleType === 'allow';
+                      const isActive = p.isActive !== false;
+
+                      return (
+                        <tr key={id} style={{ opacity: isActive ? 1 : 0.65 }}>
+                          <td className="text-mono">{ruleCidr}</td>
+                          <td>
+                            <span className={`status-badge ${isAllow ? 'active' : 'danger'}`}>
+                              {isAllow ? 'Allow' : 'Block'}
+                            </span>
+                          </td>
+                          <td>{(p.description as string) || <span className="text-muted">—</span>}</td>
+                          <td>
+                            <ToggleSwitch
+                              checked={isActive}
+                              disabled={togglingId === id}
+                              onChange={(next) => handleToggle(id, next)}
+                              ariaLabel={`Toggle rule ${ruleCidr}`}
+                            />
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              className="sec-row-action-btn is-danger"
+                              onClick={() => handleDelete(id, ruleCidr)}
+                              title="Delete rule"
+                              aria-label={`Delete ${ruleCidr}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </TableScrollWrapper>
+          </div>
+
+          {filteredPolicies.length > PAGE_SIZE && (
+            <div className="billing-pagination">
+              <div className="pagination-left">
+                <span className="page-info">
+                  {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredPolicies.length)} of{' '}
+                  {filteredPolicies.length}
+                </span>
+              </div>
+              <div className="page-btns">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  title="Previous page"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <span className="page-num-display">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  title="Next page"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {showAddModal && (
+        <AddIpPolicyModal
+          currentIp={currentIp}
+          hasActiveAllowRules={hasActiveAllowRules}
+          currentIpAllowed={currentIpAllowed}
+          onClose={onCloseAddModal}
+        />
+      )}
+    </>
+  );
+}
+
+function AddIpPolicyModal({
+  currentIp,
+  hasActiveAllowRules,
+  currentIpAllowed,
+  onClose,
+}: {
+  currentIp: string;
+  hasActiveAllowRules: boolean;
+  currentIpAllowed: boolean;
+  onClose: () => void;
+}) {
+  const [createPolicy, { isLoading: creating }] = useCreateIpPolicyMutation();
+  const [cidr, setCidr] = useState('');
+  const [policyType, setPolicyType] = useState<'allow' | 'deny'>('allow');
+  const [description, setDescription] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const trimmedCidr = cidr.trim();
+  const isIpv6 = currentIp.includes(':');
+  const currentIpWithPrefix = currentIp ? `${currentIp}/${isIpv6 ? 128 : 32}` : '';
+
+  const mayLockOutSelf =
+    Boolean(currentIp) &&
+    policyType === 'allow' &&
+    !hasActiveAllowRules &&
+    Boolean(trimmedCidr) &&
+    trimmedCidr !== currentIp &&
+    trimmedCidr !== currentIpWithPrefix &&
+    trimmedCidr !== '0.0.0.0/0' &&
+    trimmedCidr !== '::/0';
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIpSubmitted(true);
-    const trimmedCidr = form.cidr.trim();
+    setSubmitted(true);
     if (!trimmedCidr) return;
     try {
       await createPolicy({
         cidr: trimmedCidr,
-        policyType: form.policyType,
-        ...(form.description.trim() ? { description: form.description.trim() } : {}),
+        policyType,
+        ...(description.trim() ? { description: description.trim() } : {}),
       }).unwrap();
       toast.success('IP policy added');
-      setForm({ cidr: '', policyType: 'allow', description: '' });
-      setIpSubmitted(false);
-    } catch (err: any) {
-      const msg =
-        err?.data?.errors?.[0]?.message ||
-        err?.data?.message ||
-        'Failed to add policy';
-      toast.error(msg);
+      onClose();
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to add IP policy'));
     }
   };
 
-  if (isLoading) return <TableSkeleton columns={4} rows={5} />;
-
   return (
-    <div className="settings-section">
-      <h2><Globe size={20} /> IP Access Policy</h2>
-      <p className="text-muted" style={{ marginBottom: 16 }}>Control which IP addresses can access the system.</p>
-      <form onSubmit={handleAdd} noValidate style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 20 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 200, width: '100%' }}>
-          <input
-            className={`input-full${ipSubmitted && !form.cidr.trim() ? ' input-error' : ''}`}
-            value={form.cidr}
-            onChange={(e) => setForm({ ...form, cidr: e.target.value })}
-            placeholder="e.g. 192.168.1.0/24 *"
-          />
-          {ipSubmitted && !form.cidr.trim() && <span className="field-error-text">IP / CIDR is required</span>}
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+        <div className="modal-header">
+          <h2>Add IP Policy Rule</h2>
+          <button type="button" className="btn-icon" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
-        <select
-          className="input-full"
-          style={{ maxWidth: 120 }}
-          value={form.policyType}
-          onChange={(e) => setForm({ ...form, policyType: e.target.value as 'allow' | 'deny' })}
-        >
-          <option value="allow">Allow</option>
-          <option value="deny">Block</option>
-        </select>
-        <input
-          className="input-full"
-          style={{ maxWidth: 200 }}
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-          placeholder="Description"
-        />
-        <button type="submit" className="btn btn-primary" disabled={creating}>
-          {creating ? 'Adding…' : 'Add Rule'}
-        </button>
-      </form>
-      {policies.length === 0 ? (
-        <p className="text-muted">No IP policies configured. All IPs are allowed.</p>
-      ) : (
-        <div className="audit-table-container">
-          <TableScrollWrapper>
-            <table className="audit-table">
-              <thead><tr><th>IP / CIDR</th><th>Type</th><th>Description</th><th></th></tr></thead>
-              <tbody>
-                {policies.map((p: Record<string, unknown>) => {
-                  const ruleType = (p.policyType ?? p.type) as string;
-                  const ruleCidr = (p.cidr ?? p.ipAddress) as string;
-                  const isAllow = ruleType === 'allow';
-                  return (
-                    <tr key={p.id as string}>
-                      <td className="text-mono">{ruleCidr}</td>
-                      <td>
-                        <span className={`status-badge ${isAllow ? 'active' : 'danger'}`}>
-                          {isAllow ? 'Allow' : 'Block'}
-                        </span>
-                      </td>
-                      <td>{(p.description as string) || '—'}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn-icon btn-danger"
-                          onClick={async () => {
-                            try {
-                              await deletePolicy(p.id as string).unwrap();
-                              toast.success('Removed');
-                            } catch {
-                              toast.error('Failed to remove policy');
-                            }
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableScrollWrapper>
-        </div>
-      )}
+
+        <form onSubmit={handleSubmit} className="modal-body" noValidate>
+          {currentIp && (
+            <div className="sec-current-ip-bar">
+              <span>
+                Your current IP: <strong className="text-mono">{currentIp}</strong>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                onClick={() => {
+                  setCidr(currentIpWithPrefix);
+                  setPolicyType('allow');
+                  if (!description.trim()) setDescription('Current Admin IP');
+                }}
+              >
+                Use Current IP ({isIpv6 ? '/128' : '/32'})
+              </button>
+            </div>
+          )}
+
+          {(mayLockOutSelf || (!currentIpAllowed && policyType === 'deny')) && (
+            <div className="sec-alert-banner is-warning" style={{ marginBottom: 14 }}>
+              <div className="sec-alert-banner-left">
+                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                <span>
+                  Adding your first <strong>Allow</strong> rule blocks all other IPs. Make sure your own IP ({currentIp}) is also allowed so you don&apos;t lock yourself out.
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="form-group">
+            <label>IP Address / CIDR *</label>
+            <input
+              className={`input-full${submitted && !trimmedCidr ? ' input-error' : ''}`}
+              value={cidr}
+              onChange={(e) => setCidr(e.target.value)}
+              placeholder="e.g. 203.81.70.12/32 or 192.168.1.0/24"
+              autoFocus
+            />
+            {submitted && !trimmedCidr ? (
+              <span className="field-error-text">IP address or CIDR is required</span>
+            ) : (
+              <span className="sec-hint-text">
+                Single IP: x.x.x.x/32 · Subnet range: 192.168.1.0/24
+              </span>
+            )}
+          </div>
+
+          <div className="form-group">
+            <label>Rule Type</label>
+            <select
+              className="input-full"
+              value={policyType}
+              onChange={(e) => setPolicyType(e.target.value as 'allow' | 'deny')}
+            >
+              <option value="allow">Allow (Whitelist)</option>
+              <option value="deny">Block (Blacklist)</option>
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label>Description</label>
+            <input
+              className="input-full"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="e.g. Head Office Wi-Fi, VPN Gateway"
+              maxLength={255}
+            />
+          </div>
+
+          <div className="modal-actions">
+            <button type="button" className="btn" onClick={onClose} disabled={creating}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={creating}>
+              {creating ? 'Adding...' : 'Add Rule'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
 
-/* ─── Password Policy ─────────────────────── */
+/* ─── Tab 7: Password & Session Policy (Admin Only) ──────────── */
+
+interface PasswordPolicyFormState {
+  minLength: number;
+  requireUppercase: boolean;
+  requireLowercase: boolean;
+  requireNumber: boolean;
+  requireSpecial: boolean;
+  maxAgeDays: number;
+  historyCount: number;
+  maxFailedAttempts: number;
+  lockoutDurationMins: number;
+  sessionTimeoutMins: number;
+  mfaRequired: boolean;
+}
+
+const STANDARD_POLICY_PRESET: PasswordPolicyFormState = {
+  minLength: 8,
+  requireUppercase: true,
+  requireLowercase: true,
+  requireNumber: true,
+  requireSpecial: true,
+  maxAgeDays: 90,
+  historyCount: 5,
+  maxFailedAttempts: 5,
+  lockoutDurationMins: 30,
+  sessionTimeoutMins: 480,
+  mfaRequired: false,
+};
+
+const STRICT_POLICY_PRESET: PasswordPolicyFormState = {
+  minLength: 12,
+  requireUppercase: true,
+  requireLowercase: true,
+  requireNumber: true,
+  requireSpecial: true,
+  maxAgeDays: 60,
+  historyCount: 10,
+  maxFailedAttempts: 3,
+  lockoutDurationMins: 60,
+  sessionTimeoutMins: 60,
+  mfaRequired: true,
+};
+
+const SESSION_TIMEOUT_OPTIONS = [
+  { label: '15 minutes', mins: 15 },
+  { label: '30 minutes', mins: 30 },
+  { label: '1 hour', mins: 60 },
+  { label: '2 hours', mins: 120 },
+  { label: '4 hours', mins: 240 },
+  { label: '8 hours', mins: 480 },
+  { label: '12 hours', mins: 720 },
+  { label: '24 hours', mins: 1440 },
+];
+
+function policiesEqual(a: PasswordPolicyFormState, b: PasswordPolicyFormState): boolean {
+  return (
+    a.minLength === b.minLength &&
+    a.requireUppercase === b.requireUppercase &&
+    a.requireLowercase === b.requireLowercase &&
+    a.requireNumber === b.requireNumber &&
+    a.requireSpecial === b.requireSpecial &&
+    a.maxAgeDays === b.maxAgeDays &&
+    a.historyCount === b.historyCount &&
+    a.maxFailedAttempts === b.maxFailedAttempts &&
+    a.lockoutDurationMins === b.lockoutDurationMins &&
+    a.sessionTimeoutMins === b.sessionTimeoutMins &&
+    a.mfaRequired === b.mfaRequired
+  );
+}
+
+function formatTimeoutLabel(mins: number): string {
+  const preset = SESSION_TIMEOUT_OPTIONS.find((o) => o.mins === mins);
+  if (preset) return preset.label;
+  if (mins >= 60 && mins % 60 === 0) return `${mins / 60} hours`;
+  return `${mins} minutes`;
+}
+
+function mapPolicyToForm(policy: Record<string, unknown>): PasswordPolicyFormState {
+  return {
+    minLength: Number(policy.minLength ?? 8),
+    requireUppercase: Boolean(policy.requireUppercase ?? true),
+    requireLowercase: Boolean(policy.requireLowercase ?? true),
+    requireNumber: Boolean(policy.requireNumber ?? policy.requireNumbers ?? true),
+    requireSpecial: Boolean(policy.requireSpecial ?? true),
+    maxAgeDays: Number(policy.maxAgeDays ?? 90),
+    historyCount: Number(policy.historyCount ?? policy.preventReuse ?? 5),
+    maxFailedAttempts: Number(policy.maxFailedAttempts ?? policy.lockoutThreshold ?? 5),
+    lockoutDurationMins: Number(policy.lockoutDurationMins ?? policy.lockoutDurationMinutes ?? 30),
+    sessionTimeoutMins: Number(policy.sessionTimeoutMins ?? 480),
+    mfaRequired: Boolean(policy.mfaRequired ?? false),
+  };
+}
 
 function PasswordPolicySection() {
   const { data, isLoading } = useGetPasswordPolicyQuery();
   const [updatePolicy, { isLoading: saving }] = useUpdatePasswordPolicyMutation();
-  const policy = data?.data;
-  const [form, setForm] = useState({
-    minLength: 8, requireUppercase: true, requireLowercase: true,
-    requireNumbers: true, requireSpecial: true, maxAgeDays: 90,
-    preventReuse: 5, lockoutThreshold: 5, lockoutDurationMinutes: 30,
-  });
-  const [loaded, setLoaded] = useState(false);
+  const [form, setForm] = useState<PasswordPolicyFormState>(STANDARD_POLICY_PRESET);
+  const [savedSnapshot, setSavedSnapshot] = useState<PasswordPolicyFormState>(STANDARD_POLICY_PRESET);
 
-  if (!loaded && policy) {
-    setForm({
-      minLength: (policy.minLength as number) ?? 8,
-      requireUppercase: (policy.requireUppercase as boolean) ?? true,
-      requireLowercase: (policy.requireLowercase as boolean) ?? true,
-      requireNumbers: (policy.requireNumbers as boolean) ?? true,
-      requireSpecial: (policy.requireSpecial as boolean) ?? true,
-      maxAgeDays: (policy.maxAgeDays as number) ?? 90,
-      preventReuse: (policy.preventReuse as number) ?? 5,
-      lockoutThreshold: (policy.lockoutThreshold as number) ?? 5,
-      lockoutDurationMinutes: (policy.lockoutDurationMinutes as number) ?? 30,
-    });
-    setLoaded(true);
-  }
+  useEffect(() => {
+    if (data?.data) {
+      const mapped = mapPolicyToForm(data.data);
+      setForm(mapped);
+      setSavedSnapshot(mapped);
+    }
+  }, [data?.data]);
+
+  const isDirty = !policiesEqual(form, savedSnapshot);
+  const activePreset: 'standard' | 'strict' | 'custom' = policiesEqual(form, STANDARD_POLICY_PRESET)
+    ? 'standard'
+    : policiesEqual(form, STRICT_POLICY_PRESET)
+      ? 'strict'
+      : 'custom';
+
+  const hasCustomTimeout = !SESSION_TIMEOUT_OPTIONS.some((o) => o.mins === form.sessionTimeoutMins);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    try { await updatePolicy(form).unwrap(); toast.success('Password policy updated'); }
-    catch { toast.error('Failed to save'); }
+    try {
+      await updatePolicy(form as unknown as Record<string, unknown>).unwrap();
+      setSavedSnapshot(form);
+      toast.success('Security policy updated');
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to save password policy'));
+    }
   };
 
-  if (isLoading) return <TableSkeleton columns={5} rows={5} />;
+  if (isLoading) return <TableSkeleton columns={3} rows={6} />;
 
   return (
-    <div className="settings-section">
-      <h2><ShieldCheck size={20} /> Password Policy</h2>
-      <form onSubmit={handleSave} className="settings-form">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
-          <div className="form-group">
-            <label>Minimum Length</label>
-            <input type="number" min={6} max={128} value={form.minLength} onChange={(e) => setForm({ ...form, minLength: +e.target.value })} />
+    <form onSubmit={handleSave}>
+      <div className="sec-policy-topbar">
+        <div className="sec-policy-presets">
+          <span className="sec-policy-presets-label">Preset:</span>
+          <button
+            type="button"
+            className={`sec-preset-pill${activePreset === 'standard' ? ' is-active' : ''}`}
+            onClick={() => setForm(STANDARD_POLICY_PRESET)}
+          >
+            Standard
+          </button>
+          <button
+            type="button"
+            className={`sec-preset-pill${activePreset === 'strict' ? ' is-active' : ''}`}
+            onClick={() => setForm(STRICT_POLICY_PRESET)}
+          >
+            Strict
+          </button>
+          {activePreset === 'custom' && (
+            <span className="sec-preset-pill is-active" style={{ cursor: 'default' }}>
+              Custom
+            </span>
+          )}
+        </div>
+
+        <div className="sec-panel-actions">
+          {isDirty && (
+            <button type="button" className="btn" onClick={() => setForm(savedSnapshot)} disabled={saving}>
+              Reset
+            </button>
+          )}
+          <button type="submit" className="btn btn-primary" disabled={saving || !isDirty}>
+            {saving ? 'Saving...' : 'Save Policy'}
+          </button>
+        </div>
+      </div>
+
+      <div className="sec-policy-grid">
+        {/* Card 1: Password Strength & Expiry */}
+        <div className="sec-policy-card">
+          <h3 className="sec-policy-card-title">Password Strength &amp; Expiry</h3>
+          <p className="sec-policy-card-sub">Set minimum length, rotation schedule, and password history.</p>
+
+          <div className="sec-policy-fields-3">
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label>Min Length</label>
+              <div className="sec-unit-input">
+                <input
+                  type="number"
+                  className="input-full"
+                  min={6}
+                  max={128}
+                  value={form.minLength}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      minLength: Math.max(6, Math.min(128, Number(e.target.value) || 6)),
+                    }))
+                  }
+                />
+                <span className="sec-unit-suffix">chars</span>
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label>Max Age</label>
+              <div className="sec-unit-input">
+                <input
+                  type="number"
+                  className="input-full"
+                  min={0}
+                  max={365}
+                  value={form.maxAgeDays}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      maxAgeDays: Math.max(0, Math.min(365, Number(e.target.value) || 0)),
+                    }))
+                  }
+                />
+                <span className="sec-unit-suffix">{form.maxAgeDays === 0 ? 'never' : 'days'}</span>
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label>Prevent Reuse</label>
+              <div className="sec-unit-input">
+                <input
+                  type="number"
+                  className="input-full"
+                  min={0}
+                  max={24}
+                  value={form.historyCount}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      historyCount: Math.max(0, Math.min(24, Number(e.target.value) || 0)),
+                    }))
+                  }
+                />
+                <span className="sec-unit-suffix">{form.historyCount === 0 ? 'off' : 'last'}</span>
+              </div>
+            </div>
           </div>
-          <div className="form-group">
-            <label>Max Age (days, 0=never)</label>
-            <input type="number" min={0} value={form.maxAgeDays} onChange={(e) => setForm({ ...form, maxAgeDays: +e.target.value })} />
-          </div>
-          <div className="form-group">
-            <label>Prevent Reuse (last N)</label>
-            <input type="number" min={0} value={form.preventReuse} onChange={(e) => setForm({ ...form, preventReuse: +e.target.value })} />
-          </div>
-          <div className="form-group">
-            <label>Lockout After (fails)</label>
-            <input type="number" min={1} value={form.lockoutThreshold} onChange={(e) => setForm({ ...form, lockoutThreshold: +e.target.value })} />
-          </div>
-          <div className="form-group">
-            <label>Lockout Duration (min)</label>
-            <input type="number" min={1} value={form.lockoutDurationMinutes} onChange={(e) => setForm({ ...form, lockoutDurationMinutes: +e.target.value })} />
+
+          <p className="sec-policy-note">
+            Set Max Age or Prevent Reuse to <strong>0</strong> to disable expiration or history checks.
+          </p>
+        </div>
+
+        {/* Card 2: Character Requirements */}
+        <div className="sec-policy-card">
+          <h3 className="sec-policy-card-title">Character Requirements</h3>
+          <p className="sec-policy-card-sub">Required character classes for every new password.</p>
+
+          <div className="sec-switch-list">
+            {(
+              [
+                ['requireUppercase', 'Uppercase letters (A–Z)'],
+                ['requireLowercase', 'Lowercase letters (a–z)'],
+                ['requireNumber', 'Numbers (0–9)'],
+                ['requireSpecial', 'Special characters (!@#$%^&*)'],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className="sec-switch-row">
+                <span className="sec-switch-row-label">{label}</span>
+                <ToggleSwitch
+                  checked={form[key]}
+                  onChange={(next) => setForm((prev) => ({ ...prev, [key]: next }))}
+                  ariaLabel={`Require ${label}`}
+                />
+              </div>
+            ))}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', margin: '16px 0' }}>
-          {([['requireUppercase', 'Uppercase'], ['requireLowercase', 'Lowercase'], ['requireNumbers', 'Numbers'], ['requireSpecial', 'Special chars']] as const).map(([key, label]) => (
-            <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-              <input type="checkbox" checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} /> Require {label}
-            </label>
-          ))}
+
+        {/* Card 3: Account Lockout */}
+        <div className="sec-policy-card">
+          <h3 className="sec-policy-card-title">Account Lockout</h3>
+          <p className="sec-policy-card-sub">Protect accounts from repeated brute-force login attempts.</p>
+
+          <div className="sec-policy-fields-2">
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label>Failed Attempts</label>
+              <div className="sec-unit-input">
+                <input
+                  type="number"
+                  className="input-full"
+                  min={1}
+                  max={20}
+                  value={form.maxFailedAttempts}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      maxFailedAttempts: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
+                    }))
+                  }
+                />
+                <span className="sec-unit-suffix">tries</span>
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label>Lockout Duration</label>
+              <div className="sec-unit-input">
+                <input
+                  type="number"
+                  className="input-full"
+                  min={1}
+                  max={1440}
+                  value={form.lockoutDurationMins}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      lockoutDurationMins: Math.max(1, Math.min(1440, Number(e.target.value) || 1)),
+                    }))
+                  }
+                />
+                <span className="sec-unit-suffix">min</span>
+              </div>
+            </div>
+          </div>
+
+          <p className="sec-policy-note">
+            Accounts lock for <strong>{form.lockoutDurationMins} min</strong> after{' '}
+            <strong>{form.maxFailedAttempts}</strong> consecutive failed attempts.
+          </p>
         </div>
-        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Save Policy'}</button>
-      </form>
-    </div>
+
+        {/* Card 4: Session & MFA */}
+        <div className="sec-policy-card">
+          <h3 className="sec-policy-card-title">Session &amp; MFA</h3>
+          <p className="sec-policy-card-sub">Idle session timeout and organization-wide 2FA enforcement.</p>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>Idle Session Timeout</label>
+            <select
+              className="input-full"
+              aria-label="Idle session timeout"
+              value={form.sessionTimeoutMins}
+              onChange={(e) => setForm((prev) => ({ ...prev, sessionTimeoutMins: Number(e.target.value) }))}
+            >
+              {hasCustomTimeout && (
+                <option value={form.sessionTimeoutMins}>
+                  {formatTimeoutLabel(form.sessionTimeoutMins)} (Custom)
+                </option>
+              )}
+              {SESSION_TIMEOUT_OPTIONS.map((opt) => (
+                <option key={opt.mins} value={opt.mins}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sec-policy-divider" />
+
+          <div className="sec-switch-row" style={{ paddingTop: 0, paddingBottom: 0 }}>
+            <div>
+              <div className="sec-switch-row-label">Enforce Two-Factor Authentication</div>
+              <div className="sec-switch-row-hint">
+                Require all organization users to set up TOTP 2FA.
+              </div>
+            </div>
+            <ToggleSwitch
+              checked={form.mfaRequired}
+              onChange={(next) => setForm((prev) => ({ ...prev, mfaRequired: next }))}
+              ariaLabel="Enforce two-factor authentication"
+            />
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/* ─── Tab 8: Locked Accounts (Admin Only) ────────────────────── */
+
+const LOCKED_ACCOUNT_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'lockStatus',
+    label: 'Status',
+    options: [
+      { value: 'active', label: 'Active Lock' },
+      { value: 'expired', label: 'Expired (Auto-unlocks on login)' },
+    ],
+  },
+];
+
+function formatRemainingUnlock(autoUnlockAt: string | null, isExpired: boolean): string {
+  if (!autoUnlockAt) return 'Manual unlock required';
+  if (isExpired) return 'Expired';
+  const diffMins = Math.max(1, Math.ceil((new Date(autoUnlockAt).getTime() - Date.now()) / 60000));
+  if (diffMins < 60) return `In ${diffMins}m (${new Date(autoUnlockAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
+  const hrs = Math.floor(diffMins / 60);
+  const mins = diffMins % 60;
+  return `In ${hrs}h${mins > 0 ? ` ${mins}m` : ''}`;
+}
+
+function LockedAccountsSection() {
+  const confirmDialog = useConfirm();
+  const { data, isLoading } = useGetLockedAccountsQuery();
+  const [unlockAccount] = useUnlockAccountMutation();
+  const [unlockAllAccounts, { isLoading: unlockingAll }] = useUnlockAllAccountsMutation();
+
+  const [search, setSearch] = useState('');
+  const [lockStatusFilter, setLockStatusFilter] = useState('');
+  const [unlockingId, setUnlockingId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+
+  const lockedAccounts = useMemo(() => data?.data ?? [], [data?.data]);
+
+  const filteredAccounts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return lockedAccounts.filter((acc) => {
+      if (lockStatusFilter === 'active' && acc.isExpired) return false;
+      if (lockStatusFilter === 'expired' && !acc.isExpired) return false;
+      if (q) {
+        const hay = `${acc.fullName} ${acc.email} ${acc.lockedReason}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [lockedAccounts, search, lockStatusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredAccounts.length / PAGE_SIZE));
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const currentPage = Math.min(page, totalPages);
+  const pagedAccounts = filteredAccounts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const handleUnlock = async (id: string, displayName: string) => {
+    if (
+      !(await confirmDialog(`Unlock account for "${displayName}"? Failed login attempts will be reset to 0.`, {
+        confirmText: 'Unlock',
+      }))
+    ) {
+      return;
+    }
+    setUnlockingId(id);
+    try {
+      await unlockAccount(id).unwrap();
+      toast.success(`Unlocked ${displayName}`);
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to unlock account'));
+    } finally {
+      setUnlockingId(null);
+    }
+  };
+
+  const handleUnlockAll = async () => {
+    if (
+      !(await confirmDialog(
+        `Unlock all ${lockedAccounts.length} locked account${lockedAccounts.length === 1 ? '' : 's'}?`,
+        { confirmText: 'Unlock All' },
+      ))
+    ) {
+      return;
+    }
+    try {
+      const res = await unlockAllAccounts().unwrap();
+      const count = res.data?.unlockedCount ?? 0;
+      toast.success(`Unlocked ${count} account${count === 1 ? '' : 's'}`);
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to unlock accounts'));
+    }
+  };
+
+  return (
+    <>
+      <div className="users-toolbar">
+        <SearchInput
+          id="locked-accounts-search"
+          value={search}
+          onChange={(val) => {
+            setSearch(val);
+            setPage(1);
+          }}
+        />
+        <AddFilterBar
+          fields={LOCKED_ACCOUNT_FILTER_FIELDS}
+          values={{ lockStatus: lockStatusFilter }}
+          onChange={(key, value) => {
+            if (key === 'lockStatus') setLockStatusFilter(value);
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setLockStatusFilter('');
+            setPage(1);
+          }}
+        />
+        {lockedAccounts.length > 1 && (
+          <div className="sec-toolbar-actions">
+            <button
+              type="button"
+              className="sec-toolbar-btn"
+              disabled={unlockingAll}
+              onClick={handleUnlockAll}
+            >
+              {unlockingAll ? <Loader2 size={14} className="spin" /> : <Unlock size={14} />}
+              <span>Unlock All ({lockedAccounts.length})</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {isLoading ? (
+        <TableSkeleton columns={6} rows={4} />
+      ) : (
+        <>
+          <div className="users-table-wrap billing-table-wrap">
+            <TableScrollWrapper>
+              <table className="audit-table billing-table users-table" id="locked-accounts-table">
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: 220 }}>User</th>
+                    <th style={{ minWidth: 200 }}>Reason</th>
+                    <th style={{ width: 130, textAlign: 'right' }}>Failed Attempts</th>
+                    <th style={{ width: 175 }}>Locked At</th>
+                    <th style={{ width: 170 }}>Auto-Unlock</th>
+                    <th style={{ width: 110, textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedAccounts.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
+                        {lockedAccounts.length === 0
+                          ? 'No accounts are currently locked.'
+                          : 'No locked accounts match your search or filters.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedAccounts.map((acc) => (
+                      <tr key={acc.id}>
+                        <td>
+                          <div className="sec-locked-user-cell">
+                            <span className="sec-locked-user-name">{acc.fullName}</span>
+                            {acc.fullName !== acc.email && (
+                              <span className="sec-locked-user-email">{acc.email}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>{acc.lockedReason}</td>
+                        <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                          {acc.failedAttempts}
+                        </td>
+                        <td>
+                          {acc.lockedAt ? new Date(acc.lockedAt).toLocaleString() : <span className="text-muted">—</span>}
+                        </td>
+                        <td>
+                          {acc.isExpired ? (
+                            <span className="status-badge active">Expired</span>
+                          ) : (
+                            <span className="text-small">
+                              {formatRemainingUnlock(acc.autoUnlockAt, acc.isExpired)}
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="sec-unlock-btn"
+                            disabled={unlockingId === acc.id}
+                            onClick={() => handleUnlock(acc.id, acc.fullName)}
+                          >
+                            {unlockingId === acc.id ? (
+                              <Loader2 size={13} className="spin" />
+                            ) : (
+                              <Unlock size={13} />
+                            )}
+                            <span>Unlock</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </TableScrollWrapper>
+          </div>
+
+          {filteredAccounts.length > PAGE_SIZE && (
+            <div className="billing-pagination">
+              <div className="pagination-left">
+                <span className="page-info">
+                  {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredAccounts.length)} of{' '}
+                  {filteredAccounts.length}
+                </span>
+              </div>
+              <div className="page-btns">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  title="Previous page"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <span className="page-num-display">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  title="Next page"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </>
   );
 }

@@ -1,50 +1,128 @@
+import crypto from 'crypto';
 import UAParser from 'ua-parser-js';
 import { prisma } from '../../../common/database';
+import { tokenService } from './token.service';
 
 export class DeviceService {
+  /** Fallback deterministic fingerprint when a client doesn't provide one */
+  deriveFallbackFingerprint(userAgent: string): string {
+    return 'ua_' + crypto.createHash('sha256').update(userAgent || 'unknown').digest('hex').slice(0, 32);
+  }
+
   async upsertDevice(
     userId: string,
-    data: { fingerprint: string; deviceName?: string; userAgent: string; ipAddress: string },
+    data: { fingerprint?: string; deviceName?: string; userAgent: string; ipAddress: string },
   ) {
+    const fingerprint = (data.fingerprint || '').trim() || this.deriveFallbackFingerprint(data.userAgent);
     const ua = new UAParser.UAParser(data.userAgent);
     const browser = ua.getBrowser();
     const os = ua.getOS();
-    const deviceType = ua.getDevice().type || 'browser';
+    const rawType = ua.getDevice().type;
+    const deviceType = rawType === 'mobile' || rawType === 'tablet' ? rawType : 'desktop';
+    const computedName =
+      (data.deviceName || '').trim() ||
+      `${browser.name || 'Browser'} on ${os.name || 'Unknown OS'}`;
+    const osLabel = os.name ? `${os.name} ${os.version || ''}`.trim() : null;
+    const browserLabel = browser.name ? `${browser.name} ${browser.version || ''}`.trim() : null;
 
     return prisma.userDevice.upsert({
-      where: { uq_device_fingerprint_user: { fingerprint: data.fingerprint, userId } },
+      where: { uq_device_fingerprint_user: { fingerprint, userId } },
       create: {
         userId,
-        fingerprint: data.fingerprint,
-        deviceName: data.deviceName || `${browser.name || 'Unknown'} on ${os.name || 'Unknown'}`,
+        fingerprint,
+        deviceName: computedName,
         deviceType,
-        os: os.name ? `${os.name} ${os.version || ''}`.trim() : null,
-        browser: browser.name ? `${browser.name} ${browser.version || ''}`.trim() : null,
+        os: osLabel,
+        browser: browserLabel,
         lastSeenAt: new Date(),
         lastIp: data.ipAddress,
+        revokedAt: null,
       },
       update: {
-        deviceName: data.deviceName || undefined,
+        deviceName: computedName,
+        deviceType,
         lastSeenAt: new Date(),
         lastIp: data.ipAddress,
-        os: os.name ? `${os.name} ${os.version || ''}`.trim() : undefined,
-        browser: browser.name ? `${browser.name} ${browser.version || ''}`.trim() : undefined,
+        os: osLabel || undefined,
+        browser: browserLabel || undefined,
+        revokedAt: null,
       },
     });
   }
 
-  async getUserDevices(userId: string) {
-    return prisma.userDevice.findMany({
-      where: { userId, revokedAt: null },
-      orderBy: { lastSeenAt: 'desc' },
+  async touchDevice(deviceId: string, userId: string, ipAddress: string): Promise<void> {
+    await prisma.userDevice.updateMany({
+      where: { id: deviceId, userId, revokedAt: null },
+      data: { lastSeenAt: new Date(), lastIp: ipAddress },
     });
+  }
+
+  async isDeviceRevoked(deviceId: string, userId: string): Promise<boolean> {
+    const dev = await prisma.userDevice.findFirst({
+      where: { id: deviceId, userId },
+      select: { revokedAt: true },
+    });
+    return Boolean(dev?.revokedAt);
+  }
+
+  async getUserDevices(userId: string, currentSessionId?: string, currentFingerprint?: string) {
+    const [devices, currentToken] = await Promise.all([
+      prisma.userDevice.findMany({
+        where: { userId, revokedAt: null },
+        orderBy: { lastSeenAt: 'desc' },
+      }),
+      currentSessionId
+        ? prisma.refreshToken.findFirst({
+            where: { userId, family: currentSessionId, deviceId: { not: null } },
+            orderBy: { issuedAt: 'desc' },
+            select: { deviceId: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const currentDeviceId = currentToken?.deviceId || null;
+    const cleanFp = (currentFingerprint || '').trim();
+
+    return devices.map((d) => ({
+      ...d,
+      isCurrent: Boolean(
+        (currentDeviceId && d.id === currentDeviceId) ||
+        (cleanFp && d.fingerprint === cleanFp),
+      ),
+    }));
   }
 
   async revokeDevice(deviceId: string, userId: string) {
-    return prisma.userDevice.updateMany({
+    const result = await prisma.userDevice.updateMany({
       where: { id: deviceId, userId },
       data: { revokedAt: new Date() },
     });
+    await tokenService.revokeDeviceTokens(userId, deviceId);
+    return result;
+  }
+
+  async revokeOtherDevices(userId: string, currentSessionId?: string, currentFingerprint?: string) {
+    const devices = await this.getUserDevices(userId, currentSessionId, currentFingerprint);
+    const others = devices.filter((d) => !d.isCurrent);
+    if (others.length === 0) return { revokedCount: 0 };
+
+    const otherIds = others.map((d) => d.id);
+    await prisma.userDevice.updateMany({
+      where: { id: { in: otherIds }, userId },
+      data: { revokedAt: new Date() },
+    });
+
+    await Promise.all(otherIds.map((id) => tokenService.revokeDeviceTokens(userId, id)));
+    return { revokedCount: otherIds.length };
+  }
+
+  async hasExistingDevice(userId: string, fingerprint?: string, userAgent?: string): Promise<boolean> {
+    const cleanFp = (fingerprint || '').trim() || this.deriveFallbackFingerprint(userAgent || '');
+    const existing = await prisma.userDevice.findUnique({
+      where: { uq_device_fingerprint_user: { fingerprint: cleanFp, userId } },
+      select: { id: true, revokedAt: true },
+    });
+    return Boolean(existing && !existing.revokedAt);
   }
 }
 

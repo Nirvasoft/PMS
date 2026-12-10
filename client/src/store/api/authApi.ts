@@ -1,12 +1,15 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import { setCredentials, setMfaPending, clearAuth } from '../slices/authSlice';
 import { baseQueryWithReauth } from './baseQuery';
+import { getDeviceFingerprint, getDeviceName } from '../../utils/deviceFingerprint';
 
 interface LoginRequest {
   companyCode: string;
   email: string;
   password: string;
   rememberMe?: boolean;
+  deviceFingerprint?: string;
+  deviceName?: string;
 }
 
 interface LoginSuccessData {
@@ -34,6 +37,8 @@ interface MfaChallengeData {
 interface MfaVerifyRequest {
   mfaToken: string;
   code: string;
+  deviceFingerprint?: string;
+  deviceName?: string;
 }
 
 interface ApiResponse<T> {
@@ -67,10 +72,39 @@ export interface SsoConfigDetail extends SsoConfigSummary {
   attributeMapping: Record<string, string>;
 }
 
+export interface PasswordPolicyRequirements {
+  minLength: number;
+  requireUppercase: boolean;
+  requireLowercase: boolean;
+  requireNumber: boolean;
+  requireSpecial: boolean;
+  maxAgeDays: number;
+  historyCount: number;
+  sessionTimeoutMins: number;
+  mfaRequired: boolean;
+}
+
+export interface SecurityAlertPrefs {
+  newDeviceLogin: { inApp: boolean; email: boolean };
+  accountLockout: { inApp: boolean; email: boolean };
+  passwordChanged: { inApp: boolean; email: boolean };
+}
+
+export interface LockedAccountItem {
+  id: string;
+  email: string;
+  fullName: string;
+  failedAttempts: number;
+  lockedAt: string | null;
+  lockedReason: string;
+  autoUnlockAt: string | null;
+  isExpired: boolean;
+}
+
 export const authApi = createApi({
   reducerPath: 'authApi',
   baseQuery: baseQueryWithReauth,
-  tagTypes: ['Devices', 'AuditLogs', 'IpPolicies', 'PasswordPolicy', 'Me', 'SsoConfigs'],
+  tagTypes: ['Devices', 'AuditLogs', 'IpPolicies', 'PasswordPolicy', 'Me', 'SsoConfigs', 'SecurityAlerts', 'LockedAccounts'],
   endpoints: (builder) => ({
     login: builder.mutation<ApiResponse<LoginSuccessData | MfaChallengeData>, LoginRequest>({
       query: (body) => ({ url: '/auth/login', method: 'POST', body }),
@@ -110,7 +144,14 @@ export const authApi = createApi({
     }),
 
     refreshTokens: builder.mutation<ApiResponse<LoginSuccessData>, void>({
-      query: () => ({ url: '/auth/refresh', method: 'POST' }),
+      query: () => ({
+        url: '/auth/refresh',
+        method: 'POST',
+        body: {
+          deviceFingerprint: getDeviceFingerprint(),
+          deviceName: getDeviceName(),
+        },
+      }),
     }),
 
     getMe: builder.query<ApiResponse<Record<string, unknown>>, void>({
@@ -145,14 +186,31 @@ export const authApi = createApi({
       invalidatesTags: ['Me'],
     }),
 
+    regenerateMfaBackupCodes: builder.mutation<ApiResponse<{ backupCodes: string[]; remainingCount: number }>, { code: string }>({
+      query: (body) => ({ url: '/auth/mfa/backup-codes/regenerate', method: 'POST', body }),
+      invalidatesTags: ['Me'],
+    }),
+
     // Devices
     getDevices: builder.query<ApiResponse<Array<Record<string, unknown>>>, void>({
-      query: () => '/auth/devices',
+      query: () => ({
+        url: '/auth/devices',
+        headers: { 'X-Device-Fingerprint': getDeviceFingerprint() },
+      }),
       providesTags: ['Devices'],
     }),
 
     revokeDevice: builder.mutation<void, string>({
       query: (id) => ({ url: `/auth/devices/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Devices'],
+    }),
+
+    revokeOtherDevices: builder.mutation<ApiResponse<{ revokedCount: number }>, void>({
+      query: () => ({
+        url: '/auth/devices/others',
+        method: 'DELETE',
+        headers: { 'X-Device-Fingerprint': getDeviceFingerprint() },
+      }),
       invalidatesTags: ['Devices'],
     }),
 
@@ -163,7 +221,11 @@ export const authApi = createApi({
     }),
 
     // IP Policies
-    getIpPolicies: builder.query<ApiResponse<Array<Record<string, unknown>>>, void>({
+    getIpPolicies: builder.query<{
+      success: boolean;
+      data: Array<Record<string, unknown>>;
+      meta?: { currentIp?: string; currentIpAllowed?: boolean };
+    }, void>({
       query: () => '/auth/ip-policies',
       providesTags: ['IpPolicies'],
     }),
@@ -173,12 +235,38 @@ export const authApi = createApi({
       invalidatesTags: ['IpPolicies'],
     }),
 
+    toggleIpPolicy: builder.mutation<void, { id: string; isActive: boolean }>({
+      query: ({ id, isActive }) => ({ url: `/auth/ip-policies/${id}/toggle`, method: 'PATCH', body: { isActive } }),
+      invalidatesTags: ['IpPolicies'],
+    }),
+
     deleteIpPolicy: builder.mutation<void, string>({
       query: (id) => ({ url: `/auth/ip-policies/${id}`, method: 'DELETE' }),
       invalidatesTags: ['IpPolicies'],
     }),
 
+    // Locked Accounts (Admin)
+    getLockedAccounts: builder.query<ApiResponse<LockedAccountItem[]>, void>({
+      query: () => '/auth/locked-accounts',
+      providesTags: ['LockedAccounts'],
+    }),
+
+    unlockAccount: builder.mutation<ApiResponse<{ id: string; unlocked: boolean }>, string>({
+      query: (id) => ({ url: `/auth/locked-accounts/${id}/unlock`, method: 'POST' }),
+      invalidatesTags: ['LockedAccounts', 'AuditLogs'],
+    }),
+
+    unlockAllAccounts: builder.mutation<ApiResponse<{ unlockedCount: number }>, void>({
+      query: () => ({ url: '/auth/locked-accounts/unlock-all', method: 'POST' }),
+      invalidatesTags: ['LockedAccounts', 'AuditLogs'],
+    }),
+
     // Password Policy
+    getPasswordRequirements: builder.query<ApiResponse<PasswordPolicyRequirements>, void>({
+      query: () => '/auth/password-policy/requirements',
+      providesTags: ['PasswordPolicy'],
+    }),
+
     getPasswordPolicy: builder.query<ApiResponse<Record<string, unknown> | null>, void>({
       query: () => '/auth/password-policy',
       providesTags: ['PasswordPolicy'],
@@ -186,7 +274,18 @@ export const authApi = createApi({
 
     updatePasswordPolicy: builder.mutation<void, Record<string, unknown>>({
       query: (body) => ({ url: '/auth/password-policy', method: 'PUT', body }),
-      invalidatesTags: ['PasswordPolicy'],
+      invalidatesTags: ['PasswordPolicy', 'Me'],
+    }),
+
+    // Security Alert Preferences
+    getSecurityAlerts: builder.query<ApiResponse<SecurityAlertPrefs>, void>({
+      query: () => '/auth/security-alerts',
+      providesTags: ['SecurityAlerts'],
+    }),
+
+    updateSecurityAlerts: builder.mutation<ApiResponse<SecurityAlertPrefs>, SecurityAlertPrefs>({
+      query: (body) => ({ url: '/auth/security-alerts', method: 'PUT', body }),
+      invalidatesTags: ['SecurityAlerts'],
     }),
 
     // Company info (public, pre-login) — count + single company auto-fill
@@ -245,14 +344,24 @@ export const {
   useSetupMfaMutation,
   useEnableMfaMutation,
   useDisableMfaMutation,
+  useRegenerateMfaBackupCodesMutation,
   useGetDevicesQuery,
   useRevokeDeviceMutation,
+  useRevokeOtherDevicesMutation,
   useGetAuditLogsQuery,
+  useLazyGetAuditLogsQuery,
   useGetIpPoliciesQuery,
   useCreateIpPolicyMutation,
+  useToggleIpPolicyMutation,
   useDeleteIpPolicyMutation,
+  useGetLockedAccountsQuery,
+  useUnlockAccountMutation,
+  useUnlockAllAccountsMutation,
+  useGetPasswordRequirementsQuery,
   useGetPasswordPolicyQuery,
   useUpdatePasswordPolicyMutation,
+  useGetSecurityAlertsQuery,
+  useUpdateSecurityAlertsMutation,
   useGetCompanyInfoQuery,
   // SSO
   useLazyGetSsoProvidersQuery,
