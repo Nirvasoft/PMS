@@ -90,6 +90,9 @@ export function useRealtimeNotifications() {
       );
       if (validTags.length > 0) {
         dispatch(authApi.util.invalidateTags(validTags));
+        if (validTags.includes('SecurityAlerts')) {
+          dispatch(notificationsApi.util.invalidateTags(['Preferences']));
+        }
       } else {
         dispatch(
           authApi.util.invalidateTags([
@@ -102,6 +105,7 @@ export function useRealtimeNotifications() {
             'Me',
           ]),
         );
+        dispatch(notificationsApi.util.invalidateTags(['Preferences']));
       }
     });
 

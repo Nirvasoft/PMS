@@ -71,6 +71,13 @@ export class AuthService {
         context,
         metadata: { reason: 'user_not_found' },
       });
+      emitToCompany(company.id, 'security:updated', { tags: ['AuditLogs'] });
+      await this.notifySuperAdminsSecurityAlert(
+        company.id,
+        'security_login_failed',
+        'Failed Login Attempt',
+        `Failed login attempt for unknown account ${email} from IP ${context.ipAddress}.`,
+      );
       throw AppError.invalidCredentials();
     }
 
@@ -204,6 +211,13 @@ export class AuthService {
         metadata: { failedAttempts: newAttempts, maxAttempts },
       });
       emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
+      const failedActorLabel = await this.formatUserLabel(user.id, user.email);
+      await this.notifySuperAdminsSecurityAlert(
+        user.companyId,
+        'security_login_failed',
+        'Failed Login Attempt',
+        `${failedActorLabel} failed to sign in (${newAttempts}/${maxAttempts} attempts) from IP ${context.ipAddress}.`,
+      );
       throw AppError.invalidCredentials();
     }
 
@@ -221,8 +235,8 @@ export class AuthService {
       return { mfa };
     }
 
-    // Detect whether this is a newly seen device before upserting
-    const isKnownDevice = await deviceService.hasExistingDevice(
+    // Inspect previous device state before upserting so the alert highlights new device / new IP
+    const existingDevice = await deviceService.getExistingDevice(
       user.id,
       dto.deviceFingerprint,
       context.userAgent,
@@ -237,15 +251,27 @@ export class AuthService {
     });
     const deviceId = device.id;
 
-    if (!isKnownDevice) {
-      const actorLabel = await this.formatUserLabel(user.id, user.email);
-      await this.notifySuperAdminsSecurityAlert(
-        user.companyId,
-        'security_new_device_login',
-        'New Device Sign-In Detected',
-        `${actorLabel} signed in from a new device (${device.deviceName || 'Unrecognized device'}, IP ${context.ipAddress}).`,
-      );
-    }
+    // Notify Super Admins on every sign-in (new device, new IP, or known device)
+    const actorLabel = await this.formatUserLabel(user.id, user.email);
+    const deviceLabel = device.deviceName || 'Unrecognized device';
+    const isNewDevice = !existingDevice;
+    const isNewIp = Boolean(existingDevice?.lastIp && existingDevice.lastIp !== context.ipAddress);
+    const loginAlertTitle = isNewDevice
+      ? 'New Device Sign-In'
+      : isNewIp
+        ? 'New IP Sign-In'
+        : 'User Sign-In';
+    const loginAlertBody = isNewDevice
+      ? `${actorLabel} signed in from a new device (${deviceLabel}, IP ${context.ipAddress}).`
+      : isNewIp
+        ? `${actorLabel} signed in from a new IP (${context.ipAddress}, previous: ${existingDevice?.lastIp}) on ${deviceLabel}.`
+        : `${actorLabel} signed in on ${deviceLabel} (IP ${context.ipAddress}).`;
+    await this.notifySuperAdminsSecurityAlert(
+      user.companyId,
+      'security_new_device_login',
+      loginAlertTitle,
+      loginAlertBody,
+    );
 
     // Resolve roles and permissions
     const userRoles = await prisma.userRole.findMany({
@@ -334,11 +360,18 @@ export class AuthService {
         context,
       });
       emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
+      const mfaFailActor = await this.formatUserLabel(user.id, user.email);
+      await this.notifySuperAdminsSecurityAlert(
+        user.companyId,
+        'security_login_failed',
+        'Failed MFA Verification',
+        `${mfaFailActor} entered an invalid MFA verification code from IP ${context.ipAddress}.`,
+      );
       throw AppError.invalidMfaCode();
     }
 
-    // Detect whether this is a newly seen device before upserting
-    const isKnownMfaDevice = await deviceService.hasExistingDevice(
+    // Inspect previous device state before upserting so the alert highlights new device / new IP
+    const existingMfaDevice = await deviceService.getExistingDevice(
       user.id,
       deviceInfo?.deviceFingerprint,
       context.userAgent,
@@ -353,15 +386,27 @@ export class AuthService {
     });
     const mfaDeviceId = mfaDevice.id;
 
-    if (!isKnownMfaDevice) {
-      const actorLabel = await this.formatUserLabel(user.id, user.email);
-      await this.notifySuperAdminsSecurityAlert(
-        user.companyId,
-        'security_new_device_login',
-        'New Device Sign-In Detected',
-        `${actorLabel} signed in via MFA from a new device (${mfaDevice.deviceName || 'Unrecognized device'}, IP ${context.ipAddress}).`,
-      );
-    }
+    // Notify Super Admins on every MFA sign-in (new device, new IP, or known device)
+    const mfaActorLabel = await this.formatUserLabel(user.id, user.email);
+    const mfaDeviceLabel = mfaDevice.deviceName || 'Unrecognized device';
+    const isNewMfaDevice = !existingMfaDevice;
+    const isNewMfaIp = Boolean(existingMfaDevice?.lastIp && existingMfaDevice.lastIp !== context.ipAddress);
+    const mfaAlertTitle = isNewMfaDevice
+      ? 'New Device Sign-In'
+      : isNewMfaIp
+        ? 'New IP Sign-In'
+        : 'User Sign-In';
+    const mfaAlertBody = isNewMfaDevice
+      ? `${mfaActorLabel} signed in via MFA from a new device (${mfaDeviceLabel}, IP ${context.ipAddress}).`
+      : isNewMfaIp
+        ? `${mfaActorLabel} signed in via MFA from a new IP (${context.ipAddress}, previous: ${existingMfaDevice?.lastIp}) on ${mfaDeviceLabel}.`
+        : `${mfaActorLabel} signed in via MFA on ${mfaDeviceLabel} (IP ${context.ipAddress}).`;
+    await this.notifySuperAdminsSecurityAlert(
+      user.companyId,
+      'security_new_device_login',
+      mfaAlertTitle,
+      mfaAlertBody,
+    );
 
     await auditService.log({
       userId: user.id,
@@ -637,6 +682,7 @@ export class AuthService {
     companyId: string,
     templateCode:
       | 'security_new_device_login'
+      | 'security_login_failed'
       | 'security_account_locked'
       | 'security_password_changed'
       | 'security_ip_blocked',

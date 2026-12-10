@@ -151,7 +151,7 @@ export const updatePasswordPolicySchema = z.object({
     lockoutThreshold: z.number().int().min(1).max(20).optional(),
     lockoutDurationMins: z.number().int().min(1).max(1440).optional(),
     lockoutDurationMinutes: z.number().int().min(1).max(1440).optional(),
-    sessionTimeoutMins: z.number().int().min(5).max(1440).optional(),
+    sessionTimeoutMins: z.number().int().min(1).max(1440).optional(),
     mfaRequired: z.boolean().optional(),
   }),
 });
@@ -161,6 +161,7 @@ export const updatePasswordPolicySchema = z.object({
 export const updateSecurityAlertsSchema = z.object({
   body: z.object({
     newDeviceLogin: z.object({ inApp: z.boolean(), email: z.boolean() }).optional(),
+    loginFailed: z.object({ inApp: z.boolean(), email: z.boolean() }).optional(),
     accountLockout: z.object({ inApp: z.boolean(), email: z.boolean() }).optional(),
     passwordChanged: z.object({ inApp: z.boolean(), email: z.boolean() }).optional(),
     ipBlocked: z.object({ inApp: z.boolean(), email: z.boolean() }).optional(),

@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { store, useAppDispatch } from './store';
 import { ProtectedRoute, PublicRoute, RequirePermission } from './components/RouteGuards';
 import MobileDeviceGuard from './components/MobileDeviceGuard';
+import IdleSessionGuard from './components/IdleSessionGuard';
 import { DialogProvider } from './components/DialogProvider';
 import { LanguageProvider } from './i18n/LanguageProvider';
 import { useRefreshTokensMutation } from './store/api/authApi';
@@ -660,6 +661,7 @@ export default function App() {
             <BrowserRouter>
               <MobileDeviceGuard>
                 <AuthBootstrap>
+                  <IdleSessionGuard />
                   <AppRoutes />
                 </AuthBootstrap>
               </MobileDeviceGuard>

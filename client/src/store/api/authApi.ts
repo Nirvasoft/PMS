@@ -88,6 +88,7 @@ export interface PasswordPolicyRequirements {
 
 export interface SecurityAlertPrefs {
   newDeviceLogin: { inApp: boolean; email: boolean };
+  loginFailed: { inApp: boolean; email: boolean };
   accountLockout: { inApp: boolean; email: boolean };
   passwordChanged: { inApp: boolean; email: boolean };
   ipBlocked: { inApp: boolean; email: boolean };

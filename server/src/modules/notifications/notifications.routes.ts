@@ -1,9 +1,48 @@
 import { Router, type Request, type Response } from 'express';
 import { asyncHandler } from '../../middleware';
 import { prisma } from '../../common/database';
+import { emitToUser } from '../../common/socket';
 import { notificationService } from './services/notification.service';
 import { templateService } from './services/template.service';
 import { AppError } from '../../common/errors';
+
+const SUPER_ADMIN_SECURITY_TEMPLATES = [
+  {
+    code: 'security_new_device_login',
+    name: 'User Sign-In Activity',
+    description: 'Notify Super Admins whenever any user or Super Admin signs in from any device or IP.',
+    isCritical: true,
+    channels: ['in_app', 'email'],
+  },
+  {
+    code: 'security_login_failed',
+    name: 'Failed Login Attempt',
+    description: 'Notify Super Admins whenever an invalid password or MFA verification code is submitted.',
+    isCritical: true,
+    channels: ['in_app', 'email'],
+  },
+  {
+    code: 'security_account_locked',
+    name: 'Account Lockout',
+    description: 'Notify Super Admins when repeated failed login attempts temporarily lock any user account.',
+    isCritical: true,
+    channels: ['in_app', 'email'],
+  },
+  {
+    code: 'security_password_changed',
+    name: 'Password Changed',
+    description: 'Notify Super Admins whenever any user changes their account password.',
+    isCritical: true,
+    channels: ['in_app', 'email'],
+  },
+  {
+    code: 'security_ip_blocked',
+    name: 'Blocked IP Access Attempt',
+    description: 'Notify Super Admins when a login or session is blocked by an active IP policy rule.',
+    isCritical: true,
+    channels: ['in_app', 'email'],
+  },
+] as const;
 
 const param = (req: Request, name: string): string => req.params[name] as string;
 
@@ -88,12 +127,28 @@ notificationsRouter.delete('/in-app/:id', asyncHandler(async (req: Request, res:
 notificationsRouter.get('/preferences', asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!.sub;
 
-  // Get all templates (hide security_* templates from non-Super Admin users)
+  // Get all templates (Super Admin sees built-in security_* alerts; non-Super Admin never sees security_*)
   const isSuperAdmin = req.user!.roles.includes('Super Admin');
   const allTemplates = await templateService.findAll(req.user!.companyId);
-  const templates = isSuperAdmin
+  const baseTemplates = isSuperAdmin
     ? allTemplates
     : allTemplates.filter(t => !t.code.toLowerCase().startsWith('security_'));
+
+  const existingCodes = new Set(baseTemplates.map(t => t.code));
+  const templates = isSuperAdmin
+    ? [
+        ...baseTemplates,
+        ...SUPER_ADMIN_SECURITY_TEMPLATES
+          .filter(st => !existingCodes.has(st.code))
+          .map(st => ({
+            code: st.code,
+            name: st.name,
+            description: st.description,
+            isCritical: st.isCritical,
+            channels: [...st.channels],
+          })),
+      ]
+    : baseTemplates;
 
   // Get user prefs
   const prefs = await prisma.notificationPreference.findMany({
@@ -130,15 +185,22 @@ notificationsRouter.get('/preferences', asyncHandler(async (req: Request, res: R
 
 notificationsRouter.put('/preferences', asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!.sub;
+  const isSuperAdmin = req.user!.roles.includes('Super Admin');
   const { preferences, quietHoursStart, quietHoursEnd } = req.body;
 
+  let touchedSecurityAlert = false;
   if (Array.isArray(preferences)) {
     for (const p of preferences) {
+      const code = String(p.templateCode || '');
+      const isSecurityCode = code.toLowerCase().startsWith('security_');
+      if (isSecurityCode && !isSuperAdmin) continue;
+      if (isSecurityCode) touchedSecurityAlert = true;
+
       await prisma.notificationPreference.upsert({
-        where: { userId_templateCode: { userId, templateCode: p.templateCode } },
+        where: { userId_templateCode: { userId, templateCode: code } },
         create: {
           userId,
-          templateCode: p.templateCode,
+          templateCode: code,
           emailEnabled: p.emailEnabled ?? true,
           smsEnabled: p.smsEnabled ?? false,
           pushEnabled: p.pushEnabled ?? true,
@@ -156,6 +218,10 @@ notificationsRouter.put('/preferences', asyncHandler(async (req: Request, res: R
         },
       });
     }
+  }
+
+  if (touchedSecurityAlert) {
+    emitToUser(userId, 'security:updated', { tags: ['SecurityAlerts'] });
   }
 
   res.json({ success: true });

@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.4 - 2026-12-10
+- Added Security: Idle session guard and failed login alerts
+
 ## v2.17.3 - 2026-12-10
 - Added Security: Company-wide device and audit scoping
 

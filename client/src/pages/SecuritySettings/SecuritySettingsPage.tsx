@@ -1922,6 +1922,7 @@ function AuditLogDetailModal({
 
 const DEFAULT_ALERTS: SecurityAlertPrefs = {
   newDeviceLogin: { inApp: true, email: true },
+  loginFailed: { inApp: true, email: true },
   accountLockout: { inApp: true, email: true },
   passwordChanged: { inApp: true, email: true },
   ipBlocked: { inApp: true, email: true },
@@ -1930,8 +1931,13 @@ const DEFAULT_ALERTS: SecurityAlertPrefs = {
 const ALERT_ROWS: { key: keyof SecurityAlertPrefs; title: string; description: string }[] = [
   {
     key: 'newDeviceLogin',
-    title: 'New Device Sign-In',
-    description: 'Notify Super Admins when any user or a Super Admin signs in from an unrecognized device.',
+    title: 'User Sign-In Activity',
+    description: 'Notify Super Admins whenever any user or Super Admin signs in from any device or IP.',
+  },
+  {
+    key: 'loginFailed',
+    title: 'Failed Login Attempt',
+    description: 'Notify Super Admins whenever an invalid password or MFA verification code is submitted.',
   },
   {
     key: 'accountLockout',
@@ -1958,8 +1964,9 @@ function SecurityAlertsSection() {
 
   useEffect(() => {
     if (data?.data) {
-      setPrefs(data.data);
-      setSavedSnapshot(data.data);
+      const merged: SecurityAlertPrefs = { ...DEFAULT_ALERTS, ...data.data };
+      setPrefs(merged);
+      setSavedSnapshot(merged);
     }
   }, [data?.data]);
 
@@ -2505,6 +2512,9 @@ const STRICT_POLICY_PRESET: PasswordPolicyFormState = {
 };
 
 const SESSION_TIMEOUT_OPTIONS = [
+  { label: '1 minute', mins: 1 },
+  { label: '5 minutes', mins: 5 },
+  { label: '10 minutes', mins: 10 },
   { label: '15 minutes', mins: 15 },
   { label: '30 minutes', mins: 30 },
   { label: '1 hour', mins: 60 },
@@ -2534,7 +2544,8 @@ function policiesEqual(a: PasswordPolicyFormState, b: PasswordPolicyFormState): 
 function formatTimeoutLabel(mins: number): string {
   const preset = SESSION_TIMEOUT_OPTIONS.find((o) => o.mins === mins);
   if (preset) return preset.label;
-  if (mins >= 60 && mins % 60 === 0) return `${mins / 60} hours`;
+  if (mins === 1) return '1 minute';
+  if (mins >= 60 && mins % 60 === 0) return `${mins / 60} ${mins === 60 ? 'hour' : 'hours'}`;
   return `${mins} minutes`;
 }
 

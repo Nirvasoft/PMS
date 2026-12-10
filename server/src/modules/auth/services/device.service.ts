@@ -221,12 +221,22 @@ export class DeviceService {
   }
 
   async hasExistingDevice(userId: string, fingerprint?: string, userAgent?: string): Promise<boolean> {
+    const existing = await this.getExistingDevice(userId, fingerprint, userAgent);
+    return Boolean(existing);
+  }
+
+  async getExistingDevice(
+    userId: string,
+    fingerprint?: string,
+    userAgent?: string,
+  ): Promise<{ id: string; lastIp: string | null } | null> {
     const cleanFp = (fingerprint || '').trim() || this.deriveFallbackFingerprint(userAgent || '');
     const existing = await prisma.userDevice.findUnique({
       where: { uq_device_fingerprint_user: { fingerprint: cleanFp, userId } },
-      select: { id: true, revokedAt: true },
+      select: { id: true, lastIp: true, revokedAt: true },
     });
-    return Boolean(existing && !existing.revokedAt);
+    if (!existing || existing.revokedAt) return null;
+    return { id: existing.id, lastIp: existing.lastIp };
   }
 }
 

@@ -811,6 +811,7 @@ const superAdminOnly = requireRole('Super Admin');
 
 const SECURITY_ALERT_CODES = [
   { key: 'newDeviceLogin', code: 'security_new_device_login' },
+  { key: 'loginFailed', code: 'security_login_failed' },
   { key: 'accountLockout', code: 'security_account_locked' },
   { key: 'passwordChanged', code: 'security_password_changed' },
   { key: 'ipBlocked', code: 'security_ip_blocked' },
@@ -828,6 +829,10 @@ authRouter.get('/security-alerts', superAdminOnly, asyncHandler(async (req: Requ
     newDeviceLogin: {
       inApp: byCode.get('security_new_device_login')?.inAppEnabled ?? true,
       email: byCode.get('security_new_device_login')?.emailEnabled ?? true,
+    },
+    loginFailed: {
+      inApp: byCode.get('security_login_failed')?.inAppEnabled ?? true,
+      email: byCode.get('security_login_failed')?.emailEnabled ?? true,
     },
     accountLockout: {
       inApp: byCode.get('security_account_locked')?.inAppEnabled ?? true,
