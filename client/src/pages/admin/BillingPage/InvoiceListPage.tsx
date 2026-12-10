@@ -421,9 +421,9 @@ export default function InvoiceListPage() {
     toast.success(`Opened ${success} PDF(s)${failed > 0 ? `, ${failed} failed` : ''}`);
   };
 
-  const handleRunBilling = async (propertyId: string, asOfDate: string) => {
+  const handleRunBilling = async (propertyId: string, asOfDate: string, allowPending?: boolean) => {
     try {
-      const result = await runBilling({ propertyId: propertyId || undefined, asOfDate }).unwrap();
+      const result = await runBilling({ propertyId: propertyId || undefined, asOfDate, allowPending }).unwrap();
       toast.success(`Generated ${result.data.generated} invoices from ${result.data.processed} schedules.`);
       if (result.data.errors.length > 0) {
         toast.error(`${result.data.errors.length} errors occurred during billing run`);
@@ -871,7 +871,7 @@ export default function InvoiceListPage() {
 function RunBillingModal({ activeProperty, onClose, onSubmit, isLoading }: {
   activeProperty: string;
   onClose: () => void;
-  onSubmit: (propertyId: string, asOfDate: string) => void;
+  onSubmit: (propertyId: string, asOfDate: string, allowPending?: boolean) => void;
   isLoading: boolean;
 }) {
   const confirmDialog = useConfirm();
@@ -906,9 +906,21 @@ function RunBillingModal({ activeProperty, onClose, onSubmit, isLoading }: {
       toast.error('Bill date cannot be in the future');
       return;
     }
-    if (hasPending || dueTotal === 0) return;
+    if (dueTotal === 0) return;
+    if (hasPending) {
+      const catSummary = pendingCategories
+        .map((c) => `• ${c.categoryName} (${c.pendingCount})`)
+        .join('\n');
+      const ok = await confirmDialog(
+        `${pendingTotal} due schedule${pendingTotal === 1 ? '' : 's'} remain unconfirmed by category:\n${catSummary}\n\nProceeding now will invoice only the ${dueTotal} confirmed schedule(s). Unconfirmed categories will be generated as separate invoice(s) later once confirmed.\n\nAre you sure you want to proceed?`,
+        { confirmText: 'Proceed & Run Billing', cancelText: 'Cancel' },
+      );
+      if (!ok) return;
+      onSubmit(propertyId, asOfDate, true);
+      return;
+    }
     if (!(await confirmDialog(`Generate invoices for ${dueTotal} confirmed schedule(s) due on or before ${asOfDate}?`))) return;
-    onSubmit(propertyId, asOfDate);
+    onSubmit(propertyId, asOfDate, false);
   };
 
   return (
@@ -969,8 +981,8 @@ function RunBillingModal({ activeProperty, onClose, onSubmit, isLoading }: {
               <div className="rb-warning-head">
                 <AlertTriangle size={15} />
                 <span>
-                  <strong>{pendingTotal}</strong> due schedule{pendingTotal === 1 ? '' : 's'} remaining to confirm.
-                  Please confirm all Charge Categories first before running billing.
+                  <strong>{pendingTotal}</strong> due schedule{pendingTotal === 1 ? '' : 's'} remaining to confirm by category.
+                  If you proceed now, unconfirmed categories will be generated as separate invoice(s) once confirmed.
                 </span>
               </div>
               <div className="rb-warning-cats">
@@ -1005,8 +1017,8 @@ function RunBillingModal({ activeProperty, onClose, onSubmit, isLoading }: {
           <button
             className="btn btn-primary"
             onClick={handleSubmit}
-            disabled={isLoading || schedulesLoading || pendingLoading || hasPending || dueTotal === 0}
-            title={hasPending ? 'Confirm all remaining Charge Categories before running billing' : undefined}
+            disabled={isLoading || schedulesLoading || pendingLoading || dueTotal === 0}
+            title={hasPending ? 'Some Charge Categories remain unconfirmed — you will be asked to confirm separate invoicing' : undefined}
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
             <Play size={14} /> {isLoading ? 'Running…' : 'Run Billing'}

@@ -385,16 +385,19 @@ export const billingRunRouter = Router();
 billingRunRouter.post('/', asyncHandler(async (req, res) => {
   const asOfDate = req.body.asOfDate ? new Date(req.body.asOfDate) : new Date();
   const propertyId = req.body.propertyId as string | undefined;
+  const allowPending = Boolean(req.body.allowPending);
 
-  const pending = await billingSchedulesService.getPendingConfirmationSummary(req.user!.companyId, {
-    asOfDate,
-    propertyId,
-  });
-  if (pending.totalPending > 0) {
-    const breakdown = pending.categories.map((c) => `${c.categoryName} (${c.pendingCount})`).join(', ');
-    throw AppError.validation(
-      `Cannot run billing: ${pending.totalPending} due schedule(s) are still pending confirmation (${breakdown}). Please confirm all charge categories in Review & Confirm first.`,
-    );
+  if (!allowPending) {
+    const pending = await billingSchedulesService.getPendingConfirmationSummary(req.user!.companyId, {
+      asOfDate,
+      propertyId,
+    });
+    if (pending.totalPending > 0) {
+      const breakdown = pending.categories.map((c) => `${c.categoryName} (${c.pendingCount})`).join(', ');
+      throw AppError.validation(
+        `Cannot run billing: ${pending.totalPending} due schedule(s) are still pending confirmation (${breakdown}). Please confirm all charge categories in Review & Confirm first, or confirm proceeding with separate invoices.`,
+      );
+    }
   }
 
   const dueSchedules = await billingSchedulesService.findDueSchedules(asOfDate, propertyId);
