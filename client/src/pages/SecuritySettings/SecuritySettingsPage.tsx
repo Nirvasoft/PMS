@@ -639,25 +639,40 @@ function MfaSetupSection() {
 
 function IpPolicySection() {
   const { data, isLoading } = useGetIpPoliciesQuery();
-  const [createPolicy] = useCreateIpPolicyMutation();
+  const [createPolicy, { isLoading: creating }] = useCreateIpPolicyMutation();
   const [deletePolicy] = useDeleteIpPolicyMutation();
   const policies = data?.data || [];
-  const [form, setForm] = useState({ ipAddress: '', type: 'allow', description: '' });
+  const [form, setForm] = useState<{ cidr: string; policyType: 'allow' | 'deny'; description: string }>({
+    cidr: '',
+    policyType: 'allow',
+    description: '',
+  });
   const [ipSubmitted, setIpSubmitted] = useState(false);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setIpSubmitted(true);
-    if (!form.ipAddress.trim()) return;
+    const trimmedCidr = form.cidr.trim();
+    if (!trimmedCidr) return;
     try {
-      await createPolicy(form).unwrap();
+      await createPolicy({
+        cidr: trimmedCidr,
+        policyType: form.policyType,
+        ...(form.description.trim() ? { description: form.description.trim() } : {}),
+      }).unwrap();
       toast.success('IP policy added');
-      setForm({ ipAddress: '', type: 'allow', description: '' });
+      setForm({ cidr: '', policyType: 'allow', description: '' });
       setIpSubmitted(false);
-    } catch { toast.error('Failed to add policy'); }
+    } catch (err: any) {
+      const msg =
+        err?.data?.errors?.[0]?.message ||
+        err?.data?.message ||
+        'Failed to add policy';
+      toast.error(msg);
+    }
   };
 
-  if (isLoading) return <TableSkeleton columns={5} rows={5} />;
+  if (isLoading) return <TableSkeleton columns={4} rows={5} />;
 
   return (
     <div className="settings-section">
@@ -666,19 +681,32 @@ function IpPolicySection() {
       <form onSubmit={handleAdd} noValidate style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 20 }}>
         <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 200, width: '100%' }}>
           <input
-            className={`input-full${ipSubmitted && !form.ipAddress.trim() ? ' input-error' : ''}`}
-            value={form.ipAddress}
-            onChange={(e) => setForm({ ...form, ipAddress: e.target.value })}
+            className={`input-full${ipSubmitted && !form.cidr.trim() ? ' input-error' : ''}`}
+            value={form.cidr}
+            onChange={(e) => setForm({ ...form, cidr: e.target.value })}
             placeholder="e.g. 192.168.1.0/24 *"
           />
-          {ipSubmitted && !form.ipAddress.trim() && <span className="field-error-text">IP / CIDR is required</span>}
+          {ipSubmitted && !form.cidr.trim() && <span className="field-error-text">IP / CIDR is required</span>}
         </div>
-        <select className="input-full" style={{ maxWidth: 120 }} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+        <select
+          className="input-full"
+          style={{ maxWidth: 120 }}
+          value={form.policyType}
+          onChange={(e) => setForm({ ...form, policyType: e.target.value as 'allow' | 'deny' })}
+        >
           <option value="allow">Allow</option>
-          <option value="block">Block</option>
+          <option value="deny">Block</option>
         </select>
-        <input className="input-full" style={{ maxWidth: 200 }} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description" />
-        <button type="submit" className="btn btn-primary">Add Rule</button>
+        <input
+          className="input-full"
+          style={{ maxWidth: 200 }}
+          value={form.description}
+          onChange={(e) => setForm({ ...form, description: e.target.value })}
+          placeholder="Description"
+        />
+        <button type="submit" className="btn btn-primary" disabled={creating}>
+          {creating ? 'Adding…' : 'Add Rule'}
+        </button>
       </form>
       {policies.length === 0 ? (
         <p className="text-muted">No IP policies configured. All IPs are allowed.</p>
@@ -688,14 +716,38 @@ function IpPolicySection() {
             <table className="audit-table">
               <thead><tr><th>IP / CIDR</th><th>Type</th><th>Description</th><th></th></tr></thead>
               <tbody>
-                {policies.map((p: Record<string, unknown>) => (
-                  <tr key={p.id as string}>
-                    <td className="text-mono">{p.ipAddress as string}</td>
-                    <td><span className={`status-badge ${p.type === 'allow' ? 'active' : 'danger'}`}>{p.type as string}</span></td>
-                    <td>{p.description as string || '—'}</td>
-                    <td><button className="btn-icon btn-danger" onClick={async () => { await deletePolicy(p.id as string).unwrap(); toast.success('Removed'); }}><Trash2 size={14} /></button></td>
-                  </tr>
-                ))}
+                {policies.map((p: Record<string, unknown>) => {
+                  const ruleType = (p.policyType ?? p.type) as string;
+                  const ruleCidr = (p.cidr ?? p.ipAddress) as string;
+                  const isAllow = ruleType === 'allow';
+                  return (
+                    <tr key={p.id as string}>
+                      <td className="text-mono">{ruleCidr}</td>
+                      <td>
+                        <span className={`status-badge ${isAllow ? 'active' : 'danger'}`}>
+                          {isAllow ? 'Allow' : 'Block'}
+                        </span>
+                      </td>
+                      <td>{(p.description as string) || '—'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn-icon btn-danger"
+                          onClick={async () => {
+                            try {
+                              await deletePolicy(p.id as string).unwrap();
+                              toast.success('Removed');
+                            } catch {
+                              toast.error('Failed to remove policy');
+                            }
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </TableScrollWrapper>

@@ -1,3 +1,4 @@
+import net from 'net';
 import { prisma } from '../../../common/database';
 
 export class IpPolicyService {
@@ -32,20 +33,74 @@ export class IpPolicyService {
     return true;
   }
 
-  /** Simple CIDR match — handles /32 single IPs and basic subnets */
+  /** Normalize loopback and IPv4-mapped IPv6 addresses to match requestContextMiddleware */
+  private normalizeIp(raw: string): string {
+    const trimmed = raw.trim();
+    if (trimmed === '::1' || trimmed === '0:0:0:0:0:0:0:1') return '127.0.0.1';
+    if (/^::ffff:/i.test(trimmed)) return trimmed.slice(7);
+    return trimmed;
+  }
+
+  /** CIDR & single-IP match — supports IPv4 (/0–/32), IPv6 (/0–/128), ::1, and ::ffff: mapped IPs */
   private ipInCidr(ip: string, cidr: string): boolean {
-    if (!cidr.includes('/')) {
-      return ip === cidr;
+    const cleanIp = this.normalizeIp(ip);
+    const ipVer = net.isIP(cleanIp);
+    if (ipVer === 0) return false;
+
+    const trimmedCidr = cidr.trim();
+    if (!trimmedCidr.includes('/')) {
+      const cleanTarget = this.normalizeIp(trimmedCidr);
+      const targetVer = net.isIP(cleanTarget);
+      if (ipVer !== targetVer) return false;
+      if (ipVer === 4) return cleanIp === cleanTarget;
+      return this.ipv6ToBigInt(cleanIp) === this.ipv6ToBigInt(cleanTarget);
     }
-    const [range, bits] = cidr.split('/');
-    const mask = ~(2 ** (32 - parseInt(bits)) - 1);
-    const ipNum = this.ipToNumber(ip);
-    const rangeNum = this.ipToNumber(range);
-    return (ipNum & mask) === (rangeNum & mask);
+
+    const [rawRange, bitsStr] = trimmedCidr.split('/');
+    if (!/^\d+$/.test(bitsStr)) return false;
+    const cleanRange = this.normalizeIp(rawRange);
+    const rangeVer = net.isIP(cleanRange);
+    if (ipVer !== rangeVer) return false;
+
+    const bits = parseInt(bitsStr, 10);
+    if (ipVer === 4) {
+      if (bits < 0 || bits > 32) return false;
+      if (bits === 0) return true;
+      const mask = bits === 32 ? 0xffffffff : (~((1 << (32 - bits)) - 1)) >>> 0;
+      return (this.ipToNumber(cleanIp) & mask) === (this.ipToNumber(cleanRange) & mask);
+    }
+
+    if (bits < 0 || bits > 128) return false;
+    if (bits === 0) return true;
+    const shift = BigInt(128 - bits);
+    return (this.ipv6ToBigInt(cleanIp) >> shift) === (this.ipv6ToBigInt(cleanRange) >> shift);
   }
 
   private ipToNumber(ip: string): number {
-    return ip.split('.').reduce((acc, octet) => (acc << 8) + parseInt(octet), 0) >>> 0;
+    return ip.split('.').reduce((acc, octet) => (acc << 8) + parseInt(octet, 10), 0) >>> 0;
+  }
+
+  private ipv6ToBigInt(ip: string): bigint {
+    const [leftRaw, rightRaw] = ip.split('::');
+    const left = leftRaw ? leftRaw.split(':').filter(Boolean) : [];
+    const right = rightRaw !== undefined ? rightRaw.split(':').filter(Boolean) : [];
+    const expandParts = (parts: string[]): number[] => {
+      const out: number[] = [];
+      for (const p of parts) {
+        if (p.includes('.')) {
+          const n = this.ipToNumber(p);
+          out.push((n >>> 16) & 0xffff, n & 0xffff);
+        } else {
+          out.push(parseInt(p, 16));
+        }
+      }
+      return out;
+    };
+    const lNums = expandParts(left);
+    const rNums = expandParts(right);
+    const missing = Math.max(0, 8 - lNums.length - rNums.length);
+    const full = [...lNums, ...new Array<number>(missing).fill(0), ...rNums];
+    return full.reduce((acc, part) => (acc << 16n) | BigInt(part & 0xffff), 0n);
   }
 
   async getPolicies(companyId: string) {
@@ -61,6 +116,7 @@ export class IpPolicyService {
     policyType: 'allow' | 'deny';
     cidr: string;
     description?: string;
+    isActive?: boolean;
     createdBy: string;
   }) {
     return prisma.ipPolicy.create({ data });

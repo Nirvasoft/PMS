@@ -7,10 +7,100 @@ import toast from 'react-hot-toast';
 import AuthLayout from '../../components/AuthLayout';
 import { getDefaultRoute } from '../../utils/defaultRoute';
 
+interface LoginApiError {
+  status?: number | string;
+  originalStatus?: number;
+  data?: {
+    errors?: Array<{ message?: string; code?: string; meta?: { unlockAt?: string } }>;
+    message?: string;
+    error?: string;
+  } | string;
+  error?: string;
+  message?: string;
+}
+
+function parseLoginError(err: unknown): {
+  message: string;
+  code?: string;
+  unlockAt?: string;
+  isCredentialError: boolean;
+} {
+  const apiErr = (err ?? {}) as LoginApiError;
+  const httpStatus =
+    typeof apiErr.status === 'number'
+      ? apiErr.status
+      : typeof apiErr.originalStatus === 'number'
+        ? apiErr.originalStatus
+        : undefined;
+
+  const dataObj = apiErr.data && typeof apiErr.data === 'object' ? apiErr.data : undefined;
+  const firstErr = dataObj?.errors?.[0];
+  const code = firstErr?.code;
+  const unlockAt = firstErr?.meta?.unlockAt;
+
+  if (firstErr?.message) {
+    const isCredentialError =
+      httpStatus === 400 ||
+      httpStatus === 401 ||
+      code === 'INVALID_CREDENTIALS' ||
+      code === 'VALIDATION_ERROR';
+    return { message: firstErr.message, code, unlockAt, isCredentialError };
+  }
+
+  if (dataObj?.message) {
+    return {
+      message: dataObj.message,
+      code,
+      isCredentialError: httpStatus === 400 || httpStatus === 401,
+    };
+  }
+
+  if (dataObj?.error) {
+    return {
+      message: dataObj.error,
+      code,
+      isCredentialError: httpStatus === 400 || httpStatus === 401,
+    };
+  }
+
+  if (httpStatus === 502 || httpStatus === 503 || httpStatus === 504) {
+    return {
+      message: `Server is temporarily unavailable (${httpStatus}). Please try again in a few moments.`,
+      isCredentialError: false,
+    };
+  }
+
+  if (httpStatus === 429) {
+    return {
+      message: 'Too many login attempts. Please wait a moment and try again.',
+      isCredentialError: false,
+    };
+  }
+
+  if (httpStatus && httpStatus >= 500) {
+    return {
+      message: `Server error (${httpStatus}). Please try again shortly.`,
+      isCredentialError: false,
+    };
+  }
+
+  if (apiErr.status === 'FETCH_ERROR' || apiErr.status === 'TIMEOUT_ERROR') {
+    return {
+      message: 'Unable to reach the server. Please check your connection and try again.',
+      isCredentialError: false,
+    };
+  }
+
+  return {
+    message: 'Unable to sign in right now. Please try again.',
+    isCredentialError: false,
+  };
+}
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [login, { isLoading, error }] = useLoginMutation();
+  const [login, { isLoading }] = useLoginMutation();
   const [fetchSsoProviders] = useLazyGetSsoProvidersQuery();
   const { mfaPending } = useAppSelector((s) => s.auth);
 
@@ -24,6 +114,7 @@ export default function LoginPage() {
   const [lockoutDisplay, setLockoutDisplay] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; companyCode?: string }>({});
   const [authFailed, setAuthFailed] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const latestCodeRef = useRef('');
   const ssoError = searchParams.get('sso_error');
 
@@ -33,6 +124,7 @@ export default function LoginPage() {
     latestCodeRef.current = code;
     setCompanyCode(code);
     setAuthFailed(false);
+    setSubmitError('');
     setFieldErrors((prev) => (prev.companyCode ? { ...prev, companyCode: undefined } : prev));
     setSsoProviders([]);
 
@@ -53,6 +145,7 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthFailed(false);
+    setSubmitError('');
 
     const nextErrors: { email?: string; password?: string; companyCode?: string } = {};
     const trimmedEmail = email.trim();
@@ -84,12 +177,12 @@ export default function LoginPage() {
         navigate(getDefaultRoute(user?.permissions ?? [], user?.roles ?? []));
       }
     } catch (err: unknown) {
-      const apiErr = err as { data?: { errors?: Array<{ message: string; code: string; meta?: { unlockAt: string } }> } };
-      const errData = apiErr?.data?.errors?.[0];
-      if (errData?.code === 'ACCOUNT_LOCKED' && errData.meta?.unlockAt) {
-        setLockoutUntil(new Date(errData.meta.unlockAt));
+      const parsed = parseLoginError(err);
+      if (parsed.code === 'ACCOUNT_LOCKED' && parsed.unlockAt) {
+        setLockoutUntil(new Date(parsed.unlockAt));
       } else {
-        setAuthFailed(true);
+        setSubmitError(parsed.message);
+        setAuthFailed(parsed.isCredentialError);
       }
     }
   };
@@ -124,17 +217,16 @@ export default function LoginPage() {
     return null;
   }
 
-  const apiError = (error as { data?: { errors?: Array<{ message: string }> } })?.data?.errors?.[0]?.message;
   const isLockedOut = !!lockoutUntil;
   const canSubmit = !isLoading && !isLockedOut;
 
   return (
     <AuthLayout title="Sign In" subtitle="Sign in to Property Management System">
 
-        {apiError && !isLockedOut && (
+        {submitError && !isLockedOut && (
           <div className="alert alert-error">
             <AlertTriangle size={18} />
-            <span>{apiError}</span>
+            <span>{submitError}</span>
           </div>
         )}
 
@@ -172,6 +264,7 @@ export default function LoginPage() {
                 onChange={(e) => {
                   setEmail(e.target.value);
                   setAuthFailed(false);
+                  setSubmitError('');
                   if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
                 }}
                 placeholder="admin@acmeproperty.com"
@@ -195,6 +288,7 @@ export default function LoginPage() {
                 onChange={(e) => {
                   setPassword(e.target.value);
                   setAuthFailed(false);
+                  setSubmitError('');
                   if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
                 }}
                 placeholder="Enter your password"

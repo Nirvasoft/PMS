@@ -1,3 +1,4 @@
+import net from 'net';
 import { z } from 'zod';
 
 // ── Login ─────────────────────────────────────
@@ -84,14 +85,32 @@ export const verifyEmailSchema = z.object({
 
 // ── IP Policy (Admin) ─────────────────────────
 
+function isValidIpOrCidr(val: string): boolean {
+  const parts = val.split('/');
+  if (parts.length > 2) return false;
+  const [ipPart, prefixPart] = parts;
+  const ipVersion = net.isIP(ipPart);
+  if (ipVersion === 0) return false;
+  if (prefixPart === undefined) return true;
+  if (!/^\d+$/.test(prefixPart)) return false;
+  const bits = Number(prefixPart);
+  return ipVersion === 4 ? bits >= 0 && bits <= 32 : bits >= 0 && bits <= 128;
+}
+
 export const createIpPolicySchema = z.object({
   body: z.object({
-    name: z.string().min(1, 'Name is required').max(100),
-    type: z.enum(['whitelist', 'blacklist']),
-    ipRangeStart: z.string().min(1, 'IP range start is required'),
-    ipRangeEnd: z.string().optional(),
-    cidr: z.string().optional(),
-    description: z.string().max(500).optional(),
+    cidr: z
+      .string()
+      .trim()
+      .min(1, 'IP address or CIDR is required')
+      .max(50, 'IP address or CIDR must be at most 50 characters')
+      .refine(isValidIpOrCidr, 'Invalid IP address or CIDR (e.g. 192.168.1.10 or 192.168.1.0/24)'),
+    policyType: z.preprocess(
+      (v) => (v === 'block' || v === 'blacklist' ? 'deny' : v === 'whitelist' ? 'allow' : v),
+      z.enum(['allow', 'deny']),
+    ),
+    description: z.string().trim().max(255).optional(),
+    userId: z.string().uuid().optional(),
     isActive: z.boolean().optional(),
   }),
 });

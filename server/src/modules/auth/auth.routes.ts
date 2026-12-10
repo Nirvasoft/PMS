@@ -317,8 +317,20 @@ authRouter.get('/ip-policies', adminOnly, asyncHandler(async (req: Request, res:
 }));
 
 authRouter.post('/ip-policies', adminOnly, validateRequest(createIpPolicySchema), asyncHandler(async (req: Request, res: Response) => {
+  const { cidr, policyType: rawPolicyType, description, userId, isActive } = req.body;
+  const policyType: 'allow' | 'deny' =
+    rawPolicyType === 'block' || rawPolicyType === 'blacklist'
+      ? 'deny'
+      : rawPolicyType === 'whitelist'
+        ? 'allow'
+        : rawPolicyType;
+  const trimmedDescription = typeof description === 'string' ? description.trim() : undefined;
   const policy = await ipPolicyService.createPolicy({
-    ...req.body,
+    cidr: String(cidr).trim(),
+    policyType,
+    description: trimmedDescription || undefined,
+    userId: userId || undefined,
+    isActive,
     companyId: req.user!.companyId,
     createdBy: req.user!.sub,
   });
