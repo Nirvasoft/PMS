@@ -171,12 +171,12 @@ function renderRentalInvoicePaperHtml(inv: InvoiceListItem | InvoiceDetail): str
       </div>
 
       <div class="rental-subject-row">
-        <span>အကြောင်းအရာ။</span>
+        <span class="rental-subject-label">အကြောင်းအရာ။</span>
         <span class="rental-subject-text">။ ဆိုင်ခန်းငှားရမ်းခများ ပေးသွင်းပါရန် အကြောင်းကြားစာပေးပို့ခြင်း။</span>
       </div>
 
       <div class="rental-body-para">
-        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;အထက်ပါအကြောင်းအရာနှင့်ပတ်သက်၍ &nbsp;<strong>${escapeHtml(floorName)}</strong>&nbsp; တွင်ငှားရမ်းဖွင့်လှစ်ထားသော လူကြီးမင်းတို့ ဆိုင်ခန်းအနေဖြင့် ဆိုင်ခန်း ငှားရမ်းခ များအား အောက်ပါအတိုင်း( ${escapeHtml(dueDateText)} ) ရက်နေ့နောက်ဆုံးထား၍ Centre Management Office ( &nbsp;<strong>${escapeHtml(floorName)}</strong>&nbsp; ) သို့ ရုံးချိန်အတွင်း လာရောက်ပေးသွင်းပေးပါရန် အကြောင်းကြားအပ်ပါသည်။
+        အထက်ပါအကြောင်းအရာနှင့်ပတ်သက်၍ <strong>${escapeHtml(floorName)}</strong> တွင် ငှားရမ်းဖွင့်လှစ်ထားသော လူကြီးမင်းတို့ ဆိုင်ခန်းအနေဖြင့် ဆိုင်ခန်းငှားရမ်းခများအား အောက်ပါအတိုင်း (${escapeHtml(dueDateText)}) ရက်နေ့နောက်ဆုံးထား၍ Centre Management Office (<strong>${escapeHtml(floorName)}</strong>) သို့ ရုံးချိန်အတွင်း လာရောက်ပေးသွင်းပေးပါရန် အကြောင်းကြားအပ်ပါသည်။
       </div>
 
       <table class="rental-table">
@@ -217,8 +217,8 @@ function renderRentalInvoicePaperHtml(inv: InvoiceListItem | InvoiceDetail): str
 
       <div class="rental-bottom-section">
         <div class="rental-note">
-          (မှတ်ချက်။ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ။သတ်မှတ်ရက်အတွင်းလာရောက်ပေးသွင်းရန် ပျက်ကွက်ပါကနောက်ကျကြေးအဖြစ်တစ်လလျှင် ကျသင့်ငွေ၏ (၂%) နှုန်းဖြင့်<br/>
-          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ဒဏ်ကြေးကောက်ခံမည်ဖြစ်သည်။)
+          <span class="rental-note-label">(မှတ်ချက်။</span>
+          <span class="rental-note-text">။ သတ်မှတ်ရက်အတွင်း လာရောက်ပေးသွင်းရန် ပျက်ကွက်ပါက နောက်ကျကြေးအဖြစ် တစ်လလျှင် ကျသင့်ငွေ၏ (၂%) နှုန်းဖြင့် ဒဏ်ကြေးကောက်ခံမည်ဖြစ်သည်။)</span>
         </div>
 
         <div class="rental-signoff">
@@ -706,28 +706,30 @@ export function generateInvoiceHtml(
     }
     .rental-top-to {
       font-size: 13px;
-      margin-bottom: 6px;
-      padding-left: 6px;
+      margin-bottom: 4px;
+      padding-left: 0;
     }
     .rental-recipient-name {
       font-size: 15px;
       font-weight: 700;
-      line-height: 1.4;
+      line-height: 1.45;
+      padding-left: 32px;
     }
     .rental-recipient-floor {
       font-size: 13.5px;
       font-weight: 700;
       font-family: 'Times New Roman', 'Noto Sans Myanmar', serif;
       margin-top: 2px;
+      padding-left: 32px;
     }
     .rental-date-row {
       display: flex;
       justify-content: flex-end;
       align-items: baseline;
-      gap: 14px;
+      gap: 12px;
       margin-top: 8px;
-      margin-bottom: 6px;
-      padding-right: 12px;
+      margin-bottom: 12px;
+      padding-right: 0;
       font-size: 13px;
     }
     .rental-date-label {
@@ -740,10 +742,14 @@ export function generateInvoiceHtml(
     .rental-subject-row {
       display: flex;
       align-items: baseline;
-      gap: 24px;
-      margin-left: 42px;
-      margin-bottom: 18px;
+      gap: 16px;
+      margin-left: 0;
+      margin-bottom: 16px;
       font-size: 12.5px;
+    }
+    .rental-subject-label {
+      flex-shrink: 0;
+      white-space: nowrap;
     }
     .rental-subject-text {
       flex: 1;
@@ -752,8 +758,9 @@ export function generateInvoiceHtml(
       font-size: 12.5px;
       line-height: 2;
       text-align: justify;
-      margin-bottom: 34px;
-      padding: 0 6px;
+      text-indent: 3.5em;
+      margin-bottom: 28px;
+      padding: 0;
     }
     .rental-table {
       width: 100%;
@@ -799,9 +806,20 @@ export function generateInvoiceHtml(
       page-break-inside: avoid;
     }
     .rental-note {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
       font-size: 12px;
       line-height: 1.85;
       margin-bottom: 28px;
+    }
+    .rental-note-label {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .rental-note-text {
+      flex: 1;
+      text-align: justify;
     }
     .rental-signoff {
       margin-left: 62%;
