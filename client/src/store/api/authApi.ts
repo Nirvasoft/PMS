@@ -230,12 +230,18 @@ export const authApi = createApi({
       providesTags: ['IpPolicies'],
     }),
 
-    createIpPolicy: builder.mutation<void, Record<string, unknown>>({
+    createIpPolicy: builder.mutation<
+      { success: boolean; data: Record<string, unknown>; meta?: { revokedSessions?: number; kickedSockets?: number } },
+      Record<string, unknown>
+    >({
       query: (body) => ({ url: '/auth/ip-policies', method: 'POST', body }),
       invalidatesTags: ['IpPolicies'],
     }),
 
-    toggleIpPolicy: builder.mutation<void, { id: string; isActive: boolean }>({
+    toggleIpPolicy: builder.mutation<
+      { success: boolean; data: Record<string, unknown>; meta?: { revokedSessions?: number; kickedSockets?: number } },
+      { id: string; isActive: boolean }
+    >({
       query: ({ id, isActive }) => ({ url: `/auth/ip-policies/${id}/toggle`, method: 'PATCH', body: { isActive } }),
       invalidatesTags: ['IpPolicies'],
     }),

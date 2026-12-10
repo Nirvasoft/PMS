@@ -2,6 +2,7 @@ import { prisma } from '../../../common/database';
 import { setTenantContext } from '../../../common/database';
 import { AppError } from '../../../common/errors';
 import { logger } from '../../../common/logger';
+import { emitNotification, emitToUser } from '../../../common/socket';
 import { passwordService } from './password.service';
 import { tokenService } from './token.service';
 import { mfaService } from './mfa.service';
@@ -240,7 +241,14 @@ export class AuthService {
     // Issue tokens
     const tokens = await tokenService.issueTokens(
       { id: user.id, email: user.email, companyId: user.companyId },
-      { deviceId, rememberMe: dto.rememberMe, roles, permissions },
+      {
+        deviceId,
+        rememberMe: dto.rememberMe,
+        roles,
+        permissions,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+      },
     );
 
     // Update last login
@@ -258,6 +266,8 @@ export class AuthService {
       context,
       deviceId,
     });
+
+    emitToUser(user.id, 'devices:updated', { action: 'login', deviceId });
 
     return {
       tokens,
@@ -337,13 +347,22 @@ export class AuthService {
 
     const tokens = await tokenService.issueTokens(
       { id: user.id, email: user.email, companyId: user.companyId },
-      { deviceId: mfaDeviceId, rememberMe, roles, permissions },
+      {
+        deviceId: mfaDeviceId,
+        rememberMe,
+        roles,
+        permissions,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+      },
     );
 
     await prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
     });
+
+    emitToUser(user.id, 'devices:updated', { action: 'login', deviceId: mfaDeviceId });
 
     return {
       tokens,
@@ -385,6 +404,21 @@ export class AuthService {
 
       const { family, deviceId: existingDeviceId, rememberMe } = await tokenService.validateRefreshToken(refreshToken, userId);
 
+      // Enforce IP access policy on token refresh too
+      const ipAllowed = await ipPolicyService.checkIp(companyId, userId, context.ipAddress);
+      if (!ipAllowed) {
+        await tokenService.revokeSessionByFamily(userId, family, 'ip_blocked');
+        await auditService.log({
+          userId,
+          companyId,
+          eventType: AuthEventType.IP_BLOCKED,
+          status: 'failure',
+          context,
+          metadata: { action: 'refresh_blocked' },
+        });
+        throw AppError.ipBlocked();
+      }
+
       // Set tenant context so RLS allows user lookup
       await setTenantContext(companyId);
 
@@ -422,7 +456,15 @@ export class AuthService {
 
       const tokens = await tokenService.issueTokens(
         { id: user.id, email: user.email, companyId: user.companyId },
-        { family, deviceId: activeDeviceId, rememberMe, roles, permissions },
+        {
+          family,
+          deviceId: activeDeviceId,
+          rememberMe,
+          roles,
+          permissions,
+          ipAddress: context.ipAddress,
+          userAgent: context.userAgent,
+        },
       );
 
       await tokenService.setRotatedGraceTokens(refreshToken, tokens, 30);
@@ -468,6 +510,8 @@ export class AuthService {
       context,
       metadata: { allDevices },
     });
+
+    emitToUser(userId, 'devices:updated', { action: 'logout', allDevices });
   }
 
   /**
@@ -535,7 +579,7 @@ export class AuthService {
       // Default to enabled when user hasn't explicitly disabled it
       if (pref && !pref.inAppEnabled) return;
 
-      await prisma.inAppNotification.create({
+      const notif = await prisma.inAppNotification.create({
         data: {
           companyId,
           userId,
@@ -543,9 +587,16 @@ export class AuthService {
           body,
           icon: 'shield',
           actionType: 'navigate',
-          actionUrl: '/security',
+          actionUrl: '/settings/security',
           entityType: 'security_alert',
         },
+      });
+      emitNotification(userId, {
+        id: notif.id,
+        title: notif.title,
+        body: notif.body,
+        icon: notif.icon ?? 'shield',
+        actionUrl: notif.actionUrl,
       });
     } catch {
       // Never block authentication flows if notification persistence fails

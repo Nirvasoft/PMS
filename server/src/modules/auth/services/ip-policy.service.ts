@@ -1,24 +1,51 @@
 import net from 'net';
 import { prisma } from '../../../common/database';
+import { tokenService } from './token.service';
+
+interface CachedIpPolicy {
+  id: string;
+  userId: string | null;
+  policyType: string;
+  cidr: string;
+  isActive: boolean;
+}
+
+const POLICY_CACHE_TTL_MS = 30_000;
 
 export class IpPolicyService {
-  /**
-   * Check if an IP address is allowed based on company + user policies.
-   * Returns true if allowed, false if blocked.
-   */
-  async checkIp(companyId: string, userId: string | null, ipAddress: string): Promise<boolean> {
+  private companyCache = new Map<string, { policies: CachedIpPolicy[]; expiresAt: number }>();
+
+  invalidateCompanyCache(companyId: string): void {
+    this.companyCache.delete(companyId);
+  }
+
+  private async getCompanyPoliciesCached(companyId: string): Promise<CachedIpPolicy[]> {
+    const now = Date.now();
+    const cached = this.companyCache.get(companyId);
+    if (cached && cached.expiresAt > now) {
+      return cached.policies;
+    }
     const policies = await prisma.ipPolicy.findMany({
-      where: {
-        companyId,
-        isActive: true,
-        OR: [{ userId: null }, ...(userId ? [{ userId }] : [])],
-      },
+      where: { companyId },
+      select: { id: true, userId: true, policyType: true, cidr: true, isActive: true },
     });
+    this.companyCache.set(companyId, { policies, expiresAt: now + POLICY_CACHE_TTL_MS });
+    return policies;
+  }
 
-    if (policies.length === 0) return true; // no restrictions
+  /** Evaluate an arbitrary list of policies against a user + IP address */
+  private evaluatePolicies(
+    policies: Array<{ userId: string | null; policyType: string; cidr: string; isActive: boolean }>,
+    userId: string | null,
+    ipAddress: string,
+  ): boolean {
+    const applicable = policies.filter(
+      (p) => p.isActive && (p.userId === null || (userId !== null && p.userId === userId)),
+    );
+    if (applicable.length === 0) return true;
 
-    const denyRules = policies.filter((p) => p.policyType === 'deny');
-    const allowRules = policies.filter((p) => p.policyType === 'allow');
+    const denyRules = applicable.filter((p) => p.policyType === 'deny');
+    const allowRules = applicable.filter((p) => p.policyType === 'allow');
 
     // Deny rules take priority
     for (const rule of denyRules) {
@@ -31,6 +58,95 @@ export class IpPolicyService {
     }
 
     return true;
+  }
+
+  /**
+   * Check if an IP address is allowed based on company + user policies.
+   * Returns true if allowed, false if blocked.
+   */
+  async checkIp(companyId: string, userId: string | null, ipAddress: string): Promise<boolean> {
+    const policies = await this.getCompanyPoliciesCached(companyId);
+    return this.evaluatePolicies(policies, userId, ipAddress);
+  }
+
+  /**
+   * Simulate a pending create / toggle / delete change and check whether it would block the given IP.
+   * Used to prevent administrators from accidentally locking out their own current IP.
+   */
+  async wouldBlockIp(
+    companyId: string,
+    userId: string | null,
+    ipAddress: string,
+    change:
+      | { mode: 'create'; policyType: 'allow' | 'deny'; cidr: string; userId?: string | null; isActive?: boolean }
+      | { mode: 'toggle'; id: string; isActive: boolean }
+      | { mode: 'delete'; id: string },
+  ): Promise<boolean> {
+    const current = await prisma.ipPolicy.findMany({
+      where: { companyId },
+      select: { id: true, userId: true, policyType: true, cidr: true, isActive: true },
+    });
+
+    let simulated = [...current];
+    if (change.mode === 'create') {
+      simulated.push({
+        id: '__candidate__',
+        userId: change.userId ?? null,
+        policyType: change.policyType,
+        cidr: change.cidr,
+        isActive: change.isActive ?? true,
+      });
+    } else if (change.mode === 'toggle') {
+      simulated = simulated.map((p) => (p.id === change.id ? { ...p, isActive: change.isActive } : p));
+    } else if (change.mode === 'delete') {
+      simulated = simulated.filter((p) => p.id !== change.id);
+    }
+
+    return !this.evaluatePolicies(simulated, userId, ipAddress);
+  }
+
+  /**
+   * Revoke all active refresh token sessions in a company whose last IP is now blocked by policy.
+   */
+  async revokeBlockedSessions(companyId: string): Promise<number> {
+    this.invalidateCompanyCache(companyId);
+    const activeTokens = await prisma.refreshToken.findMany({
+      where: {
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+        user: { companyId },
+      },
+      select: { userId: true, family: true, ipAddress: true, deviceId: true },
+    });
+
+    const deviceIds = activeTokens
+      .filter((t) => !t.ipAddress && t.deviceId)
+      .map((t) => t.deviceId as string);
+    const deviceIpMap = new Map<string, string>();
+    if (deviceIds.length > 0) {
+      const devices = await prisma.userDevice.findMany({
+        where: { id: { in: deviceIds } },
+        select: { id: true, lastIp: true },
+      });
+      for (const d of devices) {
+        if (d.lastIp) deviceIpMap.set(d.id, d.lastIp);
+      }
+    }
+
+    const revokedFamilies = new Set<string>();
+    for (const rt of activeTokens) {
+      const candidateIp = rt.ipAddress || (rt.deviceId ? deviceIpMap.get(rt.deviceId) : undefined);
+      if (!candidateIp) continue;
+      const key = `${rt.userId}:${rt.family}`;
+      if (revokedFamilies.has(key)) continue;
+      const allowed = await this.checkIp(companyId, rt.userId, candidateIp);
+      if (!allowed) {
+        revokedFamilies.add(key);
+        await tokenService.revokeSessionByFamily(rt.userId, rt.family, 'ip_blocked');
+      }
+    }
+
+    return revokedFamilies.size;
   }
 
   /** Normalize loopback and IPv4-mapped IPv6 addresses to match requestContextMiddleware */
@@ -119,20 +235,26 @@ export class IpPolicyService {
     isActive?: boolean;
     createdBy: string;
   }) {
-    return prisma.ipPolicy.create({ data });
+    const created = await prisma.ipPolicy.create({ data });
+    this.invalidateCompanyCache(data.companyId);
+    return created;
   }
 
   async togglePolicy(id: string, companyId: string, isActive: boolean) {
     const existing = await prisma.ipPolicy.findFirst({ where: { id, companyId } });
     if (!existing) return null;
-    return prisma.ipPolicy.update({
+    const updated = await prisma.ipPolicy.update({
       where: { id },
       data: { isActive },
     });
+    this.invalidateCompanyCache(companyId);
+    return updated;
   }
 
   async deletePolicy(id: string, companyId: string) {
-    return prisma.ipPolicy.deleteMany({ where: { id, companyId } });
+    const deleted = await prisma.ipPolicy.deleteMany({ where: { id, companyId } });
+    this.invalidateCompanyCache(companyId);
+    return deleted;
   }
 }
 

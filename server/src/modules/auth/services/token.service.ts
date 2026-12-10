@@ -22,9 +22,11 @@ export class TokenService {
       rememberMe?: boolean;
       roles?: string[];
       permissions?: string[];
+      ipAddress?: string;
+      userAgent?: string;
     } = {},
   ): Promise<AuthTokens> {
-    const { deviceId, rememberMe = false, roles = [], permissions = [] } = options;
+    const { deviceId, rememberMe = false, roles = [], permissions = [], ipAddress, userAgent } = options;
     const family = options.family || uuidv4();
     const jti = uuidv4();
 
@@ -55,6 +57,8 @@ export class TokenService {
         tokenHash,
         family,
         deviceId,
+        ipAddress,
+        userAgent,
         expiresAt: new Date(Date.now() + ttl * 1000),
       },
     });
@@ -305,6 +309,18 @@ export class TokenService {
       await redis.del(`refresh:${userId}:${family}`);
       await redis.set(`blacklist:session:${family}`, '1', 'EX', config.jwt.accessExpiry);
     }
+  }
+
+  /**
+   * Immediately revoke a single session family (DB refresh tokens + Redis refresh + access session blacklist).
+   */
+  async revokeSessionByFamily(userId: string, family: string, reason = 'ip_blocked'): Promise<void> {
+    await redis.del(`refresh:${userId}:${family}`);
+    await redis.set(`blacklist:session:${family}`, '1', 'EX', config.jwt.accessExpiry);
+    await prisma.refreshToken.updateMany({
+      where: { userId, family, revokedAt: null },
+      data: { revokedAt: new Date(), revokeReason: reason },
+    });
   }
 
   /**

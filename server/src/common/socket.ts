@@ -1,9 +1,22 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketServer, Socket } from 'socket.io';
 import { tokenService } from '../modules/auth/services/token.service';
+import { ipPolicyService } from '../modules/auth/services/ip-policy.service';
+import { auditService, AuthEventType } from '../modules/auth/services/audit.service';
 import { logger } from './logger';
 
 let io: SocketServer | null = null;
+
+function extractSocketIp(socket: Socket): string {
+  const headers = socket.handshake.headers;
+  const raw =
+    (typeof headers['cf-connecting-ip'] === 'string' && headers['cf-connecting-ip'].trim()) ||
+    (typeof headers['x-real-ip'] === 'string' && headers['x-real-ip'].trim()) ||
+    (typeof headers['x-forwarded-for'] === 'string' && headers['x-forwarded-for'].split(',')[0]?.trim()) ||
+    socket.handshake.address ||
+    '0.0.0.0';
+  return ipPolicyService.normalizeIp(raw);
+}
 
 export function initSocketIO(httpServer: HttpServer, frontendUrl: string): SocketServer {
   io = new SocketServer(httpServer, {
@@ -20,8 +33,18 @@ export function initSocketIO(httpServer: HttpServer, frontendUrl: string): Socke
       const token = socket.handshake.auth?.token as string | undefined;
       if (!token) return next(new Error('No token'));
       const payload = await tokenService.verifyAccessToken(token);
+      const ipAddress = extractSocketIp(socket);
+      const allowed = await ipPolicyService.checkIp(payload.companyId, payload.sub, ipAddress);
+      if (!allowed) {
+        return next(new Error('IP_BLOCKED'));
+      }
       socket.data.userId = payload.sub;
       socket.data.companyId = payload.companyId;
+      socket.data.sessionId = payload.sessionId;
+      socket.data.ipAddress = ipAddress;
+      socket.data.userAgent =
+        (typeof socket.handshake.headers['user-agent'] === 'string' && socket.handshake.headers['user-agent']) ||
+        'unknown';
       next();
     } catch {
       next(new Error('Unauthorized'));
@@ -58,10 +81,66 @@ export function emitNotification(userId: string, payload: {
   io.to(`user:${userId}`).emit('notification', payload);
 }
 
+/** Emit a real-time event to all connected sessions of a specific user */
+export function emitToUser(userId: string, event: string, data: unknown) {
+  if (!io) return;
+  io.to(`user:${userId}`).emit(event, data);
+}
+
 /** Emit an event to all connected users of a company */
 export function emitToCompany(companyId: string, event: string, data: unknown) {
   if (!io) return;
   io.to(`company:${companyId}`).emit(event, data);
+}
+
+/**
+ * Immediately force-logout and disconnect all active Socket.IO sessions in a company
+ * whose IP address is now blocked by the company's IP policy.
+ */
+export async function enforceCompanyIpPolicyOnSockets(companyId: string): Promise<number> {
+  if (!io) return 0;
+  let kicked = 0;
+  try {
+    const sockets = await io.in(`company:${companyId}`).fetchSockets();
+    for (const sock of sockets) {
+      const ipAddress = (sock.data.ipAddress as string) || '';
+      const userId = (sock.data.userId as string) || null;
+      const sessionId = (sock.data.sessionId as string) || null;
+      if (!ipAddress) continue;
+
+      const allowed = await ipPolicyService.checkIp(companyId, userId, ipAddress);
+      if (!allowed) {
+        kicked++;
+        if (userId && sessionId) {
+          await tokenService.revokeSessionByFamily(userId, sessionId, 'ip_blocked').catch(() => {});
+        }
+        await auditService
+          .log({
+            userId,
+            companyId,
+            eventType: AuthEventType.IP_BLOCKED,
+            status: 'failure',
+            context: {
+              ipAddress,
+              userAgent: (sock.data.userAgent as string) || 'unknown',
+            },
+            metadata: { action: 'realtime_force_logout' },
+          })
+          .catch(() => {});
+
+        sock.emit('auth:force-logout', {
+          code: 'IP_BLOCKED',
+          message: 'Access from your IP address has been blocked by an administrator.',
+        });
+        setTimeout(() => {
+          sock.disconnect(true);
+        }, 150);
+      }
+    }
+  } catch (err) {
+    logger.warn('Failed to enforce IP policy on active sockets', { error: (err as Error).message });
+  }
+  return kicked;
 }
 
 export { io };

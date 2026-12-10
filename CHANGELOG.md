@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.1 - 2026-12-10
+- Added Security: Enforce live ip policy and refine realtime alerts
+
 ## v2.17.0 - 2026-12-12
 - Added Horizontal Menu Hub Pages with Sidebar Icons
 - Added Charges Rate Bulk Update Tab

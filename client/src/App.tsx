@@ -679,34 +679,38 @@ export default function App() {
                   },
                 }}
               >
-                {(t) => (
-                  <ToastBar toast={t}>
-                    {({ icon, message }) => (
-                      <>
-                        {icon}
-                        {message}
-                        {t.type !== 'loading' && (
-                          <button
-                            onClick={() => toast.dismiss(t.id)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              background: 'transparent',
-                              border: 'none',
-                              cursor: 'pointer',
-                              color: 'var(--text-secondary)',
-                              padding: 4,
-                              marginLeft: 4,
-                            }}
-                          >
-                            <X size={14} />
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </ToastBar>
-                )}
+                {(t) =>
+                  t.type === 'custom' ? (
+                    <>{typeof t.message === 'function' ? t.message(t) : t.message}</>
+                  ) : (
+                    <ToastBar toast={t}>
+                      {({ icon, message }) => (
+                        <>
+                          {icon}
+                          {message}
+                          {t.type !== 'loading' && (
+                            <button
+                              onClick={() => toast.dismiss(t.id)}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: 'var(--text-secondary)',
+                                padding: 4,
+                                marginLeft: 4,
+                              }}
+                            >
+                              <X size={14} />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </ToastBar>
+                  )
+                }
               </Toaster>
             </BrowserRouter>
           </DialogProvider>

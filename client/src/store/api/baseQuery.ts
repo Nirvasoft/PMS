@@ -1,5 +1,6 @@
 import { fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
+import toast from 'react-hot-toast';
 import type { RootState } from '../index';
 import { setCredentials, clearAuth } from '../slices/authSlice';
 import { getDeviceFingerprint, getDeviceName } from '../../utils/deviceFingerprint';
@@ -23,6 +24,25 @@ const rawBaseQuery = fetchBaseQuery({
  */
 let isRefreshing = false;
 let refreshPromise: Promise<boolean> | null = null;
+let lastIpBlockedToastAt = 0;
+
+function extractIpBlockedMessage(error: FetchBaseQueryError | undefined): string | null {
+  if (!error || error.status !== 403 || !error.data || typeof error.data !== 'object') return null;
+  const first = (error.data as { errors?: Array<{ code?: string; message?: string }> }).errors?.[0];
+  if (first?.code === 'IP_BLOCKED') {
+    return first.message || 'Access from your IP address is not allowed';
+  }
+  return null;
+}
+
+function handleIpBlockedLogout(dispatch: (action: ReturnType<typeof clearAuth>) => unknown, message: string): void {
+  const now = Date.now();
+  if (now - lastIpBlockedToastAt > 3000) {
+    lastIpBlockedToastAt = now;
+    toast.error(message, { id: 'ip-blocked-logout', duration: 6000 });
+  }
+  dispatch(clearAuth());
+}
 
 /**
  * Wraps the base query with automatic token refresh on 401 responses.
@@ -45,6 +65,15 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
   // caller only ever sees an AbortError instead of the real error message.
   const url = typeof args === 'string' ? args : args.url;
   const isCredentialEndpoint = /\/auth\/(login|mfa\/verify|refresh)(\?|$)/.test(url);
+
+  // Immediately sign out authenticated sessions if their IP has been blocked by policy
+  if (result.error && !isCredentialEndpoint) {
+    const ipBlockedMsg = extractIpBlockedMessage(result.error);
+    if (ipBlockedMsg) {
+      handleIpBlockedLogout(api.dispatch, ipBlockedMsg);
+      return result;
+    }
+  }
 
   if (result.error && result.error.status === 401 && !isCredentialEndpoint) {
     // Prevent multiple refresh calls
@@ -96,8 +125,13 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
               return true;
             }
           }
-          // Refresh failed — clear auth
-          api.dispatch(clearAuth());
+          // Refresh failed — clear auth (surface IP block toast if blocked)
+          const refreshBlockedMsg = extractIpBlockedMessage(refreshResult.error);
+          if (refreshBlockedMsg) {
+            handleIpBlockedLogout(api.dispatch, refreshBlockedMsg);
+          } else {
+            api.dispatch(clearAuth());
+          }
           return false;
         } catch {
           api.dispatch(clearAuth());

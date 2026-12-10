@@ -6,8 +6,10 @@ import { mfaService } from './services/mfa.service';
 import { deviceService } from './services/device.service';
 import { auditService, AuthEventType } from './services/audit.service';
 import { ipPolicyService } from './services/ip-policy.service';
+import { enforceCompanyIpPolicyOnSockets } from '../../common/socket';
 import { prisma } from '../../common/database';
 import { setTenantContext } from '../../common/database';
+import { emitToUser } from '../../common/socket';
 import type { RequestContext } from './interfaces/auth.interfaces';
 import { requireRole } from './guards/roleGuard';
 import {
@@ -163,10 +165,18 @@ authRouter.post('/refresh', asyncHandler(async (req: Request, res: Response) => 
     (typeof req.headers['x-device-fingerprint'] === 'string' && req.headers['x-device-fingerprint']) ||
     undefined;
   const deviceName = typeof req.body?.deviceName === 'string' ? req.body.deviceName : undefined;
-  const tokens = await authService.refreshTokens(refreshToken, userId, companyId, getContext(req), {
-    deviceFingerprint,
-    deviceName,
-  });
+  let tokens;
+  try {
+    tokens = await authService.refreshTokens(refreshToken, userId, companyId, getContext(req), {
+      deviceFingerprint,
+      deviceName,
+    });
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code === 'IP_BLOCKED') {
+      res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+    }
+    throw err;
+  }
 
   // Set tenant context so RLS allows user/role queries below
   await setTenantContext(companyId);
@@ -323,12 +333,17 @@ authRouter.delete('/devices/others', asyncHandler(async (req: Request, res: Resp
       context: getContext(req),
       metadata: { scope: 'other_devices', revokedCount: result.revokedCount },
     });
+    emitToUser(req.user!.sub, 'devices:updated', {
+      action: 'revoke_others',
+      revokedCount: result.revokedCount,
+    });
   }
   res.json({ success: true, data: result });
 }));
 
 authRouter.delete('/devices/:deviceId', validateRequest(deviceIdParamSchema), asyncHandler(async (req: Request, res: Response) => {
-  await deviceService.revokeDevice(String(req.params.deviceId), req.user!.sub);
+  const deviceId = String(req.params.deviceId);
+  await deviceService.revokeDevice(deviceId, req.user!.sub);
   await auditService.log({
     userId: req.user!.sub,
     companyId: req.user!.companyId,
@@ -336,6 +351,7 @@ authRouter.delete('/devices/:deviceId', validateRequest(deviceIdParamSchema), as
     status: 'success',
     context: getContext(req),
   });
+  emitToUser(req.user!.sub, 'devices:updated', { action: 'revoke', deviceId });
   res.status(204).send();
 }));
 
@@ -376,9 +392,32 @@ authRouter.post('/ip-policies', adminOnly, validateRequest(createIpPolicySchema)
       : rawPolicyType === 'whitelist'
         ? 'allow'
         : rawPolicyType;
+  const trimmedCidr = String(cidr).trim();
+  const currentIp = ipPolicyService.normalizeIp(getContext(req).ipAddress);
+
+  // Prevent administrator from locking out their own current IP
+  const wouldLockSelf = await ipPolicyService.wouldBlockIp(
+    req.user!.companyId,
+    req.user!.sub,
+    currentIp,
+    { mode: 'create', policyType, cidr: trimmedCidr, userId: userId || null, isActive },
+  );
+  if (wouldLockSelf) {
+    res.status(400).json({
+      success: false,
+      errors: [
+        {
+          code: 'SELF_IP_BLOCKED',
+          message: `Cannot apply this rule because it would block your own current IP address (${currentIp}). Allow your current IP first.`,
+        },
+      ],
+    });
+    return;
+  }
+
   const trimmedDescription = typeof description === 'string' ? description.trim() : undefined;
   const policy = await ipPolicyService.createPolicy({
-    cidr: String(cidr).trim(),
+    cidr: trimmedCidr,
     policyType,
     description: trimmedDescription || undefined,
     userId: userId || undefined,
@@ -386,26 +425,97 @@ authRouter.post('/ip-policies', adminOnly, validateRequest(createIpPolicySchema)
     companyId: req.user!.companyId,
     createdBy: req.user!.sub,
   });
-  res.status(201).json({ success: true, data: policy });
+
+  // Immediately revoke sessions & kick active sockets from newly blocked IPs
+  const [revokedSessions, kickedSockets] = await Promise.all([
+    ipPolicyService.revokeBlockedSessions(req.user!.companyId),
+    enforceCompanyIpPolicyOnSockets(req.user!.companyId),
+  ]);
+
+  res.status(201).json({
+    success: true,
+    data: policy,
+    meta: { revokedSessions, kickedSockets },
+  });
 }));
 
 authRouter.patch('/ip-policies/:id/toggle', adminOnly, validateRequest(toggleIpPolicySchema), asyncHandler(async (req: Request, res: Response) => {
-  const updated = await ipPolicyService.togglePolicy(
-    String(req.params.id),
+  const policyId = String(req.params.id);
+  const nextActive = Boolean(req.body.isActive);
+  const currentIp = ipPolicyService.normalizeIp(getContext(req).ipAddress);
+
+  // Prevent administrator from locking out their own current IP
+  const wouldLockSelf = await ipPolicyService.wouldBlockIp(
     req.user!.companyId,
-    Boolean(req.body.isActive),
+    req.user!.sub,
+    currentIp,
+    { mode: 'toggle', id: policyId, isActive: nextActive },
+  );
+  if (wouldLockSelf) {
+    res.status(400).json({
+      success: false,
+      errors: [
+        {
+          code: 'SELF_IP_BLOCKED',
+          message: `Cannot change this rule because it would block your own current IP address (${currentIp}).`,
+        },
+      ],
+    });
+    return;
+  }
+
+  const updated = await ipPolicyService.togglePolicy(
+    policyId,
+    req.user!.companyId,
+    nextActive,
   );
   if (!updated) {
     res.status(404).json({ success: false, errors: [{ code: 'NOT_FOUND', message: 'IP policy not found' }] });
     return;
   }
-  const currentIp = ipPolicyService.normalizeIp(getContext(req).ipAddress);
+
+  const [revokedSessions, kickedSockets] = await Promise.all([
+    ipPolicyService.revokeBlockedSessions(req.user!.companyId),
+    enforceCompanyIpPolicyOnSockets(req.user!.companyId),
+  ]);
+
   const currentIpAllowed = await ipPolicyService.checkIp(req.user!.companyId, req.user!.sub, currentIp);
-  res.json({ success: true, data: updated, meta: { currentIp, currentIpAllowed } });
+  res.json({
+    success: true,
+    data: updated,
+    meta: { currentIp, currentIpAllowed, revokedSessions, kickedSockets },
+  });
 }));
 
 authRouter.delete('/ip-policies/:id', adminOnly, validateRequest(uuidParamSchema), asyncHandler(async (req: Request, res: Response) => {
-  await ipPolicyService.deletePolicy(String(req.params.id), req.user!.companyId);
+  const policyId = String(req.params.id);
+  const currentIp = ipPolicyService.normalizeIp(getContext(req).ipAddress);
+
+  // Prevent deleting an Allow rule that would leave the administrator's own IP blocked by remaining Allow rules
+  const wouldLockSelf = await ipPolicyService.wouldBlockIp(
+    req.user!.companyId,
+    req.user!.sub,
+    currentIp,
+    { mode: 'delete', id: policyId },
+  );
+  if (wouldLockSelf) {
+    res.status(400).json({
+      success: false,
+      errors: [
+        {
+          code: 'SELF_IP_BLOCKED',
+          message: `Cannot delete this rule because other active Allow rules would block your own current IP (${currentIp}).`,
+        },
+      ],
+    });
+    return;
+  }
+
+  await ipPolicyService.deletePolicy(policyId, req.user!.companyId);
+  await Promise.all([
+    ipPolicyService.revokeBlockedSessions(req.user!.companyId),
+    enforceCompanyIpPolicyOnSockets(req.user!.companyId),
+  ]);
   res.status(204).send();
 }));
 

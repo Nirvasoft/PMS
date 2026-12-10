@@ -147,6 +147,9 @@ export default function SecuritySettingsPage() {
   // Lightweight counts for the standard page header on list tabs
   const { data: devicesHeaderData, isLoading: devicesHeaderLoading } = useGetDevicesQuery(undefined, {
     skip: effectiveTab !== 'devices',
+    refetchOnFocus: true,
+    refetchOnReconnect: true,
+    refetchOnMountOrArgChange: true,
   });
   const { data: ipPoliciesHeaderData, isLoading: ipHeaderLoading } = useGetIpPoliciesQuery(undefined, {
     skip: !isAdmin || effectiveTab !== 'ip-policy',
@@ -1119,7 +1122,11 @@ function DevicesSection() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const confirmDialog = useConfirm();
-  const { data, isLoading } = useGetDevicesQuery();
+  const { data, isLoading } = useGetDevicesQuery(undefined, {
+    refetchOnFocus: true,
+    refetchOnReconnect: true,
+    refetchOnMountOrArgChange: true,
+  });
   const [revokeDevice] = useRevokeDeviceMutation();
   const [revokeOtherDevices, { isLoading: revokingOthers }] = useRevokeOtherDevicesMutation();
 
@@ -1952,8 +1959,15 @@ function IpPolicySection({
   const handleToggle = async (id: string, nextActive: boolean) => {
     setTogglingId(id);
     try {
-      await togglePolicy({ id, isActive: nextActive }).unwrap();
-      toast.success(nextActive ? 'IP rule enabled' : 'IP rule disabled');
+      const res = await togglePolicy({ id, isActive: nextActive }).unwrap();
+      const kicked = Math.max(res?.meta?.revokedSessions ?? 0, res?.meta?.kickedSockets ?? 0);
+      toast.success(
+        nextActive
+          ? kicked > 0
+            ? `IP rule enabled — signed out ${kicked} active session${kicked === 1 ? '' : 's'}`
+            : 'IP rule enabled'
+          : 'IP rule disabled',
+      );
     } catch (err: unknown) {
       toast.error(extractError(err, 'Failed to update rule status'));
     } finally {
@@ -2184,12 +2198,17 @@ function AddIpPolicyModal({
     setSubmitted(true);
     if (!trimmedCidr) return;
     try {
-      await createPolicy({
+      const res = await createPolicy({
         cidr: trimmedCidr,
         policyType,
         ...(description.trim() ? { description: description.trim() } : {}),
       }).unwrap();
-      toast.success('IP policy added');
+      const kicked = Math.max(res?.meta?.revokedSessions ?? 0, res?.meta?.kickedSockets ?? 0);
+      toast.success(
+        kicked > 0
+          ? `IP policy added — signed out ${kicked} active session${kicked === 1 ? '' : 's'}`
+          : 'IP policy added',
+      );
       onClose();
     } catch (err: unknown) {
       toast.error(extractError(err, 'Failed to add IP policy'));

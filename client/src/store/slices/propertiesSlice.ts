@@ -45,11 +45,18 @@ const defaultListFilters: PropertiesState['listFilters'] = {
   regionId: null,
 };
 
+function createResetState(): PropertiesState {
+  return {
+    selectedPropertyId: null,
+    activeTab: 'overview',
+    listView: 'grid',
+    listFilters: defaultListFilters,
+  };
+}
+
 const initialState: PropertiesState = {
+  ...createResetState(),
   selectedPropertyId: readStoredSelectedProperty(),
-  activeTab: 'overview',
-  listView: 'grid',
-  listFilters: defaultListFilters,
 };
 
 export const propertiesSlice = createSlice({
@@ -74,23 +81,13 @@ export const propertiesSlice = createSlice({
     },
     resetPropertiesState: () => {
       writeStoredSelectedProperty(null);
-      return {
-        selectedPropertyId: null,
-        activeTab: 'overview',
-        listView: 'grid',
-        listFilters: defaultListFilters,
-      };
+      return createResetState();
     },
   },
   extraReducers: (builder) => {
     builder.addCase(clearAuth, () => {
       writeStoredSelectedProperty(null);
-      return {
-        selectedPropertyId: null,
-        activeTab: 'overview',
-        listView: 'grid',
-        listFilters: defaultListFilters,
-      };
+      return createResetState();
     });
   },
 });

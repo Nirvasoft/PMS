@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 import { tokenService } from '../modules/auth/services/token.service';
+import { ipPolicyService } from '../modules/auth/services/ip-policy.service';
 import { AppError } from '../common/errors';
 import type { JwtPayload } from '../modules/auth/interfaces/auth.interfaces';
 
@@ -48,7 +49,7 @@ const PUBLIC_ROUTES = [
  * JWT Authentication middleware.
  * Skips public routes, validates access tokens, checks blacklist.
  */
-export function authMiddleware(req: Request, _res: Response, next: NextFunction): void {
+export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
   const routeKey = `${req.method} ${req.path}`;
   if (PUBLIC_ROUTES.includes(routeKey)) {
     return next();
@@ -67,14 +68,21 @@ export function authMiddleware(req: Request, _res: Response, next: NextFunction)
   }
 
   const payload = tokenService.verifyAccessToken(token);
+  const clientIp = req.requestContext?.ipAddress || '0.0.0.0';
 
-  // Check access token blacklist & revoked device sessions (async)
+  // Check access token blacklist, revoked device sessions, and active IP access policy (async)
   Promise.all([
     tokenService.isAccessTokenBlacklisted(payload.jti),
     tokenService.isSessionRevoked(payload.sessionId),
-  ]).then(([blacklisted, sessionRevoked]) => {
+    ipPolicyService.checkIp(payload.companyId, payload.sub, clientIp),
+  ]).then(([blacklisted, sessionRevoked, ipAllowed]) => {
     if (blacklisted || sessionRevoked) {
       return next(AppError.tokenInvalid());
+    }
+    if (!ipAllowed) {
+      res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+      void tokenService.revokeSessionByFamily(payload.sub, payload.sessionId, 'ip_blocked').catch(() => {});
+      return next(AppError.ipBlocked());
     }
     req.user = payload;
     next();
