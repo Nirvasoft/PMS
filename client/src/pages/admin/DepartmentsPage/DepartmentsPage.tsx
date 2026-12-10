@@ -1,61 +1,307 @@
-import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
-import { useState, useEffect } from 'react';
-import { Plus, GitBranch, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
 import {
-  useGetDepartmentTreeQuery, useCreateDepartmentMutation,
-  useDeleteDepartmentMutation,
-  useMoveDepartmentMutation,
-} from '../../../store/api/usersApi';
-import type { DepartmentNode } from '../../../store/api/usersApi';
+  Plus,
+  GitBranch,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Pencil,
+  ArrowUpDown,
+  Trash2,
+  X,
+  ChevronsDownUp,
+  ChevronsUpDown,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useConfirm } from '../../../components/DialogProvider';
-import toast from 'react-hot-toast';
+import {
+  useGetDepartmentTreeQuery,
+  useCreateDepartmentMutation,
+  useUpdateDepartmentMutation,
+  useDeleteDepartmentMutation,
+  useMoveDepartmentMutation,
+  useGetUsersQuery,
+} from '../../../store/api/usersApi';
+import type { DepartmentNode } from '../../../store/api/usersApi';
+import './DepartmentsPage.css';
+
+interface FlatDeptRow {
+  node: DepartmentNode;
+  depth: number;
+  hasChildren: boolean;
+  descendantCount: number;
+  ancestorPath: string[];
+  isLastAtDepth: boolean[];
+}
 
 function countDepartments(nodes: DepartmentNode[]): number {
   return nodes.reduce((sum, node) => sum + 1 + countDepartments(node.children), 0);
 }
 
+function countDescendants(node: DepartmentNode): number {
+  return node.children.reduce((sum, child) => sum + 1 + countDescendants(child), 0);
+}
+
+function collectParentIds(nodes: DepartmentNode[]): string[] {
+  const ids: string[] = [];
+  for (const node of nodes) {
+    if (node.children.length > 0) {
+      ids.push(node.id);
+      ids.push(...collectParentIds(node.children));
+    }
+  }
+  return ids;
+}
+
+function flattenTreeVisible(
+  nodes: DepartmentNode[],
+  collapsedIds: Set<string>,
+  depth = 0,
+  ancestorPath: string[] = [],
+  parentLastFlags: boolean[] = [],
+): FlatDeptRow[] {
+  const rows: FlatDeptRow[] = [];
+  nodes.forEach((node, index) => {
+    const isLast = index === nodes.length - 1;
+    const hasChildren = node.children.length > 0;
+    const isLastAtDepth = depth === 0 ? [] : [...parentLastFlags, isLast];
+
+    rows.push({
+      node,
+      depth,
+      hasChildren,
+      descendantCount: hasChildren ? countDescendants(node) : 0,
+      ancestorPath,
+      isLastAtDepth,
+    });
+
+    if (hasChildren && !collapsedIds.has(node.id)) {
+      rows.push(
+        ...flattenTreeVisible(
+          node.children,
+          collapsedIds,
+          depth + 1,
+          [...ancestorPath, node.name],
+          isLastAtDepth,
+        ),
+      );
+    }
+  });
+  return rows;
+}
+
+function flattenAllNodes(
+  nodes: DepartmentNode[],
+  depth = 0,
+  ancestorPath: string[] = [],
+): FlatDeptRow[] {
+  const rows: FlatDeptRow[] = [];
+  for (const node of nodes) {
+    const hasChildren = node.children.length > 0;
+    rows.push({
+      node,
+      depth,
+      hasChildren,
+      descendantCount: hasChildren ? countDescendants(node) : 0,
+      ancestorPath,
+      isLastAtDepth: [],
+    });
+    if (hasChildren) {
+      rows.push(...flattenAllNodes(node.children, depth + 1, [...ancestorPath, node.name]));
+    }
+  }
+  return rows;
+}
+
+function flattenParentOptions(
+  nodes: DepartmentNode[],
+  depth = 0,
+  excludeId?: string,
+): { id: string; name: string; depth: number }[] {
+  const result: { id: string; name: string; depth: number }[] = [];
+  for (const node of nodes) {
+    if (excludeId && node.id === excludeId) continue;
+    result.push({ id: node.id, name: node.name, depth });
+    result.push(...flattenParentOptions(node.children, depth + 1, excludeId));
+  }
+  return result;
+}
+
+function extractApiError(err: unknown, fallback: string): string {
+  const apiErr = err as { data?: { errors?: { message: string }[]; message?: string } };
+  return apiErr?.data?.errors?.[0]?.message || apiErr?.data?.message || fallback;
+}
+
+const FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'level',
+    label: 'Level',
+    options: [
+      { value: 'root', label: 'Root Division' },
+      { value: 'sub', label: 'Sub-division' },
+    ],
+  },
+  {
+    key: 'manager',
+    label: 'Manager',
+    options: [
+      { value: 'assigned', label: 'Assigned' },
+      { value: 'unassigned', label: 'Unassigned' },
+    ],
+  },
+];
+
 export default function DepartmentsPage() {
   const confirmDialog = useConfirm();
   const { data, isLoading } = useGetDepartmentTreeQuery();
-  const [createDepartment] = useCreateDepartmentMutation();
+  const [createDepartment, { isLoading: isCreating }] = useCreateDepartmentMutation();
+  const [updateDepartment, { isLoading: isUpdating }] = useUpdateDepartmentMutation();
   const [deleteDepartment] = useDeleteDepartmentMutation();
-  const [showCreate, setShowCreate] = useState(false);
-  const [createParentId, setCreateParentId] = useState<string | undefined>();
-  const [movingDept, setMovingDept] = useState<{ id: string; name: string } | null>(null);
+
+  const [search, setSearch] = useState('');
+  const [levelFilter, setLevelFilter] = useState<'' | 'root' | 'sub'>('');
+  const [managerFilter, setManagerFilter] = useState<'' | 'assigned' | 'unassigned'>('');
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [page, setPage] = useState(1);
   const pageSize = 25;
 
-  const tree = data?.data ?? [];
-  const totalDepartments = countDepartments(tree);
-  const totalPages = Math.max(1, Math.ceil(tree.length / pageSize));
+  const [formModal, setFormModal] = useState<
+    | { mode: 'create'; parentId?: string }
+    | { mode: 'edit'; dept: DepartmentNode }
+    | null
+  >(null);
+  const [movingDept, setMovingDept] = useState<DepartmentNode | null>(null);
+
+  const tree = useMemo(() => data?.data ?? [], [data?.data]);
+  const totalDepartments = useMemo(() => countDepartments(tree), [tree]);
+  const allParentIds = useMemo(() => collectParentIds(tree), [tree]);
+
+  const trimmedSearch = search.trim().toLowerCase();
+  const isFiltering = Boolean(trimmedSearch || levelFilter || managerFilter);
+
+  const visibleRows = useMemo<FlatDeptRow[]>(() => {
+    if (!isFiltering) {
+      return flattenTreeVisible(tree, collapsedIds);
+    }
+
+    return flattenAllNodes(tree).filter(({ node, depth }) => {
+      if (levelFilter === 'root' && depth !== 0) return false;
+      if (levelFilter === 'sub' && depth === 0) return false;
+      if (managerFilter === 'assigned' && !node.manager) return false;
+      if (managerFilter === 'unassigned' && node.manager) return false;
+
+      if (trimmedSearch) {
+        const matchName = node.name.toLowerCase().includes(trimmedSearch);
+        const matchCode = node.code?.toLowerCase().includes(trimmedSearch) ?? false;
+        const matchManager = node.manager?.fullName.toLowerCase().includes(trimmedSearch) ?? false;
+        if (!matchName && !matchCode && !matchManager) return false;
+      }
+
+      return true;
+    });
+  }, [tree, collapsedIds, isFiltering, trimmedSearch, levelFilter, managerFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleRows.length / pageSize));
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
   const currentPage = Math.min(page, totalPages);
-  const pagedTree = tree.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pagedRows = visibleRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  const handleCreate = async (name: string, code: string, parentId?: string) => {
+  const hasAnyCollapsed = allParentIds.some((id) => collapsedIds.has(id));
+
+  const toggleExpand = (id: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleToggleExpandAll = () => {
+    if (hasAnyCollapsed) {
+      setCollapsedIds(new Set());
+    } else {
+      setCollapsedIds(new Set(allParentIds));
+    }
+    setPage(1);
+  };
+
+  const handleClearFilters = () => {
+    setSearch('');
+    setLevelFilter('');
+    setManagerFilter('');
+    setPage(1);
+  };
+
+  const handleSaveDept = async (payload: {
+    name: string;
+    code: string;
+    parentId?: string;
+    managerId: string;
+  }) => {
+    if (!formModal) return;
     try {
-      await createDepartment({ name, code: code || undefined, parentId }).unwrap();
-      toast.success('Division created');
-      setShowCreate(false);
+      if (formModal.mode === 'create') {
+        await createDepartment({
+          name: payload.name,
+          code: payload.code || undefined,
+          parentId: payload.parentId || undefined,
+          managerId: payload.managerId || undefined,
+        }).unwrap();
+        if (payload.parentId) {
+          setCollapsedIds((prev) => {
+            if (!prev.has(payload.parentId!)) return prev;
+            const next = new Set(prev);
+            next.delete(payload.parentId!);
+            return next;
+          });
+        }
+        toast.success('Division created');
+      } else {
+        await updateDepartment({
+          id: formModal.dept.id,
+          data: {
+            name: payload.name,
+            code: payload.code || null,
+            managerId: payload.managerId || null,
+          },
+        }).unwrap();
+        toast.success('Division updated');
+      }
+      setFormModal(null);
     } catch (err: unknown) {
-      const apiErr = err as { data?: { errors?: { message: string }[] } };
-      toast.error(apiErr.data?.errors?.[0]?.message || 'Failed to create division');
+      toast.error(
+        extractApiError(
+          err,
+          formModal.mode === 'create' ? 'Failed to create division' : 'Failed to update division',
+        ),
+      );
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!(await confirmDialog(`Delete division "${name}"?`, { danger: true, confirmText: 'Delete' }))) return;
+  const handleDelete = async (dept: DepartmentNode) => {
+    if (
+      !(await confirmDialog(`Delete division "${dept.name}"?`, {
+        danger: true,
+        confirmText: 'Delete',
+      }))
+    ) {
+      return;
+    }
     try {
-      await deleteDepartment(id).unwrap();
+      await deleteDepartment(dept.id).unwrap();
       toast.success('Division deleted');
     } catch (err: unknown) {
-      const apiErr = err as { data?: { errors?: { message: string }[] } };
-      toast.error(apiErr.data?.errors?.[0]?.message || 'Cannot delete division');
+      toast.error(extractApiError(err, 'Cannot delete division'));
     }
   };
 
@@ -83,41 +329,278 @@ export default function DepartmentsPage() {
             <div>
               <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Divisions</h1>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-                {isLoading ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${totalDepartments} total`}
+                {isLoading ? (
+                  <span
+                    className="pms-skeleton-line"
+                    style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }}
+                  />
+                ) : (
+                  `${totalDepartments} total`
+                )}
               </p>
             </div>
           </div>
           <PermissionGuard permission="departments.create">
-            <button className="btn btn-primary" onClick={() => { setCreateParentId(undefined); setShowCreate(true); }}><Plus size={14} /> New</button>
+            <button
+              className="btn btn-primary"
+              onClick={() => setFormModal({ mode: 'create' })}
+              id="create-division-btn"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Plus size={14} /> New
+            </button>
           </PermissionGuard>
         </div>
       </div>
 
+      {/* Toolbar Row */}
+      <div className="users-toolbar">
+        <SearchInput
+          id="divisions-search"
+          value={search}
+          onChange={(val) => {
+            setSearch(val);
+            setPage(1);
+          }}
+        />
+        <AddFilterBar
+          fields={FILTER_FIELDS}
+          values={{
+            level: levelFilter,
+            manager: managerFilter,
+          }}
+          onChange={(key, value) => {
+            if (key === 'level') setLevelFilter(value as '' | 'root' | 'sub');
+            else if (key === 'manager') setManagerFilter(value as '' | 'assigned' | 'unassigned');
+            setPage(1);
+          }}
+          onClearAll={() => {
+            setLevelFilter('');
+            setManagerFilter('');
+            setPage(1);
+          }}
+        />
+        {!isLoading && !isFiltering && allParentIds.length > 0 && (
+          <div className="dept-toolbar-actions">
+            <button
+              type="button"
+              className="dept-expand-all-btn"
+              onClick={handleToggleExpandAll}
+              title={hasAnyCollapsed ? 'Expand all divisions' : 'Collapse all divisions'}
+            >
+              {hasAnyCollapsed ? (
+                <>
+                  <ChevronsUpDown size={14} />
+                  <span>Expand All</span>
+                </>
+              ) : (
+                <>
+                  <ChevronsDownUp size={14} />
+                  <span>Collapse All</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Expandable Tree Table */}
       {isLoading ? (
         <TableSkeleton columns={5} rows={5} />
-      ) : tree.length === 0 ? (
-        <div className="info-card" style={{ textAlign: 'center', padding: '60px' }}>
-          <p className="text-muted">No divisions yet. Create your first division to get started.</p>
-        </div>
       ) : (
         <>
-          <div className="dept-tree">
-            {pagedTree.map((node) => (
-              <DeptTreeNode
-                key={node.id}
-                node={node}
-                depth={0}
-                onAddChild={(parentId) => { setCreateParentId(parentId); setShowCreate(true); }}
-                onDelete={handleDelete}
-                onMove={(id, name) => setMovingDept({ id, name })}
-              />
-            ))}
+          <div className="users-table-wrap billing-table-wrap">
+            <TableScrollWrapper>
+              <table className="audit-table billing-table users-table dept-table" id="divisions-table">
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: 260 }}>Division</th>
+                    <th style={{ width: 130 }}>Code</th>
+                    <th style={{ minWidth: 180 }}>Manager</th>
+                    <th style={{ width: 96, textAlign: 'right' }}>Users</th>
+                    <th style={{ width: 156, textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="dept-empty-cell">
+                        {tree.length === 0 ? (
+                          <span>No divisions yet. Create your first division to get started.</span>
+                        ) : (
+                          <>
+                            <span>No divisions match your search or filters.</span>
+                            <div className="dept-empty-actions">
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={handleClearFilters}
+                              >
+                                Clear filters
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedRows.map((row) => {
+                      const { node, depth, hasChildren, descendantCount, ancestorPath, isLastAtDepth } = row;
+                      const isCollapsed = collapsedIds.has(node.id);
+
+                      return (
+                        <tr key={node.id}>
+                          <td>
+                            <div className="dept-name-cell">
+                              {!isFiltering && depth > 0 && (
+                                <span className="dept-tree-guides" aria-hidden="true">
+                                  {isLastAtDepth.map((isLast, idx) => {
+                                    const isDirectBranch = idx === depth - 1;
+                                    const classes = [
+                                      'dept-tree-indent',
+                                      isDirectBranch
+                                        ? isLast
+                                          ? 'is-branch is-last'
+                                          : 'is-branch'
+                                        : isLast
+                                          ? 'is-empty'
+                                          : '',
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' ');
+                                    return <span key={idx} className={classes} />;
+                                  })}
+                                </span>
+                              )}
+
+                              {!isFiltering && (
+                                hasChildren ? (
+                                  <button
+                                    type="button"
+                                    className="dept-toggle-btn"
+                                    onClick={() => toggleExpand(node.id)}
+                                    aria-expanded={!isCollapsed}
+                                    aria-label={isCollapsed ? `Expand ${node.name}` : `Collapse ${node.name}`}
+                                    title={isCollapsed ? 'Expand' : 'Collapse'}
+                                  >
+                                    {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                                  </button>
+                                ) : (
+                                  <span className="dept-leaf-spacer" aria-hidden="true">
+                                    <span className="dept-leaf-dot" />
+                                  </span>
+                                )
+                              )}
+
+                              <div className="dept-name-stack">
+                                <div className="dept-name-line">
+                                  <span className={`dept-row-name${depth > 0 ? ' is-child' : ''}`}>
+                                    {node.name}
+                                  </span>
+                                  {!isFiltering && hasChildren && isCollapsed && (
+                                    <span
+                                      className="dept-collapsed-count"
+                                      title={`${descendantCount} sub-division${descendantCount === 1 ? '' : 's'}`}
+                                    >
+                                      +{descendantCount}
+                                    </span>
+                                  )}
+                                </div>
+                                {isFiltering && ancestorPath.length > 0 && (
+                                  <span className="dept-parent-trail">
+                                    {ancestorPath.join(' › ')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          <td>
+                            {node.code ? (
+                              <span className="dept-code-pill">{node.code}</span>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
+
+                          <td>
+                            {node.manager ? (
+                              <span>{node.manager.fullName}</span>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
+
+                          <td style={{ textAlign: 'right' }}>
+                            <span className={`dept-users-count${node.userCount === 0 ? ' is-zero' : ''}`}>
+                              {node.userCount}
+                            </span>
+                          </td>
+
+                          <td style={{ textAlign: 'right' }}>
+                            <div className="dept-row-actions">
+                              <PermissionGuard permission="departments.create">
+                                <button
+                                  type="button"
+                                  className="dept-action-btn"
+                                  onClick={() => setFormModal({ mode: 'create', parentId: node.id })}
+                                  title="Add sub-division"
+                                  aria-label={`Add sub-division under ${node.name}`}
+                                >
+                                  <Plus size={15} />
+                                </button>
+                              </PermissionGuard>
+                              <PermissionGuard permission="departments.update">
+                                <button
+                                  type="button"
+                                  className="dept-action-btn"
+                                  onClick={() => setFormModal({ mode: 'edit', dept: node })}
+                                  title="Edit division"
+                                  aria-label={`Edit ${node.name}`}
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                              </PermissionGuard>
+                              <PermissionGuard permission="departments.update">
+                                <button
+                                  type="button"
+                                  className="dept-action-btn"
+                                  onClick={() => setMovingDept(node)}
+                                  title="Move division"
+                                  aria-label={`Move ${node.name}`}
+                                >
+                                  <ArrowUpDown size={14} />
+                                </button>
+                              </PermissionGuard>
+                              <PermissionGuard permission="departments.delete">
+                                <button
+                                  type="button"
+                                  className="dept-action-btn is-danger"
+                                  onClick={() => handleDelete(node)}
+                                  title="Delete division"
+                                  aria-label={`Delete ${node.name}`}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </PermissionGuard>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </TableScrollWrapper>
           </div>
 
-          {tree.length > 25 && (
+          {visibleRows.length > pageSize && (
             <div className="departments-pagination positions-pagination billing-pagination roles-grid-pagination">
               <div className="pagination-left">
-                <span className="page-info">{(currentPage - 1) * 25 + 1}–{Math.min(currentPage * 25, tree.length)} of {tree.length}</span>
+                <span className="page-info">
+                  {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, visibleRows.length)} of{' '}
+                  {visibleRows.length}
+                </span>
               </div>
 
               <div className="page-btns">
@@ -144,18 +627,21 @@ export default function DepartmentsPage() {
         </>
       )}
 
-      {showCreate && (
-        <CreateDeptModal
-          parentId={createParentId}
-          onClose={() => setShowCreate(false)}
-          onCreate={handleCreate}
+      {formModal && (
+        <DeptFormModal
+          mode={formModal.mode}
+          initialParentId={formModal.mode === 'create' ? formModal.parentId : undefined}
+          dept={formModal.mode === 'edit' ? formModal.dept : undefined}
+          tree={tree}
+          isSubmitting={isCreating || isUpdating}
+          onClose={() => setFormModal(null)}
+          onSave={handleSaveDept}
         />
       )}
 
       {movingDept && (
         <MoveDeptModal
-          deptId={movingDept.id}
-          deptName={movingDept.name}
+          dept={movingDept}
           tree={tree}
           onClose={() => setMovingDept(null)}
         />
@@ -164,76 +650,43 @@ export default function DepartmentsPage() {
   );
 }
 
-function DeptTreeNode({
-  node, depth, onAddChild, onDelete, onMove,
-}: {
-  node: DepartmentNode; depth: number;
-  onAddChild: (parentId: string) => void;
-  onDelete: (id: string, name: string) => void;
-  onMove: (id: string, name: string) => void;
-}) {
-  const [expanded, setExpanded] = useState(true);
-  const hasChildren = node.children.length > 0;
+/* ─── Create / Edit Division Modal ─────────────── */
 
-  return (
-    <div className="dept-node" style={{ marginLeft: depth * 24 }}>
-      <div className="dept-node-content">
-        <button
-          className="dept-expand-btn"
-          onClick={() => setExpanded(!expanded)}
-          style={{ visibility: hasChildren ? 'visible' : 'hidden' }}
-        >
-          {expanded ? '▾' : '▸'}
-        </button>
-        <div className="dept-node-info">
-          <span className="dept-node-name">{node.name}</span>
-          {node.code && <span className="dept-code">{node.code}</span>}
-          {node.manager && <span className="text-muted text-small"> · {node.manager.fullName}</span>}
-          <span className="text-muted text-small"> · {node.userCount} users</span>
-        </div>
-        <div className="dept-actions">
-          <PermissionGuard permission="departments.create">
-            <button className="btn btn-sm" onClick={() => onAddChild(node.id)} title="Add sub-division">+</button>
-          </PermissionGuard>
-          <PermissionGuard permission="departments.update">
-            <button className="btn btn-sm" onClick={() => onMove(node.id, node.name)} title="Move division">↕</button>
-          </PermissionGuard>
-          <PermissionGuard permission="departments.delete">
-            <button
-              className="btn btn-sm btn-danger"
-              onClick={() => onDelete(node.id, node.name)}
-              title="Delete"
-            >✕</button>
-          </PermissionGuard>
-        </div>
-      </div>
-      {expanded && hasChildren && (
-        <div className="dept-children">
-          {node.children.map((child) => (
-            <DeptTreeNode
-              key={child.id}
-              node={child}
-              depth={depth + 1}
-              onAddChild={onAddChild}
-              onDelete={onDelete}
-              onMove={onMove}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CreateDeptModal({
-  parentId, onClose, onCreate,
+function DeptFormModal({
+  mode,
+  initialParentId,
+  dept,
+  tree,
+  isSubmitting,
+  onClose,
+  onSave,
 }: {
-  parentId?: string; onClose: () => void;
-  onCreate: (name: string, code: string, parentId?: string) => void;
+  mode: 'create' | 'edit';
+  initialParentId?: string;
+  dept?: DepartmentNode;
+  tree: DepartmentNode[];
+  isSubmitting: boolean;
+  onClose: () => void;
+  onSave: (payload: { name: string; code: string; parentId?: string; managerId: string }) => void;
 }) {
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
+  const [name, setName] = useState(dept?.name ?? '');
+  const [code, setCode] = useState(dept?.code ?? '');
+  const [parentId, setParentId] = useState(initialParentId ?? '');
+  const [managerId, setManagerId] = useState(dept?.manager?.id ?? '');
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+
+  const { data: usersData } = useGetUsersQuery({ limit: '200', isActive: 'true' });
+  const activeUsers = usersData?.data ?? [];
+
+  const parentOptions = useMemo(() => flattenParentOptions(tree, 0), [tree]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const nameError = hasAttemptedSubmit && !name.trim() ? 'Division name is required' : '';
 
@@ -242,15 +695,29 @@ function CreateDeptModal({
     setHasAttemptedSubmit(true);
     const trimmedName = name.trim();
     if (!trimmedName) return;
-    onCreate(trimmedName, code, parentId);
+    onSave({
+      name: trimmedName,
+      code: code.trim(),
+      parentId: mode === 'create' ? parentId || undefined : undefined,
+      managerId,
+    });
   };
 
+  const title =
+    mode === 'edit'
+      ? 'Edit Division'
+      : initialParentId
+        ? 'Add Sub-Division'
+        : 'Create Division';
+
   return (
-    <div className="modal-overlay">
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
         <div className="modal-header">
-          <h2>{parentId ? 'Add Sub-Division' : 'Create Division'}</h2>
-          <button className="btn-icon" onClick={onClose}>✕</button>
+          <h2>{title}</h2>
+          <button type="button" className="btn-icon" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
         <form onSubmit={handleSubmit} className="modal-body" noValidate>
           <div className="form-group">
@@ -259,17 +726,75 @@ function CreateDeptModal({
               className={`input-full${nameError ? ' input-error' : ''}`}
               value={name}
               onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Finance, Operations"
+              maxLength={150}
               autoFocus
             />
             {nameError && <span className="field-error-text">{nameError}</span>}
           </div>
+
           <div className="form-group">
-            <label>Code (e.g. FIN, OPS)</label>
-            <input className="input-full" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={10} />
+            <label>Code</label>
+            <input
+              className="input-full"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="e.g. FIN, OPS"
+              maxLength={20}
+            />
           </div>
+
+          {mode === 'create' && (
+            <div className="form-group">
+              <label>Parent Division</label>
+              <select
+                className="input-full"
+                value={parentId}
+                onChange={(e) => setParentId(e.target.value)}
+              >
+                <option value="">— Root level (no parent) —</option>
+                {parentOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.depth > 0 ? `${'\u00A0\u00A0'.repeat(opt.depth)}└ ` : ''}
+                    {opt.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="form-group">
+            <label>Manager</label>
+            <select
+              className="input-full"
+              value={managerId}
+              onChange={(e) => setManagerId(e.target.value)}
+            >
+              <option value="">— No manager —</option>
+              {dept?.manager && !activeUsers.some((u) => u.id === dept.manager?.id) && (
+                <option value={dept.manager.id}>{dept.manager.fullName}</option>
+              )}
+              {activeUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName} ({u.email})
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="modal-actions">
-            <button type="button" className="btn" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary">Create</button>
+            <button type="button" className="btn" onClick={onClose} disabled={isSubmitting}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+              {isSubmitting
+                ? mode === 'edit'
+                  ? 'Saving...'
+                  : 'Creating...'
+                : mode === 'edit'
+                  ? 'Save Changes'
+                  : 'Create'}
+            </button>
           </div>
         </form>
       </div>
@@ -280,51 +805,52 @@ function CreateDeptModal({
 /* ─── Move Division Modal ──────────────────── */
 
 function MoveDeptModal({
-  deptId, deptName, tree, onClose,
+  dept,
+  tree,
+  onClose,
 }: {
-  deptId: string;
-  deptName: string;
+  dept: DepartmentNode;
   tree: DepartmentNode[];
   onClose: () => void;
 }) {
   const [moveDepartment, { isLoading }] = useMoveDepartmentMutation();
-  const [selectedParentId, setSelectedParentId] = useState<string>('__root__');
+  const initialParent = dept.parentId ?? '__root__';
+  const [selectedParentId, setSelectedParentId] = useState<string>(initialParent);
 
-  // Flatten the tree for the dropdown, excluding the dept itself and its descendants
-  const flattenTree = (nodes: DepartmentNode[], depth: number, excludeId: string): { id: string; name: string; depth: number }[] => {
-    const result: { id: string; name: string; depth: number }[] = [];
-    for (const node of nodes) {
-      if (node.id === excludeId) continue; // Skip the moving dept and all its children
-      result.push({ id: node.id, name: node.name, depth });
-      result.push(...flattenTree(node.children, depth + 1, excludeId));
-    }
-    return result;
-  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
-  const options = flattenTree(tree, 0, deptId);
+  const options = useMemo(() => flattenParentOptions(tree, 0, dept.id), [tree, dept.id]);
+  const isUnchanged = selectedParentId === initialParent;
 
   const handleMove = async () => {
     const newParentId = selectedParentId === '__root__' ? null : selectedParentId;
     try {
-      await moveDepartment({ id: deptId, newParentId }).unwrap();
-      toast.success(`"${deptName}" moved successfully`);
+      await moveDepartment({ id: dept.id, newParentId }).unwrap();
+      toast.success(`"${dept.name}" moved successfully`);
       onClose();
     } catch (err: unknown) {
-      const msg = (err as { data?: { errors?: { message: string }[] } })?.data?.errors?.[0]?.message;
-      toast.error(msg || 'Failed to move division');
+      toast.error(extractApiError(err, 'Failed to move division'));
     }
   };
 
   return (
-    <div className="modal-overlay">
+    <div className="modal-overlay" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
         <div className="modal-header">
           <h2>Move Division</h2>
-          <button className="btn-icon" onClick={onClose}>✕</button>
+          <button type="button" className="btn-icon" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
         <div className="modal-body">
           <p className="text-secondary" style={{ marginBottom: 16 }}>
-            Select a new parent for <strong>"{deptName}"</strong>
+            Select a new parent for <strong>&ldquo;{dept.name}&rdquo;</strong>
           </p>
 
           <div className="form-group">
@@ -335,21 +861,24 @@ function MoveDeptModal({
               onChange={(e) => setSelectedParentId(e.target.value)}
             >
               <option value="__root__">— Root level (no parent) —</option>
-              {options.map(opt => (
+              {options.map((opt) => (
                 <option key={opt.id} value={opt.id}>
-                  {'  '.repeat(opt.depth)}{'└ '}{opt.name}
+                  {opt.depth > 0 ? `${'\u00A0\u00A0'.repeat(opt.depth)}└ ` : ''}
+                  {opt.name}
                 </option>
               ))}
             </select>
           </div>
 
           <div className="modal-actions">
-            <button type="button" className="btn" onClick={onClose}>Cancel</button>
+            <button type="button" className="btn" onClick={onClose} disabled={isLoading}>
+              Cancel
+            </button>
             <button
               type="button"
               className="btn btn-primary"
               onClick={handleMove}
-              disabled={isLoading}
+              disabled={isLoading || isUnchanged}
             >
               {isLoading ? 'Moving...' : 'Move Division'}
             </button>
