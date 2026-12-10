@@ -324,7 +324,11 @@ authRouter.post('/mfa/backup-codes/regenerate', validateRequest(mfaRegenerateBac
 
 authRouter.get('/devices', asyncHandler(async (req: Request, res: Response) => {
   const fpHeader = typeof req.headers['x-device-fingerprint'] === 'string' ? req.headers['x-device-fingerprint'] : undefined;
-  const devices = await deviceService.getUserDevices(req.user!.sub, req.user!.sessionId, fpHeader);
+  const isSuperAdmin = req.user!.roles.includes('Super Admin');
+  const scope = typeof req.query.scope === 'string' ? req.query.scope : 'all';
+  const devices = isSuperAdmin && scope !== 'mine'
+    ? await deviceService.getCompanyDevices(req.user!.companyId, req.user!.sub, req.user!.sessionId, fpHeader)
+    : await deviceService.getUserDevices(req.user!.sub, req.user!.sessionId, fpHeader);
   res.json({ success: true, data: devices });
 }));
 
@@ -349,12 +353,49 @@ authRouter.delete('/devices/others', asyncHandler(async (req: Request, res: Resp
       action: 'revoke_others',
       revokedCount: result.revokedCount,
     });
+    emitToCompany(req.user!.companyId, 'security:updated', {
+      tags: ['Devices', 'AuditLogs'],
+    });
   }
   res.json({ success: true, data: { revokedCount: result.revokedCount } });
 }));
 
 authRouter.delete('/devices/:deviceId', validateRequest(deviceIdParamSchema), asyncHandler(async (req: Request, res: Response) => {
   const deviceId = String(req.params.deviceId);
+  const isSuperAdmin = req.user!.roles.includes('Super Admin');
+
+  if (isSuperAdmin) {
+    const revoked = await deviceService.revokeCompanyDevice(deviceId, req.user!.companyId);
+    if (!revoked) {
+      res.status(404).json({ success: false, message: 'Device not found' });
+      return;
+    }
+    const isSelf = revoked.targetUserId === req.user!.sub;
+    await auditService.log({
+      userId: req.user!.sub,
+      companyId: req.user!.companyId,
+      eventType: AuthEventType.DEVICE_REVOKED,
+      status: 'success',
+      context: getContext(req),
+      metadata: isSelf
+        ? { deviceId }
+        : { deviceId, targetUserId: revoked.targetUserId, revokedBy: req.user!.sub },
+    });
+    await forceLogoutDeviceSockets(revoked.targetUserId, {
+      fingerprints: revoked.revokedFingerprints,
+      sessionIds: revoked.revokedSessionIds,
+      message: isSelf
+        ? 'This device was revoked from Security Settings.'
+        : 'This device was revoked by an administrator.',
+    });
+    emitToUser(revoked.targetUserId, 'devices:updated', { action: 'revoke', deviceId });
+    emitToCompany(req.user!.companyId, 'security:updated', {
+      tags: ['Devices', 'AuditLogs'],
+    });
+    res.status(204).send();
+    return;
+  }
+
   const revoked = await deviceService.revokeDevice(deviceId, req.user!.sub);
   await auditService.log({
     userId: req.user!.sub,
@@ -362,6 +403,7 @@ authRouter.delete('/devices/:deviceId', validateRequest(deviceIdParamSchema), as
     eventType: AuthEventType.DEVICE_REVOKED,
     status: 'success',
     context: getContext(req),
+    metadata: { deviceId },
   });
   await forceLogoutDeviceSockets(req.user!.sub, {
     fingerprints: revoked.revokedFingerprints,
@@ -369,15 +411,25 @@ authRouter.delete('/devices/:deviceId', validateRequest(deviceIdParamSchema), as
     message: 'This device was revoked from Security Settings.',
   });
   emitToUser(req.user!.sub, 'devices:updated', { action: 'revoke', deviceId });
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['Devices', 'AuditLogs'],
+  });
   res.status(204).send();
 }));
 
 // ─── Audit Logs ────────────────────────────────
 
 authRouter.get('/audit-logs', asyncHandler(async (req: Request, res: Response) => {
-  const { userId, eventType, status, from, to, search, page = '1', limit = '20' } = req.query;
+  const { userId, scope, eventType, status, from, to, search, page = '1', limit = '20' } = req.query;
+  const isSuperAdmin = req.user!.roles.includes('Super Admin');
+  const targetUserId = isSuperAdmin
+    ? (scope === 'mine'
+        ? req.user!.sub
+        : (typeof userId === 'string' && userId.trim() ? userId.trim() : undefined))
+    : req.user!.sub;
+
   const result = await auditService.getLogs({
-    userId: (userId as string) || req.user!.sub,
+    userId: targetUserId,
     companyId: req.user!.companyId,
     eventType: eventType as string,
     status: status as string,

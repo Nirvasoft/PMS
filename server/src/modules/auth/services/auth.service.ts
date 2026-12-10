@@ -203,6 +203,7 @@ export class AuthService {
         context,
         metadata: { failedAttempts: newAttempts, maxAttempts },
       });
+      emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
       throw AppError.invalidCredentials();
     }
 
@@ -284,6 +285,7 @@ export class AuthService {
     });
 
     emitToUser(user.id, 'devices:updated', { action: 'login', deviceId });
+    emitToCompany(user.companyId, 'security:updated', { tags: ['Devices', 'AuditLogs'] });
 
     return {
       tokens,
@@ -331,6 +333,7 @@ export class AuthService {
         status: 'failure',
         context,
       });
+      emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
       throw AppError.invalidMfaCode();
     }
 
@@ -396,6 +399,7 @@ export class AuthService {
     });
 
     emitToUser(user.id, 'devices:updated', { action: 'login', deviceId: mfaDeviceId });
+    emitToCompany(user.companyId, 'security:updated', { tags: ['Devices', 'AuditLogs'] });
 
     return {
       tokens,

@@ -146,12 +146,6 @@ export default function SecuritySettingsPage() {
   const effectiveTab: TabId = mustChangePassword ? 'password' : normalizedTab;
 
   // Lightweight counts for the standard page header on list tabs (Super Admin only)
-  const { data: devicesHeaderData, isLoading: devicesHeaderLoading } = useGetDevicesQuery(undefined, {
-    skip: !isSuperAdmin || effectiveTab !== 'devices',
-    refetchOnFocus: true,
-    refetchOnReconnect: true,
-    refetchOnMountOrArgChange: true,
-  });
   const { data: ipPoliciesHeaderData, isLoading: ipHeaderLoading } = useGetIpPoliciesQuery(undefined, {
     skip: !isSuperAdmin || effectiveTab !== 'ip-policy',
   });
@@ -159,12 +153,13 @@ export default function SecuritySettingsPage() {
     skip: !isSuperAdmin,
   });
   const lockedAccountsCount = lockedHeaderData?.data?.length ?? 0;
+  const [devicesHeaderTotal, setDevicesHeaderTotal] = useState<number | null>(null);
   const [auditHeaderTotal, setAuditHeaderTotal] = useState<number | null>(null);
 
   const headerCountText = (() => {
     if (effectiveTab === 'devices') {
-      if (devicesHeaderLoading && !devicesHeaderData) return null;
-      return `${devicesHeaderData?.data?.length ?? 0} total`;
+      if (devicesHeaderTotal === null) return null;
+      return `${devicesHeaderTotal} total`;
     }
     if (effectiveTab === 'audit') {
       if (auditHeaderTotal === null) return null;
@@ -367,7 +362,7 @@ export default function SecuritySettingsPage() {
       <div className="tab-content">
         {effectiveTab === 'password' && <ChangePasswordSection />}
         {effectiveTab === 'mfa' && <MfaSetupSection />}
-        {effectiveTab === 'devices' && isSuperAdmin && <DevicesSection />}
+        {effectiveTab === 'devices' && isSuperAdmin && <DevicesSection onTotalChange={setDevicesHeaderTotal} />}
         {effectiveTab === 'audit' && isSuperAdmin && <AuditLogSection onTotalChange={setAuditHeaderTotal} />}
         {effectiveTab === 'alerts' && isSuperAdmin && <SecurityAlertsSection />}
         {effectiveTab === 'ip-policy' && isSuperAdmin && (
@@ -1109,31 +1104,31 @@ function MfaSetupSection() {
 
 /* ─── Tab 3: Active Devices (Standard Table + Revoke Others) ─── */
 
-const DEVICE_FILTER_FIELDS: FilterFieldDef[] = [
-  {
-    key: 'deviceType',
-    label: 'Type',
-    options: [
-      { value: 'desktop', label: 'Desktop' },
-      { value: 'mobile', label: 'Mobile' },
-      { value: 'tablet', label: 'Tablet' },
-    ],
-  },
-  {
-    key: 'session',
-    label: 'Session',
-    options: [
-      { value: 'current', label: 'Current Device' },
-      { value: 'other', label: 'Other Devices' },
-    ],
-  },
-];
+interface SecurityUserRef {
+  id: string;
+  email: string;
+  fullName: string;
+}
 
-function DevicesSection() {
+function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | null) => void }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const confirmDialog = useConfirm();
-  const { data, isLoading } = useGetDevicesQuery(undefined, {
+  const currentUserId = useAppSelector((s) => s.auth.user?.id);
+
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [scopeFilter, setScopeFilter] = useState('');
+  const [userFilter, setUserFilter] = useState('');
+  const [deviceTypeFilter, setDeviceTypeFilter] = useState('');
+  const [sessionFilter, setSessionFilter] = useState('');
+  const [page, setPage] = useState(1);
+
+  const deviceQueryArg = useMemo(
+    () => (scopeFilter === 'mine' ? ({ scope: 'mine' as const }) : undefined),
+    [scopeFilter],
+  );
+  const { data, isLoading } = useGetDevicesQuery(deviceQueryArg, {
     refetchOnFocus: true,
     refetchOnReconnect: true,
     refetchOnMountOrArgChange: true,
@@ -1141,16 +1136,68 @@ function DevicesSection() {
   const [revokeDevice] = useRevokeDeviceMutation();
   const [revokeOtherDevices, { isLoading: revokingOthers }] = useRevokeOtherDevicesMutation();
 
-  const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [deviceTypeFilter, setDeviceTypeFilter] = useState('');
-  const [sessionFilter, setSessionFilter] = useState('');
-  const [page, setPage] = useState(1);
-
   const devices = useMemo(() => data?.data ?? [], [data?.data]);
-  const otherDevicesCount = useMemo(
-    () => devices.filter((d) => !d.isCurrent).length,
-    [devices],
+
+  const userOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of devices) {
+      const u = d.user as SecurityUserRef | undefined;
+      if (u?.id && !map.has(u.id)) {
+        map.set(u.id, u.fullName && u.fullName !== u.email ? `${u.fullName} (${u.email})` : u.email);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [devices]);
+
+  const filterFields = useMemo<FilterFieldDef[]>(() => {
+    const fields: FilterFieldDef[] = [
+      {
+        key: 'scope',
+        label: 'Scope',
+        options: [
+          { value: 'all', label: 'All Users' },
+          { value: 'mine', label: 'My Devices' },
+        ],
+      },
+    ];
+    if (scopeFilter !== 'mine' && userOptions.length > 1) {
+      fields.push({
+        key: 'userId',
+        label: 'User',
+        options: userOptions,
+      });
+    }
+    fields.push(
+      {
+        key: 'deviceType',
+        label: 'Type',
+        options: [
+          { value: 'desktop', label: 'Desktop' },
+          { value: 'mobile', label: 'Mobile' },
+          { value: 'tablet', label: 'Tablet' },
+        ],
+      },
+      {
+        key: 'session',
+        label: 'Session',
+        options: [
+          { value: 'current', label: 'Current Device' },
+          { value: 'other', label: 'Other Devices' },
+        ],
+      },
+    );
+    return fields;
+  }, [scopeFilter, userOptions]);
+
+  const otherOwnDevicesCount = useMemo(
+    () =>
+      devices.filter((d) => {
+        const ownerId = (d.userId as string) || (d.user as SecurityUserRef | undefined)?.id;
+        return (!currentUserId || ownerId === currentUserId) && !d.isCurrent;
+      }).length,
+    [devices, currentUserId],
   );
 
   const filteredDevices = useMemo(() => {
@@ -1158,11 +1205,16 @@ function DevicesSection() {
     return devices.filter((d) => {
       const dtype = ((d.deviceType as string) || 'desktop').toLowerCase();
       const isCurrent = Boolean(d.isCurrent);
+      const u = d.user as SecurityUserRef | undefined;
+      const ownerId = (d.userId as string) || u?.id || '';
+      if (userFilter && ownerId !== userFilter) return false;
       if (deviceTypeFilter && dtype !== deviceTypeFilter) return false;
       if (sessionFilter === 'current' && !isCurrent) return false;
       if (sessionFilter === 'other' && isCurrent) return false;
       if (q) {
         const hay = [
+          u?.fullName,
+          u?.email,
           d.deviceName,
           d.os,
           d.browser,
@@ -1175,7 +1227,11 @@ function DevicesSection() {
       }
       return true;
     });
-  }, [devices, search, deviceTypeFilter, sessionFilter]);
+  }, [devices, search, userFilter, deviceTypeFilter, sessionFilter]);
+
+  useEffect(() => {
+    onTotalChange(isLoading && !data ? null : filteredDevices.length);
+  }, [isLoading, data, filteredDevices.length, onTotalChange]);
 
   const totalPages = Math.max(1, Math.ceil(filteredDevices.length / PAGE_SIZE));
   useEffect(() => {
@@ -1185,10 +1241,18 @@ function DevicesSection() {
   const currentPage = Math.min(page, totalPages);
   const pagedDevices = filteredDevices.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  const handleRevoke = async (id: string, isCurrent: boolean) => {
+  const handleRevoke = async (
+    id: string,
+    isCurrent: boolean,
+    deviceName: string,
+    ownerLabel?: string,
+    isOwnDevice?: boolean,
+  ) => {
     const promptMsg = isCurrent
       ? 'Revoke your current device? You will be signed out immediately.'
-      : 'Revoke this device? It will be signed out immediately.';
+      : !isOwnDevice && ownerLabel
+        ? `Revoke "${deviceName}" for ${ownerLabel}? They will be signed out immediately.`
+        : `Revoke "${deviceName}"? It will be signed out immediately.`;
     if (!(await confirmDialog(promptMsg, { danger: true, confirmText: 'Revoke' }))) return;
     setRevokingId(id);
     try {
@@ -1210,7 +1274,7 @@ function DevicesSection() {
   const handleRevokeOthers = async () => {
     if (
       !(await confirmDialog(
-        `Sign out all ${otherDevicesCount} other device${otherDevicesCount === 1 ? '' : 's'}? Your current session will stay active.`,
+        `Sign out all ${otherOwnDevicesCount} of your other device${otherOwnDevicesCount === 1 ? '' : 's'}? Your current session will stay active.`,
         { danger: true, confirmText: 'Sign Out Others' },
       ))
     ) {
@@ -1241,39 +1305,52 @@ function DevicesSection() {
           }}
         />
         <AddFilterBar
-          fields={DEVICE_FILTER_FIELDS}
+          fields={filterFields}
           values={{
+            scope: scopeFilter,
+            userId: userFilter,
             deviceType: deviceTypeFilter,
             session: sessionFilter,
           }}
           onChange={(key, value) => {
-            if (key === 'deviceType') setDeviceTypeFilter(value);
-            else if (key === 'session') setSessionFilter(value);
+            if (key === 'scope') {
+              setScopeFilter(value);
+              if (value === 'mine') setUserFilter('');
+            } else if (key === 'userId') {
+              setUserFilter(value);
+            } else if (key === 'deviceType') {
+              setDeviceTypeFilter(value);
+            } else if (key === 'session') {
+              setSessionFilter(value);
+            }
             setPage(1);
           }}
           onClearAll={() => {
+            setScopeFilter('');
+            setUserFilter('');
             setDeviceTypeFilter('');
             setSessionFilter('');
             setPage(1);
           }}
         />
-        {otherDevicesCount > 0 && (
+        {otherOwnDevicesCount > 0 && (
           <div className="sec-toolbar-actions">
             <button
               type="button"
               className="sec-toolbar-btn is-danger"
               disabled={revokingOthers}
               onClick={handleRevokeOthers}
+              title="Sign out all of your own other devices"
             >
               {revokingOthers ? <Loader2 size={14} className="spin" /> : <LogOut size={14} />}
-              <span>Revoke Others ({otherDevicesCount})</span>
+              <span>Revoke My Others ({otherOwnDevicesCount})</span>
             </button>
           </div>
         )}
       </div>
 
       {isLoading ? (
-        <TableSkeleton columns={5} rows={5} />
+        <TableSkeleton columns={6} rows={5} />
       ) : (
         <>
           <div className="users-table-wrap billing-table-wrap">
@@ -1281,17 +1358,18 @@ function DevicesSection() {
               <table className="audit-table billing-table users-table" id="devices-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: 220 }}>Device</th>
-                    <th style={{ minWidth: 180 }}>OS / Browser</th>
-                    <th style={{ width: 150 }}>IP Address</th>
-                    <th style={{ width: 180 }}>Last Seen</th>
-                    <th style={{ width: 90, textAlign: 'right' }}>Actions</th>
+                    <th style={{ minWidth: 190 }}>User</th>
+                    <th style={{ minWidth: 210 }}>Device</th>
+                    <th style={{ minWidth: 170 }}>OS / Browser</th>
+                    <th style={{ width: 145 }}>IP Address</th>
+                    <th style={{ width: 175 }}>Last Seen</th>
+                    <th style={{ width: 80, textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pagedDevices.length === 0 ? (
                     <tr>
-                      <td colSpan={5} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
+                      <td colSpan={6} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
                         {devices.length === 0
                           ? 'No registered devices yet. Sign in again to register this device.'
                           : 'No devices match your search or filters.'}
@@ -1300,14 +1378,29 @@ function DevicesSection() {
                   ) : (
                     pagedDevices.map((d) => {
                       const id = d.id as string;
+                      const deviceName = (d.deviceName as string) || 'Unknown Device';
                       const deviceType = ((d.deviceType as string) || 'desktop').toLowerCase();
                       const isCurrent = Boolean(d.isCurrent);
+                      const u = d.user as SecurityUserRef | undefined;
+                      const ownerId = (d.userId as string) || u?.id;
+                      const isOwnDevice = Boolean(currentUserId && ownerId === currentUserId);
+                      const ownerLabel = u?.fullName || u?.email || '';
                       const osBrowser = [d.os as string | null, d.browser as string | null]
                         .filter(Boolean)
                         .join(' · ');
 
                       return (
                         <tr key={id}>
+                          <td>
+                            {u ? (
+                              <div className="sec-locked-user-cell">
+                                <span className="sec-locked-user-name">{u.fullName}</span>
+                                <span className="sec-locked-user-email">{u.email}</span>
+                              </div>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
                           <td>
                             <div className="sec-device-cell">
                               <span className="sec-device-icon" aria-hidden="true">
@@ -1320,9 +1413,7 @@ function DevicesSection() {
                                 )}
                               </span>
                               <div className="sec-device-name-wrap">
-                                <span className="sec-device-name">
-                                  {(d.deviceName as string) || 'Unknown Device'}
-                                </span>
+                                <span className="sec-device-name">{deviceName}</span>
                                 {isCurrent && <span className="status-badge active">Current</span>}
                               </div>
                             </div>
@@ -1341,9 +1432,9 @@ function DevicesSection() {
                               type="button"
                               className="sec-row-action-btn is-danger"
                               disabled={revokingId === id}
-                              onClick={() => handleRevoke(id, isCurrent)}
+                              onClick={() => handleRevoke(id, isCurrent, deviceName, ownerLabel, isOwnDevice)}
                               title="Revoke device"
-                              aria-label={`Revoke ${(d.deviceName as string) || 'device'}`}
+                              aria-label={`Revoke ${deviceName}`}
                             >
                               {revokingId === id ? (
                                 <Loader2 size={14} className="spin" />
@@ -1423,6 +1514,14 @@ const AUDIT_EVENT_TYPES = [
 
 const AUDIT_FILTER_FIELDS: FilterFieldDef[] = [
   {
+    key: 'scope',
+    label: 'Scope',
+    options: [
+      { value: 'all', label: 'All Users' },
+      { value: 'mine', label: 'My Activity' },
+    ],
+  },
+  {
     key: 'eventType',
     label: 'Event Type',
     options: AUDIT_EVENT_TYPES,
@@ -1448,6 +1547,7 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [scope, setScope] = useState('');
   const [eventType, setEventType] = useState('');
   const [status, setStatus] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -1462,13 +1562,14 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
 
   const filterParams = useMemo(() => {
     const p: Record<string, string> = {};
+    if (scope === 'mine') p.scope = 'mine';
     if (debouncedSearch) p.search = debouncedSearch;
     if (eventType) p.eventType = eventType;
     if (status) p.status = status;
     if (dateFrom) p.from = new Date(dateFrom).toISOString();
     if (dateTo) p.to = new Date(dateTo + 'T23:59:59').toISOString();
     return p;
-  }, [debouncedSearch, eventType, status, dateFrom, dateTo]);
+  }, [scope, debouncedSearch, eventType, status, dateFrom, dateTo]);
 
   const queryParams = useMemo(
     () => ({ page: String(page), limit: String(PAGE_SIZE), ...filterParams }),
@@ -1489,7 +1590,7 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
     onTotalChange(isLoading && !data ? null : totalCount);
   }, [isLoading, data, totalCount, onTotalChange]);
 
-  const hasFilters = Boolean(debouncedSearch || eventType || status || dateFrom || dateTo);
+  const hasFilters = Boolean(scope || debouncedSearch || eventType || status || dateFrom || dateTo);
 
   const handleExportCsv = async () => {
     setExporting(true);
@@ -1500,19 +1601,24 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
         toast.error('No audit logs to export');
         return;
       }
-      const header = ['Event', 'Status', 'IP Address', 'Device', 'User Agent', 'Date'];
+      const header = ['User', 'Email', 'Event', 'Status', 'IP Address', 'Device', 'User Agent', 'Date'];
       const lines = [
         header.join(','),
-        ...rows.map((r) =>
-          [
+        ...rows.map((r) => {
+          const u = r.user as SecurityUserRef | null | undefined;
+          const userName = u?.fullName || '';
+          const userEmail = u?.email || (r.email as string) || '';
+          return [
+            escapeCsvCell(userName),
+            escapeCsvCell(userEmail),
             escapeCsvCell(r.eventType),
             escapeCsvCell(r.status),
             escapeCsvCell(formatIpAddress(r.ipAddress)),
             escapeCsvCell(formatUserAgent(String(r.userAgent || ''))),
             escapeCsvCell(r.userAgent || ''),
             escapeCsvCell(r.createdAt ? new Date(String(r.createdAt)).toISOString() : ''),
-          ].join(','),
-        ),
+          ].join(',');
+        }),
       ];
       const dateStamp = new Date().toISOString().slice(0, 10);
       downloadFile(`auth-audit-log-${dateStamp}.csv`, lines.join('\r\n'), 'text/csv;charset=utf-8');
@@ -1538,19 +1644,22 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
         <AddFilterBar
           fields={AUDIT_FILTER_FIELDS}
           values={{
+            scope,
             eventType,
             status,
             dateFrom,
             dateTo,
           }}
           onChange={(key, value) => {
-            if (key === 'eventType') setEventType(value);
+            if (key === 'scope') setScope(value);
+            else if (key === 'eventType') setEventType(value);
             else if (key === 'status') setStatus(value);
             else if (key === 'dateFrom') setDateFrom(value);
             else if (key === 'dateTo') setDateTo(value);
             setPage(1);
           }}
           onClearAll={() => {
+            setScope('');
             setEventType('');
             setStatus('');
             setDateFrom('');
@@ -1573,7 +1682,7 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
       </div>
 
       {isLoading ? (
-        <TableSkeleton columns={6} rows={5} />
+        <TableSkeleton columns={7} rows={5} />
       ) : (
         <>
           <div className="users-table-wrap billing-table-wrap">
@@ -1581,30 +1690,44 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
               <table className="audit-table billing-table users-table" id="audit-logs-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: 160 }}>Event</th>
-                    <th style={{ width: 110 }}>Status</th>
-                    <th style={{ width: 140 }}>IP Address</th>
-                    <th style={{ minWidth: 180 }}>Device</th>
-                    <th style={{ width: 175 }}>Date</th>
+                    <th style={{ minWidth: 185 }}>User</th>
+                    <th style={{ minWidth: 155 }}>Event</th>
+                    <th style={{ width: 105 }}>Status</th>
+                    <th style={{ width: 135 }}>IP Address</th>
+                    <th style={{ minWidth: 170 }}>Device</th>
+                    <th style={{ width: 170 }}>Date</th>
                     <th style={{ width: 70, textAlign: 'right' }}>Details</th>
                   </tr>
                 </thead>
                 <tbody>
                   {logs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
+                      <td colSpan={7} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
                         {hasFilters ? 'No events match your search or filters.' : 'No audit logs found.'}
                       </td>
                     </tr>
                   ) : (
                     logs.map((log) => {
                       const ua = String(log.userAgent || '');
+                      const u = log.user as SecurityUserRef | null | undefined;
+                      const displayName = u?.fullName || (log.email as string) || '';
+                      const displayEmail = u?.email && u.email !== displayName ? u.email : '';
                       return (
                         <tr
                           key={log.id as string}
                           className="sec-clickable-row"
                           onClick={() => setSelectedLog(log)}
                         >
+                          <td data-label="User">
+                            {displayName ? (
+                              <div className="sec-locked-user-cell">
+                                <span className="sec-locked-user-name">{displayName}</span>
+                                {displayEmail && <span className="sec-locked-user-email">{displayEmail}</span>}
+                              </div>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
                           <td data-label="Event">
                             <span className={`event-badge ${log.eventType as string}`}>
                               {(log.eventType as string).replace(/_/g, ' ')}
@@ -1705,6 +1828,8 @@ function AuditLogDetailModal({
   }, [onClose]);
 
   const ua = String(log.userAgent || '');
+  const u = log.user as SecurityUserRef | null | undefined;
+  const displayEmail = u?.email || (log.email ? String(log.email) : '');
   const geo = [log.geoCity, log.geoCountry].filter(Boolean).join(', ');
   const metadata = log.metadata && typeof log.metadata === 'object' ? log.metadata : null;
 
@@ -1719,6 +1844,20 @@ function AuditLogDetailModal({
         </div>
         <div className="modal-body">
           <div className="sec-detail-grid">
+            {u?.fullName && (
+              <>
+                <span className="sec-detail-label">User</span>
+                <span className="sec-detail-value">{u.fullName}</span>
+              </>
+            )}
+
+            {Boolean(displayEmail) && (
+              <>
+                <span className="sec-detail-label">Email</span>
+                <span className="sec-detail-value">{displayEmail}</span>
+              </>
+            )}
+
             <span className="sec-detail-label">Event</span>
             <span className="sec-detail-value">
               <span className={`event-badge ${log.eventType as string}`}>
@@ -1746,13 +1885,6 @@ function AuditLogDetailModal({
 
             <span className="sec-detail-label">IP Address</span>
             <span className="sec-detail-value text-mono">{formatIpAddress(log.ipAddress)}</span>
-
-            {Boolean(log.email) && (
-              <>
-                <span className="sec-detail-label">Email</span>
-                <span className="sec-detail-value">{String(log.email)}</span>
-              </>
-            )}
 
             <span className="sec-detail-label">Device</span>
             <span className="sec-detail-value">{formatUserAgent(ua)}</span>

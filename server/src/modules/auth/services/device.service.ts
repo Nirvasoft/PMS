@@ -69,6 +69,15 @@ export class DeviceService {
     const [devices, currentToken] = await Promise.all([
       prisma.userDevice.findMany({
         where: { userId, revokedAt: null },
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              profile: { select: { firstName: true, lastName: true } },
+            },
+          },
+        },
         orderBy: { lastSeenAt: 'desc' },
       }),
       currentSessionId
@@ -83,13 +92,96 @@ export class DeviceService {
     const currentDeviceId = currentToken?.deviceId || null;
     const cleanFp = (currentFingerprint || '').trim();
 
-    return devices.map((d) => ({
-      ...d,
-      isCurrent: Boolean(
-        (currentDeviceId && d.id === currentDeviceId) ||
-        (cleanFp && d.fingerprint === cleanFp),
-      ),
-    }));
+    return devices.map((d) => {
+      const fullName = d.user?.profile
+        ? `${d.user.profile.firstName} ${d.user.profile.lastName}`.trim()
+        : '';
+      return {
+        ...d,
+        user: d.user
+          ? { id: d.user.id, email: d.user.email, fullName: fullName || d.user.email }
+          : null,
+        isCurrent: Boolean(
+          (currentDeviceId && d.id === currentDeviceId) ||
+          (cleanFp && d.fingerprint === cleanFp),
+        ),
+      };
+    });
+  }
+
+  /** Get all active devices across every user in a company (Super Admin view) */
+  async getCompanyDevices(
+    companyId: string,
+    currentUserId: string,
+    currentSessionId?: string,
+    currentFingerprint?: string,
+  ) {
+    const [devices, currentToken] = await Promise.all([
+      prisma.userDevice.findMany({
+        where: {
+          revokedAt: null,
+          user: { companyId, deletedAt: null },
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              profile: { select: { firstName: true, lastName: true } },
+            },
+          },
+        },
+        orderBy: { lastSeenAt: 'desc' },
+      }),
+      currentSessionId
+        ? prisma.refreshToken.findFirst({
+            where: { userId: currentUserId, family: currentSessionId, deviceId: { not: null } },
+            orderBy: { issuedAt: 'desc' },
+            select: { deviceId: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const currentDeviceId = currentToken?.deviceId || null;
+    const cleanFp = (currentFingerprint || '').trim();
+
+    return devices.map((d) => {
+      const fullName = d.user?.profile
+        ? `${d.user.profile.firstName} ${d.user.profile.lastName}`.trim()
+        : '';
+      const isSelf = d.userId === currentUserId;
+      return {
+        ...d,
+        user: d.user
+          ? { id: d.user.id, email: d.user.email, fullName: fullName || d.user.email }
+          : null,
+        isCurrent: Boolean(
+          isSelf &&
+          ((currentDeviceId && d.id === currentDeviceId) ||
+            (cleanFp && d.fingerprint === cleanFp)),
+        ),
+      };
+    });
+  }
+
+  /** Revoke any user's device within the company (Super Admin action) */
+  async revokeCompanyDevice(deviceId: string, companyId: string) {
+    const device = await prisma.userDevice.findFirst({
+      where: { id: deviceId, user: { companyId } },
+      select: { id: true, userId: true, fingerprint: true },
+    });
+    if (!device) return null;
+
+    await prisma.userDevice.update({
+      where: { id: device.id },
+      data: { revokedAt: new Date() },
+    });
+    const revokedSessionIds = await tokenService.revokeDeviceTokens(device.userId, device.id);
+    return {
+      targetUserId: device.userId,
+      revokedFingerprints: device.fingerprint ? [device.fingerprint] : [],
+      revokedSessionIds,
+    };
   }
 
   async revokeDevice(deviceId: string, userId: string) {

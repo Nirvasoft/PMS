@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.3 - 2026-12-10
+- Added Security: Company-wide device and audit scoping
+
 ## v2.17.2 - 2026-12-10
 - Added Notifications,security: Redesign notification prefs and live device logout
 

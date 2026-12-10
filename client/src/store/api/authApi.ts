@@ -195,9 +195,10 @@ export const authApi = createApi({
     }),
 
     // Devices
-    getDevices: builder.query<ApiResponse<Array<Record<string, unknown>>>, void>({
-      query: () => ({
+    getDevices: builder.query<ApiResponse<Array<Record<string, unknown>>>, { scope?: 'all' | 'mine' } | void>({
+      query: (arg) => ({
         url: '/auth/devices',
+        params: arg?.scope ? { scope: arg.scope } : undefined,
         headers: { 'X-Device-Fingerprint': getDeviceFingerprint() },
       }),
       providesTags: ['Devices'],

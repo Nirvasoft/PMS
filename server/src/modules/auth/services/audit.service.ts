@@ -79,6 +79,9 @@ export class AuditService {
         { ipAddress: { contains: params.search, mode: 'insensitive' } },
         { userAgent: { contains: params.search, mode: 'insensitive' } },
         { email: { contains: params.search, mode: 'insensitive' } },
+        { user: { email: { contains: params.search, mode: 'insensitive' } } },
+        { user: { profile: { firstName: { contains: params.search, mode: 'insensitive' } } } },
+        { user: { profile: { lastName: { contains: params.search, mode: 'insensitive' } } } },
       ];
     }
     if (params.from || params.to) {
@@ -88,15 +91,39 @@ export class AuditService {
       };
     }
 
-    const [data, total] = await Promise.all([
+    const [rows, total] = await Promise.all([
       prisma.authAuditLog.findMany({
         where,
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              profile: { select: { firstName: true, lastName: true } },
+            },
+          },
+        },
         orderBy: { createdAt: 'desc' },
         skip: (params.page - 1) * params.limit,
         take: params.limit,
       }),
       prisma.authAuditLog.count({ where }),
     ]);
+
+    const data = rows.map((row) => {
+      const fullName = row.user?.profile
+        ? `${row.user.profile.firstName} ${row.user.profile.lastName}`.trim()
+        : '';
+      const resolvedEmail = row.user?.email || row.email || null;
+      return {
+        ...row,
+        user: row.user
+          ? { id: row.user.id, email: row.user.email, fullName: fullName || row.user.email }
+          : resolvedEmail
+            ? { id: null, email: resolvedEmail, fullName: resolvedEmail }
+            : null,
+      };
+    });
 
     return {
       data,
