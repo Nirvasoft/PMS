@@ -13,11 +13,43 @@ interface PropertiesState {
   };
 }
 
+const SELECTED_PROPERTY_STORAGE_KEY = 'pms-selected-property';
+
+function readStoredSelectedProperty(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = window.localStorage.getItem(SELECTED_PROPERTY_STORAGE_KEY);
+    return stored && stored.trim() ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSelectedProperty(propertyId: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (propertyId) {
+      window.localStorage.setItem(SELECTED_PROPERTY_STORAGE_KEY, propertyId);
+    } else {
+      window.localStorage.removeItem(SELECTED_PROPERTY_STORAGE_KEY);
+    }
+  } catch {
+    /* ignore storage quota / privacy mode errors */
+  }
+}
+
+const defaultListFilters: PropertiesState['listFilters'] = {
+  search: '',
+  status: null,
+  propertyType: null,
+  regionId: null,
+};
+
 const initialState: PropertiesState = {
-  selectedPropertyId: null,
+  selectedPropertyId: readStoredSelectedProperty(),
   activeTab: 'overview',
   listView: 'grid',
-  listFilters: { search: '', status: null, propertyType: null, regionId: null },
+  listFilters: defaultListFilters,
 };
 
 export const propertiesSlice = createSlice({
@@ -26,6 +58,7 @@ export const propertiesSlice = createSlice({
   reducers: {
     setSelectedProperty: (state, action: PayloadAction<string | null>) => {
       state.selectedPropertyId = action.payload;
+      writeStoredSelectedProperty(action.payload);
     },
     setActiveTab: (state, action: PayloadAction<PropertiesState['activeTab']>) => {
       state.activeTab = action.payload;
@@ -37,12 +70,28 @@ export const propertiesSlice = createSlice({
       state.listFilters = { ...state.listFilters, ...action.payload };
     },
     resetFilters: (state) => {
-      state.listFilters = initialState.listFilters;
+      state.listFilters = defaultListFilters;
     },
-    resetPropertiesState: () => initialState,
+    resetPropertiesState: () => {
+      writeStoredSelectedProperty(null);
+      return {
+        selectedPropertyId: null,
+        activeTab: 'overview',
+        listView: 'grid',
+        listFilters: defaultListFilters,
+      };
+    },
   },
   extraReducers: (builder) => {
-    builder.addCase(clearAuth, () => initialState);
+    builder.addCase(clearAuth, () => {
+      writeStoredSelectedProperty(null);
+      return {
+        selectedPropertyId: null,
+        activeTab: 'overview',
+        listView: 'grid',
+        listFilters: defaultListFilters,
+      };
+    });
   },
 });
 
