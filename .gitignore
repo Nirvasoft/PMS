@@ -27,6 +27,11 @@ client/.env.production
 !server/.env.example
 !client/.env.example
 
+# ─── Multi-DB Config Files (contain DB credentials) ─
+server/config/domains.json
+server/config/databases.json
+server/config/common_config.json
+
 # ─── Build outputs ───────────────────────────
 dist/
 build/

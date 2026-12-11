@@ -1,0 +1,23 @@
+{
+  "defaultOrgId": "001",
+  "defaultTimezone": "Asia/Yangon",
+  "tenants": {
+    "001": {
+      "domains": ["acme"],
+      "useDefaultDatabase": true
+    },
+    "002": {
+      "domains": ["demo"],
+      "database": "pms_demo",
+      "autoCreate": true,
+      "seed": {
+        "code": "DEMO",
+        "name": "Demo Property Group",
+        "adminEmail": "admin@demo.com",
+        "currency": "MMK",
+        "timezone": "Asia/Yangon",
+        "mustChangePassword": true
+      }
+    }
+  }
+}

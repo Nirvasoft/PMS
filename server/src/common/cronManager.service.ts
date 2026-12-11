@@ -1,5 +1,5 @@
 import cron, { ScheduledTask } from 'node-cron';
-import { prisma, setTenantContext } from './database';
+import { prisma, setTenantContext, getActiveDatabaseOrgIds, getCurrentOrgId, runWithDatabase } from './database';
 import { logger } from './logger';
 import { AppError } from './errors';
 
@@ -460,21 +460,37 @@ class CronManagerService {
   private isJobRunning = new Map<string, boolean>();
   private initialized = false;
 
+  private taskKey(orgId: string | null, jobKey: string): string {
+    return `${orgId || 'default'}:${jobKey}`;
+  }
+
   /**
-   * Initializes the lightweight business cron engine AFTER the HTTP server is already listening:
-   *  1. Seeds default records in a single batch `createMany({ skipDuplicates: true })` query
-   *  2. Loads custom schedules & enabled states from database
-   *  3. Schedules all active jobs with node-cron (falling back to registry defaults if DB is unavailable)
+   * Initializes the lightweight business cron engine AFTER the HTTP server is already listening.
+   * In multi-DB mode (V6-style), each configured database loads and runs its OWN independent
+   * customizable schedules, enabled/disabled states, and execution logs.
    */
   async init(): Promise<void> {
     if (this.initialized) return;
 
     logger.info('⚙️ Initializing Lightweight Business Cron Manager...');
+    const orgIds = getActiveDatabaseOrgIds();
 
+    for (const orgId of orgIds) {
+      await runWithDatabase(orgId, () => this.initForOrg(orgId));
+    }
+
+    this.initialized = true;
+    logger.info(
+      `✅ Business Cron Manager initialized across ${orgIds.length} database(s). Active scheduled jobs: ${this.activeTasks.size}`,
+    );
+  }
+
+  private async initForOrg(orgId: string | null): Promise<void> {
+    const scopeLabel = orgId || 'default';
     const registeredKeys = SYSTEM_CRON_REGISTRY.map((d) => d.key);
 
     try {
-      // Single batch insert for any missing job definitions
+      // Single batch insert for any missing job definitions in this DB
       await prisma.cronJobConfig.createMany({
         data: SYSTEM_CRON_REGISTRY.map((def) => ({
           jobKey: def.key,
@@ -507,183 +523,190 @@ class CronManagerService {
         const isEnabled = config ? config.isEnabled : true;
         if (isEnabled) {
           this.scheduleTask(
+            orgId,
             def,
             config?.cronExpression || def.defaultCron,
             config?.timezone || def.defaultTimezone || 'Asia/Yangon',
           );
         }
       }
-
-      this.initialized = true;
-      logger.info(`✅ Business Cron Manager initialized. Active scheduled jobs: ${this.activeTasks.size}`);
     } catch (err: any) {
-      logger.warn(`Cron Manager DB sync skipped (${err.message}) — scheduling default business jobs in memory`);
+      logger.warn(`Cron Manager DB sync skipped [${scopeLabel}] (${err.message}) — scheduling default business jobs in memory`);
       for (const def of SYSTEM_CRON_REGISTRY) {
-        this.scheduleTask(def, def.defaultCron, def.defaultTimezone || 'Asia/Yangon');
+        this.scheduleTask(orgId, def, def.defaultCron, def.defaultTimezone || 'Asia/Yangon');
       }
-      this.initialized = true;
     }
   }
 
   /**
-   * Internal helper to schedule a job with node-cron
+   * Internal helper to schedule a job with node-cron scoped to a specific org database
    */
-  private scheduleTask(def: CronJobDefinition, cronExpression: string, timezone: string): boolean {
+  private scheduleTask(orgId: string | null, def: CronJobDefinition, cronExpression: string, timezone: string): boolean {
+    const key = this.taskKey(orgId, def.key);
     try {
       if (!cron.validate(cronExpression)) {
-        logger.error(`Invalid cron expression for job ${def.key}: "${cronExpression}"`);
+        logger.error(`Invalid cron expression for job [${key}]: "${cronExpression}"`);
         return false;
       }
 
-      const existing = this.activeTasks.get(def.key);
+      const existing = this.activeTasks.get(key);
       if (existing) {
         existing.stop();
-        this.activeTasks.delete(def.key);
+        this.activeTasks.delete(key);
       }
 
       const task = cron.schedule(
         cronExpression,
         async () => {
-          await this.executeJob(def.key, 'cron');
+          await runWithDatabase(orgId, () => this.executeJob(def.key, 'cron', orgId));
         },
         {
           timezone: timezone || 'Asia/Yangon',
         },
       );
 
-      this.activeTasks.set(def.key, task);
+      this.activeTasks.set(key, task);
       return true;
     } catch (err: any) {
-      logger.error(`Failed to schedule cron task ${def.key}: ${err.message}`);
+      logger.error(`Failed to schedule cron task [${key}]: ${err.message}`);
       return false;
     }
   }
 
   /**
    * Executes a job (called by cron timer or manually via "Run Now").
-   * Tracks `isRunning` in memory and writes to the DB only ONCE upon completion.
+   * Tracks `isRunning` per-DB in memory and writes to the active DB only ONCE upon completion.
    */
-  async executeJob(jobKey: string, triggeredBy = 'cron'): Promise<{ success: boolean; message?: string; error?: string; durationMs?: number }> {
+  async executeJob(
+    jobKey: string,
+    triggeredBy = 'cron',
+    explicitOrgId?: string | null,
+  ): Promise<{ success: boolean; message?: string; error?: string; durationMs?: number }> {
     const def = SYSTEM_CRON_REGISTRY.find((j) => j.key === jobKey);
     if (!def) {
       throw AppError.notFound(`Cron job definition not found for key: ${jobKey}`);
     }
 
-    if (this.isJobRunning.get(jobKey)) {
+    const orgId = explicitOrgId !== undefined ? explicitOrgId : getCurrentOrgId();
+    const lockKey = this.taskKey(orgId, jobKey);
+
+    if (this.isJobRunning.get(lockKey)) {
       return { success: false, error: 'Job is already currently running' };
     }
 
-    this.isJobRunning.set(jobKey, true);
+    this.isJobRunning.set(lockKey, true);
     const startedAt = new Date();
     const startTime = startedAt.getTime();
-    logger.info(`▶️ Running cron job [${jobKey}] (Triggered by: ${triggeredBy})...`);
+    logger.info(`▶️ Running cron job [${lockKey}] (Triggered by: ${triggeredBy})...`);
 
-    try {
-      const resultMessage = await def.runner();
-      const finishedAt = new Date();
-      const durationMs = finishedAt.getTime() - startTime;
-      const message = resultMessage || 'Job executed successfully';
-
-      logger.info(`✅ Cron job [${jobKey}] completed in ${durationMs}ms: ${message}`);
-
-      // Single post-completion write to log & config (wrapped in try/catch so logging never breaks job execution)
+    return runWithDatabase(orgId, async () => {
       try {
-        if (prisma.cronJobLog && prisma.cronJobConfig) {
-          await Promise.allSettled([
-            prisma.cronJobLog.create({
-              data: {
-                jobKey,
-                status: 'success',
-                triggeredBy,
-                startedAt,
-                finishedAt,
-                durationMs,
-                message,
-              },
-            }),
-            prisma.cronJobConfig.updateMany({
-              where: { jobKey },
-              data: {
-                lastRunAt: startedAt,
-                lastStatus: 'success',
-                lastDurationMs: durationMs,
-                lastError: null,
-              },
-            }),
-          ]);
-        } else {
-          await Promise.allSettled([
-            prisma.$executeRawUnsafe(
-              `INSERT INTO cron_job_logs (id, job_key, started_at, finished_at, duration_ms, status, triggered_by, message)
-               VALUES (gen_random_uuid(), $1, $2, $3, $4, 'success', $5, $6)`,
-              jobKey, startedAt, finishedAt, durationMs, triggeredBy, message,
-            ),
-            prisma.$executeRawUnsafe(
-              `UPDATE cron_job_configs SET last_run_at = $2, last_status = 'success', last_duration_ms = $3, last_error = NULL, updated_at = NOW() WHERE job_key = $1`,
-              jobKey, startedAt, durationMs,
-            ),
-          ]);
+        const resultMessage = await def.runner();
+        const finishedAt = new Date();
+        const durationMs = finishedAt.getTime() - startTime;
+        const message = resultMessage || 'Job executed successfully';
+
+        logger.info(`✅ Cron job [${lockKey}] completed in ${durationMs}ms: ${message}`);
+
+        // Single post-completion write to log & config (wrapped in try/catch so logging never breaks job execution)
+        try {
+          if (prisma.cronJobLog && prisma.cronJobConfig) {
+            await Promise.allSettled([
+              prisma.cronJobLog.create({
+                data: {
+                  jobKey,
+                  status: 'success',
+                  triggeredBy,
+                  startedAt,
+                  finishedAt,
+                  durationMs,
+                  message,
+                },
+              }),
+              prisma.cronJobConfig.updateMany({
+                where: { jobKey },
+                data: {
+                  lastRunAt: startedAt,
+                  lastStatus: 'success',
+                  lastDurationMs: durationMs,
+                  lastError: null,
+                },
+              }),
+            ]);
+          } else {
+            await Promise.allSettled([
+              prisma.$executeRawUnsafe(
+                `INSERT INTO cron_job_logs (id, job_key, started_at, finished_at, duration_ms, status, triggered_by, message)
+                 VALUES (gen_random_uuid(), $1, $2, $3, $4, 'success', $5, $6)`,
+                jobKey, startedAt, finishedAt, durationMs, triggeredBy, message,
+              ),
+              prisma.$executeRawUnsafe(
+                `UPDATE cron_job_configs SET last_run_at = $2, last_status = 'success', last_duration_ms = $3, last_error = NULL, updated_at = NOW() WHERE job_key = $1`,
+                jobKey, startedAt, durationMs,
+              ),
+            ]);
+          }
+        } catch (logErr: any) {
+          logger.warn(`Could not persist cron job success log for [${lockKey}]: ${logErr.message}`);
         }
-      } catch (logErr: any) {
-        logger.warn(`Could not persist cron job success log for ${jobKey}: ${logErr.message}`);
-      }
 
-      return { success: true, message, durationMs };
-    } catch (err: any) {
-      const finishedAt = new Date();
-      const durationMs = finishedAt.getTime() - startTime;
-      const errorMessage = err?.message || String(err);
-      logger.error(`❌ Cron job [${jobKey}] failed after ${durationMs}ms:`, err);
+        return { success: true, message, durationMs };
+      } catch (err: any) {
+        const finishedAt = new Date();
+        const durationMs = finishedAt.getTime() - startTime;
+        const errorMessage = err?.message || String(err);
+        logger.error(`❌ Cron job [${lockKey}] failed after ${durationMs}ms:`, err);
 
-      try {
-        if (prisma.cronJobLog && prisma.cronJobConfig) {
-          await Promise.allSettled([
-            prisma.cronJobLog.create({
-              data: {
-                jobKey,
-                status: 'failed',
-                triggeredBy,
-                startedAt,
-                finishedAt,
-                durationMs,
-                error: errorMessage,
-              },
-            }),
-            prisma.cronJobConfig.updateMany({
-              where: { jobKey },
-              data: {
-                lastRunAt: startedAt,
-                lastStatus: 'failed',
-                lastDurationMs: durationMs,
-                lastError: errorMessage,
-              },
-            }),
-          ]);
-        } else {
-          await Promise.allSettled([
-            prisma.$executeRawUnsafe(
-              `INSERT INTO cron_job_logs (id, job_key, started_at, finished_at, duration_ms, status, triggered_by, error)
-               VALUES (gen_random_uuid(), $1, $2, $3, $4, 'failed', $5, $6)`,
-              jobKey, startedAt, finishedAt, durationMs, triggeredBy, errorMessage,
-            ),
-            prisma.$executeRawUnsafe(
-              `UPDATE cron_job_configs SET last_run_at = $2, last_status = 'failed', last_duration_ms = $3, last_error = $4, updated_at = NOW() WHERE job_key = $1`,
-              jobKey, startedAt, durationMs, errorMessage,
-            ),
-          ]);
+        try {
+          if (prisma.cronJobLog && prisma.cronJobConfig) {
+            await Promise.allSettled([
+              prisma.cronJobLog.create({
+                data: {
+                  jobKey,
+                  status: 'failed',
+                  triggeredBy,
+                  startedAt,
+                  finishedAt,
+                  durationMs,
+                  error: errorMessage,
+                },
+              }),
+              prisma.cronJobConfig.updateMany({
+                where: { jobKey },
+                data: {
+                  lastRunAt: startedAt,
+                  lastStatus: 'failed',
+                  lastDurationMs: durationMs,
+                  lastError: errorMessage,
+                },
+              }),
+            ]);
+          } else {
+            await Promise.allSettled([
+              prisma.$executeRawUnsafe(
+                `INSERT INTO cron_job_logs (id, job_key, started_at, finished_at, duration_ms, status, triggered_by, error)
+                 VALUES (gen_random_uuid(), $1, $2, $3, $4, 'failed', $5, $6)`,
+                jobKey, startedAt, finishedAt, durationMs, triggeredBy, errorMessage,
+              ),
+              prisma.$executeRawUnsafe(
+                `UPDATE cron_job_configs SET last_run_at = $2, last_status = 'failed', last_duration_ms = $3, last_error = $4, updated_at = NOW() WHERE job_key = $1`,
+                jobKey, startedAt, durationMs, errorMessage,
+              ),
+            ]);
+          }
+        } catch (logErr: any) {
+          logger.warn(`Could not persist cron job failure log for [${lockKey}]: ${logErr.message}`);
         }
-      } catch (logErr: any) {
-        logger.warn(`Could not persist cron job failure log for ${jobKey}: ${logErr.message}`);
-      }
 
-      return { success: false, error: errorMessage, durationMs };
-    } finally {
-      this.isJobRunning.set(jobKey, false);
-    }
+        return { success: false, error: errorMessage, durationMs };
+      } finally {
+        this.isJobRunning.set(lockKey, false);
+      }
+    });
   }
 
   /**
-   * Reschedules a job with a new expression / timezone dynamically at runtime
+   * Reschedules a job for the active org database with a new expression / timezone dynamically at runtime
    */
   async reschedule(jobKey: string, newCron: string, timezone = 'Asia/Yangon', updatedBy?: string) {
     if (!cron.validate(newCron)) {
@@ -694,6 +717,9 @@ class CronManagerService {
     if (!def) {
       throw AppError.notFound(`Cron job definition not found for key: ${jobKey}`);
     }
+
+    const orgId = getCurrentOrgId();
+    const key = this.taskKey(orgId, jobKey);
 
     let isEnabled = true;
     let updated: any = {
@@ -734,21 +760,24 @@ class CronManagerService {
     }
 
     if (isEnabled) {
-      this.scheduleTask(def, newCron, timezone);
-      logger.info(`🔄 Rescheduled cron job [${jobKey}] to "${newCron}" (${timezone})`);
+      this.scheduleTask(orgId, def, newCron, timezone);
+      logger.info(`🔄 Rescheduled cron job [${key}] to "${newCron}" (${timezone})`);
     }
 
     return updated;
   }
 
   /**
-   * Toggles a job enabled/disabled
+   * Toggles a job enabled/disabled for the active org database only
    */
   async toggle(jobKey: string, isEnabled: boolean, updatedBy?: string) {
     const def = SYSTEM_CRON_REGISTRY.find((j) => j.key === jobKey);
     if (!def) {
       throw AppError.notFound(`Cron job definition not found for key: ${jobKey}`);
     }
+
+    const orgId = getCurrentOrgId();
+    const key = this.taskKey(orgId, jobKey);
 
     let cronExpression = def.defaultCron;
     let timezone = def.defaultTimezone || 'Asia/Yangon';
@@ -790,24 +819,25 @@ class CronManagerService {
     }
 
     if (isEnabled) {
-      this.scheduleTask(def, cronExpression, timezone);
-      logger.info(`🟢 Enabled cron job [${jobKey}]`);
+      this.scheduleTask(orgId, def, cronExpression, timezone);
+      logger.info(`🟢 Enabled cron job [${key}]`);
     } else {
-      const task = this.activeTasks.get(jobKey);
+      const task = this.activeTasks.get(key);
       if (task) {
         task.stop();
-        this.activeTasks.delete(jobKey);
+        this.activeTasks.delete(key);
       }
-      logger.info(`⏸️ Disabled / Paused cron job [${jobKey}]`);
+      logger.info(`⏸️ Disabled / Paused cron job [${key}]`);
     }
 
     return updated;
   }
 
   /**
-   * Lists all registered business jobs with their live state
+   * Lists all registered business jobs with their live state for the active org database
    */
   async listJobs() {
+    const orgId = getCurrentOrgId();
     let configMap = new Map<string, any>();
     try {
       if (prisma.cronJobConfig) {
@@ -830,8 +860,9 @@ class CronManagerService {
 
     return SYSTEM_CRON_REGISTRY.map((def) => {
       const config = configMap.get(def.key);
-      const isScheduled = this.activeTasks.has(def.key);
-      const isRunning = this.isJobRunning.get(def.key) === true;
+      const key = this.taskKey(orgId, def.key);
+      const isScheduled = this.activeTasks.has(key);
+      const isRunning = this.isJobRunning.get(key) === true;
 
       return {
         id: config?.id || def.key,

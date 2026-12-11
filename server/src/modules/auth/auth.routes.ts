@@ -14,8 +14,9 @@ import {
   forceLogoutDeviceSockets,
   forceLogoutUserSockets,
 } from '../../common/socket';
-import { prisma } from '../../common/database';
+import { prisma, getCurrentOrgId } from '../../common/database';
 import { setTenantContext } from '../../common/database';
+import { isMultiDbEnabled, getAllOrgIds } from '../../common/tenantConfig';
 import type { RequestContext } from './interfaces/auth.interfaces';
 import { requireRole } from './guards/roleGuard';
 import {
@@ -40,10 +41,45 @@ function getContext(req: Request): RequestContext {
   };
 }
 
+function setAuthSessionCookies(res: Response, refreshToken: string, rememberMe: boolean): void {
+  const maxAge = (rememberMe ? 30 : 1) * 24 * 60 * 60 * 1000;
+  const cookieOpts = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict' as const,
+    maxAge,
+    path: '/api/v1/auth',
+  };
+  res.cookie('refreshToken', refreshToken, cookieOpts);
+  const activeOrgId = getCurrentOrgId();
+  if (activeOrgId) {
+    res.cookie('pmsOrgId', activeOrgId, cookieOpts);
+  }
+}
+
+function clearAuthSessionCookies(res: Response): void {
+  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+  res.clearCookie('pmsOrgId', { path: '/api/v1/auth' });
+}
+
 // ─── Public Routes ─────────────────────────────
 
 // Company info for login page — returns count and auto-fills if single company
 authRouter.get('/company/info', asyncHandler(async (_req: Request, res: Response) => {
+  if (isMultiDbEnabled()) {
+    const orgIds = getAllOrgIds();
+    if (orgIds.length > 1) {
+      res.json({
+        success: true,
+        data: {
+          count: orgIds.length,
+          singleCompany: null,
+        },
+      });
+      return;
+    }
+  }
+
   const companies = await prisma.company.findMany({
     where: { isActive: true },
     select: { code: true, name: true, logoUrl: true },
@@ -66,10 +102,20 @@ authRouter.get('/company/validate', asyncHandler(async (req: Request, res: Respo
     res.json({ success: true, data: null });
     return;
   }
-  const company = await prisma.company.findUnique({
+  let company = await prisma.company.findUnique({
     where: { code: code.toUpperCase().trim() },
     select: { name: true, logoUrl: true },
   });
+  if (!company && isMultiDbEnabled() && getCurrentOrgId()) {
+    const companies = await prisma.company.findMany({
+      where: { isActive: true },
+      select: { name: true, logoUrl: true },
+      take: 2,
+    });
+    if (companies.length === 1) {
+      company = companies[0];
+    }
+  }
   res.json({ success: true, data: company ? { name: company.name, logoUrl: company.logoUrl } : null });
 }));
 
@@ -81,15 +127,9 @@ authRouter.post('/login', validateRequest(loginSchema), asyncHandler(async (req:
     return;
   }
 
-  // Set refresh token as httpOnly cookie
+  // Set refresh token (+ multi-DB orgId companion) as httpOnly cookies
   if (result.tokens) {
-    res.cookie('refreshToken', result.tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: (req.body.rememberMe ? 30 : 1) * 24 * 60 * 60 * 1000,
-      path: '/api/v1/auth',
-    });
+    setAuthSessionCookies(res, result.tokens.refreshToken, Boolean(req.body.rememberMe));
 
     res.json({
       success: true,
@@ -110,13 +150,7 @@ authRouter.post('/mfa/verify', validateRequest(mfaVerifySchema), asyncHandler(as
     deviceName,
   });
 
-  res.cookie('refreshToken', result.tokens.refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: (result.tokens.rememberMe ? 30 : 1) * 24 * 60 * 60 * 1000,
-    path: '/api/v1/auth',
-  });
+  setAuthSessionCookies(res, result.tokens.refreshToken, result.tokens.rememberMe);
 
   res.json({
     success: true,
@@ -202,13 +236,7 @@ authRouter.post('/refresh', asyncHandler(async (req: Request, res: Response) => 
   const roles = userRoles.map((ur) => ur.role.name);
   const permissions = await permissionResolver.getEffectivePermissions(userId);
 
-  res.cookie('refreshToken', tokens.refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: (tokens.rememberMe ? 30 : 1) * 24 * 60 * 60 * 1000,
-    path: '/api/v1/auth',
-  });
+  setAuthSessionCookies(res, tokens.refreshToken, tokens.rememberMe);
 
   res.json({
     success: true,
@@ -251,7 +279,7 @@ authRouter.post('/password/reset', validateRequest(passwordResetSchema), asyncHa
 authRouter.post('/logout', validateRequest(logoutSchema), asyncHandler(async (req: Request, res: Response) => {
   const refreshToken = req.cookies?.refreshToken;
   await authService.logout(req.user!.sub, refreshToken, req.body.allDevices || false, getContext(req));
-  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+  clearAuthSessionCookies(res);
   res.status(204).send();
 }));
 
@@ -262,7 +290,7 @@ authRouter.post('/password/change', validateRequest(passwordChangeSchema), async
     return;
   }
   await authService.changePassword(req.user!.sub, currentPassword, newPassword, getContext(req));
-  res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+  clearAuthSessionCookies(res);
   res.json({ success: true });
 }));
 

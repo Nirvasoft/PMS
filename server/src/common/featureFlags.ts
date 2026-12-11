@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { prisma } from './database';
+import { prisma, getCurrentOrgId } from './database';
 
 /**
  * Map of feature flag keys to their settings key in Company.settings JSON.
@@ -51,12 +51,17 @@ export function canUserManageFeatureFlag(
   return userPermissions.some((perm) => prefixes.some((prefix) => perm.startsWith(prefix)));
 }
 
-// Simple in-memory cache to avoid hitting the DB on every request
+// Simple in-memory cache keyed by orgId + companyId so multi-DB tenants never collide
 const flagCache = new Map<string, { settings: Record<string, unknown>; expiresAt: number }>();
 const CACHE_TTL_MS = 30_000; // 30 seconds
 
+function flagCacheKey(companyId: string): string {
+  return `${getCurrentOrgId() || 'default'}:${companyId}`;
+}
+
 async function getCompanySettings(companyId: string): Promise<Record<string, unknown>> {
-  const cached = flagCache.get(companyId);
+  const key = flagCacheKey(companyId);
+  const cached = flagCache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.settings;
   }
@@ -67,16 +72,16 @@ async function getCompanySettings(companyId: string): Promise<Record<string, unk
   });
 
   const settings = (company?.settings ?? {}) as Record<string, unknown>;
-  flagCache.set(companyId, { settings, expiresAt: Date.now() + CACHE_TTL_MS });
+  flagCache.set(key, { settings, expiresAt: Date.now() + CACHE_TTL_MS });
   return settings;
 }
 
 /**
- * Invalidate the feature flag cache for a company.
+ * Invalidate the feature flag cache for a company in the active database.
  * Call this when company settings are updated.
  */
 export function invalidateFeatureFlagCache(companyId: string): void {
-  flagCache.delete(companyId);
+  flagCache.delete(flagCacheKey(companyId));
 }
 
 /**

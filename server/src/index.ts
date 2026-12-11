@@ -7,9 +7,9 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { config } from './common/config';
 import { logger } from './common/logger';
-import { prisma, connectDatabase, disconnectDatabase } from './common/database';
+import { prisma, connectDatabase, disconnectDatabase, getActiveDatabaseOrgIds, runWithDatabase } from './common/database';
 import { disconnectRedis } from './common/redis';
-import { authMiddleware, requestContextMiddleware, errorHandler, tenantContextMiddleware } from './middleware';
+import { authMiddleware, databaseContextMiddleware, requestContextMiddleware, errorHandler, tenantContextMiddleware } from './middleware';
 import { apiKeyAuth } from './middleware/apiKeyAuth';
 import { initSocketIO } from './common/socket';
 import { startSlaEscalationJob } from './common/slaEscalation';
@@ -108,7 +108,7 @@ async function bootstrap() {
     origin: config.frontendUrl,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Property-Id', 'X-Device-Fingerprint'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Property-Id', 'X-Device-Fingerprint', 'X-PMS-Domain'],
   }));
   app.use(express.json({ limit: '10mb' }));
   app.use(cookieParser());
@@ -216,6 +216,7 @@ async function bootstrap() {
   app.use('/api/v1/public/mall', publicMallRouter);
   app.use('/api/v1/webhooks', stripeWebhookRouter);  // Stripe webhook — uses signature, not JWT
 
+  app.use(databaseContextMiddleware);
   app.use(authMiddleware);
   app.use(apiKeyAuth()); // Validate pms_sk_* API keys (after JWT passthrough)
   app.use(tenantContextMiddleware);
@@ -429,14 +430,14 @@ async function bootstrap() {
 
     setImmediate(async () => {
       try {
+        if (process.env.PMS_SKIP_STARTUP_BOOTSTRAP !== '1') {
+          const { ensureTenantDatabasesReady } = await import('./common/bootstrapDatabases');
+          await ensureTenantDatabasesReady({ pushExisting: false });
+        }
         await connectDatabase();
         const { ensurePropertySetupScope } = await import('./common/propertySetupScope');
         const { syncUnitPhotoBlobsOnStartup } = await import('./common/unitPhotoStore');
-        await Promise.all([ensurePropertySetupScope(), syncUnitPhotoBlobsOnStartup()]);
         const { permissionsService } = await import('./modules/users/services/permissions.service');
-        await permissionsService.ensureFinanceSetupPermissions();
-
-        // Seed reference data in parallel
         const [
           { seedBillingNotificationTemplates },
           { seedPhase2NotificationTemplates },
@@ -445,16 +446,27 @@ async function bootstrap() {
           import('./modules/notifications/phase2Templates.seed'),
         ]);
 
-        await Promise.allSettled([
-          dashboardService.seedWidgetDefinitions(),
-          seedPropertyTypes(),
-          seedUnitTypes(),
-          maintenanceCategoriesService.seedDefaults().catch(() => {
-            logger.warn('Maintenance tables not ready — skipping seed');
-          }),
-          seedBillingNotificationTemplates(),
-          seedPhase2NotificationTemplates(),
-        ]);
+        // Seed reference data & schema helpers independently in every configured database
+        for (const orgId of getActiveDatabaseOrgIds()) {
+          await runWithDatabase(orgId, async () => {
+            try {
+              await Promise.all([ensurePropertySetupScope(), syncUnitPhotoBlobsOnStartup()]);
+              await permissionsService.ensureFinanceSetupPermissions();
+              await Promise.allSettled([
+                dashboardService.seedWidgetDefinitions(),
+                seedPropertyTypes(),
+                seedUnitTypes(),
+                maintenanceCategoriesService.seedDefaults().catch(() => {
+                  logger.warn(`Maintenance tables not ready [${orgId ?? 'default'}] — skipping seed`);
+                }),
+                seedBillingNotificationTemplates(),
+                seedPhase2NotificationTemplates(),
+              ]);
+            } catch (seedErr: any) {
+              logger.warn(`Startup seed skipped for orgId=${orgId ?? 'default'}: ${seedErr?.message || seedErr}`);
+            }
+          });
+        }
 
         // Start lightweight in-memory background workers (no DB log overhead)
         startSlaEscalationJob();

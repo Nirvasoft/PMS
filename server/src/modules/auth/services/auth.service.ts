@@ -1,5 +1,6 @@
-import { prisma } from '../../../common/database';
+import { prisma, getCurrentOrgId } from '../../../common/database';
 import { setTenantContext } from '../../../common/database';
+import { isMultiDbEnabled } from '../../../common/tenantConfig';
 import { AppError } from '../../../common/errors';
 import { logger } from '../../../common/logger';
 import { emitNotification, emitToCompany, emitToUser, forceLogoutUserSockets } from '../../../common/socket';
@@ -37,6 +38,15 @@ export class AuthService {
       }
     } else {
       company = await prisma.company.findUnique({ where: { code: companyCode } });
+      // In V6-style multi-DB mode, the user enters the domain alias (e.g. "demo") which already
+      // routed us to that tenant's dedicated database — if that DB has a single active company,
+      // resolve it even when the internal company.code differs from the domain alias.
+      if (!company && isMultiDbEnabled() && getCurrentOrgId()) {
+        const companies = await prisma.company.findMany({ where: { isActive: true }, take: 2 });
+        if (companies.length === 1) {
+          company = companies[0];
+        }
+      }
     }
 
     if (!company || !company.isActive) {

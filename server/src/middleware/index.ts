@@ -11,6 +11,8 @@ declare global {
   namespace Express {
     interface Request {
       user?: JwtPayload;
+      /** Active multi-DB orgId resolved by databaseContextMiddleware */
+      dbOrgId?: string;
       requestContext?: {
         ipAddress: string;
         userAgent: string;
@@ -223,5 +225,6 @@ export function asyncHandler(fn: (req: Request, res: Response, next: NextFunctio
   };
 }
 export * from './validateRequest';
+export { databaseContextMiddleware } from './databaseContext';
 export { tenantContextMiddleware } from './tenantContext';
 export { propertyAccessGuard, createPropertyAccessGuard, getUserPropertyScope, getUserFloorScope } from './propertyAccessGuard';

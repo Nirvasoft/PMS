@@ -2,6 +2,8 @@ export interface JwtPayload {
   sub: string;         // user UUID
   email: string;
   companyId: string;
+  orgId?: string;      // V6-style multi-DB orgId (from databases.json)
+  domain?: string;     // V6-style domain alias (from domains.json)
   sessionId: string;   // refresh token family ID
   roles: string[];
   permissions: string[];

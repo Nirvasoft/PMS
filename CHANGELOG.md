@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.6 - 2026-12-11
+- Added Server: Multi-tenant database routing and bootstrap
+
 ## v2.17.5 - 2026-12-10
 - Added Security: Admin MFA management, manual lock, and device rename
 

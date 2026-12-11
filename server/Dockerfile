@@ -82,6 +82,7 @@ COPY --from=builder /app/dist ./dist/
 
 # Copy HBS templates (lease PDF uses __dirname → dist/modules/leases/services/../templates)
 COPY src/modules/leases/templates ./dist/modules/leases/templates/
+COPY config ./config/
 COPY public ./public/
 
 # Create uploads directory (ephemeral — use Spaces for persistence)
@@ -89,5 +90,5 @@ RUN mkdir -p uploads/documents uploads/avatars uploads/logos uploads/leases
 
 EXPOSE 3000
 
-# Auto-migrate database schema, then start server
-CMD ["sh", "-c", "npx prisma db push --skip-generate --accept-data-loss && node dist/index.js"]
+# Auto-create/migrate/seed configured tenant databases, then start server
+CMD ["sh", "-c", "node dist/common/bootstrapDatabases.js && PMS_SKIP_STARTUP_BOOTSTRAP=1 node dist/index.js"]

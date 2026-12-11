@@ -1,6 +1,12 @@
 import Redis from 'ioredis';
 import { config } from './config';
 import { logger } from './logger';
+import { getCurrentOrgId } from './database';
+
+function scopeCacheKey(key: string): string {
+  const orgId = getCurrentOrgId();
+  return orgId ? `org:${orgId}:${key}` : key;
+}
 
 // ─── In-Memory Fallback ──────────────────────────────────
 // When REDIS_URL is not set, we use a simple Map-based cache
@@ -121,30 +127,32 @@ export async function cacheGetOrSet<T>(
   ttlSeconds: number,
   fetcher: () => Promise<T>,
 ): Promise<T> {
+  const scopedKey = scopeCacheKey(key);
   try {
-    const cached = await redis.get(key);
+    const cached = await redis.get(scopedKey);
     if (cached) {
       return JSON.parse(cached) as T;
     }
   } catch (err) {
-    logger.warn(`Cache get failed for ${key}: ${(err as Error).message}`);
+    logger.warn(`Cache get failed for ${scopedKey}: ${(err as Error).message}`);
   }
 
   const fresh = await fetcher();
 
   try {
-    await redis.set(key, JSON.stringify(fresh), 'EX', ttlSeconds);
+    await redis.set(scopedKey, JSON.stringify(fresh), 'EX', ttlSeconds);
   } catch (err) {
-    logger.warn(`Cache set failed for ${key}: ${(err as Error).message}`);
+    logger.warn(`Cache set failed for ${scopedKey}: ${(err as Error).message}`);
   }
 
   return fresh;
 }
 
 export async function invalidateCacheByPrefix(prefix: string): Promise<void> {
+  const scopedPrefix = scopeCacheKey(prefix);
   try {
     const redisPrefix = config.redis.prefix || '';
-    const matchPattern = `${redisPrefix}${prefix}*`;
+    const matchPattern = `${redisPrefix}${scopedPrefix}*`;
     let matchedKeys: string[] = [];
 
     if (useRedis && typeof (redis as Redis).scanStream === 'function') {
@@ -169,7 +177,7 @@ export async function invalidateCacheByPrefix(prefix: string): Promise<void> {
     );
     await redis.del(...strippedKeys);
   } catch (err) {
-    logger.warn(`Cache invalidation failed for ${prefix}: ${(err as Error).message}`);
+    logger.warn(`Cache invalidation failed for ${scopedPrefix}: ${(err as Error).message}`);
   }
 }
 

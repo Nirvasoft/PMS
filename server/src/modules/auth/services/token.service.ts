@@ -1,7 +1,8 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
-import { prisma } from '../../../common/database';
+import { prisma, getCurrentOrgId } from '../../../common/database';
+import { getDomainForOrg } from '../../../common/tenantConfig';
 import { redis } from '../../../common/redis';
 import { config } from '../../../common/config';
 import { AppError } from '../../../common/errors';
@@ -30,11 +31,16 @@ export class TokenService {
     const family = options.family || uuidv4();
     const jti = uuidv4();
 
+    const activeOrgId = getCurrentOrgId() ?? undefined;
+    const activeDomain = activeOrgId ? (getDomainForOrg(activeOrgId) ?? undefined) : undefined;
+
     // Access token
     const accessPayload: JwtPayload = {
       sub: user.id,
       email: user.email,
       companyId: user.companyId,
+      ...(activeOrgId ? { orgId: activeOrgId } : {}),
+      ...(activeDomain ? { domain: activeDomain } : {}),
       sessionId: family,
       roles,
       permissions,
@@ -104,8 +110,9 @@ export class TokenService {
    * Issue a short-lived MFA challenge token
    */
   issueMfaToken(userId: string, email: string, companyId: string, rememberMe = false): MfaChallengeResponse {
+    const activeOrgId = getCurrentOrgId() ?? undefined;
     const token = jwt.sign(
-      { sub: userId, email, companyId, rememberMe, type: 'mfa' },
+      { sub: userId, email, companyId, ...(activeOrgId ? { orgId: activeOrgId } : {}), rememberMe, type: 'mfa' },
       config.jwt.mfaSecret,
       { expiresIn: config.jwt.mfaExpiry },
     );
@@ -120,12 +127,13 @@ export class TokenService {
   /**
    * Verify and decode an MFA token
    */
-  verifyMfaToken(token: string): { sub: string; email: string; companyId: string; rememberMe: boolean } {
+  verifyMfaToken(token: string): { sub: string; email: string; companyId: string; orgId?: string; rememberMe: boolean } {
     try {
       const payload = jwt.verify(token, config.jwt.mfaSecret) as jwt.JwtPayload & {
         sub: string;
         email: string;
         companyId: string;
+        orgId?: string;
         rememberMe?: boolean;
         type: string;
       };
@@ -136,6 +144,7 @@ export class TokenService {
         sub: payload.sub,
         email: payload.email,
         companyId: payload.companyId,
+        orgId: payload.orgId,
         rememberMe: payload.rememberMe ?? false,
       };
     } catch {

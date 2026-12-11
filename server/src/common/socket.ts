@@ -3,9 +3,18 @@ import { Server as SocketServer, Socket } from 'socket.io';
 import { tokenService } from '../modules/auth/services/token.service';
 import { ipPolicyService } from '../modules/auth/services/ip-policy.service';
 import { auditService, AuthEventType } from '../modules/auth/services/audit.service';
+import { getCurrentOrgId, runWithDatabase } from './database';
 import { logger } from './logger';
 
 let io: SocketServer | null = null;
+
+function userRoom(userId: string, orgId?: string | null): string {
+  return `org:${orgId || 'default'}:user:${userId}`;
+}
+
+function companyRoom(companyId: string, orgId?: string | null): string {
+  return `org:${orgId || 'default'}:company:${companyId}`;
+}
 
 function extractSocketIp(socket: Socket): string {
   const headers = socket.handshake.headers;
@@ -33,13 +42,17 @@ export function initSocketIO(httpServer: HttpServer, frontendUrl: string): Socke
       const token = socket.handshake.auth?.token as string | undefined;
       if (!token) return next(new Error('No token'));
       const payload = await tokenService.verifyAccessToken(token);
+      const orgId = payload.orgId || null;
       const ipAddress = extractSocketIp(socket);
-      const allowed = await ipPolicyService.checkIp(payload.companyId, payload.sub, ipAddress);
+      const allowed = await runWithDatabase(orgId, () =>
+        ipPolicyService.checkIp(payload.companyId, payload.sub, ipAddress),
+      );
       if (!allowed) {
         return next(new Error('IP_BLOCKED'));
       }
       socket.data.userId = payload.sub;
       socket.data.companyId = payload.companyId;
+      socket.data.orgId = orgId;
       socket.data.sessionId = payload.sessionId;
       socket.data.ipAddress = ipAddress;
       socket.data.deviceFingerprint =
@@ -58,14 +71,14 @@ export function initSocketIO(httpServer: HttpServer, frontendUrl: string): Socke
   io.on('connection', (socket: Socket) => {
     const userId = socket.data.userId as string;
     const companyId = socket.data.companyId as string;
-    // Join personal room for targeted notifications
-    socket.join(`user:${userId}`);
-    // Join company room for broadcast events (maintenance, etc.)
-    if (companyId) socket.join(`company:${companyId}`);
-    logger.info(`WS connected: user=${userId} company=${companyId} socket=${socket.id}`);
+    const orgId = (socket.data.orgId as string | null) || null;
+    // Join org-scoped personal & company rooms so multi-DB tenants never cross-receive events
+    socket.join(userRoom(userId, orgId));
+    if (companyId) socket.join(companyRoom(companyId, orgId));
+    logger.info(`WS connected: org=${orgId || 'default'} user=${userId} company=${companyId} socket=${socket.id}`);
 
     socket.on('disconnect', () => {
-      logger.info(`WS disconnected: user=${userId} socket=${socket.id}`);
+      logger.info(`WS disconnected: org=${orgId || 'default'} user=${userId} socket=${socket.id}`);
     });
   });
 
@@ -73,7 +86,7 @@ export function initSocketIO(httpServer: HttpServer, frontendUrl: string): Socke
   return io;
 }
 
-/** Emit a real-time in-app notification to a specific user */
+/** Emit a real-time in-app notification to a specific user in the active org database */
 export function emitNotification(userId: string, payload: {
   id: string;
   title: string;
@@ -82,19 +95,19 @@ export function emitNotification(userId: string, payload: {
   actionUrl?: string | null;
 }) {
   if (!io) return;
-  io.to(`user:${userId}`).emit('notification', payload);
+  io.to(userRoom(userId, getCurrentOrgId())).emit('notification', payload);
 }
 
-/** Emit a real-time event to all connected sessions of a specific user */
+/** Emit a real-time event to all connected sessions of a specific user in the active org database */
 export function emitToUser(userId: string, event: string, data: unknown) {
   if (!io) return;
-  io.to(`user:${userId}`).emit(event, data);
+  io.to(userRoom(userId, getCurrentOrgId())).emit(event, data);
 }
 
-/** Emit an event to all connected users of a company */
+/** Emit an event to all connected users of a company in the active org database */
 export function emitToCompany(companyId: string, event: string, data: unknown) {
   if (!io) return;
-  io.to(`company:${companyId}`).emit(event, data);
+  io.to(companyRoom(companyId, getCurrentOrgId())).emit(event, data);
 }
 
 /**
@@ -105,7 +118,7 @@ export async function enforceCompanyIpPolicyOnSockets(companyId: string): Promis
   if (!io) return 0;
   let kicked = 0;
   try {
-    const sockets = await io.in(`company:${companyId}`).fetchSockets();
+    const sockets = await io.in(companyRoom(companyId, getCurrentOrgId())).fetchSockets();
     for (const sock of sockets) {
       const ipAddress = (sock.data.ipAddress as string) || '';
       const userId = (sock.data.userId as string) || null;
@@ -161,7 +174,7 @@ export async function forceLogoutDeviceSockets(
 
   let kicked = 0;
   try {
-    const sockets = await io.in(`user:${userId}`).fetchSockets();
+    const sockets = await io.in(userRoom(userId, getCurrentOrgId())).fetchSockets();
     for (const sock of sockets) {
       const sockFp = (sock.data.deviceFingerprint as string) || '';
       const sockSess = (sock.data.sessionId as string) || '';
@@ -193,7 +206,7 @@ export async function forceLogoutUserSockets(
   if (!io) return 0;
   let kicked = 0;
   try {
-    const sockets = await io.in(`user:${userId}`).fetchSockets();
+    const sockets = await io.in(userRoom(userId, getCurrentOrgId())).fetchSockets();
     for (const sock of sockets) {
       kicked++;
       sock.emit('auth:force-logout', { code, message });
