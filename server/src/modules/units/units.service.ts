@@ -294,10 +294,11 @@ export class UnitsService {
       if (targetLease) {
         let fallbackShopName = '';
         try {
-          const raRows = await prisma.$queryRaw<Array<{ rental_agreement: any }>>`
-            SELECT "rental_agreement" FROM "leases" WHERE "id" = ${targetLease.id}::uuid
-          `;
-          fallbackShopName = (raRows[0]?.rental_agreement?.shopName || '').trim();
+          const leaseRow = await prisma.lease.findUnique({
+            where: { id: targetLease.id },
+            select: { shopName: true },
+          });
+          fallbackShopName = (leaseRow?.shopName || '').trim();
         } catch (_e) {}
 
         if (!fallbackShopName) {

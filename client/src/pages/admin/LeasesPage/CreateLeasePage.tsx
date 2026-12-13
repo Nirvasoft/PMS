@@ -241,6 +241,7 @@ export default function CreateLeasePage() {
   };
 
   const handleSubmit = async () => {
+    const ra = form.rentalAgreement;
     const payload: Record<string, unknown> = {
       propertyId: form.propertyId, unitId: form.unitId, tenantId: form.tenantId,
       templateId: form.templateId || undefined,
@@ -262,7 +263,19 @@ export default function CreateLeasePage() {
       leaseCharges: form.leaseCharges.length
         ? form.leaseCharges.map(c => ({ chargeTypeId: c.chargeTypeId, amount: Number(c.amount) }))
         : undefined,
-      rentalAgreement: form.rentalAgreement,
+      contractStartDate: ra.contractStartDate || undefined,
+      contractEndDate: ra.contractEndDate || undefined,
+      shopName: ra.shopName || undefined,
+      companyName: ra.companyName || undefined,
+      renterName: ra.renterName || undefined,
+      renterAddress: ra.renterAddress || undefined,
+      renterSignedName: ra.renterSignedName || undefined,
+      renterNirc: ra.renterNirc || undefined,
+      renterDate: ra.renterDate || undefined,
+      customerAddress: ra.customerAddress || undefined,
+      customerSignedName: ra.customerSignedName || undefined,
+      customerNirc: ra.customerNirc || undefined,
+      customerDate: ra.customerDate || undefined,
     };
 
     try {

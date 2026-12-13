@@ -189,11 +189,11 @@ export function generateLeaseFormHtml(
 
   const startDateFormatted = fmtDate(lease.startDate);
   const endDateFormatted = fmtDate(lease.endDate);
-  const contractStartDateFormatted = fmtDate(lease.rentalAgreement?.contractStartDate) || startDateFormatted;
-  const contractEndDateFormatted = fmtDate(lease.rentalAgreement?.contractEndDate) || endDateFormatted;
+  const contractStartDateFormatted = fmtDate(lease.contractStartDate) || startDateFormatted;
+  const contractEndDateFormatted = fmtDate(lease.contractEndDate) || endDateFormatted;
   const contractDateFormatted = fmtDate(
-    lease.rentalAgreement?.contractStartDate ||
-    (lease.rentalAgreement as any)?.renterDate ||
+    lease.contractStartDate ||
+    lease.renterDate ||
     lease.createdAt,
   );
 
@@ -230,8 +230,6 @@ export function generateLeaseFormHtml(
       : '';
 
   // Rental Agreement / Parties Details
-  const ra = lease.rentalAgreement || {};
-
   const companyAddressFormatted = [
     lease.company?.addressLine1,
     lease.company?.addressLine2,
@@ -242,19 +240,19 @@ export function generateLeaseFormHtml(
   ].filter(Boolean).join(', ');
 
   const lessorName = lease.company?.legalName || lease.company?.name || '';
-  const lessorAddress = ra.renterAddress || '';
-  const leaserName = ra.renterName || ra.renterSignedName || '';
-  const lessorNirc = ra.renterNirc || '';
+  const lessorAddress = lease.renterAddress || '';
+  const leaserName = lease.renterName || lease.renterSignedName || '';
+  const lessorNirc = lease.renterNirc || '';
 
   const matchedUser = users.find(
     (u) =>
-      (ra.renterName && u.fullName?.trim().toLowerCase() === ra.renterName.trim().toLowerCase()) ||
-      (ra.renterSignedName && u.fullName?.trim().toLowerCase() === ra.renterSignedName.trim().toLowerCase()),
+      (lease.renterName && u.fullName?.trim().toLowerCase() === lease.renterName.trim().toLowerCase()) ||
+      (lease.renterSignedName && u.fullName?.trim().toLowerCase() === lease.renterSignedName.trim().toLowerCase()),
   );
-  const leaserPosition = (ra as any)?.renterPosition || matchedUser?.jobTitle || 'Director';
+  const leaserPosition = matchedUser?.jobTitle || 'Director';
 
   const headerCompanyName = lease.company?.name || lease.company?.legalName || '';
-  const headerCompanyAddress = companyAddressFormatted || ra.renterAddress || '';
+  const headerCompanyAddress = companyAddressFormatted || lease.renterAddress || '';
   const companyPhone = lease.company?.phone
     ? lease.company.phone.startsWith('Tel:')
       ? lease.company.phone
@@ -273,14 +271,14 @@ export function generateLeaseFormHtml(
   ].filter(Boolean).join(', ');
 
   const lesseeName =
-    ra.companyName ||
+    lease.companyName ||
     lease.tenant?.displayName ||
     lease.tenant?.companyName ||
     [lease.tenant?.firstName, lease.tenant?.lastName].filter(Boolean).join(' ') ||
     '';
-  const lesseeAddress = ra.customerAddress || tenantAddressFormatted || '';
-  const lesseeSignedName = ra.customerSignedName || tenantAny?.contactPersonName || lease.tenant?.displayName || '';
-  const lesseeNirc = ra.customerNirc || tenantAny?.idNumber || '';
+  const lesseeAddress = lease.customerAddress || tenantAddressFormatted || '';
+  const lesseeSignedName = lease.customerSignedName || tenantAny?.contactPersonName || lease.tenant?.displayName || '';
+  const lesseeNirc = lease.customerNirc || tenantAny?.idNumber || '';
 
   const matchedLead = leads.find(
     (l) =>
@@ -290,7 +288,7 @@ export function generateLeaseFormHtml(
   );
 
   const pipelineLeadShopName = matchedLead?.shopName || matchedLead?.companyName;
-  const shopName = (lease.rentalAgreement as any)?.shopName || (lease as any).shopName || pipelineLeadShopName || '-';
+  const shopName = lease.shopName || pipelineLeadShopName || '-';
 
   const clausesPage3 = [
     { num: '(၉)', text: 'ဆိုင်ခန်း၊ ဆိုင်ခုံ၊ ကောင်တာငှားရမ်းသူများသည် ဆိုင်နေရာကိုသန့်ရှင်းစင်ကြယ်စွာ ထားရှိရမည်။ အမှိုက်သရိုက်နှင့်စားကြွင်းစားကျန်များကို နေ့စဉ်ရှင်းလင်းသုတ်သင်ပြီးမှသတ်မှတ်ပေးထားသည့် အမှိုက်ပုံးများသို့ သွားရောက်စွန့်ပစ်ကြရမည်။' },
@@ -2310,7 +2308,6 @@ export function openUnitReportPreview(
   const getLeaseShopName = (l: any, unitShopName?: string | null): string => {
     const ls =
       l?.shopName ||
-      l?.rentalAgreement?.shopName ||
       l?.unit?.shopProfile?.brandName ||
       unitShopName ||
       '';

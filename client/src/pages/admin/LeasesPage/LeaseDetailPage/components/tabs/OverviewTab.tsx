@@ -25,11 +25,11 @@ export function OverviewTab({ lease }: { lease: LeaseDetail }) {
         </InfoCard>
 
         <InfoCard title="Dates">
-          {lease.rentalAgreement?.contractStartDate && (
-            <InfoRow label="Contract Start" value={new Date(lease.rentalAgreement.contractStartDate).toLocaleDateString()} />
+          {lease.contractStartDate && (
+            <InfoRow label="Contract Start" value={new Date(lease.contractStartDate).toLocaleDateString()} />
           )}
-          {lease.rentalAgreement?.contractEndDate && (
-            <InfoRow label="Contract End"   value={new Date(lease.rentalAgreement.contractEndDate).toLocaleDateString()} />
+          {lease.contractEndDate && (
+            <InfoRow label="Contract End"   value={new Date(lease.contractEndDate).toLocaleDateString()} />
           )}
           <InfoRow label="Advance Start" value={new Date(lease.startDate).toLocaleDateString()} />
           <InfoRow label="Advance End"   value={new Date(lease.endDate).toLocaleDateString()} />
@@ -102,27 +102,27 @@ export function OverviewTab({ lease }: { lease: LeaseDetail }) {
           </InfoCard>
         )}
 
-        {lease.rentalAgreement && (
+        {(lease.renterName || lease.renterAddress || lease.renterSignedName || lease.renterNirc || lease.renterDate || lease.shopName || lease.companyName || lease.customerAddress || lease.customerSignedName || lease.customerNirc || lease.customerDate) && (
           <div className="info-card info-card-wide">
             <h4>Rental Agreement</h4>
             <div className="ra-cols">
               <div className="ra-col">
                 <div className="ra-col-head">Renter</div>
-                <InfoRow label="Name"        value={lease.rentalAgreement.renterName        || '—'} />
-                <InfoRow label="Address"     value={lease.rentalAgreement.renterAddress     || '—'} />
-                <InfoRow label="Signed Name" value={lease.rentalAgreement.renterSignedName  || '—'} />
-                <InfoRow label="NRC"         value={lease.rentalAgreement.renterNirc        || '—'} />
-                <InfoRow label="Date"        value={lease.rentalAgreement.renterDate        || '—'} />
-                <InfoRow label="Shop Name"   value={lease.rentalAgreement.shopName || (lease as any).shopName || '—'} />
+                <InfoRow label="Name"        value={lease.renterName        || '—'} />
+                <InfoRow label="Address"     value={lease.renterAddress     || '—'} />
+                <InfoRow label="Signed Name" value={lease.renterSignedName  || '—'} />
+                <InfoRow label="NRC"         value={lease.renterNirc        || '—'} />
+                <InfoRow label="Date"        value={lease.renterDate ? String(lease.renterDate).slice(0, 10) : '—'} />
+                <InfoRow label="Shop Name"   value={lease.shopName || '—'} />
               </div>
               <div className="ra-divider" />
               <div className="ra-col">
                 <div className="ra-col-head">Customer</div>
-                <InfoRow label="Company"     value={lease.rentalAgreement.companyName       || '—'} />
-                <InfoRow label="Address"     value={lease.rentalAgreement.customerAddress   || '—'} />
-                <InfoRow label="Signed Name" value={lease.rentalAgreement.customerSignedName|| '—'} />
-                <InfoRow label="NRC"         value={lease.rentalAgreement.customerNirc      || '—'} />
-                <InfoRow label="Date"        value={lease.rentalAgreement.customerDate      || '—'} />
+                <InfoRow label="Company"     value={lease.companyName       || '—'} />
+                <InfoRow label="Address"     value={lease.customerAddress   || '—'} />
+                <InfoRow label="Signed Name" value={lease.customerSignedName|| '—'} />
+                <InfoRow label="NRC"         value={lease.customerNirc      || '—'} />
+                <InfoRow label="Date"        value={lease.customerDate ? String(lease.customerDate).slice(0, 10) : '—'} />
               </div>
             </div>
           </div>

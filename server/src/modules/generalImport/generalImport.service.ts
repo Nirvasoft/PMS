@@ -2665,7 +2665,8 @@ export const generalImportService = {
           leaseTermMonths: number;
           rentAmount: number;
           currency: string;
-          rentalAgreement?: { contractStartDate: string | null; contractEndDate: string | null };
+          contractStartDate: Date | null;
+          contractEndDate: Date | null;
           createdBy: string;
         };
         unitStatusChange?: {
@@ -3048,13 +3049,6 @@ export const generalImportService = {
             const status = d.status ? norm(d.status) : 'active';
             const currency = (d.currency?.trim() || 'USD').toUpperCase();
 
-            const rentalAgreement = (contractStartDate || contractEndDate)
-              ? {
-                  contractStartDate: contractStartDate ? contractStartDate.toISOString().slice(0, 10) : null,
-                  contractEndDate: contractEndDate ? contractEndDate.toISOString().slice(0, 10) : null,
-                }
-              : undefined;
-
             const finalLeaseNumber = leaseNum || nextLeaseNumber();
             const createdLeaseId = randomUUID();
 
@@ -3419,7 +3413,8 @@ export const generalImportService = {
                 leaseTermMonths: effectiveTermMonths,
                 rentAmount: rent,
                 currency,
-                rentalAgreement: rentalAgreement ?? undefined,
+                contractStartDate: contractStartDate ?? null,
+                contractEndDate: contractEndDate ?? null,
                 createdBy: userId,
               },
               unitStatusChange,

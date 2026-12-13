@@ -103,8 +103,19 @@ export interface LeaseDetail extends LeaseListItem {
     amount: string;
     chargeType: { id: string; code: string; name: string; category: string };
   }[];
+  contractStartDate?: string | null;
+  contractEndDate?: string | null;
   shopName?: string | null;
-  rentalAgreement: RentalAgreement | null;
+  companyName?: string | null;
+  renterName?: string | null;
+  renterAddress?: string | null;
+  renterSignedName?: string | null;
+  renterNirc?: string | null;
+  renterDate?: string | null;
+  customerAddress?: string | null;
+  customerSignedName?: string | null;
+  customerNirc?: string | null;
+  customerDate?: string | null;
 }
 
 export interface RentalAgreement {

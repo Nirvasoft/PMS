@@ -1827,7 +1827,21 @@ model Lease {
   notes             String? @db.Text
   specialConditions String? @map("special_conditions") @db.Text
   clauses           Json    @default("[]")
-  rentalAgreement   Json?   @map("rental_agreement")
+
+  // Rental Agreement details
+  contractStartDate  DateTime? @map("contract_start_date") @db.Date
+  contractEndDate    DateTime? @map("contract_end_date") @db.Date
+  shopName           String?   @map("shop_name") @db.VarChar(255)
+  companyName        String?   @map("company_name") @db.VarChar(255)
+  renterName         String?   @map("renter_name") @db.VarChar(255)
+  renterAddress      String?   @map("renter_address") @db.Text
+  renterSignedName   String?   @map("renter_signed_name") @db.VarChar(255)
+  renterNirc         String?   @map("renter_nirc") @db.VarChar(100)
+  renterDate         DateTime? @map("renter_date") @db.Date
+  customerAddress    String?   @map("customer_address") @db.Text
+  customerSignedName String?   @map("customer_signed_name") @db.VarChar(255)
+  customerNirc       String?   @map("customer_nirc") @db.VarChar(100)
+  customerDate       DateTime? @map("customer_date") @db.Date
 
   // Audit
   createdBy   String    @map("created_by") @db.Uuid

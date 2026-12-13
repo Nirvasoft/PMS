@@ -152,7 +152,6 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
   const effectiveShopName =
     unit?.shopProfile?.brandName ||
     latestLeaseDetail?.data?.shopName ||
-    latestLeaseDetail?.data?.rentalAgreement?.shopName ||
     '';
 
   const [updateUnit, { isLoading: saving }] = useUpdateUnitMutation();

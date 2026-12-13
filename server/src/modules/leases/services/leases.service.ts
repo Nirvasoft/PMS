@@ -60,7 +60,7 @@ export class LeasesService {
           id: true, leaseNumber: true, status: true,
           startDate: true, endDate: true, leaseTermMonths: true,
           rentAmount: true, currency: true, billingCycle: true, securityDeposit: true,
-          paymentType: true,
+          paymentType: true, shopName: true,
           esignStatus: true, createdAt: true,
           unit:     { select: { id: true, unitNumber: true, unitType: true, areaSqft: true, floorNumber: true, floorLabel: true, status: true, shopProfile: { select: { brandName: true } } } },
           property: { select: { id: true, name: true, addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true } },
@@ -73,26 +73,9 @@ export class LeasesService {
       prisma.lease.count({ where }),
     ]);
 
-    const raShopByLeaseId = new Map<string, string>();
-    if (raw.length > 0) {
-      try {
-        const raRows = await prisma.$queryRaw<Array<{ id: string; rental_agreement: any }>>`
-          SELECT "id"::text AS "id", "rental_agreement"
-          FROM "leases"
-          WHERE "company_id" = ${companyId}::uuid AND "deleted_at" IS NULL
-        `;
-        for (const row of raRows) {
-          const sn = typeof row.rental_agreement?.shopName === 'string' ? row.rental_agreement.shopName.trim() : '';
-          if (sn) raShopByLeaseId.set(row.id, sn);
-        }
-      } catch {
-        // Ignore if rental_agreement column is unavailable
-      }
-    }
-
     const data = raw.map((l) => ({
       ...l,
-      shopName: raShopByLeaseId.get(l.id) || l.unit?.shopProfile?.brandName || null,
+      shopName: l.shopName || l.unit?.shopProfile?.brandName || null,
       tenant: { ...l.tenant, displayName: l.tenant.tenantType === 'company' ? l.tenant.companyName : `${l.tenant.firstName || ''} ${l.tenant.lastName || ''}`.trim() },
       daysUntilExpiry: daysUntilExpiry(l.endDate),
     }));
@@ -216,10 +199,9 @@ export class LeasesService {
       }
     }
 
-    // rental_agreement, payment_type, partial_amount are read via raw SQL so they
-    // work even if the generated Prisma client predates the columns.
-    const extraRows = await prisma.$queryRaw<Array<{ rental_agreement: unknown; payment_type: string | null; partial_amount: any }>>`
-      SELECT "rental_agreement", "payment_type", "partial_amount" FROM "leases" WHERE "id" = ${id}::uuid
+    // payment_type, partial_amount are read via raw SQL for safety across migrations.
+    const extraRows = await prisma.$queryRaw<Array<{ payment_type: string | null; partial_amount: any }>>`
+      SELECT "payment_type", "partial_amount" FROM "leases" WHERE "id" = ${id}::uuid
     `;
 
     // Floor label is sourced live from Floor Setup (not the unit's own copy)
@@ -251,8 +233,7 @@ export class LeasesService {
       || convertedLead?.companyName
       || null;
 
-    const raObject = (extraRows[0]?.rental_agreement as Record<string, unknown>) || {};
-    const resolvedShopName = (raObject.shopName as string) || leadShopName || null;
+    const resolvedShopName = lease.shopName || leadShopName || null;
 
     return {
       ...leaseRest,
@@ -263,7 +244,6 @@ export class LeasesService {
         areaSqft: lease.unit.areaSqft != null ? Number(lease.unit.areaSqft) : null,
         floorLabel: floorSetup?.floorLabel ?? (lease.unit as any).floorLabel ?? null,
       },
-      rentalAgreement: Object.keys(raObject).length > 0 || resolvedShopName ? { ...raObject, shopName: resolvedShopName } : null,
       shopName: resolvedShopName,
       tenant: { ...tenant, displayName: tenant.tenantType === 'company' ? tenant.companyName : `${tenant.firstName || ''} ${tenant.lastName || ''}`.trim() },
       daysUntilExpiry: daysUntilExpiry(lease.endDate),
@@ -271,9 +251,60 @@ export class LeasesService {
     };
   }
 
+  private normalizeAgreementFields(source: Record<string, any>) {
+    const out: Record<string, any> = {};
+    const dateKeys = ['contractStartDate', 'contractEndDate', 'renterDate', 'customerDate'] as const;
+    const textKeys = [
+      'shopName', 'companyName',
+      'renterName', 'renterAddress', 'renterSignedName', 'renterNirc',
+      'customerAddress', 'customerSignedName', 'customerNirc',
+    ] as const;
+
+    for (const k of dateKeys) {
+      if (source[k] !== undefined) {
+        const raw = source[k];
+        if (raw === null || raw === '') {
+          out[k] = null;
+        } else if (typeof raw === 'string') {
+          const parsed = new Date(raw);
+          out[k] = Number.isNaN(parsed.getTime()) ? null : parsed;
+        } else if (raw instanceof Date) {
+          out[k] = raw;
+        }
+      }
+    }
+
+    for (const k of textKeys) {
+      if (source[k] !== undefined) {
+        if (source[k] === null) {
+          out[k] = null;
+        } else if (typeof source[k] === 'string') {
+          const trimmed = source[k].trim();
+          out[k] = trimmed === '' ? null : trimmed;
+        }
+      }
+    }
+
+    return out;
+  }
+
   // ── Create ────────────────────────────────
   async create(companyId: string, dto: Record<string, unknown>, createdBy: string) {
-    const { propertyId, unitId, tenantId, startDate, endDate, templateId, leaseCharges, rentalAgreement, handoverDate, paymentType, partialAmount, ...rest } = dto as any;
+    const {
+      propertyId, unitId, tenantId, startDate, endDate, templateId, leaseCharges,
+      rentalAgreement: _legacyRentalAgreement,
+      handoverDate, paymentType, partialAmount,
+      contractStartDate, contractEndDate, shopName, companyName,
+      renterName, renterAddress, renterSignedName, renterNirc, renterDate,
+      customerAddress, customerSignedName, customerNirc, customerDate,
+      ...rest
+    } = dto as any;
+
+    const agreementData = this.normalizeAgreementFields({
+      contractStartDate, contractEndDate, shopName, companyName,
+      renterName, renterAddress, renterSignedName, renterNirc, renterDate,
+      customerAddress, customerSignedName, customerNirc, customerDate,
+    });
 
     const start = new Date(startDate);
     const end   = new Date(endDate);
@@ -348,7 +379,7 @@ export class LeasesService {
       }
     }
 
-    let resolvedLeaseShopName = typeof rentalAgreement?.shopName === 'string' ? rentalAgreement.shopName.trim() : '';
+    let resolvedLeaseShopName = typeof agreementData.shopName === 'string' ? agreementData.shopName.trim() : '';
     if (!resolvedLeaseShopName && tenantId) {
       const convertedLead = await prisma.lead.findFirst({
         where: { companyId, convertedTenantId: tenantId, deletedAt: null },
@@ -420,16 +451,13 @@ export class LeasesService {
           currencyRate,
           // Convert handoverDate string → Date so Prisma doesn't reject it
           ...(handoverDate ? { handoverDate: new Date(handoverDate) } : {}),
+          ...agreementData,
+          ...(resolvedLeaseShopName ? { shopName: resolvedLeaseShopName } : {}),
           ...rest,
         },
       });
 
-      // Rental agreement lives in a JSONB column written via raw SQL
-      if (rentalAgreement) {
-        await tx.$executeRaw`UPDATE "leases" SET "rental_agreement" = ${JSON.stringify(rentalAgreement)}::jsonb WHERE "id" = ${createdLease.id}::uuid`;
-      }
-
-      // Sync Shop Name from rentalAgreement (or converted lead) to P-Unit's shopProfile
+      // Sync Shop Name (from lease or converted lead) to P-Unit's shopProfile
       if (resolvedLeaseShopName) {
         await tx.shopProfile.upsert({
           where: { unitId },
@@ -546,7 +574,20 @@ export class LeasesService {
     if (!lease) throw AppError.notFound('Lease');
     if (lease.status !== 'draft') throw new AppError(400, 'NOT_DRAFT', 'Only draft leases can be updated');
 
-    const { startDate, endDate, handoverDate, leaseCharges, rentalAgreement, paymentType, partialAmount, ...rest } = dto as any;
+    const {
+      startDate, endDate, handoverDate, leaseCharges,
+      rentalAgreement: _legacyRentalAgreement,
+      paymentType, partialAmount,
+      contractStartDate, contractEndDate, shopName, companyName,
+      renterName, renterAddress, renterSignedName, renterNirc, renterDate,
+      customerAddress, customerSignedName, customerNirc, customerDate,
+      ...rest
+    } = dto as any;
+    const agreementData = this.normalizeAgreementFields({
+      contractStartDate, contractEndDate, shopName, companyName,
+      renterName, renterAddress, renterSignedName, renterNirc, renterDate,
+      customerAddress, customerSignedName, customerNirc, customerDate,
+    });
     const start = startDate ? new Date(startDate) : new Date(lease.startDate);
     const end   = endDate   ? new Date(endDate)   : new Date(lease.endDate);
     if (end <= start) throw new AppError(400, 'INVALID_DATES', 'End date must be after start date');
@@ -582,6 +623,7 @@ export class LeasesService {
       where: { id },
       data: {
         ...rest,
+        ...agreementData,
         ...(startDate ? { startDate: start } : {}),
         ...(endDate ? { endDate: end } : {}),
         // Convert handoverDate string → Date (or null to clear) so Prisma doesn't reject it
@@ -589,11 +631,6 @@ export class LeasesService {
         leaseTermMonths: calcLeaseTermMonths(start, end),
       },
     });
-
-    // Rental agreement JSONB written via raw SQL (see create()).
-    if (rentalAgreement !== undefined) {
-      await prisma.$executeRaw`UPDATE "leases" SET "rental_agreement" = ${JSON.stringify(rentalAgreement)}::jsonb WHERE "id" = ${id}::uuid`;
-    }
 
     if (paymentType !== undefined || partialAmount !== undefined) {
       const pt = paymentType || 'fully';

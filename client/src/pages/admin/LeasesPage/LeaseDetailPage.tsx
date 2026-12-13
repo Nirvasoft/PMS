@@ -335,19 +335,19 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
     notes: lease.notes || '',
     specialConditions: lease.specialConditions || '',
     rentalAgreement: {
-      renterName:         lease.rentalAgreement?.renterName         || '',
-      renterAddress:      lease.rentalAgreement?.renterAddress      || [lease.company?.addressLine1, lease.company?.addressLine2, lease.company?.city, lease.company?.state, lease.company?.postalCode, lease.company?.country].filter(Boolean).join(', ') || '',
-      renterSignedName:   lease.rentalAgreement?.renterSignedName   || '',
-      renterNirc:         lease.rentalAgreement?.renterNirc         || '',
-      renterDate:         (lease.rentalAgreement as any)?.renterDate || '',
-      companyName:        lease.rentalAgreement?.companyName        || lease.tenant?.companyName || lease.tenant?.lastName || lease.tenant?.displayName || '',
-      customerAddress:    lease.rentalAgreement?.customerAddress    || [(lease.tenant as any)?.addressLine1, (lease.tenant as any)?.addressLine2, (lease.tenant as any)?.city, (lease.tenant as any)?.state, (lease.tenant as any)?.postalCode, (lease.tenant as any)?.country].filter(Boolean).join(', ') || '',
-      customerSignedName: lease.rentalAgreement?.customerSignedName || '',
-      customerNirc:       lease.rentalAgreement?.customerNirc       || (lease.tenant as any)?.idNumber || '',
-      customerDate:       lease.rentalAgreement?.customerDate       || '',
-      contractStartDate:  lease.rentalAgreement?.contractStartDate  || '',
-      contractEndDate:    lease.rentalAgreement?.contractEndDate    || '',
-      shopName:           lease.rentalAgreement?.shopName           || lease.shopName || '',
+      renterName:         lease.renterName         || '',
+      renterAddress:      lease.renterAddress      || [lease.company?.addressLine1, lease.company?.addressLine2, lease.company?.city, lease.company?.state, lease.company?.postalCode, lease.company?.country].filter(Boolean).join(', ') || '',
+      renterSignedName:   lease.renterSignedName   || '',
+      renterNirc:         lease.renterNirc         || '',
+      renterDate:         lease.renterDate ? String(lease.renterDate).split('T')[0] : '',
+      companyName:        lease.companyName        || lease.tenant?.companyName || lease.tenant?.lastName || lease.tenant?.displayName || '',
+      customerAddress:    lease.customerAddress    || [(lease.tenant as any)?.addressLine1, (lease.tenant as any)?.addressLine2, (lease.tenant as any)?.city, (lease.tenant as any)?.state, (lease.tenant as any)?.postalCode, (lease.tenant as any)?.country].filter(Boolean).join(', ') || '',
+      customerSignedName: lease.customerSignedName || '',
+      customerNirc:       lease.customerNirc       || (lease.tenant as any)?.idNumber || '',
+      customerDate:       lease.customerDate ? String(lease.customerDate).split('T')[0] : '',
+      contractStartDate:  lease.contractStartDate ? String(lease.contractStartDate).split('T')[0] : '',
+      contractEndDate:    lease.contractEndDate ? String(lease.contractEndDate).split('T')[0] : '',
+      shopName:           lease.shopName           || '',
     },
   });
 
@@ -380,10 +380,11 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
       return;
     }
     try {
+      const { rentalAgreement: ra, ...restForm } = form;
       await update({
         id: lease.id,
         data: {
-          ...form,
+          ...restForm,
           rentAmount: Number(form.rentAmount),
           securityDeposit: Number(form.securityDeposit),
           paymentType: form.paymentType,
@@ -394,6 +395,19 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
           predefinedType: form.predefinedType || null,
           notes: form.notes || null,
           specialConditions: form.specialConditions || null,
+          contractStartDate: ra.contractStartDate || null,
+          contractEndDate: ra.contractEndDate || null,
+          shopName: ra.shopName || null,
+          companyName: ra.companyName || null,
+          renterName: ra.renterName || null,
+          renterAddress: ra.renterAddress || null,
+          renterSignedName: ra.renterSignedName || null,
+          renterNirc: ra.renterNirc || null,
+          renterDate: ra.renterDate || null,
+          customerAddress: ra.customerAddress || null,
+          customerSignedName: ra.customerSignedName || null,
+          customerNirc: ra.customerNirc || null,
+          customerDate: ra.customerDate || null,
         },
       }).unwrap();
       toast.success('Draft updated');

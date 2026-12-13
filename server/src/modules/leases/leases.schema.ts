@@ -6,21 +6,23 @@ const dateString = z.string().regex(
   'Invalid date format (expected YYYY-MM-DD)'
 );
 
-const rentalAgreementObject = z.object({
-  renterName:          z.string().max(255).optional(),
-  renterAddress:       z.string().max(1000).optional(),
-  renterSignedName:    z.string().max(255).optional(),
-  renterNirc:          z.string().max(100).optional(),
-  renterDate:          z.string().optional(),
-  companyName:         z.string().max(255).optional(),
-  customerAddress:     z.string().max(1000).optional(),
-  customerSignedName:  z.string().max(255).optional(),
-  customerNirc:        z.string().max(100).optional(),
-  customerDate:        z.string().optional(),
-  contractStartDate:   z.string().optional(),
-  contractEndDate:     z.string().optional(),
-  shopName:            z.string().max(255).optional(),
-}).passthrough();
+const optionalDateString = z.union([dateString, z.literal('')]).nullable().optional();
+
+const rentalAgreementFields = {
+  contractStartDate:  optionalDateString,
+  contractEndDate:    optionalDateString,
+  shopName:           z.string().max(255).nullable().optional(),
+  companyName:        z.string().max(255).nullable().optional(),
+  renterName:         z.string().max(255).nullable().optional(),
+  renterAddress:      z.string().max(1000).nullable().optional(),
+  renterSignedName:   z.string().max(255).nullable().optional(),
+  renterNirc:         z.string().max(100).nullable().optional(),
+  renterDate:         optionalDateString,
+  customerAddress:    z.string().max(1000).nullable().optional(),
+  customerSignedName: z.string().max(255).nullable().optional(),
+  customerNirc:       z.string().max(100).nullable().optional(),
+  customerDate:       optionalDateString,
+};
 
 // Shared sub-schemas â€” defined once, reused in create/update to avoid copy-paste drift
 const clauseItemSchema = z.object({
@@ -65,7 +67,7 @@ export const createLeaseSchema = z.object({
     notes: z.string().optional(),
     clauses: z.array(clauseItemSchema).optional(),
     leaseCharges: z.array(leaseChargeItemSchema).optional(),
-    rentalAgreement: rentalAgreementObject.optional(),
+    ...rentalAgreementFields,
   }),
 });
 
@@ -92,7 +94,7 @@ export const updateLeaseSchema = z.object({
     notes: z.string().nullable().optional(),
     clauses: z.array(clauseItemSchema).optional(),
     leaseCharges: z.array(leaseChargeItemSchema).optional(),
-    rentalAgreement: rentalAgreementObject.optional(),
+    ...rentalAgreementFields,
   }),
 });
 
