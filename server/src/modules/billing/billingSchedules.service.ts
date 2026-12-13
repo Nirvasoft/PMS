@@ -12,6 +12,12 @@ import {
   findLeaseRentChargeType,
   findLeaseDepositChargeType,
 } from './chargeCategory.helper';
+import {
+  ensureScheduleTypeColumn,
+  normalizeScheduleType,
+  setScheduleTypeByIds,
+  type BillingScheduleType,
+} from './scheduleType.helper';
 
 export interface ScheduleBillPeriods {
   currentBillStartDate: Date | null;
@@ -169,14 +175,17 @@ export class BillingSchedulesService {
     }
 
     const tempMap = new Map<string, boolean>();
+    const scheduleTypeMap = new Map<string, BillingScheduleType>();
     const ids = rawData.map((s) => s.id);
     if (ids.length > 0) {
       try {
-        const tempRows = await prisma.$queryRaw<Array<{ id: string; is_temporary: boolean }>>`
-          SELECT "id", "is_temporary" FROM "billing_schedules" WHERE "id"::text = ANY(${ids})
+        await ensureScheduleTypeColumn();
+        const extraRows = await prisma.$queryRaw<Array<{ id: string; is_temporary: boolean; schedule_type: string | null }>>`
+          SELECT "id", "is_temporary", "schedule_type" FROM "billing_schedules" WHERE "id"::text = ANY(${ids})
         `;
-        for (const r of tempRows) {
+        for (const r of extraRows) {
           tempMap.set(r.id, Boolean(r.is_temporary));
+          scheduleTypeMap.set(r.id, normalizeScheduleType(r.schedule_type, 'manual'));
         }
       } catch (_e) {}
     }
@@ -184,6 +193,7 @@ export class BillingSchedulesService {
 
     const data = rawData.map((s) => {
       const isTemporary = tempMap.get(s.id) ?? Boolean((s as any).isTemporary);
+      const scheduleType = scheduleTypeMap.get(s.id) ?? normalizeScheduleType((s as any).scheduleType, 'manual');
       const bp = billPeriodMap.get(s.id);
       const periodFields = {
         currentBillStartDate: bp?.currentBillStartDate ?? null,
@@ -191,12 +201,13 @@ export class BillingSchedulesService {
         preBillStartDate: bp?.preBillStartDate ?? null,
         preBillEndDate: bp?.preBillEndDate ?? null,
       };
-      if (!s.unit) return { ...s, isTemporary, ...periodFields };
+      if (!s.unit) return { ...s, isTemporary, scheduleType, ...periodFields };
       const resolvedFloorLabel = s.unit.floorLabel
         ?? (s.unit.floorNumber != null ? floorLookup.get(`${s.propertyId}|${s.unit.floorNumber}`) ?? null : null);
       return {
         ...s,
         isTemporary,
+        scheduleType,
         ...periodFields,
         unit: {
           ...s.unit,
@@ -230,6 +241,7 @@ export class BillingSchedulesService {
       : (billingCycle !== 'monthly' && endDate && computedNextBillingDate > endDate ? endDate : computedNextBillingDate);
 
     const isTemporary = Boolean(dto.isTemporary);
+    const scheduleType = normalizeScheduleType(dto.scheduleType, 'manual');
     const created = await prisma.billingSchedule.create({
       data: {
         companyId,
@@ -262,10 +274,14 @@ export class BillingSchedulesService {
       },
     });
 
+    await ensureScheduleTypeColumn();
     await prisma.$executeRaw`
-      UPDATE "billing_schedules" SET "is_temporary" = ${isTemporary} WHERE "id" = ${created.id}::uuid
+      UPDATE "billing_schedules"
+      SET "is_temporary" = ${isTemporary}, "schedule_type" = ${scheduleType}
+      WHERE "id" = ${created.id}::uuid
     `;
     (created as any).isTemporary = isTemporary;
+    (created as any).scheduleType = scheduleType;
 
     if (isTemporary && created.unitId) {
       await prisma.unit.updateMany({
@@ -311,6 +327,7 @@ export class BillingSchedulesService {
     const unitDefaultCenters = await this.resolveUnitDefaultCenters(lease);
     const floorDisplay = lease.unit?.floorLabel || (lease.unit?.floorNumber != null ? `Floor ${lease.unit.floorNumber}` : '');
     const unitLabel = `${floorDisplay ? `${floorDisplay} · ` : ''}Unit ${lease.unit?.unitNumber || ''}`;
+    const createdLeaseScheduleIds: string[] = [];
 
     // 1. RENT schedule
     if (rentAmount > 0) {
@@ -332,7 +349,7 @@ export class BillingSchedulesService {
           // Monthly Rent category → postpaid monthly schedule (1st bill = startDate + 1 month)
           if (!endDate || startDate <= endDate) {
             const monthlyFirstBillDate = this.computeNextBillingDateFromStart(startDate, 'monthly', billingDay);
-            await prisma.billingSchedule.create({
+            const createdRent = await prisma.billingSchedule.create({
               data: {
                 ...this.leaseScheduleBase(lease, startDate, billingDay),
                 billingCycle: 'monthly',
@@ -347,6 +364,7 @@ export class BillingSchedulesService {
                 prorateStart: isProrated ? startDate : null,
               },
             });
+            createdLeaseScheduleIds.push(createdRent.id);
           }
         } else if (isPartial) {
           // Non-monthly Rent with Partial payment → split remaining rent across remaining cycles (qty = 1)
@@ -425,7 +443,7 @@ export class BillingSchedulesService {
             }
 
             if (scheduleRentAmount > 0 && (!endDate || startDate <= endDate)) {
-              await prisma.billingSchedule.create({
+              const createdPartialRent = await prisma.billingSchedule.create({
                 data: {
                   ...this.leaseScheduleBase(lease, startDate, billingDay),
                   departmentCenterId: rentCenters.departmentCenterId,
@@ -439,6 +457,7 @@ export class BillingSchedulesService {
                   prorateStart: null,
                 },
               });
+              createdLeaseScheduleIds.push(createdPartialRent.id);
             }
           }
         }
@@ -461,7 +480,7 @@ export class BillingSchedulesService {
                 }
               : unitDefaultCenters;
           const monthlyFirstBillDate = this.computeNextBillingDateFromStart(startDate, 'monthly', billingDay);
-          await prisma.billingSchedule.create({
+          const createdDeposit = await prisma.billingSchedule.create({
             data: {
               ...this.leaseScheduleBase(lease, startDate, billingDay),
               billingCycle: 'monthly',
@@ -475,6 +494,7 @@ export class BillingSchedulesService {
               isProrated: false,
             },
           });
+          createdLeaseScheduleIds.push(createdDeposit.id);
         }
       }
     }
@@ -502,7 +522,7 @@ export class BillingSchedulesService {
               ? scCenters
               : unitDefaultCenters;
           const monthlyFirstBillDate = this.computeNextBillingDateFromStart(startDate, 'monthly', billingDay);
-          await prisma.billingSchedule.create({
+          const createdSc = await prisma.billingSchedule.create({
             data: {
               ...this.leaseScheduleBase(lease, startDate, billingDay),
               billingCycle: 'monthly',
@@ -516,8 +536,13 @@ export class BillingSchedulesService {
               isProrated: false,
             },
           });
+          createdLeaseScheduleIds.push(createdSc.id);
         }
       }
+    }
+
+    if (createdLeaseScheduleIds.length > 0) {
+      await setScheduleTypeByIds(createdLeaseScheduleIds, 'lease_activation');
     }
   }
 

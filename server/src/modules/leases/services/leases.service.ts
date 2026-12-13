@@ -4,6 +4,7 @@ import { sequenceService } from '../../../common/sequence.service';
 import { calcLeaseTermMonths, daysUntilExpiry, getBillingCycleMonths } from './helpers';
 import { webhookLeaseCreated } from '../../../common/webhookHooks';
 import { unitsService, metersService } from '../../units/units.service';
+import { ensureScheduleTypeColumn, setLeaseDraftScheduleType } from '../../billing/scheduleType.helper';
 
 export class LeasesService {
   // Looks up the Currency Setup rate matching `currency` as of right now — used to
@@ -357,6 +358,8 @@ export class LeasesService {
       resolvedLeaseShopName = ((convertedLead?.loiDetails as any)?.shopName || convertedLead?.companyName || '').trim();
     }
 
+    await ensureScheduleTypeColumn();
+
     // Serialize concurrent requests on the same unit (e.g. 2 browser tabs) with SELECT ... FOR UPDATE
     const { lease, unitStatusChanged } = await prisma.$transaction(async (tx) => {
       const lockedUnits = await tx.$queryRaw<Array<{
@@ -515,6 +518,10 @@ export class LeasesService {
         });
       }
 
+      if (validLeaseCharges.length > 0 || missingLightingCharges.length > 0) {
+        await setLeaseDraftScheduleType(createdLease.id, 'lease_activation', tx);
+      }
+
       // Reserve the unit while it is available; never downgrade an already-occupied unit
       let statusChanged = false;
       if (unit.status === 'available') {
@@ -668,6 +675,7 @@ export class LeasesService {
               };
             }),
           });
+          await setLeaseDraftScheduleType(id, 'lease_activation');
         }
       }
     } else {

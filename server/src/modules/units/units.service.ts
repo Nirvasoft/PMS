@@ -13,6 +13,7 @@ import { invalidateMallPublicCache } from '../mall/publicCache';
 import { saveUnitPhotoBlob, deleteUnitPhotoBlob } from '../../common/unitPhotoStore';
 import { rentalRateSetupService, normalizeUnitLevel } from '../properties/rentalRateSetup.service';
 import { resolveChargeCategoryMap, isCategoryMonthly } from '../billing/chargeCategory.helper';
+import { ensureScheduleTypeColumn, setScheduleTypeByIds } from '../billing/scheduleType.helper';
 
 // ══════════════════════════════════════════════
 // SEED
@@ -1229,7 +1230,7 @@ export class MetersService {
           },
         });
       } else if (isDraftLike) {
-        await prisma.billingSchedule.create({
+        const createdSchedule = await prisma.billingSchedule.create({
           data: {
             companyId,
             propertyId,
@@ -1252,13 +1253,14 @@ export class MetersService {
             status: 'draft',
           },
         });
+        await setScheduleTypeByIds(createdSchedule.id, 'lease_activation');
       } else if (lease.status === 'active') {
         const nextBillingDate = this.computeNextActiveBillingDate(
           new Date(lease.startDate),
           lease.endDate ? new Date(lease.endDate) : null,
           lease.billingDay || 1,
         );
-        await prisma.billingSchedule.create({
+        const createdSchedule = await prisma.billingSchedule.create({
           data: {
             companyId,
             propertyId,
@@ -1282,6 +1284,7 @@ export class MetersService {
             status: 'active',
           },
         });
+        await setScheduleTypeByIds(createdSchedule.id, 'lease_activation');
       }
     }
   }
@@ -1745,7 +1748,7 @@ export class UnitChargesService {
           data: { amount, departmentCenterId, costCenterId },
         });
       } else {
-        await tx.billingSchedule.create({
+        const createdSchedule = await tx.billingSchedule.create({
           data: {
             companyId,
             propertyId,
@@ -1767,6 +1770,7 @@ export class UnitChargesService {
             status: 'draft',
           },
         });
+        await setScheduleTypeByIds(createdSchedule.id, 'lease_activation', tx);
       }
     }
   }
@@ -1887,6 +1891,8 @@ export class UnitChargesService {
       : null;
     const isMonthlyChargeCategory = categoryMap ? isCategoryMonthly(categoryMap, chargeType.category) : false;
 
+    await ensureScheduleTypeColumn();
+
     return prisma.$transaction(async (tx) => {
       const charge = await tx.unitCharge.create({
         data: {
@@ -1953,7 +1959,7 @@ export class UnitChargesService {
             },
           });
         } else {
-          await tx.billingSchedule.create({
+          const createdSchedule = await tx.billingSchedule.create({
             data: {
               companyId: unit.companyId,
               propertyId: unit.propertyId,
@@ -1976,6 +1982,7 @@ export class UnitChargesService {
               status: 'active',
             },
           });
+          await setScheduleTypeByIds(createdSchedule.id, 'lease_activation', tx);
         }
       }
 
@@ -2049,6 +2056,8 @@ export class UnitChargesService {
       unit.propertyId,
       chargeType,
     );
+
+    await ensureScheduleTypeColumn();
 
     return prisma.$transaction(async (tx) => {
       const updated = await tx.unitCharge.update({

@@ -220,7 +220,11 @@ billingSchedulesRouter.post('/confirm', validateRequest(confirmBillingSchedulesS
 }));
 
 billingSchedulesRouter.post('/', validateRequest(createBillingScheduleSchema), asyncHandler(async (req, res) => {
-  const data = await billingSchedulesService.create(req.user!.companyId, req.body, req.user!.sub);
+  const data = await billingSchedulesService.create(
+    req.user!.companyId,
+    { ...req.body, scheduleType: 'manual' },
+    req.user!.sub,
+  );
   res.status(201).json({ success: true, data });
 }));
 

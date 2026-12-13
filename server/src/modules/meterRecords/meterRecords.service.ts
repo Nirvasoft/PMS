@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { billingSchedulesService } from '../billing/billingSchedules.service';
+import { setScheduleTypeByIds } from '../billing/scheduleType.helper';
 import type { Prisma } from '@prisma/client';
 
 const EXPORT_COLUMNS: Partial<ExcelJS.Column>[] = [
@@ -707,6 +708,7 @@ class MeterRecordsService {
           },
           select: { id: true, meterNo: true, status: true, startDate: true, endDate: true },
         });
+        await setScheduleTypeByIds(updated.id, 'meter_import');
         registerTrackedSchedule(
           {
             id: updated.id,
@@ -738,6 +740,7 @@ class MeterRecordsService {
           endDate: endDate.toISOString(),
           nextBillingDate: billDate.toISOString(),
           isProrated: false,
+          scheduleType: 'meter_import',
         }, userId);
         registerTrackedSchedule(
           {

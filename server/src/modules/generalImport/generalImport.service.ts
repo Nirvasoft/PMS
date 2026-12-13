@@ -6,6 +6,7 @@ import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../comm
 import { unitsService, metersService } from '../units/units.service';
 import { calcLeaseTermMonths, nextLeaseNumber } from '../leases/services/helpers';
 import { billingSchedulesService } from '../billing/billingSchedules.service';
+import { setScheduleTypeByIds } from '../billing/scheduleType.helper';
 import { isV6ErpActive, isAccountingIntegrationActive } from '../integrations/v6Status.helper';
 import {
   resolveChargeCategoryMap,
@@ -2860,6 +2861,12 @@ export const generalImportService = {
         const allSchedules = insertedBatch.flatMap((item) => item.schedulesToCreate);
         for (const chunk of chunkArray(allSchedules, 250)) {
           await prisma.billingSchedule.createMany({ data: chunk }).catch(() => {});
+        }
+        if (allSchedules.length > 0) {
+          await setScheduleTypeByIds(
+            allSchedules.map((s) => s.id),
+            'lease_activation',
+          ).catch(() => {});
         }
       };
 
