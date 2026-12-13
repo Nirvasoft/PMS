@@ -159,8 +159,8 @@ export default function CreateLeasePage() {
   // Auto-bind Shop Name from Lead Pipeline if lead was imported/converted
   useEffect(() => {
     if (!leadData?.data) return;
-    const l = leadData.data as any;
-    const shop = l.loiDetails?.shopName || l.companyName || '';
+    const l = leadData.data;
+    const shop = l.shopName || l.companyName || '';
     if (shop) {
       setForm((f) => ({
         ...f,
@@ -296,8 +296,8 @@ export default function CreateLeasePage() {
       // Sync Shop Name (from Rental Agreement or Lead) to the P-Unit so it shows in P-Unit Info
       const shopNameToSync = (
         form.rentalAgreement.shopName
-        || (leadData?.data as any)?.loiDetails?.shopName
-        || (leadData?.data as any)?.companyName
+        || leadData?.data?.shopName
+        || leadData?.data?.companyName
         || ''
       ).trim();
       if (shopNameToSync && form.propertyId && form.unitId) {

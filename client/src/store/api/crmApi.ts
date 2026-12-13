@@ -17,9 +17,17 @@ export interface LeadListItem {
   source: string | null;
   budgetMin: string | null;
   budgetMax: string | null;
+  minAreaSqft: string | null;
+  maxAreaSqft: string | null;
   moveInDate: string | null;
   unitTypePreference: string | null;
   leaseTermMonths: number | null;
+  address: string | null;
+  applicantDate: string | null;
+  shopName: string | null;
+  businessType: string | null;
+  doorType: string | null;
+  productPlan: string | null;
   tags: string[];
   isBlacklisted: boolean;
   blacklistedAt: string | null;

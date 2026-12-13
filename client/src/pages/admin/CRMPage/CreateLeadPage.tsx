@@ -59,11 +59,6 @@ export default function CreateLeadPage() {
       return;
     }
     try {
-      const loiDetails: Record<string, unknown> = {};
-      Object.entries(loi).forEach(([key, value]) => {
-        if (Array.isArray(value) ? value.length > 0 : value !== '') loiDetails[key] = value;
-      });
-
       const body: Record<string, unknown> = {
         propertyId: selectedPropertyId || undefined,
         lastName: form.lastName,
@@ -76,7 +71,12 @@ export default function CreateLeadPage() {
         budgetMin: form.budgetMin ? Number(form.budgetMin) : undefined,
         budgetMax: form.budgetMax ? Number(form.budgetMax) : undefined,
         leaseTermMonths: form.leaseTermMonths ? Number(form.leaseTermMonths) : undefined,
-        loiDetails: Object.keys(loiDetails).length > 0 ? loiDetails : undefined,
+        address: loi.address.trim() || undefined,
+        applicantDate: loi.applicantDate || undefined,
+        shopName: loi.shopName.trim() || undefined,
+        businessType: loi.businessType || undefined,
+        doorType: loi.doorType || undefined,
+        productPlan: loi.productPlan || undefined,
       };
       const result = await createLead(body).unwrap();
       toast.success('Lead created');

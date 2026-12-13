@@ -1893,14 +1893,8 @@ export const generalImportService = {
 
         const targetPropertyId = (d.propertyCode && propMap.get(d.propertyCode.trim().toLowerCase())) || propertyId;
         const matchedTenantId = d.tenantCode ? tenantMap.get(d.tenantCode.trim().toLowerCase()) : undefined;
-
-        const loiDetails: Record<string, unknown> = {};
-        if (d.address) loiDetails.address = d.address;
-        if (d.doorType) loiDetails.doorType = d.doorType;
-        if (d.productPlan) loiDetails.productPlan = d.productPlan;
-        if (d.applicantDate) loiDetails.applicantDate = d.applicantDate;
-        if (d.tenantCode) loiDetails.tenantCode = d.tenantCode;
-        if (d.tenantName) loiDetails.tenantName = d.tenantName;
+        const trimmedPhone = d.phone?.trim() || null;
+        const trimmedMobile = d.mobile?.trim() || null;
 
         try {
           const lead = await prisma.lead.create({
@@ -1911,15 +1905,18 @@ export const generalImportService = {
               firstName: d.tenantCode || null,
               lastName: d.tenantName || null,
               email: d.email || null,
-              phone: d.phone || null,
-              mobile: d.mobile || null,
+              phone: trimmedPhone,
+              mobile: trimmedMobile && trimmedMobile !== trimmedPhone ? trimmedMobile : null,
               unitTypePreference: d.unitType || null,
               minAreaSqft: optNum(d.minAreaSqft),
               maxAreaSqft: optNum(d.maxAreaSqft),
               budgetMin: optNum(d.minBudget),
               budgetMax: optNum(d.maxBudget),
               leaseTermMonths: optNum(d.leaseTermMonths),
-              loiDetails: Object.keys(loiDetails).length > 0 ? (loiDetails as any) : undefined,
+              address: d.address?.trim() || null,
+              doorType: d.doorType?.trim() || null,
+              productPlan: d.productPlan?.trim() || null,
+              applicantDate: parseDateStr(d.applicantDate),
               stage: 'new',
               priority: 'medium',
               source: 'import',

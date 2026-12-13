@@ -289,7 +289,7 @@ export function generateLeaseFormHtml(
       l.convertedTenantId === lease.tenant?.id,
   );
 
-  const pipelineLeadShopName = matchedLead?.loiDetails?.shopName || matchedLead?.companyName;
+  const pipelineLeadShopName = matchedLead?.shopName || matchedLead?.companyName;
   const shopName = (lease.rentalAgreement as any)?.shopName || (lease as any).shopName || pipelineLeadShopName || '-';
 
   const clausesPage3 = [

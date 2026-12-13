@@ -351,23 +351,32 @@ function InfoTab({ lead, leadId }: { lead: any; leadId: string }) {
 
   const fullName = [lead.firstName, lead.lastName].filter(Boolean).join(' ').trim();
   const displayPhone = lead.phone || lead.mobile || '';
+  const initialApplicantDate = lead.applicantDate ? String(lead.applicantDate).substring(0, 10) : '';
+  const minArea = lead.minAreaSqft != null ? Number(lead.minAreaSqft) : 0;
+  const maxArea = lead.maxAreaSqft != null ? Number(lead.maxAreaSqft) : 0;
+  const areaSqftText =
+    minArea > 0 && maxArea > 0 && minArea !== maxArea
+      ? `${minArea.toLocaleString()} – ${maxArea.toLocaleString()} Sq.ft`
+      : minArea > 0
+        ? `${minArea.toLocaleString()} Sq.ft`
+        : maxArea > 0
+          ? `${maxArea.toLocaleString()} Sq.ft`
+          : '—';
 
   const initForm = () => ({
     lastName: fullName,
     email: (lead.email || '').toLowerCase(),
     phone: displayPhone,
-    address: lead.loiDetails?.address || '',
+    address: lead.address || '',
     unitTypePreference: lead.unitTypePreference || '',
     budgetMin: lead.budgetMin ? Number(lead.budgetMin) : '',
     budgetMax: lead.budgetMax ? Number(lead.budgetMax) : '',
     leaseTermMonths: lead.leaseTermMonths ?? '',
-    applicantDate: lead.loiDetails?.applicantDate ? lead.loiDetails.applicantDate.substring(0, 10) : '',
-    shopName: lead.loiDetails?.shopName || '',
-    businessType: lead.loiDetails?.businessType || '',
-    doorType: lead.loiDetails?.doorType || '',
-    productPlan: lead.loiDetails?.productPlan || '',
-    ceiling: lead.loiDetails?.ceiling || '',
-    currentShop: lead.loiDetails?.currentShop || '',
+    applicantDate: initialApplicantDate,
+    shopName: lead.shopName || '',
+    businessType: lead.businessType || '',
+    doorType: lead.doorType || '',
+    productPlan: lead.productPlan || '',
     priority: lead.priority || 'medium',
     source: lead.source || '',
     assignedTo: lead.agent?.id || '',
@@ -400,13 +409,14 @@ function InfoTab({ lead, leadId }: { lead: any; leadId: string }) {
       if (form.phone !== displayPhone)                  payload.phone = form.phone || null;
       if (form.unitTypePreference !== (lead.unitTypePreference || '')) payload.unitTypePreference = form.unitTypePreference || null;
 
-      const loiDetails: Record<string, unknown> = {};
-      [['address', form.address], ['applicantDate', form.applicantDate], ['shopName', form.shopName],
-       ['businessType', form.businessType], ['doorType', form.doorType], ['productPlan', form.productPlan],
-       ['ceiling', form.ceiling], ['currentShop', form.currentShop]].forEach(([key, value]) => {
-        if (value !== '') loiDetails[key as string] = value;
-      });
-      if (JSON.stringify(loiDetails) !== JSON.stringify(lead.loiDetails || {})) payload.loiDetails = loiDetails;
+      const trimmedAddress = form.address.trim();
+      if (trimmedAddress !== (lead.address || '')) payload.address = trimmedAddress || null;
+      if (form.applicantDate !== initialApplicantDate) payload.applicantDate = form.applicantDate || null;
+      const trimmedShopName = form.shopName.trim();
+      if (trimmedShopName !== (lead.shopName || '')) payload.shopName = trimmedShopName || null;
+      if (form.businessType !== (lead.businessType || '')) payload.businessType = form.businessType || null;
+      if (form.doorType !== (lead.doorType || '')) payload.doorType = form.doorType || null;
+      if (form.productPlan !== (lead.productPlan || '')) payload.productPlan = form.productPlan || null;
 
       const bMin = form.budgetMin === '' ? null : Number(form.budgetMin);
       const bMax = form.budgetMax === '' ? null : Number(form.budgetMax);
@@ -456,21 +466,19 @@ function InfoTab({ lead, leadId }: { lead: any; leadId: string }) {
             <div className="info-row"><span className="info-label">Name</span><span className="info-value">{fullName || '—'}</span></div>
             <div className="info-row"><span className="info-label">Email</span><span className="info-value">{lead.email?.toLowerCase() || '—'}</span></div>
             <div className="info-row"><span className="info-label">Phone</span><span className="info-value">{displayPhone || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Address</span><span className="info-value">{lead.loiDetails?.address || '—'}</span></div>
+            <div className="info-row"><span className="info-label">Address</span><span className="info-value">{lead.address || '—'}</span></div>
           </div>
           <div className="lead-info-section">
             <h3>Requirements</h3>
             <div className="info-row"><span className="info-label">Unit Type</span><span className="info-value">{unitTypes.find((t) => t.code === lead.unitTypePreference)?.name || lead.unitTypePreference || '—'}</span></div>
             <div className="info-row"><span className="info-label">Budget</span><span className="info-value">{lead.budgetMin || lead.budgetMax ? `${Number(lead.budgetMin || 0).toLocaleString()} – ${Number(lead.budgetMax || 0).toLocaleString()}` : '—'}</span></div>
-            <div className="info-row"><span className="info-label">Area (Sqft)</span><span className="info-value">{PRODUCT_PLAN_LABELS[lead.loiDetails?.productPlan] || '—'}</span></div>
+            <div className="info-row"><span className="info-label">Area (Sqft)</span><span className="info-value">{areaSqftText}</span></div>
             <div className="info-row"><span className="info-label">Lease Term</span><span className="info-value">{lead.leaseTermMonths ? `${lead.leaseTermMonths} months` : '—'}</span></div>
-            <div className="info-row"><span className="info-label">Applicant Date</span><span className="info-value">{lead.loiDetails?.applicantDate ? new Date(lead.loiDetails.applicantDate).toLocaleDateString() : '—'}</span></div>
-            <div className="info-row"><span className="info-label">Shop Name</span><span className="info-value">{lead.loiDetails?.shopName || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Business Type</span><span className="info-value">{lead.loiDetails?.businessType?.replace(/_/g, ' ') || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Door Type</span><span className="info-value">{lead.loiDetails?.doorType?.replace(/_/g, ' ') || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Product Plan</span><span className="info-value">{PRODUCT_PLAN_LABELS[lead.loiDetails?.productPlan] || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Ceiling</span><span className="info-value">{lead.loiDetails?.ceiling ? lead.loiDetails.ceiling.charAt(0).toUpperCase() + lead.loiDetails.ceiling.slice(1) : '—'}</span></div>
-            <div className="info-row"><span className="info-label">Current Shop</span><span className="info-value">{lead.loiDetails?.currentShop ? lead.loiDetails.currentShop.charAt(0).toUpperCase() + lead.loiDetails.currentShop.slice(1) : '—'}</span></div>
+            <div className="info-row"><span className="info-label">Applicant Date</span><span className="info-value">{lead.applicantDate ? new Date(lead.applicantDate).toLocaleDateString() : '—'}</span></div>
+            <div className="info-row"><span className="info-label">Shop Name</span><span className="info-value">{lead.shopName || '—'}</span></div>
+            <div className="info-row"><span className="info-label">Business Type</span><span className="info-value">{lead.businessType?.replace(/_/g, ' ') || '—'}</span></div>
+            <div className="info-row"><span className="info-label">Door Type</span><span className="info-value">{lead.doorType?.replace(/_/g, ' ') || '—'}</span></div>
+            <div className="info-row"><span className="info-label">Product Plan</span><span className="info-value">{PRODUCT_PLAN_LABELS[lead.productPlan] || lead.productPlan || '—'}</span></div>
           </div>
           <div className="lead-info-section">
             <h3>Pipeline Details</h3>

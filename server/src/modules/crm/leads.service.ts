@@ -34,6 +34,7 @@ export class LeadsService {
         { lastName:  { contains: search, mode: 'insensitive' } },
         { email:     { contains: search, mode: 'insensitive' } },
         { companyName: { contains: search, mode: 'insensitive' } },
+        { shopName: { contains: search, mode: 'insensitive' } },
         { leadNumber: { contains: search, mode: 'insensitive' } },
       ];
     }
@@ -87,6 +88,45 @@ export class LeadsService {
     return lead;
   }
 
+  private normalizeLeadFields(
+    dto: Record<string, unknown>,
+    existing?: { phone: string | null; mobile: string | null },
+  ): Record<string, unknown> {
+    const { loiDetails: _legacyLoi, ...rest } = dto;
+    const data: Record<string, unknown> = { ...rest };
+
+    for (const dateKey of ['applicantDate', 'moveInDate'] as const) {
+      if (data[dateKey] !== undefined) {
+        const raw = data[dateKey];
+        if (raw === null || raw === '') {
+          data[dateKey] = null;
+        } else if (typeof raw === 'string') {
+          data[dateKey] = new Date(raw);
+        }
+      }
+    }
+
+    for (const textKey of ['address', 'shopName', 'businessType', 'doorType', 'productPlan', 'phone', 'mobile'] as const) {
+      if (typeof data[textKey] === 'string') {
+        const trimmed = (data[textKey] as string).trim();
+        data[textKey] = trimmed === '' ? null : trimmed;
+      }
+    }
+
+    // Prevent duplicating the same number across phone and mobile
+    const nextPhone = data.phone !== undefined ? (data.phone as string | null) : (existing?.phone?.trim() || null);
+    const nextMobile = data.mobile !== undefined ? (data.mobile as string | null) : (existing?.mobile?.trim() || null);
+
+    if (nextPhone && nextMobile && nextPhone === nextMobile) {
+      data.mobile = null;
+    } else if (data.phone !== undefined && data.mobile === undefined && existing && !existing.phone && existing.mobile) {
+      // Editing phone on a lead whose displayed number came from mobile replaces mobile cleanly
+      data.mobile = null;
+    }
+
+    return data;
+  }
+
   // ── Create ───────────────────────────────
   /** `userId` is null for leads created by the system (e.g. the public website enquiry). */
   async create(companyId: string, dto: Record<string, unknown>, userId: string | null) {
@@ -97,10 +137,11 @@ export class LeadsService {
       (await sequenceService.next(companyId, 'lead', { propertyId }));
 
     const { leadNumber: _ignored, ...restDto } = dto;
+    const normalized = this.normalizeLeadFields(restDto);
     const lead = await prisma.lead.create({
       data: {
         companyId,
-        ...(restDto as any),
+        ...(normalized as any),
         leadNumber,
         assignedTo,
       },
@@ -131,7 +172,8 @@ export class LeadsService {
   async update(id: string, companyId: string, dto: Record<string, unknown>) {
     const lead = await prisma.lead.findFirst({ where: { id, companyId, deletedAt: null } });
     if (!lead) throw AppError.notFound('Lead');
-    return prisma.lead.update({ where: { id }, data: dto as any });
+    const normalized = this.normalizeLeadFields(dto, { phone: lead.phone, mobile: lead.mobile });
+    return prisma.lead.update({ where: { id }, data: normalized as any });
   }
 
   // ── Delete ───────────────────────────────
@@ -202,7 +244,7 @@ export class LeadsService {
 
     // Sync Lead's Shop Name to the leased P-Unit's shopProfile
     if (leaseId) {
-      const leadShopName = ((lead.loiDetails as any)?.shopName || lead.companyName || '').trim();
+      const leadShopName = (lead.shopName || lead.companyName || '').trim();
       if (leadShopName) {
         const lease = await prisma.lease.findFirst({
           where: { id: leaseId, companyId },

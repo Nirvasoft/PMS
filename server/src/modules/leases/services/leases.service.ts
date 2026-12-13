@@ -242,12 +242,12 @@ export class LeasesService {
       select: {
         id: true,
         companyName: true,
-        loiDetails: true,
+        shopName: true,
       },
       orderBy: { updatedAt: 'desc' },
     });
 
-    const leadShopName = (convertedLead?.loiDetails as any)?.shopName
+    const leadShopName = convertedLead?.shopName
       || convertedLead?.companyName
       || null;
 
@@ -352,10 +352,10 @@ export class LeasesService {
     if (!resolvedLeaseShopName && tenantId) {
       const convertedLead = await prisma.lead.findFirst({
         where: { companyId, convertedTenantId: tenantId, deletedAt: null },
-        select: { companyName: true, loiDetails: true },
+        select: { companyName: true, shopName: true },
         orderBy: { updatedAt: 'desc' },
       });
-      resolvedLeaseShopName = ((convertedLead?.loiDetails as any)?.shopName || convertedLead?.companyName || '').trim();
+      resolvedLeaseShopName = (convertedLead?.shopName || convertedLead?.companyName || '').trim();
     }
 
     await ensureScheduleTypeColumn();

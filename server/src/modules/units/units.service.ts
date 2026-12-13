@@ -310,10 +310,10 @@ export class UnitsService {
                 ...(targetLease.tenant?.id ? [{ convertedTenantId: targetLease.tenant.id }] : []),
               ],
             },
-            select: { companyName: true, loiDetails: true },
+            select: { companyName: true, shopName: true },
             orderBy: { updatedAt: 'desc' },
           });
-          fallbackShopName = ((convertedLead?.loiDetails as any)?.shopName || convertedLead?.companyName || '').trim();
+          fallbackShopName = (convertedLead?.shopName || convertedLead?.companyName || '').trim();
         }
 
         if (fallbackShopName) {
