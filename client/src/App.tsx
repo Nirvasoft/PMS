@@ -408,6 +408,7 @@ function AppRoutes() {
           ]} />}>
             <Route path="/admin/billing/invoices" element={<InvoiceListPage />} />
             <Route path="/admin/billing/invoices/new" element={<CreateInvoicePage />} />
+            <Route path="/admin/billing/invoices/:id/edit" element={<CreateInvoicePage />} />
             <Route path="/admin/billing/invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="/admin/billing/schedules" element={<BillingSchedulesPage />} />
             <Route path="/admin/billing/dashboard" element={<BillingDashboardPage />} />

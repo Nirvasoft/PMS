@@ -6,7 +6,8 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   useGetInvoicesQuery,
   useRunBillingMutation, useGetBillingSchedulesQuery, useGetPendingScheduleSummaryQuery,
-  useVoidInvoiceMutation, useSendInvoiceMutation, useLazyGetInvoicePdfQuery,
+  useVoidInvoiceMutation, useSendInvoiceMutation, useBulkIssueInvoicesMutation,
+  useLazyGetInvoicePdfQuery,
   useGetCurrencyRatesQuery,
 } from '../../../store/api/billingApi';
 import { usePushInvoicesToV6ErpMutation } from '../../../store/api/integrationsApi';
@@ -27,6 +28,7 @@ import {
   X,
   Building2,
   UploadCloud,
+  CheckCircle2,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -295,9 +297,29 @@ export default function InvoiceListPage() {
     { skip: Boolean(status && status !== 'issued') },
   );
 
+  // Fetch all "draft" invoices matching current filters so Draft rows can be bulk-issued across pages.
+  const { data: allDraftData, refetch: refetchAllDraft } = useGetInvoicesQuery(
+    {
+      propertyId: activePropertyFilter || undefined,
+      status: 'draft',
+      currency: activeCurrency,
+      billType: billType || undefined,
+      floorNumber: activeFloorNumber,
+      from: fromDate || undefined,
+      to: toDate || undefined,
+      search: debouncedSearch || undefined,
+      sortBy: 'issueDate',
+      sortOrder: 'desc',
+      includeLines: false,
+      all: true,
+    },
+    { skip: Boolean(status && status !== 'draft') },
+  );
+
   const [runBilling, { isLoading: runningBilling }] = useRunBillingMutation();
   const [voidInvoice] = useVoidInvoiceMutation();
   const [sendInvoice] = useSendInvoiceMutation();
+  const [bulkIssueInvoices, { isLoading: bulkIssuing }] = useBulkIssueInvoicesMutation();
   const [triggerPdf] = useLazyGetInvoicePdfQuery();
   const [pushInvoicesToV6Erp, { isLoading: pushingToV6 }] = usePushInvoicesToV6ErpMutation();
   const { isV6PushActive: isV6Active } = useV6IntegrationStatus(activePropertyFilter || undefined);
@@ -309,6 +331,19 @@ export default function InvoiceListPage() {
     () => (status && status !== 'issued' ? [] : (allIssuedData?.data || [])),
     [allIssuedData, status],
   );
+  const allDraftInvoices = useMemo(
+    () => (status && status !== 'draft' ? [] : (allDraftData?.data || [])),
+    [allDraftData, status],
+  );
+  const allSelectableInvoices = useMemo(() => {
+    const byId = new Map<string, typeof invoices[number]>();
+    for (const inv of allDraftInvoices) byId.set(inv.id, inv);
+    for (const inv of allIssuedInvoices) byId.set(inv.id, inv);
+    for (const inv of invoices) {
+      if (inv.status === 'draft' || inv.status === 'issued') byId.set(inv.id, inv);
+    }
+    return Array.from(byId.values());
+  }, [allDraftInvoices, allIssuedInvoices, invoices]);
 
   // V6 ERP result modal state
   const [v6ErpResult, setV6ErpResult] = useState<null | {
@@ -336,7 +371,7 @@ export default function InvoiceListPage() {
     return toRow.operator === 'divide' ? baseAmount * Number(toRow.rate) : baseAmount / Number(toRow.rate);
   };
 
-  // ── Selection Helpers (Issued Invoices Across All Pages) ───────────────────
+  // ── Selection Helpers (Draft & Issued Invoices Across All Pages) ──────────
   const toggleSelect = useCallback((id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setSelectedIds(prev => {
@@ -347,26 +382,75 @@ export default function InvoiceListPage() {
   }, []);
 
   const toggleSelectAll = useCallback(() => {
-    if (allIssuedInvoices.length === 0) return;
-    if (allIssuedInvoices.every(inv => selectedIds.has(inv.id))) {
+    if (allSelectableInvoices.length === 0) return;
+    if (allSelectableInvoices.every(inv => selectedIds.has(inv.id))) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(allIssuedInvoices.map(i => i.id)));
+      setSelectedIds(new Set(allSelectableInvoices.map(i => i.id)));
     }
-  }, [allIssuedInvoices, selectedIds]);
+  }, [allSelectableInvoices, selectedIds]);
 
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
 
-  const selectedInvoices = useMemo(() => {
-    const byId = new Map<string, typeof invoices[number]>();
-    for (const inv of allIssuedInvoices) byId.set(inv.id, inv);
-    for (const inv of invoices) {
-      if (inv.status === 'issued') byId.set(inv.id, inv);
+  const selectedInvoices = useMemo(
+    () => allSelectableInvoices.filter(inv => selectedIds.has(inv.id)),
+    [allSelectableInvoices, selectedIds],
+  );
+  const selectedDrafts = useMemo(
+    () => selectedInvoices.filter(inv => inv.status === 'draft' && inv.invoiceType === 'invoice'),
+    [selectedInvoices],
+  );
+  const selectedIssued = useMemo(
+    () => selectedInvoices.filter(inv => inv.status === 'issued'),
+    [selectedInvoices],
+  );
+
+  const selectionSummaryLabel = useMemo(() => {
+    if (selectedDrafts.length > 0 && selectedIssued.length > 0) {
+      return `invoice${selectedInvoices.length !== 1 ? 's' : ''} selected (${selectedDrafts.length} draft, ${selectedIssued.length} issued)`;
     }
-    return Array.from(byId.values()).filter(inv => selectedIds.has(inv.id));
-  }, [allIssuedInvoices, invoices, selectedIds]);
+    if (selectedDrafts.length > 0) {
+      return `draft invoice${selectedDrafts.length !== 1 ? 's' : ''} selected`;
+    }
+    if (selectedIssued.length > 0) {
+      return `issued invoice${selectedIssued.length !== 1 ? 's' : ''} selected`;
+    }
+    return `invoice${selectedInvoices.length !== 1 ? 's' : ''} selected`;
+  }, [selectedDrafts.length, selectedIssued.length, selectedInvoices.length]);
 
   // ── Bulk Actions ───────────────────────────
+  const handleBulkIssue = async () => {
+    if (selectedDrafts.length === 0) return toast.error('No draft invoices selected');
+    if (!(await confirmDialog(
+      `Issue ${selectedDrafts.length} draft invoice(s)?\n\nThis will finalize them, post accounting entries, and notify tenants.`,
+      {
+        title: 'Issue Draft Invoices',
+        confirmText: `Issue ${selectedDrafts.length} Invoice${selectedDrafts.length > 1 ? 's' : ''}`,
+        variant: 'primary',
+      },
+    ))) return;
+
+    setBulkProcessing(true);
+    try {
+      const result = await bulkIssueInvoices({ invoiceIds: selectedDrafts.map(i => i.id) }).unwrap();
+      const issuedCount = result.data?.issued ?? 0;
+      const failedCount = result.data?.failed?.length ?? 0;
+      clearSelection();
+      refetch();
+      if (!status || status === 'issued') refetchAllIssued();
+      if (!status || status === 'draft') refetchAllDraft();
+      if (issuedCount > 0) {
+        toast.success(`Issued ${issuedCount} invoice(s)${failedCount > 0 ? `, ${failedCount} failed` : ''}`);
+      } else if (failedCount > 0) {
+        toast.error(result.data.failed[0]?.message || `Failed to issue ${failedCount} invoice(s)`);
+      }
+    } catch (err: any) {
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to issue draft invoices');
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
+
   const handleBulkSend = async () => {
     const sendable = selectedInvoices.filter(inv => inv.status === 'issued');
     if (sendable.length === 0) return toast.error('No issued invoices selected');
@@ -386,9 +470,9 @@ export default function InvoiceListPage() {
   };
 
   const handleBulkVoid = async () => {
-    const voidable = selectedInvoices.filter(inv => inv.status === 'issued');
-    if (voidable.length === 0) return toast.error('No issued invoices selected');
-    const reason = prompt(`Void ${voidable.length} issued invoice(s)? Enter reason:`);
+    const voidable = selectedInvoices.filter(inv => inv.status === 'draft' || inv.status === 'issued');
+    if (voidable.length === 0) return toast.error('No draft or issued invoices selected');
+    const reason = prompt(`Void ${voidable.length} selected invoice(s)? Enter reason:`);
     if (!reason) return;
 
     setBulkProcessing(true);
@@ -400,7 +484,8 @@ export default function InvoiceListPage() {
     setBulkProcessing(false);
     clearSelection();
     refetch();
-    refetchAllIssued();
+    if (!status || status === 'issued') refetchAllIssued();
+    if (!status || status === 'draft') refetchAllDraft();
     toast.success(`Voided ${success} invoice(s)${failed > 0 ? `, ${failed} failed` : ''}`);
   };
 
@@ -429,7 +514,7 @@ export default function InvoiceListPage() {
         toast.error(`${result.data.errors.length} errors occurred during billing run`);
       }
       setRunBillingModalOpen(false);
-      refetchAllIssued();
+      if (!status || status === 'issued') refetchAllIssued();
     } catch (err: any) {
       toast.error(err?.data?.errors?.[0]?.message || 'Failed to run billing');
     }
@@ -439,10 +524,14 @@ export default function InvoiceListPage() {
 
   /** Send issued invoices across all pages (or currently selected issued invoices) to V6 ERP (header button) */
   const handleSendAllToV6Erp = async () => {
-    const targetIssued = selectedInvoices.length > 0 ? selectedInvoices : allIssuedInvoices;
+    const targetIssued = selectedInvoices.length > 0 ? selectedIssued : allIssuedInvoices;
     const issuedCount = targetIssued.length;
     if (issuedCount === 0) {
-      return toast.error('No "issued" invoices found to send.');
+      return toast.error(
+        selectedInvoices.length > 0
+          ? 'None of the selected invoices have status "issued". Issue draft invoices first.'
+          : 'No "issued" invoices found to send.',
+      );
     }
     if (!(await confirmDialog(
       `Send ${issuedCount} issued invoice(s) to V6 ERP?\n\nOnly invoices with status "issued" will be sent. Status will change to "sent" upon completion.`,
@@ -490,7 +579,7 @@ export default function InvoiceListPage() {
     }
   };
 
-  const allSelected = allIssuedInvoices.length > 0 && allIssuedInvoices.every(inv => selectedIds.has(inv.id));
+  const allSelected = allSelectableInvoices.length > 0 && allSelectableInvoices.every(inv => selectedIds.has(inv.id));
   const someSelected = selectedInvoices.length > 0;
 
   return (
@@ -592,13 +681,13 @@ export default function InvoiceListPage() {
                   type="checkbox"
                   className="inv-checkbox"
                   checked={allSelected}
-                  disabled={allIssuedInvoices.length === 0}
+                  disabled={allSelectableInvoices.length === 0}
                   ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
                   onChange={toggleSelectAll}
                   title={
-                    allIssuedInvoices.length > 0
-                      ? `Select all ${allIssuedInvoices.length} issued invoice(s) across all pages`
-                      : 'No issued invoices available to select'
+                    allSelectableInvoices.length > 0
+                      ? `Select all ${allSelectableInvoices.length} ${status === 'draft' ? 'draft' : status === 'issued' ? 'issued' : 'draft/issued'} invoice(s) across all pages`
+                      : 'No draft or issued invoices available to select'
                   }
                 />
               </th>
@@ -627,8 +716,8 @@ export default function InvoiceListPage() {
               invoices.map(inv => {
                 const paidNum = Number(inv.paidAmount);
                 const totalNum = Number(inv.totalAmount);
-                const isIssued = inv.status === 'issued';
-                const isSelected = isIssued && selectedIds.has(inv.id);
+                const isSelectable = inv.status === 'draft' || inv.status === 'issued';
+                const isSelected = isSelectable && selectedIds.has(inv.id);
                 const displayTotal = inv.tenant?.currency && inv.tenant.currency !== inv.currency
                   ? convertCurrency(totalNum, inv.currency, inv.tenant.currency)
                   : totalNum;
@@ -646,10 +735,10 @@ export default function InvoiceListPage() {
                         type="checkbox"
                         className="inv-checkbox"
                         checked={isSelected}
-                        disabled={!isIssued}
+                        disabled={!isSelectable}
                         onChange={() => {}}
-                        onClick={(e) => { if (isIssued) toggleSelect(inv.id, e); }}
-                        title={isIssued ? 'Select issued invoice' : 'Only issued invoices can be selected'}
+                        onClick={(e) => { if (isSelectable) toggleSelect(inv.id, e); }}
+                        title={isSelectable ? `Select ${inv.status} invoice` : 'Only draft or issued invoices can be selected'}
                       />
                     </td>
                     <td>
@@ -737,14 +826,26 @@ export default function InvoiceListPage() {
         <div className="bulk-actions-bar">
           <div className="bulk-info">
             <span className="bulk-count">{selectedInvoices.length}</span>
-            <span>issued invoice{selectedInvoices.length !== 1 ? 's' : ''} selected</span>
+            <span>{selectionSummaryLabel}</span>
           </div>
           <div className="bulk-btns">
             <PermissionGuard permission="billing-invoices.write">
-              <button className="bulk-btn send" onClick={handleBulkSend} disabled={bulkProcessing}
-                title="Send selected invoices to tenants">
-                <Send size={14} /> Send
-              </button>
+              {selectedDrafts.length > 0 && (
+                <button
+                  className="bulk-btn issue"
+                  onClick={handleBulkIssue}
+                  disabled={bulkProcessing || bulkIssuing}
+                  title="Issue selected draft invoices"
+                >
+                  <CheckCircle2 size={14} /> {bulkIssuing ? 'Issuing…' : `Issue${selectedIssued.length > 0 ? ` (${selectedDrafts.length})` : ''}`}
+                </button>
+              )}
+              {selectedIssued.length > 0 && (
+                <button className="bulk-btn send" onClick={handleBulkSend} disabled={bulkProcessing}
+                  title="Send selected issued invoices to tenants">
+                  <Send size={14} /> Send{selectedDrafts.length > 0 ? ` (${selectedIssued.length})` : ''}
+                </button>
+              )}
             </PermissionGuard>
             <button className="bulk-btn download" onClick={handleBulkDownload} disabled={bulkProcessing}
               title="Download PDF for selected invoices">
@@ -752,14 +853,14 @@ export default function InvoiceListPage() {
             </button>
             <PermissionGuard permission="billing-invoices.write">
               {/* V6 ERP Bulk Push — only issued invoices will be forwarded */}
-              {isV6Active && (
+              {isV6Active && selectedIssued.length > 0 && (
                 <button
                   className="bulk-btn v6-erp"
                   onClick={handleBulkSendToV6Erp}
                   disabled={bulkProcessing || pushingToV6}
                   title="Send selected issued invoices to V6 ERP"
                 >
-                  <UploadCloud size={14} /> Send to V6 ERP
+                  <UploadCloud size={14} /> Send to V6 ERP{selectedDrafts.length > 0 ? ` (${selectedIssued.length})` : ''}
                 </button>
               )}
               <button className="bulk-btn void" onClick={handleBulkVoid} disabled={bulkProcessing}

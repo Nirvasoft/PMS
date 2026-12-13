@@ -19,7 +19,7 @@ import {
   createChargeTypeSchema, updateChargeTypeSchema,
   createCurrencyRateSchema, updateCurrencyRateSchema,
   createBillingScheduleSchema, updateBillingScheduleSchema, confirmBillingSchedulesSchema,
-  createInvoiceSchema, voidInvoiceSchema, createCreditNoteSchema,
+  createInvoiceSchema, updateInvoiceSchema, bulkIssueInvoicesSchema, voidInvoiceSchema, createCreditNoteSchema,
   createPenaltyConfigSchema, createTaxConfigSchema,
   createMeterSetupSchema, updateMeterSetupSchema,
 } from './billing.schema';
@@ -316,6 +316,21 @@ invoicesRouter.post('/', validateRequest(createInvoiceSchema), asyncHandler(asyn
   res.status(201).json({ success: true, data });
 }));
 
+invoicesRouter.post('/bulk-issue', validateRequest(bulkIssueInvoicesSchema), asyncHandler(async (req, res) => {
+  const data = await invoicesService.bulkIssue(req.body.invoiceIds, req.user!.companyId, req.user!.sub);
+  res.json({ success: true, data });
+}));
+
+invoicesRouter.put('/:id', validateRequest(updateInvoiceSchema), asyncHandler(async (req, res) => {
+  const data = await invoicesService.updateDraft(p(req, 'id'), req.user!.companyId, req.body, req.user!.sub);
+  res.json({ success: true, data });
+}));
+
+invoicesRouter.post('/:id/issue', asyncHandler(async (req, res) => {
+  const data = await invoicesService.issue(p(req, 'id'), req.user!.companyId, req.user!.sub);
+  res.json({ success: true, data });
+}));
+
 invoicesRouter.post('/:id/void', validateRequest(voidInvoiceSchema), asyncHandler(async (req, res) => {
   const data = await invoicesService.void(p(req, 'id'), req.user!.companyId, req.body.reason, req.user!.sub);
   res.json({ success: true, data });
@@ -341,6 +356,9 @@ invoicesRouter.get('/:id/pdf', asyncHandler(async (req, res) => {
 
 invoicesRouter.post('/:id/send', asyncHandler(async (req, res) => {
   const invoice = await invoicesService.findById(p(req, 'id'), req.user!.companyId);
+  if (invoice.status === 'draft') {
+    throw AppError.validation('Cannot send a draft invoice. Please issue the invoice first.');
+  }
 
   // Get tenant email
   const tenantEmail = (invoice as any).tenant?.email;

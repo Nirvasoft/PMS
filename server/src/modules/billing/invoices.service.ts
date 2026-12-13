@@ -868,9 +868,9 @@ export class InvoicesService {
     return sequenceService.next(companyId, 'tmp_invoice', { propertyId, prefix: 'TMPINV' });
   }
 
-  // ── Manual Invoice Creation ─────────────────
+  // ── Manual Invoice Creation / Draft Editing / Issuing ──
 
-  async createManual(companyId: string, dto: Record<string, unknown>, userId: string) {
+  private async prepareManualInvoiceData(companyId: string, dto: Record<string, unknown>) {
     const lines = dto.lines as Array<{
       chargeTypeId: string; description: string; quantity?: number; unitPrice: number; taxRate?: number; discountPct?: number;
     }>;
@@ -902,7 +902,6 @@ export class InvoicesService {
     });
 
     const totalAmount = subtotal + totalTax;
-
     const propertyId = dto.propertyId as string;
     const currency = (dto.currency as string) || 'USD';
 
@@ -982,12 +981,31 @@ export class InvoicesService {
       ? (rawBillType as InvoiceBillType)
       : resolveInvoiceBillType(catMap, lineCts);
 
-    const invoiceNumber = await this.generateInvoiceNumber(companyId, propertyId);
+    return {
+      propertyId,
+      currency,
+      currencyRate,
+      resolvedBillType,
+      lineData,
+      subtotal,
+      totalTax,
+      totalAmount,
+    };
+  }
+
+  /**
+   * Saves a manually created invoice in `draft` status.
+   * GL auto-posting, partial-rent schedule reconciliation, notifications, and webhooks
+   * are intentionally deferred until the draft is explicitly issued via `issue()`.
+   */
+  async createManual(companyId: string, dto: Record<string, unknown>, userId: string) {
+    const prepared = await this.prepareManualInvoiceData(companyId, dto);
+    const invoiceNumber = await this.generateInvoiceNumber(companyId, prepared.propertyId);
 
     const invoice = await prisma.invoice.create({
       data: {
         companyId,
-        propertyId,
+        propertyId: prepared.propertyId,
         unitId: (dto.unitId as string) || null,
         tenantId: dto.tenantId as string,
         leaseId: (dto.leaseId as string) || null,
@@ -995,22 +1013,22 @@ export class InvoicesService {
         costCenterId: (dto.costCenterId as string) || null,
         invoiceNumber,
         invoiceType: 'invoice',
-        billType: resolvedBillType,
-        status: 'issued',
+        billType: prepared.resolvedBillType,
+        status: 'draft',
         invoiceDate: new Date(dto.invoiceDate as string),
         dueDate: new Date(dto.dueDate as string),
         periodFrom: dto.periodFrom ? new Date(dto.periodFrom as string) : null,
         periodTo: dto.periodTo ? new Date(dto.periodTo as string) : null,
-        subtotal,
-        taxAmount: totalTax,
-        totalAmount,
+        subtotal: prepared.subtotal,
+        taxAmount: prepared.totalTax,
+        totalAmount: prepared.totalAmount,
         paidAmount: 0,
-        currency,
-        currencyRate,
+        currency: prepared.currency,
+        currencyRate: prepared.currencyRate,
         secondRef: (dto.secondRef as string)?.trim() || null,
         notes: (dto.notes as string) || null,
         createdBy: userId,
-        lines: { create: lineData },
+        lines: { create: prepared.lineData },
       },
       include: {
         lines: {
@@ -1033,17 +1051,161 @@ export class InvoicesService {
       },
     });
 
+    await this.invalidateCompanyCache(companyId);
+    return invoice;
+  }
+
+  /**
+   * Edits an existing `draft` sale invoice (header fields + full line replacement).
+   */
+  async updateDraft(id: string, companyId: string, dto: Record<string, unknown>, _userId: string) {
+    const existing = await prisma.invoice.findFirst({ where: { id, companyId } });
+    if (!existing) throw AppError.notFound('Invoice');
+    if (existing.status !== 'draft' || existing.invoiceType !== 'invoice') {
+      throw AppError.validation('Only draft invoices can be edited');
+    }
+
+    const prepared = await this.prepareManualInvoiceData(companyId, dto);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
+      return tx.invoice.update({
+        where: { id },
+        data: {
+          propertyId: prepared.propertyId,
+          unitId: (dto.unitId as string) || null,
+          tenantId: dto.tenantId as string,
+          leaseId: (dto.leaseId as string) || null,
+          departmentCenterId: (dto.departmentCenterId as string) || null,
+          costCenterId: (dto.costCenterId as string) || null,
+          billType: prepared.resolvedBillType,
+          invoiceDate: new Date(dto.invoiceDate as string),
+          dueDate: new Date(dto.dueDate as string),
+          periodFrom: dto.periodFrom ? new Date(dto.periodFrom as string) : null,
+          periodTo: dto.periodTo ? new Date(dto.periodTo as string) : null,
+          subtotal: prepared.subtotal,
+          taxAmount: prepared.totalTax,
+          totalAmount: prepared.totalAmount,
+          currency: prepared.currency,
+          currencyRate: prepared.currencyRate,
+          secondRef: (dto.secondRef as string)?.trim() || null,
+          notes: (dto.notes as string) || null,
+          lines: { create: prepared.lineData },
+        },
+        include: {
+          lines: {
+            include: {
+              chargeType: {
+                select: {
+                  code: true,
+                  name: true,
+                  category: true,
+                  glAccountCode: true,
+                  departmentCenterId: true,
+                  costCenterId: true,
+                },
+              },
+            },
+          },
+          tenant: { select: { id: true, firstName: true, lastName: true } },
+          departmentCenter: { select: { id: true, code: true, name: true } },
+          costCenter: { select: { id: true, code: true, name: true } },
+        },
+      });
+    });
+
+    await this.invalidateCompanyCache(companyId);
+    return updated;
+  }
+
+  /**
+   * Transitions a `draft` invoice to `issued`, executing GL auto-posting,
+   * partially-paid lease Rent schedule reconciliation, tenant notification, and webhook.
+   */
+  async issue(id: string, companyId: string, _userId: string) {
+    const existing = await prisma.invoice.findFirst({
+      where: { id, companyId },
+      include: {
+        lines: {
+          include: {
+            chargeType: {
+              select: {
+                code: true,
+                name: true,
+                category: true,
+                glAccountCode: true,
+                departmentCenterId: true,
+                costCenterId: true,
+              },
+            },
+          },
+        },
+        tenant: { select: { id: true, firstName: true, lastName: true, companyName: true, tenantType: true } },
+        departmentCenter: { select: { id: true, code: true, name: true } },
+        costCenter: { select: { id: true, code: true, name: true } },
+      },
+    });
+    if (!existing) throw AppError.notFound('Invoice');
+    if (existing.status !== 'draft') {
+      throw AppError.validation(`Only draft invoices can be issued (current status: ${existing.status})`);
+    }
+    if (!existing.lines || existing.lines.length === 0) {
+      throw AppError.validation('Cannot issue an invoice with no line items');
+    }
+
     const invDeptId =
-      invoice.departmentCenterId ||
-      invoice.lines.find((l) => l.chargeType?.departmentCenterId)?.chargeType?.departmentCenterId ||
+      existing.departmentCenterId ||
+      existing.lines.find((l) => l.chargeType?.departmentCenterId)?.chargeType?.departmentCenterId ||
       null;
     const invCcId =
-      invoice.costCenterId ||
-      invoice.lines.find((l) => l.chargeType?.costCenterId)?.chargeType?.costCenterId ||
+      existing.costCenterId ||
+      existing.lines.find((l) => l.chargeType?.costCenterId)?.chargeType?.costCenterId ||
       null;
 
-    // GL auto-posting: Dr Accounts Receivable (linked to Invoice Dept/CC) / Cr per ChargeType GL Account / Cr Tax Payable
-    if (await isAccountingIntegrationActive(companyId, invoice.propertyId)) {
+    const accountingActive = await isAccountingIntegrationActive(companyId, existing.propertyId);
+    if (accountingActive) {
+      if (!invDeptId || !invCcId) {
+        throw AppError.validation('Department and Cost Center are required before issuing this invoice');
+      }
+      for (const l of existing.lines) {
+        if (!l.chargeType?.glAccountCode?.trim()) {
+          throw AppError.validation(
+            `Charge "${l.chargeType?.name || l.description}" must have GL Account Code configured before issuing`,
+          );
+        }
+      }
+    }
+
+    const invoice = await prisma.invoice.update({
+      where: { id },
+      data: { status: 'issued' },
+      include: {
+        lines: {
+          include: {
+            chargeType: {
+              select: {
+                code: true,
+                name: true,
+                category: true,
+                glAccountCode: true,
+                departmentCenterId: true,
+                costCenterId: true,
+              },
+            },
+          },
+        },
+        tenant: { select: { id: true, firstName: true, lastName: true, companyName: true, tenantType: true } },
+        departmentCenter: { select: { id: true, code: true, name: true } },
+        costCenter: { select: { id: true, code: true, name: true } },
+      },
+    });
+
+    const invoiceNumber = invoice.invoiceNumber;
+    const subtotal = Number(invoice.subtotal);
+    const totalTax = Number(invoice.taxAmount);
+
+    // GL auto-posting: Dr Accounts Receivable / Cr per ChargeType GL Account / Cr Tax Payable
+    if (accountingActive) {
       const glLines: Array<{
         accountCode: string;
         debit: number;
@@ -1061,7 +1223,6 @@ export class InvoicesService {
           costCenterId: invCcId,
         },
       ];
-      // Credit each charge line using its linked ChargeType GL account (fallback to 4100)
       const activeLines = invoice.lines.filter((l) => Number(l.amount) > 0);
       if (activeLines.length > 0) {
         for (const invLine of activeLines) {
@@ -1086,7 +1247,6 @@ export class InvoicesService {
           costCenterId: invCcId,
         });
       }
-      // Credit tax payable if tax exists
       if (totalTax > 0) {
         glLines.push({
           accountCode: '2200',
@@ -1099,25 +1259,25 @@ export class InvoicesService {
       }
       await glService.postAutoJournal({
         companyId,
-        entryDate: dto.invoiceDate as string,
+        entryDate: invoice.invoiceDate.toISOString().split('T')[0],
         entryType: 'ar_invoice',
         description: `AR Invoice ${invoiceNumber}`,
         referenceType: 'invoice',
         referenceId: invoice.id,
-        propertyId: dto.propertyId as string,
+        propertyId: invoice.propertyId,
         departmentCenterId: invDeptId,
         costCenterId: invCcId,
         lines: glLines,
       });
     }
 
-    // Reconcile partially-paid (non-monthly) lease Rent schedule if this manual invoice includes Rent
+    // Reconcile partially-paid (non-monthly) lease Rent schedule if this invoice includes Rent
     const hasRentLine = invoice.lines.some((l) => {
       const code = (l.chargeType?.code || '').trim().toUpperCase();
       const cat = (l.chargeType?.category || '').trim().toLowerCase();
       return code === 'RENT' || cat === 'rent';
     });
-    if (hasRentLine) {
+    if (hasRentLine && invoice.invoiceType === 'invoice') {
       try {
         await billingSchedulesService.reconcilePartialRentScheduleForInvoice({
           companyId,
@@ -1133,18 +1293,38 @@ export class InvoicesService {
       }
     }
 
-    // Send notification
-    const tenantName = invoice.tenant
-      ? `${invoice.tenant.firstName || ''} ${invoice.tenant.lastName || ''}`.trim()
-      : '';
+    // Send notification & webhook
+    const tenantName = invoice.tenant?.tenantType === 'company'
+      ? invoice.tenant.companyName || ''
+      : `${invoice.tenant?.firstName || ''} ${invoice.tenant?.lastName || ''}`.trim();
     billingNotifications.invoiceIssued({
-      ...invoice, totalAmount: invoice.totalAmount, currency: (dto.currency as string) || 'USD',
-      companyId, tenantId: dto.tenantId as string,
+      ...invoice,
+      totalAmount: invoice.totalAmount,
+      currency: invoice.currency || 'USD',
+      companyId,
+      tenantId: invoice.tenantId,
     }, tenantName);
 
     webhookInvoiceIssued(invoice);
     await this.invalidateCompanyCache(companyId);
     return invoice;
+  }
+
+  async bulkIssue(invoiceIds: string[], companyId: string, userId: string) {
+    const uniqueIds = Array.from(new Set(invoiceIds));
+    const issuedIds: string[] = [];
+    const failed: Array<{ id: string; message: string }> = [];
+
+    for (const id of uniqueIds) {
+      try {
+        await this.issue(id, companyId, userId);
+        issuedIds.push(id);
+      } catch (err: any) {
+        failed.push({ id, message: err?.message || 'Failed to issue invoice' });
+      }
+    }
+
+    return { issued: issuedIds.length, issuedIds, failed };
   }
 
   // ── Direct Invoices from Lease Activation ──
@@ -2294,8 +2474,10 @@ export class InvoicesService {
       },
     });
 
-    // 1. Reverse posted GL journal entry(s) for this invoice
-    if (Boolean(true)) {
+    const isDraftInvoice = invoice.status === 'draft';
+
+    // 1. Reverse posted GL journal entry(s) for this invoice (drafts have no GL entries)
+    if (!isDraftInvoice) {
       try {
         const postedJournals = await prisma.journalEntry.findMany({
           where: {
@@ -2318,63 +2500,65 @@ export class InvoicesService {
     // 2. If this invoice was generated from Billing Schedule(s), restore each schedule's nextBillingDate
     //    back to the date before the invoice was generated (stored on line.periodFrom).
     const updatedScheduleIds = new Set<string>();
-    try {
-      const scheduleLines = invoice.lines.filter((l) => l.periodFrom != null);
-      if (scheduleLines.length > 0) {
-        const candidateSchedules = await prisma.billingSchedule.findMany({
-          where: {
-            companyId,
-            propertyId: invoice.propertyId,
-            tenantId: invoice.tenantId,
-            unitId: invoice.unitId,
-            status: { not: 'cancelled' },
-            chargeTypeId: { in: scheduleLines.map((l) => l.chargeTypeId) },
-          },
-        });
+    if (!isDraftInvoice) {
+      try {
+        const scheduleLines = invoice.lines.filter((l) => l.periodFrom != null);
+        if (scheduleLines.length > 0) {
+          const candidateSchedules = await prisma.billingSchedule.findMany({
+            where: {
+              companyId,
+              propertyId: invoice.propertyId,
+              tenantId: invoice.tenantId,
+              unitId: invoice.unitId,
+              status: { not: 'cancelled' },
+              chargeTypeId: { in: scheduleLines.map((l) => l.chargeTypeId) },
+            },
+          });
 
-        for (const line of scheduleLines) {
-          const linePeriodFrom = line.periodFrom!;
-          const matches = candidateSchedules.filter(
-            (s) => s.chargeTypeId === line.chargeTypeId && !updatedScheduleIds.has(s.id),
-          );
-          if (matches.length === 0) continue;
-
-          const matched =
-            matches.find((s) => invoice.leaseId && s.leaseId === invoice.leaseId && s.description === line.description) ||
-            matches.find((s) => invoice.leaseId && s.leaseId === invoice.leaseId) ||
-            matches.find((s) => s.description === line.description) ||
-            matches[0];
-
-          const nextCycleAfterLine = this.computeNextBillingDate(linePeriodFrom, matched.billingDay, matched.billingCycle);
-          const isSingleCycleArrears = matched.billingCycle !== 'monthly'
-            && matched.endDate != null
-            && linePeriodFrom.getTime() === new Date(matched.startDate).getTime()
-            && nextCycleAfterLine > new Date(matched.endDate);
-          const restoredNextBillingDate = matched.billingCycle === 'monthly'
-            ? nextCycleAfterLine
-            : isSingleCycleArrears
-              ? new Date(matched.endDate!)
-              : linePeriodFrom;
-          if (matched.nextBillingDate == null || restoredNextBillingDate < matched.nextBillingDate) {
-            const newInvoiceCount = Math.max(0, (matched.invoiceCount || 0) - 1);
-            await prisma.billingSchedule.update({
-              where: { id: matched.id },
-              data: {
-                nextBillingDate: restoredNextBillingDate,
-                invoiceCount: newInvoiceCount,
-                isProrated: newInvoiceCount === 0 && matched.prorateStart != null ? true : matched.isProrated,
-                status: matched.status === 'completed' ? 'active' : matched.status,
-              },
-            });
-            updatedScheduleIds.add(matched.id);
-            logger.info(
-              `Restored schedule ${matched.id} nextBillingDate to ${restoredNextBillingDate.toISOString().split('T')[0]} after voiding invoice ${invoice.invoiceNumber}`,
+          for (const line of scheduleLines) {
+            const linePeriodFrom = line.periodFrom!;
+            const matches = candidateSchedules.filter(
+              (s) => s.chargeTypeId === line.chargeTypeId && !updatedScheduleIds.has(s.id),
             );
+            if (matches.length === 0) continue;
+
+            const matched =
+              matches.find((s) => invoice.leaseId && s.leaseId === invoice.leaseId && s.description === line.description) ||
+              matches.find((s) => invoice.leaseId && s.leaseId === invoice.leaseId) ||
+              matches.find((s) => s.description === line.description) ||
+              matches[0];
+
+            const nextCycleAfterLine = this.computeNextBillingDate(linePeriodFrom, matched.billingDay, matched.billingCycle);
+            const isSingleCycleArrears = matched.billingCycle !== 'monthly'
+              && matched.endDate != null
+              && linePeriodFrom.getTime() === new Date(matched.startDate).getTime()
+              && nextCycleAfterLine > new Date(matched.endDate);
+            const restoredNextBillingDate = matched.billingCycle === 'monthly'
+              ? nextCycleAfterLine
+              : isSingleCycleArrears
+                ? new Date(matched.endDate!)
+                : linePeriodFrom;
+            if (matched.nextBillingDate == null || restoredNextBillingDate < matched.nextBillingDate) {
+              const newInvoiceCount = Math.max(0, (matched.invoiceCount || 0) - 1);
+              await prisma.billingSchedule.update({
+                where: { id: matched.id },
+                data: {
+                  nextBillingDate: restoredNextBillingDate,
+                  invoiceCount: newInvoiceCount,
+                  isProrated: newInvoiceCount === 0 && matched.prorateStart != null ? true : matched.isProrated,
+                  status: matched.status === 'completed' ? 'active' : matched.status,
+                },
+              });
+              updatedScheduleIds.add(matched.id);
+              logger.info(
+                `Restored schedule ${matched.id} nextBillingDate to ${restoredNextBillingDate.toISOString().split('T')[0]} after voiding invoice ${invoice.invoiceNumber}`,
+              );
+            }
           }
         }
+      } catch (err: any) {
+        logger.error(`Failed to restore billing schedule nextBillingDate for voided invoice ${invoice.invoiceNumber}: ${err.message}`);
       }
-    } catch (err: any) {
-      logger.error(`Failed to restore billing schedule nextBillingDate for voided invoice ${invoice.invoiceNumber}: ${err.message}`);
     }
 
     // 3. Reconcile partially-paid (non-monthly) lease Rent schedule when a Rent invoice is voided
@@ -2383,7 +2567,7 @@ export class InvoicesService {
       const cat = (l.chargeType?.category || '').trim().toLowerCase();
       return code === 'RENT' || cat === 'rent';
     });
-    if (hasVoidedRentLine && invoice.invoiceType === 'invoice') {
+    if (!isDraftInvoice && hasVoidedRentLine && invoice.invoiceType === 'invoice') {
       try {
         await billingSchedulesService.reconcilePartialRentScheduleForInvoice({
           companyId,
@@ -2409,6 +2593,9 @@ export class InvoicesService {
   async createCreditNote(originalId: string, companyId: string, dto: Record<string, unknown>, userId: string) {
     const original = await prisma.invoice.findFirst({ where: { id: originalId, companyId } });
     if (!original) throw AppError.notFound('Original invoice');
+    if (original.status === 'draft' || original.status === 'void') {
+      throw AppError.validation('Cannot create a credit note for a draft or void invoice. Issue the invoice first.');
+    }
 
     const lines = dto.lines as Array<{
       chargeTypeId: string; description: string; quantity?: number; unitPrice: number; taxRate?: number;

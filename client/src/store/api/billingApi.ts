@@ -592,6 +592,36 @@ export const billingApi = createApi({
       },
     }),
 
+    updateDraftInvoice: builder.mutation<ApiResponse<InvoiceDetail>, { id: string; data: Record<string, unknown> }>({
+      query: ({ id, data }) => ({ url: `/invoices/${id}`, method: 'PUT', body: data }),
+      invalidatesTags: (_, __, { id }) => [{ type: 'Invoices', id }, 'Invoices'],
+    }),
+
+    issueInvoice: builder.mutation<ApiResponse<InvoiceDetail>, string>({
+      query: (id) => ({ url: `/invoices/${id}/issue`, method: 'POST' }),
+      invalidatesTags: (_, __, id) => [{ type: 'Invoices', id }, 'Invoices', 'BillingSchedules'],
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(tenantsApi.util.invalidateTags(['Tenants']));
+        } catch {}
+      },
+    }),
+
+    bulkIssueInvoices: builder.mutation<
+      ApiResponse<{ issued: number; issuedIds: string[]; failed: Array<{ id: string; message: string }> }>,
+      { invoiceIds: string[] }
+    >({
+      query: (body) => ({ url: '/invoices/bulk-issue', method: 'POST', body }),
+      invalidatesTags: ['Invoices', 'BillingSchedules'],
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(tenantsApi.util.invalidateTags(['Tenants']));
+        } catch {}
+      },
+    }),
+
     voidInvoice: builder.mutation<ApiResponse<InvoiceDetail>, { id: string; reason: string }>({
       query: ({ id, reason }) => ({ url: `/invoices/${id}/void`, method: 'POST', body: { reason } }),
       invalidatesTags: (_, __, { id }) => [{ type: 'Invoices', id }, 'Invoices', 'BillingSchedules'],
@@ -696,6 +726,9 @@ export const {
   useGetBillingDashboardSummaryQuery,
   useGetInvoiceQuery,
   useCreateInvoiceMutation,
+  useUpdateDraftInvoiceMutation,
+  useIssueInvoiceMutation,
+  useBulkIssueInvoicesMutation,
   useVoidInvoiceMutation,
   useCreateCreditNoteMutation,
   useLazyGetInvoicePdfQuery,

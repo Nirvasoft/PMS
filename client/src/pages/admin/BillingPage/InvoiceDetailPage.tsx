@@ -3,13 +3,13 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
-  useGetInvoiceQuery, useVoidInvoiceMutation,
+  useGetInvoiceQuery, useVoidInvoiceMutation, useIssueInvoiceMutation,
   useSendInvoiceMutation, useCreateCreditNoteMutation, useGetChargeTypesQuery,
   useGetCurrencyRatesQuery,
   INVOICE_BILL_TYPE_LABELS,
 } from '../../../store/api/billingApi';
 import { useGetGlAccountsQuery } from '../../../store/api/glApi';
-import { ChevronLeft, ChevronDown, FileText, Receipt, Ban, CreditCard, Send, Plus, Trash2, X, Banknote, History, ShieldAlert, Timer, UploadCloud, Table2 } from 'lucide-react';
+import { ChevronLeft, ChevronDown, FileText, Receipt, Ban, CreditCard, Send, Plus, Trash2, X, Banknote, History, ShieldAlert, Timer, UploadCloud, Table2, CheckCircle2, Pencil } from 'lucide-react';
 import { InvoiceRecapModal } from './components/InvoiceRecapModal';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { format, differenceInDays } from 'date-fns';
@@ -41,6 +41,7 @@ export default function InvoiceDetailPage() {
   const selectedPropertyId = useSelectedPropertyId();
   const { data, isLoading, refetch } = useGetInvoiceQuery(id!);
   const [voidInvoice, { isLoading: voiding }] = useVoidInvoiceMutation();
+  const [issueInvoice, { isLoading: issuing }] = useIssueInvoiceMutation();
   const [sendInvoice, { isLoading: sending }] = useSendInvoiceMutation();
   const [createCreditNote, { isLoading: creatingCN }] = useCreateCreditNoteMutation();
   const [pushInvoicesToV6Erp, { isLoading: pushingToV6 }] = usePushInvoicesToV6ErpMutation();
@@ -144,6 +145,21 @@ export default function InvoiceDetailPage() {
   const handleViewPdf = () => {
     if (!inv) return;
     openInvoicePrintPreview(inv);
+  };
+
+  const handleIssue = async () => {
+    if (!inv || inv.status !== 'draft') return;
+    if (!(await confirmDialog(
+      `Issue invoice ${inv.invoiceNumber}?\n\nThis will finalize the invoice, post accounting entries, and notify the tenant.`,
+      { title: 'Issue Invoice', confirmText: 'Issue Invoice', variant: 'primary' },
+    ))) return;
+    try {
+      await issueInvoice(inv.id).unwrap();
+      toast.success(`Invoice ${inv.invoiceNumber} issued`);
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to issue invoice');
+    }
   };
 
   const handleSend = async () => {
@@ -282,11 +298,15 @@ export default function InvoiceDetailPage() {
 
 
   const effectiveStatus = v6SentOverride && inv.status === 'issued' ? 'sent' : inv.status;
+  const isDraft = effectiveStatus === 'draft';
+  const canEditDraft = isDraft && inv.invoiceType === 'invoice';
+  const canIssue = isDraft && inv.invoiceType === 'invoice';
   const isV6BtnDisabled = pushingToV6 || effectiveStatus !== 'issued';
-  const canSend = ['draft', 'issued'].includes(effectiveStatus);
+  const canSend = effectiveStatus === 'issued';
   const canCreditNote = ['issued', 'sent', 'partially_paid', 'paid', 'overdue'].includes(effectiveStatus) && inv.invoiceType === 'invoice';
   const canVoid = ['draft', 'issued', 'sent'].includes(effectiveStatus);
-  const hasDropdownActions = isV6Active || canCreditNote || canVoid;
+  const showV6Action = isV6Active && !isDraft;
+  const hasDropdownActions = showV6Action || canCreditNote || canVoid;
   const billTypeLabel = (inv.billType && INVOICE_BILL_TYPE_LABELS[inv.billType]) || null;
   const isDueWarn = effectiveStatus === 'overdue' || (outstanding > 0 && !['draft', 'void', 'paid'].includes(effectiveStatus) && new Date(inv.dueDate) < new Date());
   const billingPeriodText = inv.periodFrom && inv.periodTo
@@ -323,7 +343,7 @@ export default function InvoiceDetailPage() {
           <div className="inv-actions">
             <button
               type="button"
-              className={`btn ${canSend ? 'btn-secondary' : 'btn-primary'}`}
+              className={`btn ${canSend || canIssue ? 'btn-secondary' : 'btn-primary'}`}
               onClick={handleViewPdf}
               style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             >
@@ -340,6 +360,27 @@ export default function InvoiceDetailPage() {
               </button>
             )}
             <PermissionGuard permission="billing-invoices.write">
+              {canEditDraft && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => navigate(`/admin/billing/invoices/${inv.id}/edit`)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Pencil size={14} /> Edit Draft
+                </button>
+              )}
+              {canIssue && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleIssue}
+                  disabled={issuing}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <CheckCircle2 size={14} /> {issuing ? 'Issuing…' : 'Issue Invoice'}
+                </button>
+              )}
               {canSend && (
                 <button
                   type="button"
@@ -365,7 +406,7 @@ export default function InvoiceDetailPage() {
                   </button>
                   {actionsMenuOpen && (
                     <div className="inv-actions-dropdown" role="menu">
-                      {isV6Active && (
+                      {showV6Action && (
                         <button
                           type="button"
                           role="menuitem"
@@ -393,7 +434,7 @@ export default function InvoiceDetailPage() {
                           <CreditCard size={14} /> Credit Note
                         </button>
                       )}
-                      {(isV6Active || canCreditNote) && canVoid && (
+                      {(showV6Action || canCreditNote) && canVoid && (
                         <div className="inv-dropdown-sep" role="separator" />
                       )}
                       {canVoid && (

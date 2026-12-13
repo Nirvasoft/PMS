@@ -243,20 +243,20 @@ export const updateBillingScheduleSchema = z.object({
 export const createInvoiceSchema = z.object({
   body: z.object({
     propertyId: z.string().uuid(),
-    unitId: z.string().uuid().optional(),
+    unitId: z.string().uuid().optional().nullable(),
     tenantId: z.string().uuid(),
-    leaseId: z.string().uuid().optional(),
+    leaseId: z.string().uuid().optional().nullable(),
     departmentCenterId: z.string().uuid().optional().nullable(),
     costCenterId: z.string().uuid().optional().nullable(),
     invoiceDate: dateString,
     dueDate: dateString,
-    periodFrom: dateString.optional(),
-    periodTo: dateString.optional(),
+    periodFrom: dateString.optional().nullable(),
+    periodTo: dateString.optional().nullable(),
     billType: z.enum(['monthly', 'rental', 'deposit', 'other']).optional().nullable(),
     currency: z.string().length(3).optional(),
     currencyRate: z.number().optional().nullable(),
     secondRef: z.string().max(100).optional().nullable(),
-    notes: z.string().optional(),
+    notes: z.string().optional().nullable(),
     lines: z.array(z.object({
       chargeTypeId: z.string().uuid(),
       description: z.string().min(1).max(500),
@@ -265,6 +265,14 @@ export const createInvoiceSchema = z.object({
       taxRate: z.number().min(0).max(1).optional(),
       discountPct: z.number().min(0).max(100).optional(),
     })).min(1, 'At least one line item is required'),
+  }),
+});
+
+export const updateInvoiceSchema = createInvoiceSchema;
+
+export const bulkIssueInvoicesSchema = z.object({
+  body: z.object({
+    invoiceIds: z.array(z.string().uuid()).min(1, 'Select at least one draft invoice to issue'),
   }),
 });
 

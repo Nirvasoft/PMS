@@ -353,7 +353,7 @@ export class BillingSchedulesService {
           const existingRentInvoices = await prisma.invoice.findMany({
             where: {
               companyId: lease.companyId,
-              status: { not: 'void' },
+              status: { notIn: ['draft', 'void'] },
               OR: [
                 { leaseId: lease.id },
                 ...(lease.unitId && lease.tenantId
@@ -1597,7 +1597,7 @@ export class BillingSchedulesService {
       where: {
         companyId,
         invoiceType: 'invoice',
-        status: { not: 'void' },
+        status: { notIn: ['draft', 'void'] },
         ...(lease.currency ? { currency: lease.currency } : {}),
         OR: invoiceOrFilters,
         lines: {

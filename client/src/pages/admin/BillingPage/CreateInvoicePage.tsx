@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
   useGetChargeTypesQuery,
   useGetChargeCategoriesQuery,
+  useGetInvoiceQuery,
   useCreateInvoiceMutation,
+  useUpdateDraftInvoiceMutation,
   useGetCurrencyRatesQuery,
   INVOICE_BILL_TYPE_OPTIONS,
   type InvoiceBillType,
@@ -45,11 +47,18 @@ const formatRate = (rate: string | number) => {
 };
 
 export default function CreateInvoicePage() {
+  const { id: editId } = useParams<{ id?: string }>();
+  const isEditMode = Boolean(editId);
   const navigate = useNavigate();
+  const { data: existingInvData, isLoading: loadingDraft } = useGetInvoiceQuery(editId ?? skipToken);
+  const existingDraft = existingInvData?.data;
   const { data: propertiesData } = useGetPropertiesQuery({ page: 1, limit: 100 });
   const { data: scopeData } = useGetMyPropertyScopeQuery();
-  const [createInvoice, { isLoading }] = useCreateInvoiceMutation();
+  const [createInvoice, { isLoading: creating }] = useCreateInvoiceMutation();
+  const [updateDraftInvoice, { isLoading: updating }] = useUpdateDraftInvoiceMutation();
+  const isLoading = creating || updating;
   const alertDialog = useAlertDialog();
+  const hydratedDraftIdRef = useRef<string | null>(null);
 
   const properties = propertiesData?.data || [];
   const scopeProperties = scopeData?.data || [];
@@ -157,13 +166,14 @@ export default function CreateInvoicePage() {
   })();
 
   useEffect(() => {
+    if (isEditMode) return;
     if (effectivePropertyId && form.propertyId !== effectivePropertyId) {
       setForm((f) => ({ ...f, propertyId: effectivePropertyId, tenantId: '', unitId: '', leaseId: '' }));
     } else if (!effectivePropertyId && form.propertyId) {
       setForm((f) => ({ ...f, propertyId: '', tenantId: '', unitId: '', leaseId: '' }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectivePropertyId]);
+  }, [effectivePropertyId, isEditMode]);
 
   // Reset unit selection whenever tenant changes (units are tenant-specific)
   const prevTenantIdRef = useRef(form.tenantId);
@@ -233,6 +243,7 @@ export default function CreateInvoicePage() {
 
   // Clear any line's fields if its chargeTypeId is no longer valid for the selected Department / Cost Center / Invoice Type
   useEffect(() => {
+    if (isEditMode && chargeTypes.length === 0) return;
     const validIds = new Set(filteredChargeTypes.map((ct) => ct.id));
     setLines((prev) => {
       const needsUpdate = prev.some((l) => l.chargeTypeId && !validIds.has(l.chargeTypeId));
@@ -243,7 +254,7 @@ export default function CreateInvoicePage() {
           : l
       );
     });
-  }, [filteredChargeTypes]);
+  }, [filteredChargeTypes, isEditMode, chargeTypes.length]);
 
   const handleBillTypeChange = (nextVal: string) => {
     const nextBillType = (nextVal as InvoiceBillType) || '';
@@ -328,12 +339,60 @@ export default function CreateInvoicePage() {
 
   // When selectedLease changes (tenant/unit chosen), auto-fill Qty with Lease Term and unitPrice with rent
   const prevSelectedLeaseIdRef = useRef<string | null>(null);
+
+  // Hydrate existing draft invoice in Edit mode
+  useEffect(() => {
+    if (!isEditMode || !existingDraft) return;
+    if (existingDraft.status !== 'draft' || existingDraft.invoiceType !== 'invoice') {
+      toast.error('Only draft invoices can be edited.');
+      navigate(`/admin/billing/invoices/${existingDraft.id}`, { replace: true });
+      return;
+    }
+    if (hydratedDraftIdRef.current === existingDraft.id) return;
+    hydratedDraftIdRef.current = existingDraft.id;
+
+    const draftTenantId = existingDraft.tenant?.id || '';
+    const draftLeaseId = existingDraft.lease?.id || '';
+    prevTenantIdRef.current = draftTenantId;
+    prevSelectedLeaseIdRef.current = draftLeaseId || '__hydrated_draft__';
+
+    setForm({
+      propertyId: existingDraft.property?.id || '',
+      tenantId: draftTenantId,
+      unitId: existingDraft.unit?.id || '',
+      leaseId: draftLeaseId,
+      departmentCenterId: existingDraft.departmentCenterId || existingDraft.departmentCenter?.id || '',
+      costCenterId: existingDraft.costCenterId || existingDraft.costCenter?.id || '',
+      billType: (existingDraft.billType as InvoiceBillType) || '',
+      invoiceDate: existingDraft.invoiceDate ? existingDraft.invoiceDate.split('T')[0] : new Date().toISOString().split('T')[0],
+      dueDate: existingDraft.dueDate ? existingDraft.dueDate.split('T')[0] : '',
+      secondRef: existingDraft.secondRef || '',
+      notes: existingDraft.notes || '',
+    });
+
+    if (existingDraft.lines && existingDraft.lines.length > 0) {
+      setLines(
+        existingDraft.lines.map((l) => ({
+          chargeTypeId: l.chargeType?.id || '',
+          description: l.description || '',
+          quantity: Number(l.quantity) || 1,
+          unitPrice: Number(l.unitPrice) || 0,
+          taxRate: Number(l.taxRate) || 0,
+        })),
+      );
+    }
+  }, [isEditMode, existingDraft, navigate]);
+
   useEffect(() => {
     if (!selectedLease) {
-      prevSelectedLeaseIdRef.current = null;
+      if (!isEditMode) prevSelectedLeaseIdRef.current = null;
       return;
     }
     if (prevSelectedLeaseIdRef.current === selectedLease.id) return;
+    if (isEditMode && prevSelectedLeaseIdRef.current === '__hydrated_draft__') {
+      prevSelectedLeaseIdRef.current = selectedLease.id;
+      return;
+    }
     prevSelectedLeaseIdRef.current = selectedLease.id;
 
     if (form.leaseId !== selectedLease.id) {
@@ -453,15 +512,16 @@ export default function CreateInvoicePage() {
       return;
     }
     try {
-      const result = await createInvoice({
+      const payload = {
         ...form,
         propertyId: resolvedPropertyId,
-        unitId: form.unitId || undefined,
-        departmentCenterId: form.departmentCenterId || undefined,
-        costCenterId: form.costCenterId || undefined,
-        billType: form.billType || undefined,
-        secondRef: form.secondRef.trim() || undefined,
-        leaseId: selectedLease?.id || form.leaseId || undefined,
+        unitId: form.unitId || null,
+        departmentCenterId: form.departmentCenterId || null,
+        costCenterId: form.costCenterId || null,
+        billType: form.billType || null,
+        secondRef: form.secondRef.trim() || null,
+        notes: form.notes || null,
+        leaseId: selectedLease?.id || form.leaseId || null,
         currency: effectiveCurrency,
         currencyRate: effectiveRate,
         lines: lines.map(l => ({
@@ -471,10 +531,18 @@ export default function CreateInvoicePage() {
           unitPrice: l.unitPrice,
           taxRate: l.taxRate,
         })),
-      }).unwrap();
-      navigate(`/admin/billing/invoices/${result.data.id}`);
+      };
+      if (isEditMode && editId) {
+        const result = await updateDraftInvoice({ id: editId, data: payload }).unwrap();
+        toast.success(`Draft invoice ${result.data.invoiceNumber} updated.`);
+        navigate(`/admin/billing/invoices/${result.data.id}`);
+      } else {
+        const result = await createInvoice(payload).unwrap();
+        toast.success(`Invoice ${result.data.invoiceNumber} saved as draft.`);
+        navigate(`/admin/billing/invoices/${result.data.id}`);
+      }
     } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || 'Failed to create invoice');
+      alertDialog(err?.data?.errors?.[0]?.message || (isEditMode ? 'Failed to update draft invoice' : 'Failed to save draft invoice'));
     }
   };
 
@@ -482,10 +550,18 @@ export default function CreateInvoicePage() {
   return (
     <div className="billing-page create-invoice-page">
       <div className="pms-form-header">
-        <button type="button" className="back-btn" onClick={() => navigate('/admin/billing/invoices')}>
-          <ArrowLeft size={16} /> Invoices
+        <button
+          type="button"
+          className="back-btn"
+          onClick={() => navigate(isEditMode && editId ? `/admin/billing/invoices/${editId}` : '/admin/billing/invoices')}
+        >
+          <ArrowLeft size={16} /> {isEditMode ? 'Invoice Details' : 'Invoices'}
         </button>
-        <h1>Create Invoice</h1>
+        <h1>
+          {isEditMode
+            ? `Edit Draft Invoice${existingDraft?.invoiceNumber ? ` — ${existingDraft.invoiceNumber}` : ''}`
+            : 'Create Invoice'}
+        </h1>
       </div>
 
       <form className="ci-form" onSubmit={handleSubmit} noValidate>
@@ -801,7 +877,7 @@ export default function CreateInvoicePage() {
           <button
             type="button"
             className="btn-ghost"
-            onClick={() => navigate('/admin/billing/invoices')}
+            onClick={() => navigate(isEditMode && editId ? `/admin/billing/invoices/${editId}` : '/admin/billing/invoices')}
           >
             Cancel
           </button>
@@ -815,8 +891,8 @@ export default function CreateInvoicePage() {
             </button>
           )}
           <PermissionGuard permission="billing-invoices.write">
-            <button type="submit" className="btn-primary" disabled={isLoading}>
-              {isLoading ? 'Creating…' : 'Create Invoice'}
+            <button type="submit" className="btn-primary" disabled={isLoading || (isEditMode && loadingDraft)}>
+              {isLoading ? 'Saving…' : isEditMode ? 'Update Draft' : 'Save as Draft'}
             </button>
           </PermissionGuard>
         </div>
@@ -827,7 +903,7 @@ export default function CreateInvoicePage() {
           open={showRecapModal}
           onClose={() => setShowRecapModal(false)}
           propertyId={resolvedPropertyId || undefined}
-          invoiceNumber={null}
+          invoiceNumber={existingDraft?.invoiceNumber || null}
           currency={effectiveCurrency}
           currencyRate={effectiveRate}
           tenantGlAccountCode={selectedTenant?.glAccountCode}
