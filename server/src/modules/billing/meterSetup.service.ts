@@ -1,5 +1,7 @@
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
+import { logger } from '../../common/logger';
+import { metersService } from '../units/units.service';
 
 export class MeterSetupService {
   async findAll(companyId: string, query: { propertyId?: string }) {
@@ -193,6 +195,49 @@ export class MeterSetupService {
           changedBy: userId,
         },
       });
+    }
+
+    // Sync updated Lighting Meter rate / watt / chargeType / code to all linked units' Lighting Meter schedules
+    if (
+      updated.meterType === 'lighting' &&
+      updated.isActive &&
+      (dto.rate !== undefined ||
+        dto.maintenanceFee !== undefined ||
+        dto.chargeTypeId !== undefined ||
+        dto.meterNo !== undefined ||
+        dto.meterType !== undefined)
+    ) {
+      const targetNo = updated.meterNo.trim();
+      if (targetNo) {
+        const linkedUnitMeters = await prisma.utilityMeter.findMany({
+          where: {
+            propertyId: updated.propertyId,
+            isActive: true,
+            meterType: 'lighting',
+            unit: { deletedAt: null },
+            OR: [
+              { meterSerialNo: { equals: targetNo, mode: 'insensitive' } },
+              { meterSerialNo: { startsWith: `${targetNo}::`, mode: 'insensitive' } },
+            ],
+          },
+          select: { unitId: true, meterType: true, meterSerialNo: true },
+        });
+        for (const lm of linkedUnitMeters) {
+          await metersService
+            .syncLightingMeterToLeaseSchedules(
+              lm.unitId,
+              updated.propertyId,
+              companyId,
+              lm.meterType,
+              lm.meterSerialNo,
+              userId,
+              renamedLightingFrom,
+            )
+            .catch((err) =>
+              logger.warn(`Lighting meter setup schedule sync warning (unit ${lm.unitId}): ${err?.message || err}`),
+            );
+        }
+      }
     }
 
     return updated;

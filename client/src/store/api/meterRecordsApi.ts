@@ -12,6 +12,8 @@ export interface ImportMeterRecordsResult {
   billingSchedulesUpdated: number;
   skipped: number;
   duplicatesSkipped: number;
+  unbilledSkipped?: number;
+  unbilledWarnings?: string[];
 }
 
 export interface MeterRecordPreviewRow {
@@ -28,6 +30,7 @@ export interface MeterRecordPreviewRow {
   billDate: string;
   tenant: string;
   willBill: boolean;
+  unbilledConflict?: string | null;
 }
 
 export interface MeterRecordReportRow {

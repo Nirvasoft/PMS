@@ -332,8 +332,10 @@ export class LeasesService {
       amount: number;
       departmentCenterId: string | null;
       costCenterId: string | null;
+      meterCode: string;
+      description: string;
     }> = [];
-    const seenLightingCtIds = new Set<string>();
+    const seenLightingKeys = new Set<string>();
     for (const m of lightingMeters) {
       const lc = await metersService.resolveLightingMeterCharge(
         unitId,
@@ -342,8 +344,9 @@ export class LeasesService {
         m.meterType,
         m.meterSerialNo,
       );
-      if (lc && !seenLightingCtIds.has(lc.chargeTypeId)) {
-        seenLightingCtIds.add(lc.chargeTypeId);
+      const dedupeKey = (lc?.meterCode || lc?.chargeTypeId || '').toLowerCase();
+      if (lc && dedupeKey && !seenLightingKeys.has(dedupeKey)) {
+        seenLightingKeys.add(dedupeKey);
         resolvedLightingCharges.push(lc);
       }
     }
@@ -488,12 +491,15 @@ export class LeasesService {
       }
 
       // Create BillingSchedule records for each charge as 'draft'
-      const createdChargeTypeIds = new Set<string>();
+      const remainingLightingQueue = [...resolvedLightingCharges];
       if (validLeaseCharges.length > 0) {
         await tx.billingSchedule.createMany({
           data: validLeaseCharges.map((c) => {
-            createdChargeTypeIds.add(c.chargeTypeId);
             const centers = centersByCtId.get(c.chargeTypeId);
+            const matchedLightingIdx = remainingLightingQueue.findIndex((lc) => lc.chargeTypeId === c.chargeTypeId);
+            const matchedLighting = matchedLightingIdx >= 0
+              ? remainingLightingQueue.splice(matchedLightingIdx, 1)[0]
+              : null;
             return {
               companyId,
               propertyId,
@@ -511,7 +517,7 @@ export class LeasesService {
               paymentDueDays: rest.paymentDueDays || 7,
               startDate: start,
               endDate: end,
-              ...(seenLightingCtIds.has(c.chargeTypeId) ? { description: 'Lighting Meter' } : {}),
+              ...(matchedLighting ? { description: matchedLighting.description } : {}),
               createdBy,
               status: 'draft',   // hidden until lease activates
             };
@@ -519,7 +525,7 @@ export class LeasesService {
         });
       }
 
-      const missingLightingCharges = resolvedLightingCharges.filter((lc) => !createdChargeTypeIds.has(lc.chargeTypeId));
+      const missingLightingCharges = remainingLightingQueue;
       if (missingLightingCharges.length > 0) {
         await tx.billingSchedule.createMany({
           data: missingLightingCharges.map((lc) => ({
@@ -539,7 +545,7 @@ export class LeasesService {
             paymentDueDays: rest.paymentDueDays || 7,
             startDate: start,
             endDate: end,
-            description: 'Lighting Meter',
+            description: lc.description,
             createdBy,
             status: 'draft',
           })),
@@ -675,7 +681,7 @@ export class LeasesService {
             where: { unitId: lease.unitId, isActive: true, meterType: 'lighting' },
             select: { meterType: true, meterSerialNo: true },
           });
-          const lightingCtIds = new Set<string>();
+          const lightingDescQueueByCtId = new Map<string, string[]>();
           for (const m of lightingMeters) {
             const lc = await metersService.resolveLightingMeterCharge(
               lease.unitId,
@@ -684,12 +690,17 @@ export class LeasesService {
               m.meterType,
               m.meterSerialNo,
             );
-            if (lc) lightingCtIds.add(lc.chargeTypeId);
+            if (lc) {
+              const list = lightingDescQueueByCtId.get(lc.chargeTypeId) ?? [];
+              list.push(lc.description);
+              lightingDescQueueByCtId.set(lc.chargeTypeId, list);
+            }
           }
           const centersByCtId = await this.resolveChargeTypeCenters(companyId, lease.propertyId, cts);
           await prisma.billingSchedule.createMany({
             data: validLeaseCharges.map((c: { chargeTypeId: string; amount: number }) => {
               const centers = centersByCtId.get(c.chargeTypeId);
+              const lightingDesc = lightingDescQueueByCtId.get(c.chargeTypeId)?.shift();
               return {
                 companyId,
                 propertyId: lease.propertyId,
@@ -707,7 +718,7 @@ export class LeasesService {
                 paymentDueDays: lease.paymentDueDays,
                 startDate: start,
                 endDate: end,
-                ...(lightingCtIds.has(c.chargeTypeId) ? { description: 'Lighting Meter' } : {}),
+                ...(lightingDesc ? { description: lightingDesc } : {}),
                 status: 'draft',   // hidden until lease activates
               };
             }),

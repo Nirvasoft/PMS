@@ -2022,7 +2022,15 @@ export class InvoicesService {
           periodFrom,
           invoiceType: 'invoice',
           status: { not: 'void' },
-          lines: { some: { chargeTypeId: schedule.chargeTypeId, periodFrom } },
+          lines: {
+            some: {
+              chargeTypeId: schedule.chargeTypeId,
+              periodFrom,
+              ...(schedule.description?.startsWith('Lighting Meter (')
+                ? { description: schedule.description.trim() }
+                : {}),
+            },
+          },
         },
       });
       if (existing) {
@@ -2130,11 +2138,11 @@ export class InvoicesService {
     const invoiceDate = asOfDate ?? periodFrom;
     const periodTo = lineInputs.reduce((max, l) => (l.periodTo > max ? l.periodTo : max), lineInputs[0].periodTo);
     const dueDate = lineInputs.reduce((min, l) => {
-      const d = new Date(l.periodFrom);
+      const d = new Date(invoiceDate);
       d.setUTCDate(d.getUTCDate() + l.schedule.paymentDueDays);
       return d < min ? d : min;
     }, (() => {
-      const d = new Date(lineInputs[0].periodFrom);
+      const d = new Date(invoiceDate);
       d.setUTCDate(d.getUTCDate() + lineInputs[0].schedule.paymentDueDays);
       return d;
     })());

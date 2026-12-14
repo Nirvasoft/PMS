@@ -96,9 +96,23 @@ export default function MeterRecordsPage() {
     formData.append('file', pendingFile);
     try {
       const result = await importRecords({ propertyId, formData }).unwrap();
-      const { imported, billingSchedulesCreated, billingSchedulesUpdated = 0, skipped, duplicatesSkipped } = result.data;
+      const {
+        imported,
+        billingSchedulesCreated,
+        billingSchedulesUpdated = 0,
+        skipped,
+        duplicatesSkipped,
+        unbilledSkipped = 0,
+        unbilledWarnings = [],
+      } = result.data;
 
-      if (imported === 0 && billingSchedulesCreated === 0 && billingSchedulesUpdated === 0 && duplicatesSkipped > 0) {
+      if (imported === 0 && billingSchedulesCreated === 0 && billingSchedulesUpdated === 0 && unbilledSkipped > 0) {
+        toast.error(
+          unbilledWarnings[0] ||
+            `${unbilledSkipped} row${unbilledSkipped === 1 ? '' : 's'} skipped — please bill or cancel the existing unbilled schedule first`,
+          { duration: 6000 },
+        );
+      } else if (imported === 0 && billingSchedulesCreated === 0 && billingSchedulesUpdated === 0 && duplicatesSkipped > 0) {
         toast.error(`All ${duplicatesSkipped} row${duplicatesSkipped === 1 ? '' : 's'} already exist (same Meter No, Start Date & End Date) — nothing updated`);
       } else {
         const parts: string[] = [];
@@ -109,8 +123,12 @@ export default function MeterRecordsPage() {
         const notes: string[] = [];
         if (skipped > 0) notes.push(`${skipped} skipped — no active tenant`);
         if (duplicatesSkipped > 0) notes.push(`${duplicatesSkipped} existing history row${duplicatesSkipped === 1 ? '' : 's'} unchanged`);
+        if (unbilledSkipped > 0) notes.push(`${unbilledSkipped} blocked — unbilled previous period exists`);
         if (notes.length > 0) msg += ` (${notes.join(', ')})`;
         toast.success(msg);
+        if (unbilledSkipped > 0 && unbilledWarnings[0]) {
+          toast.error(unbilledWarnings[0], { duration: 6000 });
+        }
       }
       setPreviewRows(null);
       setPendingFile(null);
@@ -235,6 +253,22 @@ export default function MeterRecordsPage() {
             </div>
           </div>
 
+          {previewRows.some((r) => r.unbilledConflict) && (
+            <div
+              style={{
+                marginBottom: 12,
+                padding: '10px 14px',
+                borderRadius: 10,
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                background: 'rgba(245, 158, 11, 0.08)',
+                color: '#f59e0b',
+                fontSize: 13,
+              }}
+            >
+              {previewRows.filter((r) => r.unbilledConflict).length} meter row(s) have an unbilled previous-period schedule and will be skipped until billed or cancelled.
+            </div>
+          )}
+
           <div className="billing-table-wrap">
             <TableScrollWrapper>
               <table className="billing-table">
@@ -256,11 +290,22 @@ export default function MeterRecordsPage() {
                 </thead>
                 <tbody>
                   {previewRows.map((r, i) => (
-                    <tr key={i}>
+                    <tr
+                      key={i}
+                      title={r.unbilledConflict || undefined}
+                      style={r.unbilledConflict ? { background: 'rgba(245, 158, 11, 0.08)' } : undefined}
+                    >
                       <td>{r.tenant || '—'}</td>
                       <td>{r.unitCode}</td>
                       <td>{r.meterType}</td>
-                      <td><span className="cell-mono">{r.meterNo}</span></td>
+                      <td>
+                        <span className="cell-mono">{r.meterNo}</span>
+                        {r.unbilledConflict && (
+                          <div style={{ fontSize: 11, color: '#f59e0b', marginTop: 2 }}>
+                            {r.unbilledConflict}
+                          </div>
+                        )}
+                      </td>
                       <td style={{ textTransform: 'capitalize' }}>{r.category}</td>
                       <td className="text-right">{formatFullAmount(r.rate)}</td>
                       <td className="text-right">{r.startUnit.toLocaleString()}</td>

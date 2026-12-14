@@ -1051,6 +1051,11 @@ export class MetersService {
     return `${meterNo.trim()}::${unitId.slice(0, 8).toUpperCase()}`;
   }
 
+  public buildLightingScheduleDescription(meterCode?: string | null): string {
+    const clean = String(meterCode ?? '').trim();
+    return clean ? `Lighting Meter (${clean})` : 'Lighting Meter';
+  }
+
   /**
    * Resolves the Lighting MeterSetup (`meterType = 'lighting'`) for a unit meter and computes
    * its billing amount = Total Watt (`maintenanceFee`) × Rate (`rate`).
@@ -1067,6 +1072,8 @@ export class MetersService {
     amount: number;
     departmentCenterId: string | null;
     costCenterId: string | null;
+    meterCode: string;
+    description: string;
   } | null> {
     const cleanSerial = String(meterSerialNo ?? '').trim();
     const isUnmetered = this.isUnmeteredLightingSerial(meterType, cleanSerial);
@@ -1145,11 +1152,14 @@ export class MetersService {
       }
     }
 
+    const resolvedCode = (setup.meterNo || lightingCode || '').trim();
     return {
       chargeTypeId: setup.chargeTypeId,
       amount,
       departmentCenterId,
       costCenterId,
+      meterCode: resolvedCode,
+      description: this.buildLightingScheduleDescription(resolvedCode),
     };
   }
 
@@ -1167,14 +1177,19 @@ export class MetersService {
    *    which activate automatically into Billing Schedules / Direct Invoices according to
    *    ChargeCategory.monthly when the lease is activated.
    *  - Active leases -> Active monthly BillingSchedule directly.
+   *
+   * Each Lighting Meter code (e.g. LT-0001, LT-0002) maintains its own schedule identified by
+   * `description = "Lighting Meter (<code >)"`, so assigning multiple Lighting Meters to a unit
+   * creates separate schedules without overwriting existing ones.
    */
-  private async syncLightingMeterToLeaseSchedules(
+  public async syncLightingMeterToLeaseSchedules(
     unitId: string,
     propertyId: string,
     companyId: string,
     meterType: string,
     meterSerialNo: string,
     userId?: string,
+    previousMeterCode?: string | null,
   ): Promise<void> {
     const lightingCharge = await this.resolveLightingMeterCharge(
       unitId,
@@ -1184,6 +1199,20 @@ export class MetersService {
       meterSerialNo,
     );
     if (!lightingCharge) return;
+
+    const targetDesc = lightingCharge.description;
+    const prevDesc = previousMeterCode ? this.buildLightingScheduleDescription(previousMeterCode) : null;
+
+    // Check if other active Lighting Meters exist on this unit (for safe legacy 'Lighting Meter' matching)
+    const unitLightingMeters = await prisma.utilityMeter.findMany({
+      where: { unitId, isActive: true, meterType: 'lighting' },
+      select: { meterSerialNo: true },
+    });
+    const currentCodeLower = lightingCharge.meterCode.toLowerCase();
+    const otherActiveLightingCount = unitLightingMeters.filter((m) => {
+      const code = this.extractLightingMeterCode(m.meterSerialNo).toLowerCase();
+      return code !== currentCodeLower;
+    }).length;
 
     const leases = await prisma.lease.findMany({
       where: {
@@ -1208,18 +1237,34 @@ export class MetersService {
 
     for (const lease of leases) {
       const isDraftLike = ['draft', 'pending_approval', 'approved'].includes(lease.status);
-      const existing = await prisma.billingSchedule.findFirst({
+      const statusFilter = isDraftLike ? 'draft' : { in: ['active', 'confirmed', 'paused'] };
+
+      const matchDescriptions = [targetDesc, ...(prevDesc && prevDesc !== targetDesc ? [prevDesc] : [])];
+      let existing = await prisma.billingSchedule.findFirst({
         where: {
           leaseId: lease.id,
-          status: isDraftLike ? 'draft' : { in: ['active', 'confirmed', 'paused'] },
-          OR: [
-            { chargeTypeId: lightingCharge.chargeTypeId },
-            { description: 'Lighting Meter' },
-          ],
+          status: statusFilter,
+          description: { in: matchDescriptions },
         },
       });
 
+      // Backward compatibility: if this unit has only 1 active Lighting Meter, match legacy 'Lighting Meter' row
+      if (!existing && otherActiveLightingCount === 0) {
+        existing = await prisma.billingSchedule.findFirst({
+          where: {
+            leaseId: lease.id,
+            status: statusFilter,
+            description: 'Lighting Meter',
+          },
+        });
+      }
+
       if (existing) {
+        const amountOrChargeChanged =
+          Number(existing.amount) !== lightingCharge.amount ||
+          existing.chargeTypeId !== lightingCharge.chargeTypeId;
+        const shouldResetConfirmed = !isDraftLike && existing.status === 'confirmed' && amountOrChargeChanged;
+
         await prisma.billingSchedule.update({
           where: { id: existing.id },
           data: {
@@ -1227,9 +1272,17 @@ export class MetersService {
             amount: lightingCharge.amount,
             departmentCenterId: lightingCharge.departmentCenterId,
             costCenterId: lightingCharge.costCenterId,
-            description: 'Lighting Meter',
+            description: targetDesc,
+            ...(shouldResetConfirmed ? { status: 'active' } : {}),
           },
         });
+        if (shouldResetConfirmed) {
+          await prisma.$executeRaw`
+            UPDATE "billing_schedules"
+            SET "current_bill_start_date" = NULL, "current_bill_end_date" = NULL
+            WHERE "id" = ${existing.id}::uuid
+          `.catch(() => {});
+        }
       } else if (isDraftLike) {
         const createdSchedule = await prisma.billingSchedule.create({
           data: {
@@ -1249,7 +1302,7 @@ export class MetersService {
             paymentDueDays: lease.paymentDueDays || 7,
             startDate: lease.startDate,
             endDate: lease.endDate,
-            description: 'Lighting Meter',
+            description: targetDesc,
             createdBy: userId ?? null,
             status: 'draft',
           },
@@ -1280,7 +1333,7 @@ export class MetersService {
             startDate: lease.startDate,
             endDate: lease.endDate,
             nextBillingDate,
-            description: 'Lighting Meter',
+            description: targetDesc,
             createdBy: userId ?? null,
             status: 'active',
           },
@@ -1291,8 +1344,9 @@ export class MetersService {
   }
 
   /**
-   * Removes auto-created Lighting Meter draft Lease Charges (and cancels auto-created
-   * active Lighting Meter schedules) when no active Lighting Meter remains on the unit.
+   * Removes the auto-created Lighting Meter draft Lease Charge (and cancels the auto-created
+   * active/confirmed/paused Lighting Meter schedule) for the removed Lighting Meter code.
+   * Only removes legacy 'Lighting Meter' rows when no other active Lighting Meter remains on the unit.
    */
   private async removeLightingMeterFromLeaseSchedules(
     unitId: string,
@@ -1300,10 +1354,23 @@ export class MetersService {
     companyId: string,
     removedMeterSerialNo?: string | null,
   ): Promise<void> {
+    const removedCode = this.extractLightingMeterCode(removedMeterSerialNo);
     const remainingMeters = await prisma.utilityMeter.findMany({
       where: { unitId, isActive: true, meterType: 'lighting' },
       select: { meterType: true, meterSerialNo: true },
     });
+
+    // If another active meter on the unit still carries the exact same lighting code, keep its schedule
+    if (
+      removedCode &&
+      remainingMeters.some(
+        (m) => this.extractLightingMeterCode(m.meterSerialNo).toLowerCase() === removedCode.toLowerCase(),
+      )
+    ) {
+      return;
+    }
+
+    let hasAnyOtherActiveLighting = false;
     for (const m of remainingMeters) {
       const stillLighting = await this.resolveLightingMeterCharge(
         unitId,
@@ -1312,16 +1379,20 @@ export class MetersService {
         m.meterType,
         m.meterSerialNo,
       );
-      if (stillLighting) return;
+      if (stillLighting) {
+        hasAnyOtherActiveLighting = true;
+        break;
+      }
     }
 
-    const lightingCharge = await this.resolveLightingMeterCharge(
-      unitId,
-      propertyId,
-      companyId,
-      'lighting',
-      removedMeterSerialNo,
-    );
+    const descriptionsToRemove: string[] = [];
+    if (removedCode) {
+      descriptionsToRemove.push(this.buildLightingScheduleDescription(removedCode));
+    }
+    if (!hasAnyOtherActiveLighting) {
+      descriptionsToRemove.push('Lighting Meter');
+    }
+    if (descriptionsToRemove.length === 0) return;
 
     const leases = await prisma.lease.findMany({
       where: {
@@ -1344,10 +1415,7 @@ export class MetersService {
         where: {
           leaseId: { in: draftLeaseIds },
           status: 'draft',
-          OR: [
-            { description: 'Lighting Meter' },
-            ...(lightingCharge ? [{ chargeTypeId: lightingCharge.chargeTypeId }] : []),
-          ],
+          description: { in: descriptionsToRemove },
         },
       });
     }
@@ -1356,8 +1424,8 @@ export class MetersService {
       await prisma.billingSchedule.updateMany({
         where: {
           leaseId: { in: activeLeaseIds },
-          status: { in: ['active', 'paused'] },
-          description: 'Lighting Meter',
+          status: { in: ['active', 'confirmed', 'paused'] },
+          description: { in: descriptionsToRemove },
         },
         data: { status: 'cancelled', nextBillingDate: null },
       });
