@@ -2010,10 +2010,12 @@ export class InvoicesService {
       const { nextBillingDate, nextPeriodFrom } = computedPeriod;
 
       // Idempotency: check if this schedule already has an invoice for this period.
-      // Scoped to tenant/property/unit/charge type (not just leaseId) — multiple ad-hoc
-      // schedules commonly share a null leaseId and the same period, and must not be
-      // mistaken for each other's invoices. Also require periodFrom on the line itself
-      // so upfront direct invoices (where line.periodFrom is null) never block schedules.
+      // Match first by exact billingScheduleId on the invoice line (so multiple meters or
+      // schedules on the same unit sharing a chargeTypeId never block each other), with a
+      // fallback for legacy invoice lines where billingScheduleId is null.
+      const isPerItemSchedule = Boolean(
+        (schedule as any).meterNo || schedule.description?.startsWith('Lighting Meter ('),
+      );
       const existing = await prisma.invoice.findFirst({
         where: {
           tenantId: schedule.tenantId,
@@ -2024,11 +2026,17 @@ export class InvoicesService {
           status: { not: 'void' },
           lines: {
             some: {
-              chargeTypeId: schedule.chargeTypeId,
               periodFrom,
-              ...(schedule.description?.startsWith('Lighting Meter (')
-                ? { description: schedule.description.trim() }
-                : {}),
+              OR: [
+                { billingScheduleId: schedule.id },
+                {
+                  billingScheduleId: null,
+                  chargeTypeId: schedule.chargeTypeId,
+                  ...(isPerItemSchedule && schedule.description?.trim()
+                    ? { description: schedule.description.trim() }
+                    : {}),
+                },
+              ],
             },
           },
         },
@@ -2262,6 +2270,7 @@ export class InvoicesService {
               periodFrom: l.periodFrom,
               periodTo: l.periodTo,
               sortOrder: idx,
+              billingScheduleId: l.schedule.id,
             };
           }),
         },
@@ -2506,46 +2515,82 @@ export class InvoicesService {
     }
 
     // 2. If this invoice was generated from Billing Schedule(s), restore each schedule's nextBillingDate
-    //    back to the date before the invoice was generated (stored on line.periodFrom).
+    //    back to the date before the invoice was generated.
     const updatedScheduleIds = new Set<string>();
     if (!isDraftInvoice) {
       try {
-        const scheduleLines = invoice.lines.filter((l) => l.periodFrom != null);
+        const scheduleLines = invoice.lines.filter((l) => l.periodFrom != null || l.billingScheduleId != null);
         if (scheduleLines.length > 0) {
+          const directScheduleIds = Array.from(
+            new Set(
+              scheduleLines
+                .map((l) => l.billingScheduleId)
+                .filter((sid): sid is string => Boolean(sid)),
+            ),
+          );
           const candidateSchedules = await prisma.billingSchedule.findMany({
             where: {
               companyId,
-              propertyId: invoice.propertyId,
-              tenantId: invoice.tenantId,
-              unitId: invoice.unitId,
               status: { not: 'cancelled' },
-              chargeTypeId: { in: scheduleLines.map((l) => l.chargeTypeId) },
+              OR: [
+                ...(directScheduleIds.length > 0 ? [{ id: { in: directScheduleIds } }] : []),
+                {
+                  propertyId: invoice.propertyId,
+                  tenantId: invoice.tenantId,
+                  unitId: invoice.unitId,
+                  chargeTypeId: { in: scheduleLines.map((l) => l.chargeTypeId) },
+                },
+              ],
             },
           });
 
           for (const line of scheduleLines) {
-            const linePeriodFrom = line.periodFrom!;
+            const linePeriodFrom = line.periodFrom ?? invoice.periodFrom;
+            if (!linePeriodFrom) continue;
+
+            const directMatch = line.billingScheduleId
+              ? candidateSchedules.find((s) => s.id === line.billingScheduleId && !updatedScheduleIds.has(s.id))
+              : undefined;
+
             const matches = candidateSchedules.filter(
               (s) => s.chargeTypeId === line.chargeTypeId && !updatedScheduleIds.has(s.id),
             );
-            if (matches.length === 0) continue;
 
             const matched =
+              directMatch ||
+              matches.find((s) => invoice.leaseId && s.leaseId === invoice.leaseId && s.description === line.description && (s.invoiceCount || 0) > 0) ||
+              matches.find((s) => s.description === line.description && (s.invoiceCount || 0) > 0) ||
               matches.find((s) => invoice.leaseId && s.leaseId === invoice.leaseId && s.description === line.description) ||
-              matches.find((s) => invoice.leaseId && s.leaseId === invoice.leaseId) ||
+              matches.find((s) => invoice.leaseId && s.leaseId === invoice.leaseId && (s.invoiceCount || 0) > 0) ||
               matches.find((s) => s.description === line.description) ||
+              matches.find((s) => (s.invoiceCount || 0) > 0) ||
               matches[0];
 
-            const nextCycleAfterLine = this.computeNextBillingDate(linePeriodFrom, matched.billingDay, matched.billingCycle);
-            const isSingleCycleArrears = matched.billingCycle !== 'monthly'
-              && matched.endDate != null
-              && linePeriodFrom.getTime() === new Date(matched.startDate).getTime()
-              && nextCycleAfterLine > new Date(matched.endDate);
-            const restoredNextBillingDate = matched.billingCycle === 'monthly'
-              ? nextCycleAfterLine
-              : isSingleCycleArrears
-                ? new Date(matched.endDate!)
-                : linePeriodFrom;
+            if (!matched) continue;
+
+            const isMeterSchedule = Boolean((matched as any).meterNo);
+            let restoredNextBillingDate: Date;
+            if (isMeterSchedule) {
+              // Only reopen the meter schedule if it still represents the voided invoice's period
+              // (avoid overwriting a later month's already-imported meter schedule).
+              const sameMeterPeriod =
+                matched.startDate.toISOString().slice(0, 10) === linePeriodFrom.toISOString().slice(0, 10);
+              if (!sameMeterPeriod) {
+                continue;
+              }
+              restoredNextBillingDate = new Date(invoice.invoiceDate);
+            } else {
+              const nextCycleAfterLine = this.computeNextBillingDate(linePeriodFrom, matched.billingDay, matched.billingCycle);
+              const isSingleCycleArrears = matched.billingCycle !== 'monthly'
+                && matched.endDate != null
+                && linePeriodFrom.getTime() === new Date(matched.startDate).getTime()
+                && nextCycleAfterLine > new Date(matched.endDate);
+              restoredNextBillingDate = matched.billingCycle === 'monthly'
+                ? nextCycleAfterLine
+                : isSingleCycleArrears
+                  ? new Date(matched.endDate!)
+                  : linePeriodFrom;
+            }
             if (matched.nextBillingDate == null || restoredNextBillingDate < matched.nextBillingDate) {
               const newInvoiceCount = Math.max(0, (matched.invoiceCount || 0) - 1);
               await prisma.billingSchedule.update({

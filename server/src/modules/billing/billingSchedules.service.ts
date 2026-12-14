@@ -762,17 +762,24 @@ export class BillingSchedulesService {
   }): { periodFrom: Date; periodTo: Date; nextBillingDate: Date; nextPeriodFrom: Date } {
     const billDate = new Date(schedule.nextBillingDate);
     const billingDay = schedule.billingDay || 1;
+
+    // Meter-imported schedules represent a specific imported usage period (startDate..endDate)
+    // regardless of the property's default billing cycle (e.g. semi_annual / quarterly).
+    if (schedule.meterNo) {
+      const periodFrom = new Date(schedule.startDate);
+      const periodTo = schedule.endDate
+        ? new Date(schedule.endDate)
+        : new Date(Date.UTC(billDate.getUTCFullYear(), billDate.getUTCMonth(), billDate.getUTCDate() - 1));
+      const meterNextBillingDate = this.computeNextBillingDateFromStart(billDate, 'monthly', billingDay);
+      const nextPeriodFrom = new Date(
+        Date.UTC(periodTo.getUTCFullYear(), periodTo.getUTCMonth(), periodTo.getUTCDate() + 1),
+      );
+      return { periodFrom, periodTo, nextBillingDate: meterNextBillingDate, nextPeriodFrom };
+    }
+
     const nextBillingDate = this.computeNextBillingDateFromStart(billDate, schedule.billingCycle, billingDay);
 
     if (schedule.billingCycle === 'monthly') {
-      if (schedule.meterNo) {
-        const periodFrom = new Date(schedule.startDate);
-        const periodTo = schedule.endDate
-          ? new Date(schedule.endDate)
-          : new Date(Date.UTC(billDate.getUTCFullYear(), billDate.getUTCMonth(), billDate.getUTCDate() - 1));
-        const nextPeriodFrom = this.computeNextBillingDateFromStart(periodFrom, 'monthly', billingDay);
-        return { periodFrom, periodTo, nextBillingDate, nextPeriodFrom };
-      }
       const periodFrom = this.computePreviousMonthDate(billDate, billingDay);
       const periodTo = new Date(Date.UTC(billDate.getUTCFullYear(), billDate.getUTCMonth(), billDate.getUTCDate() - 1));
       return { periodFrom, periodTo, nextBillingDate, nextPeriodFrom: billDate };

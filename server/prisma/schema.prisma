@@ -3285,13 +3285,15 @@ model InvoiceLine {
   lineTotal      Decimal   @map("line_total") @db.Decimal(15, 2)
   periodFrom     DateTime? @map("period_from") @db.Date
   periodTo       DateTime? @map("period_to") @db.Date
-  sortOrder      Int       @default(0) @map("sort_order") @db.SmallInt
-  meterReadingId String?   @map("meter_reading_id") @db.Uuid
+  sortOrder         Int       @default(0) @map("sort_order") @db.SmallInt
+  meterReadingId    String?   @map("meter_reading_id") @db.Uuid
+  billingScheduleId String?   @map("billing_schedule_id") @db.Uuid
 
   invoice    Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   chargeType ChargeType @relation(fields: [chargeTypeId], references: [id])
 
   @@index([invoiceId])
+  @@index([billingScheduleId])
   @@map("invoice_lines")
 }
 

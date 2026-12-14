@@ -98,6 +98,7 @@ export default function MeterRecordsPage() {
       const result = await importRecords({ propertyId, formData }).unwrap();
       const {
         imported,
+        updated = 0,
         billingSchedulesCreated,
         billingSchedulesUpdated = 0,
         skipped,
@@ -106,17 +107,18 @@ export default function MeterRecordsPage() {
         unbilledWarnings = [],
       } = result.data;
 
-      if (imported === 0 && billingSchedulesCreated === 0 && billingSchedulesUpdated === 0 && unbilledSkipped > 0) {
+      if (imported === 0 && updated === 0 && billingSchedulesCreated === 0 && billingSchedulesUpdated === 0 && unbilledSkipped > 0) {
         toast.error(
           unbilledWarnings[0] ||
             `${unbilledSkipped} row${unbilledSkipped === 1 ? '' : 's'} skipped — please bill or cancel the existing unbilled schedule first`,
           { duration: 6000 },
         );
-      } else if (imported === 0 && billingSchedulesCreated === 0 && billingSchedulesUpdated === 0 && duplicatesSkipped > 0) {
+      } else if (imported === 0 && updated === 0 && billingSchedulesCreated === 0 && billingSchedulesUpdated === 0 && duplicatesSkipped > 0) {
         toast.error(`All ${duplicatesSkipped} row${duplicatesSkipped === 1 ? '' : 's'} already exist (same Meter No, Start Date & End Date) — nothing updated`);
       } else {
         const parts: string[] = [];
         if (imported > 0) parts.push(`Imported ${imported} meter record${imported === 1 ? '' : 's'}`);
+        if (updated > 0) parts.push(`updated ${updated} meter record${updated === 1 ? '' : 's'}`);
         if (billingSchedulesCreated > 0) parts.push(`created ${billingSchedulesCreated} schedule${billingSchedulesCreated === 1 ? '' : 's'}`);
         if (billingSchedulesUpdated > 0) parts.push(`updated ${billingSchedulesUpdated} schedule${billingSchedulesUpdated === 1 ? '' : 's'}`);
         let msg = parts.length > 0 ? parts.join(', ') : 'Meter records processed';
