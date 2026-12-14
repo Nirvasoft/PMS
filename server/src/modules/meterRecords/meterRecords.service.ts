@@ -162,15 +162,51 @@ function isoToUtcDate(iso: string): Date {
 }
 
 /**
+ * Unwraps ExcelJS cell values — handling formula cells (`{ formula, result }`),
+ * rich text (`{ richText: [...] }`), hyperlinks (`{ text, hyperlink }`), and formula errors.
+ */
+function unwrapCellValue(v: unknown, field: string, rowNumber: number): unknown {
+  if (v == null) return null;
+  if (v instanceof Date) return v;
+  if (typeof v === 'object') {
+    const obj = v as Record<string, unknown>;
+    if ('error' in obj && obj.error != null) {
+      throw AppError.badRequest(
+        `Row ${rowNumber}: Excel formula error "${String(obj.error)}" in ${field}`,
+        'INVALID_FILE',
+      );
+    }
+    if ('result' in obj) {
+      return unwrapCellValue(obj.result, field, rowNumber);
+    }
+    if ('richText' in obj && Array.isArray(obj.richText)) {
+      return obj.richText.map((part: any) => String(part?.text ?? '')).join('');
+    }
+    if ('text' in obj) {
+      return unwrapCellValue(obj.text, field, rowNumber);
+    }
+  }
+  return v;
+}
+
+/**
  * Parses a date cell to a UTC-midnight Date matching its displayed calendar date.
  * Avoids the classic off-by-one bug where `new Date("9/1/2026")` is parsed as local
  * midnight, then shifts to the previous day once read back in UTC (e.g. any TZ ahead
  * of UTC — including Asia/Yangon, where this app runs).
  */
-function parseDateCell(v: unknown, field: string, rowNumber: number): Date {
+function parseDateCell(raw: unknown, field: string, rowNumber: number): Date {
+  const v = unwrapCellValue(raw, field, rowNumber);
   if (v instanceof Date && !isNaN(v.getTime())) {
     // ExcelJS date cells are UTC-based; re-anchor via UTC getters to strip any time-of-day.
     return new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate()));
+  }
+  if (typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 2958465) {
+    // Excel serial date number (epoch 1899-12-30 in UTC)
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000);
+    if (!isNaN(d.getTime())) {
+      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    }
   }
   if (typeof v === 'string' && v.trim()) {
     const s = v.trim();
@@ -190,22 +226,23 @@ function parseDateCell(v: unknown, field: string, rowNumber: number): Date {
   throw AppError.badRequest(`Row ${rowNumber}: invalid ${field} "${String(v ?? '')}"`, 'INVALID_FILE');
 }
 
-function parseNumberCell(v: unknown, field: string, rowNumber: number): number {
-  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
-  if (isNaN(n)) throw AppError.badRequest(`Row ${rowNumber}: invalid ${field} "${String(v ?? '')}"`, 'INVALID_FILE');
-  return n;
+function parseNumberCell(raw: unknown, field: string, rowNumber: number): number {
+  const v = unwrapCellValue(raw, field, rowNumber);
+  if (typeof v === 'number') {
+    if (Number.isFinite(v)) return v;
+  } else if (typeof v === 'string') {
+    const cleaned = v.replace(/,/g, '').trim();
+    if (cleaned !== '') {
+      const n = Number(cleaned);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  throw AppError.badRequest(`Row ${rowNumber}: invalid ${field} "${String(v ?? '')}"`, 'INVALID_FILE');
 }
 
 /** ELECTRICITY/WATER are the only utility ChargeType codes seeded system-wide (see chargeTypes.service.ts). */
 function resolveChargeTypeCode(meterTypeLabel: string, categoryLabel: string): 'WATER' | 'ELECTRICITY' {
   return `${meterTypeLabel} ${categoryLabel}`.toLowerCase().includes('water') ? 'WATER' : 'ELECTRICITY';
-}
-
-async function resolveChargeTypeId(companyId: string, code: string): Promise<string | null> {
-  const companySpecific = await prisma.chargeType.findFirst({ where: { code, companyId } });
-  if (companySpecific) return companySpecific.id;
-  const system = await prisma.chargeType.findFirst({ where: { code, companyId: null } });
-  return system?.id ?? null;
 }
 
 /** Parses & validates an uploaded .xlsx into create-ready rows, shared by preview and import. */
@@ -217,7 +254,7 @@ async function parseImportRows(propertyId: string, companyId: string, fileBuffer
 
   const colIndex: Record<string, number> = {};
   sheet.getRow(1).eachCell((cell, colNumber) => {
-    colIndex[String(cell.value ?? '').trim().toLowerCase()] = colNumber;
+    colIndex[String(unwrapCellValue(cell.value, 'header', 1) ?? '').trim().toLowerCase()] = colNumber;
   });
 
   const missing = REQUIRED_IMPORT_COLUMNS.filter((c) => !(c in colIndex));
@@ -273,15 +310,16 @@ async function parseImportRows(propertyId: string, companyId: string, fileBuffer
     return null;
   };
 
-  const cell = (row: ExcelJS.Row, name: string) => row.getCell(colIndex[name]).value;
+  const cell = (row: ExcelJS.Row, name: string, rowNumber: number) =>
+    unwrapCellValue(row.getCell(colIndex[name]).value, name, rowNumber);
   const rows: Omit<Prisma.MeterRecordListCreateManyInput, 'companyId' | 'propertyId'>[] = [];
 
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
-    const meterNo = String(cell(row, 'meter no') ?? '').trim();
+    const meterNo = String(cell(row, 'meter no', rowNumber) ?? '').trim();
     if (!meterNo) return; // skip blank rows
 
-    const unitCode = String(cell(row, 'p unit') ?? '').trim();
+    const unitCode = String(cell(row, 'p unit', rowNumber) ?? '').trim();
     const unitId = unitByCode.get(unitCode.toLowerCase());
     if (!unitId) {
       throw AppError.badRequest(`Row ${rowNumber}: unit "${unitCode}" not found in this property`, 'INVALID_FILE');
@@ -289,7 +327,7 @@ async function parseImportRows(propertyId: string, companyId: string, fileBuffer
 
     let tenantCode: string | null = null;
     if ('tenant' in colIndex) {
-      const tenantCodeCell = String(cell(row, 'tenant') ?? '').trim();
+      const tenantCodeCell = String(cell(row, 'tenant', rowNumber) ?? '').trim();
       if (tenantCodeCell) {
         const knownCode = resolveImportedTenantCode(tenantCodeCell);
         if (!knownCode) {
@@ -299,24 +337,42 @@ async function parseImportRows(propertyId: string, companyId: string, fileBuffer
       }
     }
 
-    const startUnit = parseNumberCell(cell(row, 'start unit'), 'Start Unit', rowNumber);
-    const endUnit = parseNumberCell(cell(row, 'end unit'), 'End Unit', rowNumber);
-    if (endUnit <= startUnit) {
-      throw AppError.badRequest(`Row ${rowNumber}: End Unit must be greater than Start Unit`, 'INVALID_FILE');
+    const startUnit = parseNumberCell(cell(row, 'start unit', rowNumber), 'Start Unit', rowNumber);
+    const endUnit = parseNumberCell(cell(row, 'end unit', rowNumber), 'End Unit', rowNumber);
+    if (startUnit < 0) {
+      throw AppError.badRequest(`Row ${rowNumber}: Start Unit cannot be negative`, 'INVALID_FILE');
     }
+    if (endUnit < 0) {
+      throw AppError.badRequest(`Row ${rowNumber}: End Unit cannot be negative`, 'INVALID_FILE');
+    }
+    if (endUnit < startUnit) {
+      throw AppError.badRequest(`Row ${rowNumber}: End Unit cannot be less than Start Unit`, 'INVALID_FILE');
+    }
+
+    const rate = parseNumberCell(cell(row, 'rate', rowNumber), 'Rate', rowNumber);
+    if (rate < 0) {
+      throw AppError.badRequest(`Row ${rowNumber}: Rate cannot be negative`, 'INVALID_FILE');
+    }
+
+    const startDate = parseDateCell(cell(row, 'start date', rowNumber), 'Start Date', rowNumber);
+    const endDate = parseDateCell(cell(row, 'end date', rowNumber), 'End Date', rowNumber);
+    if (endDate < startDate) {
+      throw AppError.badRequest(`Row ${rowNumber}: End Date cannot be earlier than Start Date`, 'INVALID_FILE');
+    }
+    const billDate = parseDateCell(cell(row, 'bill date', rowNumber), 'Bill Date', rowNumber);
 
     rows.push({
       unitId,
       tenantCode,
       meterNo,
-      meterType: String(cell(row, 'meter type') ?? '').trim(),
-      category: String(cell(row, 'category') ?? '').trim(),
-      rate: parseNumberCell(cell(row, 'rate'), 'Rate', rowNumber),
+      meterType: String(cell(row, 'meter type', rowNumber) ?? '').trim(),
+      category: String(cell(row, 'category', rowNumber) ?? '').trim(),
+      rate,
       startUnit,
       endUnit,
-      startDate: parseDateCell(cell(row, 'start date'), 'Start Date', rowNumber),
-      endDate: parseDateCell(cell(row, 'end date'), 'End Date', rowNumber),
-      billDate: parseDateCell(cell(row, 'bill date'), 'Bill Date', rowNumber),
+      startDate,
+      endDate,
+      billDate,
     });
   });
 
@@ -511,10 +567,10 @@ class MeterRecordsService {
       };
       sheet.getCell(`K${row}`).dataValidation = dateRule; // Start Date
       sheet.getCell(`L${row}`).dataValidation = dateRule; // End Date
-      sheet.getCell(`I${row}`).dataValidation = {         // End Unit > Start Unit
-        type: 'decimal', operator: 'greaterThan', allowBlank: true,
+      sheet.getCell(`I${row}`).dataValidation = {         // End Unit >= Start Unit (0 usage allowed)
+        type: 'decimal', operator: 'greaterThanOrEqual', allowBlank: true,
         showErrorMessage: true, errorStyle: 'error',
-        errorTitle: 'Invalid End Unit', error: 'End Unit must be greater than Start Unit.',
+        errorTitle: 'Invalid End Unit', error: 'End Unit cannot be less than Start Unit.',
         formulae: [`H${row}`],
       };
     }
@@ -533,7 +589,7 @@ class MeterRecordsService {
    */
   async previewExcel(propertyId: string, companyId: string, fileBuffer: Buffer) {
     const rows = await parseImportRows(propertyId, companyId, fileBuffer);
-    const [findMeterSetup, existingMeterSchedules] = await Promise.all([
+    const [findMeterSetup, existingMeterSchedules, propertyUnits, activeLeases] = await Promise.all([
       buildMeterSetupLookup(propertyId, companyId),
       prisma.billingSchedule.findMany({
         where: {
@@ -545,7 +601,28 @@ class MeterRecordsService {
         select: { id: true, meterNo: true, status: true, startDate: true, endDate: true },
         orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
       }),
+      prisma.unit.findMany({
+        where: { propertyId },
+        select: { id: true, unitNumber: true },
+      }),
+      prisma.lease.findMany({
+        where: { propertyId, companyId, status: 'active', deletedAt: null },
+        orderBy: { startDate: 'desc' },
+        select: {
+          unitId: true,
+          tenantId: true,
+          tenant: { select: { tenantType: true, code: true, firstName: true } },
+        },
+      }),
     ]);
+
+    const unitNumberById = new Map(propertyUnits.map((u) => [u.id, u.unitNumber]));
+    const activeLeaseByUnit = new Map<string, (typeof activeLeases)[number]>();
+    for (const l of activeLeases) {
+      if (!activeLeaseByUnit.has(l.unitId)) {
+        activeLeaseByUnit.set(l.unitId, l);
+      }
+    }
 
     const unbilledExactMap = new Map<string, (typeof existingMeterSchedules)[number]>();
     const unbilledStrippedMap = new Map<string, (typeof existingMeterSchedules)[number]>();
@@ -567,13 +644,9 @@ class MeterRecordsService {
       return stripped ? (unbilledStrippedMap.get(stripped) ?? null) : null;
     };
 
-    return Promise.all(rows.map(async (r) => {
-      const unit = await prisma.unit.findUnique({ where: { id: r.unitId as string }, select: { unitNumber: true } });
-      const lease = await prisma.lease.findFirst({
-        where: { unitId: r.unitId as string, status: 'active' },
-        orderBy: { startDate: 'desc' },
-        select: { tenantId: true },
-      });
+    return rows.map((r) => {
+      const unitNumber = unitNumberById.get(r.unitId as string) ?? '';
+      const lease = activeLeaseByUnit.get(r.unitId as string);
       const meterSetup = findMeterSetup(r.meterNo);
       const canonicalMeterNo = (meterSetup?.meterNo || String(r.meterNo ?? '')).trim();
       const chargeName = meterSetup?.chargeType?.name || resolveChargeTypeCode(r.meterType, r.category);
@@ -581,16 +654,14 @@ class MeterRecordsService {
       // Show the sheet's own Tenant Code; fall back to the unit's currently active lease's
       // tenant when the cell was left blank (informational only — not what gets stored).
       let tenant = (r.tenantCode as string | null) ?? '';
-      if (!tenant && lease?.tenantId) {
-        const t = await prisma.tenant.findUnique({
-          where: { id: lease.tenantId },
-          select: { tenantType: true, code: true, firstName: true },
-        });
-        tenant = t ? resolveCanonicalTenantCode(t) : '';
+      if (!tenant && lease?.tenant) {
+        tenant = resolveCanonicalTenantCode(lease.tenant);
       }
 
       const startDate = r.startDate as Date;
       const endDate = r.endDate as Date;
+      const quantity = Number(r.endUnit) - Number(r.startUnit);
+      const zeroUsage = quantity === 0;
       const unbilled = findUnbilledSchedule(canonicalMeterNo) ?? findUnbilledSchedule(r.meterNo);
       let unbilledConflict: string | null = null;
       if (unbilled) {
@@ -604,23 +675,24 @@ class MeterRecordsService {
 
       return {
         meterNo: r.meterNo,
-        unitCode: unit?.unitNumber ?? '',
+        unitCode: unitNumber,
         meterType: r.meterType,
         category: r.category,
         chargeTypeName: chargeName,
-        description: buildMeterScheduleDescription(chargeName, unit?.unitNumber, startDate, canonicalMeterNo),
+        description: buildMeterScheduleDescription(chargeName, unitNumber, startDate, canonicalMeterNo),
         rate: Number(r.rate),
         startUnit: Number(r.startUnit),
         endUnit: Number(r.endUnit),
-        quantity: Number(r.endUnit) - Number(r.startUnit),
+        quantity,
         startDate: toDateOnly(startDate),
         endDate: toDateOnly(endDate),
         billDate: toDateOnly(r.billDate as Date),
         tenant,
-        willBill: !!lease?.tenantId && !unbilledConflict,
+        willBill: Boolean(lease?.tenantId) && !unbilledConflict && !zeroUsage,
+        zeroUsage,
         unbilledConflict,
       };
-    }));
+    });
   }
 
   /**
@@ -643,6 +715,7 @@ class MeterRecordsService {
     billingSchedulesCreated: number;
     billingSchedulesUpdated: number;
     skipped: number;
+    zeroUsageSkipped: number;
     duplicatesSkipped: number;
     unbilledSkipped: number;
     unbilledWarnings: string[];
@@ -652,7 +725,15 @@ class MeterRecordsService {
 
     const parsedRows = await parseImportRows(propertyId, companyId, fileBuffer);
 
-    const [findMeterSetup, propertyUnits, existingHistory, existingMeterSchedules] = await Promise.all([
+    const [
+      findMeterSetup,
+      propertyUnits,
+      existingHistory,
+      existingMeterSchedules,
+      activeLeases,
+      fallbackChargeTypes,
+      activeGlAccounts,
+    ] = await Promise.all([
       buildMeterSetupLookup(propertyId, companyId),
       prisma.unit.findMany({ where: { propertyId }, select: { id: true, unitNumber: true } }),
       prisma.meterRecordList.findMany({
@@ -693,9 +774,67 @@ class MeterRecordsService {
         },
         orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
       }),
+      prisma.lease.findMany({
+        where: { propertyId, companyId, status: 'active', deletedAt: null },
+        orderBy: { startDate: 'desc' },
+        select: { id: true, unitId: true, tenantId: true },
+      }),
+      prisma.chargeType.findMany({
+        where: {
+          code: { in: ['WATER', 'ELECTRICITY'] },
+          OR: [{ companyId }, { companyId: null }],
+        },
+        select: {
+          id: true,
+          companyId: true,
+          name: true,
+          code: true,
+          departmentCenterId: true,
+          costCenterId: true,
+          glAccountCode: true,
+        },
+      }),
+      prisma.glAccount.findMany({
+        where: {
+          companyId,
+          isActive: true,
+          OR: [{ propertyId }, { propertyId: null }],
+        },
+        orderBy: { propertyId: 'asc' },
+        select: { code: true, propertyId: true, departmentCenterId: true, costCenterId: true },
+      }),
     ]);
 
     const unitNumberById = new Map(propertyUnits.map((u) => [u.id, u.unitNumber]));
+    const activeLeaseByUnit = new Map<string, { id: string; tenantId: string }>();
+    for (const l of activeLeases) {
+      if (!activeLeaseByUnit.has(l.unitId)) {
+        activeLeaseByUnit.set(l.unitId, { id: l.id, tenantId: l.tenantId });
+      }
+    }
+    type FallbackChargeType = (typeof fallbackChargeTypes)[number];
+    const fallbackChargeTypeByCode = new Map<string, FallbackChargeType>();
+    for (const ct of fallbackChargeTypes) {
+      const codeKey = ct.code.toUpperCase();
+      const prev = fallbackChargeTypeByCode.get(codeKey);
+      // Prefer company-specific over system-wide (companyId: null)
+      if (!prev || (!prev.companyId && ct.companyId)) {
+        fallbackChargeTypeByCode.set(codeKey, ct);
+      }
+    }
+    const glCentersByCode = new Map<string, { departmentCenterId: string | null; costCenterId: string | null }>();
+    for (const gl of activeGlAccounts) {
+      const k = gl.code.trim();
+      if (!k) continue;
+      // Property-specific row wins over company-wide (propertyId: null)
+      if (!glCentersByCode.has(k) || gl.propertyId === propertyId) {
+        glCentersByCode.set(k, {
+          departmentCenterId: gl.departmentCenterId,
+          costCenterId: gl.costCenterId,
+        });
+      }
+    }
+    const leaseFallbackCentersCache = new Map<string, { departmentCenterId: string | null; costCenterId: string | null }>();
     const canonicalMeterNoFor = (raw: string): string => {
       const setup = findMeterSetup(raw);
       return (setup?.meterNo || String(raw ?? '')).trim();
@@ -865,6 +1004,12 @@ class MeterRecordsService {
     let billingSchedulesCreated = 0;
     let billingSchedulesUpdated = 0;
     let skipped = 0;
+    let zeroUsageSkipped = 0;
+
+    // Ensure current_bill_* columns exist once before the update loop
+    try {
+      await billingSchedulesService.ensureBillPeriodColumns();
+    } catch (_e) {}
 
     const scheduleRows: Array<{
       row: Omit<Prisma.MeterRecordListCreateManyInput, 'companyId' | 'propertyId'>;
@@ -877,23 +1022,56 @@ class MeterRecordsService {
 
     for (const { row: r, mode } of scheduleRows) {
       const isDuplicateHistory = mode !== 'new';
-      const lease = await prisma.lease.findFirst({
-        where: { unitId: r.unitId as string, status: 'active' },
-        orderBy: { startDate: 'desc' },
-        select: { id: true, tenantId: true },
-      });
+      const meterType = r.meterType as string;
+      const category = r.category as string;
+      const meterSetup = findMeterSetup(r.meterNo);
+      const canonicalMeterNo = (meterSetup?.meterNo || String(r.meterNo ?? '')).trim();
+      const quantity = Number(r.endUnit) - Number(r.startUnit);
+      const startDate = r.startDate as Date;
+      const endDate = r.endDate as Date;
+      const billDate = r.billDate as Date;
+
+      const existingSchedule =
+        findExistingMeterSchedule(canonicalMeterNo) ?? findExistingMeterSchedule(r.meterNo);
+
+      // Zero usage (End Unit === Start Unit): already recorded in meter_record_list history above;
+      // never create a 0-amount Billing Schedule. If an unbilled same-period schedule existed
+      // (e.g. corrected from >0 down to 0 usage), cancel it cleanly so it isn't billed.
+      if (quantity === 0) {
+        if (
+          existingSchedule &&
+          ['active', 'confirmed', 'paused'].includes(existingSchedule.status) &&
+          toDateOnly(existingSchedule.startDate) === toDateOnly(startDate) &&
+          Boolean(existingSchedule.endDate && toDateOnly(existingSchedule.endDate) === toDateOnly(endDate))
+        ) {
+          await prisma.billingSchedule.update({
+            where: { id: existingSchedule.id },
+            data: { status: 'cancelled', nextBillingDate: null },
+          });
+          try {
+            await prisma.$executeRaw`
+              UPDATE "billing_schedules"
+              SET "current_bill_start_date" = NULL, "current_bill_end_date" = NULL
+              WHERE "id" = ${existingSchedule.id}::uuid
+            `;
+          } catch (_e) {}
+          registerTrackedSchedule({ ...existingSchedule, status: 'cancelled', nextBillingDate: null }, true);
+          billingSchedulesUpdated++;
+        }
+        if (mode !== 'unchanged_duplicate') {
+          zeroUsageSkipped++;
+        }
+        continue;
+      }
+
+      const lease = activeLeaseByUnit.get(r.unitId as string);
       if (!lease) {
         if (!isDuplicateHistory) skipped++;
         continue;
       }
 
-      const meterType = r.meterType as string;
-      const category = r.category as string;
-      const meterSetup = findMeterSetup(r.meterNo);
-      const canonicalMeterNo = (meterSetup?.meterNo || String(r.meterNo ?? '')).trim();
-      const chargeTypeId =
-        meterSetup?.chargeTypeId ||
-        (await resolveChargeTypeId(companyId, resolveChargeTypeCode(meterType, category)));
+      const fallbackCt = fallbackChargeTypeByCode.get(resolveChargeTypeCode(meterType, category));
+      const chargeTypeId = meterSetup?.chargeTypeId || fallbackCt?.id || null;
 
       if (!chargeTypeId) {
         if (!isDuplicateHistory) skipped++;
@@ -903,51 +1081,45 @@ class MeterRecordsService {
       const chargeType =
         meterSetup?.chargeType && meterSetup.chargeType.id === chargeTypeId
           ? meterSetup.chargeType
-          : await prisma.chargeType.findUnique({
-              where: { id: chargeTypeId },
-              select: { id: true, name: true, code: true, departmentCenterId: true, costCenterId: true, glAccountCode: true },
-            });
+          : fallbackCt && fallbackCt.id === chargeTypeId
+            ? fallbackCt
+            : await prisma.chargeType.findUnique({
+                where: { id: chargeTypeId },
+                select: { id: true, name: true, code: true, departmentCenterId: true, costCenterId: true, glAccountCode: true },
+              });
       let departmentCenterId = chargeType?.departmentCenterId ?? null;
       let costCenterId = chargeType?.costCenterId ?? null;
       if ((!departmentCenterId || !costCenterId) && chargeType?.glAccountCode?.trim()) {
-        const glAccount = await prisma.glAccount.findFirst({
-          where: {
-            companyId,
-            code: chargeType.glAccountCode.trim(),
-            isActive: true,
-            OR: [{ propertyId }, { propertyId: null }],
-          },
-          orderBy: { propertyId: 'asc' },
-          select: { departmentCenterId: true, costCenterId: true },
-        });
+        const glAccount = glCentersByCode.get(chargeType.glAccountCode.trim());
         departmentCenterId = departmentCenterId || glAccount?.departmentCenterId || null;
         costCenterId = costCenterId || glAccount?.costCenterId || null;
       }
       if (!departmentCenterId || !costCenterId) {
-        const fallbackSchedule = await prisma.billingSchedule.findFirst({
-          where: {
-            leaseId: lease.id,
-            departmentCenterId: { not: null },
-            costCenterId: { not: null },
-          },
-          select: { departmentCenterId: true, costCenterId: true },
-        });
-        departmentCenterId = departmentCenterId || fallbackSchedule?.departmentCenterId || null;
-        costCenterId = costCenterId || fallbackSchedule?.costCenterId || null;
+        let fallbackCenters = leaseFallbackCentersCache.get(lease.id);
+        if (!fallbackCenters) {
+          const fallbackSchedule = await prisma.billingSchedule.findFirst({
+            where: {
+              leaseId: lease.id,
+              departmentCenterId: { not: null },
+              costCenterId: { not: null },
+            },
+            select: { departmentCenterId: true, costCenterId: true },
+          });
+          fallbackCenters = {
+            departmentCenterId: fallbackSchedule?.departmentCenterId || null,
+            costCenterId: fallbackSchedule?.costCenterId || null,
+          };
+          leaseFallbackCentersCache.set(lease.id, fallbackCenters);
+        }
+        departmentCenterId = departmentCenterId || fallbackCenters.departmentCenterId;
+        costCenterId = costCenterId || fallbackCenters.costCenterId;
       }
 
-      const quantity = Number(r.endUnit) - Number(r.startUnit);
-      const startDate = r.startDate as Date;
-      const endDate = r.endDate as Date;
-      const billDate = r.billDate as Date;
       const unitNumber = unitNumberById.get(r.unitId as string) ?? '';
       const chargeName = chargeType?.name || meterType;
       const description = buildMeterScheduleDescription(chargeName, unitNumber, startDate, canonicalMeterNo);
 
-      const existingSchedule =
-        findExistingMeterSchedule(canonicalMeterNo) ?? findExistingMeterSchedule(r.meterNo);
-
-      if (existingSchedule) {
+      if (existingSchedule && existingSchedule.status !== 'cancelled') {
         if (isDuplicateHistory) {
           // For re-imports of an already-recorded period:
           // - Never re-open a schedule already invoiced/completed
@@ -1009,7 +1181,6 @@ class MeterRecordsService {
         await setScheduleTypeByIds(updated.id, 'meter_import');
         // Clear any previously confirmed Billing Period dates so staff re-confirms cleanly
         try {
-          await billingSchedulesService.ensureBillPeriodColumns();
           await prisma.$executeRaw`
             UPDATE "billing_schedules"
             SET "current_bill_start_date" = NULL, "current_bill_end_date" = NULL
@@ -1077,6 +1248,7 @@ class MeterRecordsService {
       billingSchedulesCreated,
       billingSchedulesUpdated,
       skipped,
+      zeroUsageSkipped,
       duplicatesSkipped,
       unbilledSkipped,
       unbilledWarnings,

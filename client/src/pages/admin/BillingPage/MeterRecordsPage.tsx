@@ -102,6 +102,7 @@ export default function MeterRecordsPage() {
         billingSchedulesCreated,
         billingSchedulesUpdated = 0,
         skipped,
+        zeroUsageSkipped = 0,
         duplicatesSkipped,
         unbilledSkipped = 0,
         unbilledWarnings = [],
@@ -124,6 +125,7 @@ export default function MeterRecordsPage() {
         let msg = parts.length > 0 ? parts.join(', ') : 'Meter records processed';
         const notes: string[] = [];
         if (skipped > 0) notes.push(`${skipped} skipped — no active tenant`);
+        if (zeroUsageSkipped > 0) notes.push(`${zeroUsageSkipped} zero-usage — history only`);
         if (duplicatesSkipped > 0) notes.push(`${duplicatesSkipped} existing history row${duplicatesSkipped === 1 ? '' : 's'} unchanged`);
         if (unbilledSkipped > 0) notes.push(`${unbilledSkipped} blocked — unbilled previous period exists`);
         if (notes.length > 0) msg += ` (${notes.join(', ')})`;
@@ -271,6 +273,22 @@ export default function MeterRecordsPage() {
             </div>
           )}
 
+          {previewRows.some((r) => r.zeroUsage && !r.unbilledConflict) && (
+            <div
+              style={{
+                marginBottom: 12,
+                padding: '10px 14px',
+                borderRadius: 10,
+                border: '1px solid rgba(148, 163, 184, 0.3)',
+                background: 'rgba(148, 163, 184, 0.08)',
+                color: 'var(--text-secondary)',
+                fontSize: 13,
+              }}
+            >
+              {previewRows.filter((r) => r.zeroUsage && !r.unbilledConflict).length} meter row(s) have 0 usage — they will be recorded in history only without creating a bill.
+            </div>
+          )}
+
           <div className="billing-table-wrap">
             <TableScrollWrapper>
               <table className="billing-table">
@@ -305,6 +323,11 @@ export default function MeterRecordsPage() {
                         {r.unbilledConflict && (
                           <div style={{ fontSize: 11, color: '#f59e0b', marginTop: 2 }}>
                             {r.unbilledConflict}
+                          </div>
+                        )}
+                        {!r.unbilledConflict && r.zeroUsage && (
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                            Zero usage — history only (no bill)
                           </div>
                         )}
                       </td>
