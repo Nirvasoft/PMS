@@ -5,6 +5,7 @@ import { authService } from './services/auth.service';
 import { mfaService } from './services/mfa.service';
 import { deviceService } from './services/device.service';
 import { tokenService } from './services/token.service';
+import { passwordService } from './services/password.service';
 import { auditService, AuthEventType } from './services/audit.service';
 import { ipPolicyService } from './services/ip-policy.service';
 import {
@@ -210,12 +211,21 @@ authRouter.post('/refresh', asyncHandler(async (req: Request, res: Response) => 
     path: '/api/v1/auth',
   });
 
+  // Surface idle screen-lock state so a reloaded tab re-opens the Locked screen instead of the app
+  let sessionLocked = false;
+  try {
+    const jwtLib = await import('jsonwebtoken');
+    const decodedNew = jwtLib.default.decode(tokens.accessToken) as { sessionId?: string } | null;
+    sessionLocked = decodedNew?.sessionId ? await tokenService.isSessionLocked(decodedNew.sessionId) : false;
+  } catch { /* ignore */ }
+
   res.json({
     success: true,
     data: {
       accessToken: tokens.accessToken,
       expiresIn: tokens.expiresIn,
       tokenType: tokens.tokenType,
+      sessionLocked,
       user: user ? {
         id: user.id,
         email: user.email,
@@ -287,8 +297,127 @@ authRouter.post('/password/reset', validateRequest(passwordResetSchema), asyncHa
 authRouter.post('/logout', validateRequest(logoutSchema), asyncHandler(async (req: Request, res: Response) => {
   const refreshToken = req.cookies?.refreshToken;
   await authService.logout(req.user!.sub, refreshToken, req.body.allDevices || false, getContext(req));
+  await tokenService.unlockSession(req.user!.sessionId);
   res.clearCookie('refreshToken', { path: '/api/v1/auth' });
   res.status(204).send();
+}));
+
+// ─── Idle Session Lock Screen ──────────────────────────
+
+authRouter.get('/session/status', asyncHandler(async (req: Request, res: Response) => {
+  const [locked, user, policy] = await Promise.all([
+    tokenService.isSessionLocked(req.user!.sessionId),
+    prisma.user.findUnique({
+      where: { id: req.user!.sub },
+      select: {
+        email: true,
+        profile: { select: { firstName: true, lastName: true } },
+        company: { select: { code: true, name: true } },
+      },
+    }),
+    prisma.passwordPolicy.findUnique({
+      where: { companyId: req.user!.companyId },
+      select: { sessionTimeoutMins: true },
+    }),
+  ]);
+  const fullName = user?.profile ? `${user.profile.firstName} ${user.profile.lastName}`.trim() : '';
+  res.json({
+    success: true,
+    data: {
+      locked,
+      email: user?.email ?? req.user!.email,
+      fullName: fullName || user?.email || req.user!.email,
+      companyCode: user?.company?.code ?? null,
+      companyName: user?.company?.name ?? null,
+      sessionTimeoutMins: policy?.sessionTimeoutMins ?? 480,
+    },
+  });
+}));
+
+authRouter.post('/session/lock', asyncHandler(async (req: Request, res: Response) => {
+  const alreadyLocked = await tokenService.isSessionLocked(req.user!.sessionId);
+  if (!alreadyLocked) {
+    await tokenService.lockSession(req.user!.sessionId);
+    await auditService.log({
+      userId: req.user!.sub,
+      companyId: req.user!.companyId,
+      eventType: AuthEventType.SESSION_LOCKED,
+      status: 'success',
+      context: getContext(req),
+      metadata: { reason: 'idle_timeout' },
+    });
+  }
+  res.json({ success: true, data: { locked: true } });
+}));
+
+authRouter.post('/session/unlock', asyncHandler(async (req: Request, res: Response) => {
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!password) {
+    res.status(422).json({ success: false, errors: [{ code: 'VALIDATION', message: 'Password is required' }] });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: req.user!.sub },
+    select: { id: true, email: true, passwordHash: true, isActive: true, isLocked: true, deletedAt: true },
+  });
+
+  const terminate = async (message: string, reason: string) => {
+    await tokenService.revokeSessionByFamily(req.user!.sub, req.user!.sessionId, reason);
+    await tokenService.unlockSession(req.user!.sessionId);
+    res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+    res.status(403).json({ success: false, errors: [{ code: 'SESSION_TERMINATED', message }] });
+  };
+
+  if (!user || !user.isActive || user.deletedAt || user.isLocked || !user.passwordHash) {
+    await terminate('Your account is no longer available. Please sign in again.', 'unlock_account_unavailable');
+    return;
+  }
+
+  const valid = await passwordService.compare(password, user.passwordHash);
+  if (!valid) {
+    const policy = await prisma.passwordPolicy.findUnique({
+      where: { companyId: req.user!.companyId },
+      select: { maxFailedAttempts: true },
+    });
+    const maxAttempts = policy?.maxFailedAttempts ?? 5;
+    const failures = await tokenService.incrementUnlockFailures(req.user!.sessionId);
+    await auditService.log({
+      userId: user.id,
+      email: user.email,
+      companyId: req.user!.companyId,
+      eventType: AuthEventType.LOGIN_FAILURE,
+      status: 'failure',
+      context: getContext(req),
+      metadata: { reason: 'session_unlock_failed', attempts: failures, maxAttempts },
+    });
+    emitToCompany(req.user!.companyId, 'security:updated', { tags: ['AuditLogs'] });
+
+    if (failures >= maxAttempts) {
+      await terminate('Too many incorrect attempts. You have been signed out for security.', 'unlock_attempts_exceeded');
+      return;
+    }
+    const remaining = maxAttempts - failures;
+    res.status(422).json({
+      success: false,
+      errors: [{
+        code: 'INVALID_PASSWORD',
+        message: `Incorrect password. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+      }],
+    });
+    return;
+  }
+
+  await tokenService.unlockSession(req.user!.sessionId);
+  await auditService.log({
+    userId: user.id,
+    email: user.email,
+    companyId: req.user!.companyId,
+    eventType: AuthEventType.SESSION_UNLOCKED,
+    status: 'success',
+    context: getContext(req),
+  });
+  res.json({ success: true, data: { locked: false } });
 }));
 
 authRouter.post('/password/change', validateRequest(passwordChangeSchema), asyncHandler(async (req: Request, res: Response) => {

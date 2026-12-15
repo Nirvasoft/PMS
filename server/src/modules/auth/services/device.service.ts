@@ -246,7 +246,11 @@ export class DeviceService {
     return { id: existing.id, lastIp: existing.lastIp };
   }
 
-  /** Check whether a user can sign in on this device without exceeding maxConcurrentDevices (0 = unlimited) */
+  /**
+   * Check whether a user can sign in on this device without exceeding maxConcurrentDevices (0 = unlimited).
+   * "Active" = devices that currently hold a live (non-revoked, non-expired) session, so devices the user
+   * has signed out of no longer count toward the limit. The signing-in device itself is never counted.
+   */
   async checkConcurrentDeviceLimit(
     userId: string,
     maxConcurrentDevices: number,
@@ -256,13 +260,19 @@ export class DeviceService {
     if (!maxConcurrentDevices || maxConcurrentDevices <= 0) {
       return { allowed: true, activeCount: 0, limit: 0 };
     }
-    const existing = await this.getExistingDevice(userId, fingerprint, userAgent);
-    if (existing) {
-      return { allowed: true, activeCount: 0, limit: maxConcurrentDevices };
+
+    const [existing, liveSessions] = await Promise.all([
+      this.getExistingDevice(userId, fingerprint, userAgent),
+      tokenService.getActiveSessions(userId),
+    ]);
+
+    const activeSessions = new Set<string>();
+    for (const s of liveSessions) {
+      activeSessions.add(s.deviceId ?? `session:${s.family}`);
     }
-    const activeCount = await prisma.userDevice.count({
-      where: { userId, revokedAt: null },
-    });
+    if (existing) activeSessions.delete(existing.id);
+
+    const activeCount = activeSessions.size;
     return {
       allowed: activeCount < maxConcurrentDevices,
       activeCount,

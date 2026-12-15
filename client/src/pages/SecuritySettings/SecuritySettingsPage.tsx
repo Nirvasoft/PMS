@@ -1838,6 +1838,8 @@ const AUDIT_EVENT_TYPES = [
   { value: 'sso_login', label: 'SSO Login' },
   { value: 'ip_blocked', label: 'IP Blocked' },
   { value: 'token_reuse', label: 'Token Reuse' },
+  { value: 'session_locked', label: 'Session Locked' },
+  { value: 'session_unlocked', label: 'Session Unlocked' },
 ];
 
 const AUDIT_FILTER_FIELDS: FilterFieldDef[] = [
@@ -3206,7 +3208,7 @@ function PasswordPolicySection({ readOnly = false }: { readOnly?: boolean }) {
 
           <p className="sec-policy-note">
             {form.maxConcurrentDevices > 0
-              ? `Blocks new device sign-ins once a user reaches ${form.maxConcurrentDevices} active device${form.maxConcurrentDevices === 1 ? '' : 's'}.`
+              ? `Blocks new device sign-ins for non-Super Admin users once they reach ${form.maxConcurrentDevices} active device${form.maxConcurrentDevices === 1 ? '' : 's'} (Super Admin is unlimited).`
               : 'Users can stay signed in on unlimited devices simultaneously.'}
           </p>
 

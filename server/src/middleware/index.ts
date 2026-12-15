@@ -46,6 +46,14 @@ const PUBLIC_ROUTES = [
   'GET /api/v1/auth/sso/providers',
 ];
 
+/** Authenticated routes still reachable while the session is screen-locked */
+const SESSION_LOCK_EXEMPT_ROUTES = [
+  'GET /api/v1/auth/session/status',
+  'POST /api/v1/auth/session/lock',
+  'POST /api/v1/auth/session/unlock',
+  'POST /api/v1/auth/logout',
+];
+
 /**
  * JWT Authentication middleware.
  * Skips public routes, validates access tokens, checks blacklist.
@@ -76,7 +84,8 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
     tokenService.isAccessTokenBlacklisted(payload.jti),
     tokenService.isSessionRevoked(payload.sessionId),
     ipPolicyService.checkIp(payload.companyId, payload.sub, clientIp),
-  ]).then(([blacklisted, sessionRevoked, ipAllowed]) => {
+    tokenService.isSessionLocked(payload.sessionId),
+  ]).then(([blacklisted, sessionRevoked, ipAllowed, sessionLocked]) => {
     if (blacklisted || sessionRevoked) {
       return next(AppError.tokenInvalid());
     }
@@ -84,6 +93,9 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
       res.clearCookie('refreshToken', { path: '/api/v1/auth' });
       void tokenService.revokeSessionByFamily(payload.sub, payload.sessionId, 'ip_blocked').catch(() => {});
       return next(AppError.ipBlocked());
+    }
+    if (sessionLocked && !SESSION_LOCK_EXEMPT_ROUTES.includes(routeKey)) {
+      return next(new AppError(423, 'SESSION_LOCKED', 'Your session is locked. Enter your password to continue.'));
     }
     req.user = payload;
     next();

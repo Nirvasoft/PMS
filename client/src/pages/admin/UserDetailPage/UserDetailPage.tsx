@@ -1,11 +1,11 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   useGetUserQuery, useUpdateUserMutation, useDeactivateUserMutation,
   useReactivateUserMutation, useAdminResetPasswordMutation,
   useAssignUserRoleMutation, useRemoveUserRoleMutation,
-  useGetRolesQuery, useGetDepartmentTreeQuery, useGetPositionsQuery,
+  useGetRolesQuery, useGetPositionsQuery,
   useGetPermissionsQuery, useAddPermissionOverrideMutation, useRemovePermissionOverrideMutation,
   useUploadAvatarMutation,
   type UserDetail,
@@ -16,7 +16,6 @@ import { useRefreshAuth } from '../../../hooks/useRefreshAuth';
 import { useAppSelector } from '../../../store';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import {
-  Plus,
   User,
   KeyRound,
   Shield,
@@ -28,7 +27,6 @@ import {
   XCircle,
   Ban,
   AlertTriangle,
-  Copy,
   Camera,
   Loader2,
   LogOut,
@@ -39,12 +37,12 @@ import {
   ShieldAlert,
   FileText,
   X,
-  List,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { formatUserAgent, formatIpAddress } from '../../../utils/userAgent';
+import { sortByMenuOrder, moduleLabel, moduleSection, moduleMenuTitle } from '../../../utils/permissionModules';
 import toast from 'react-hot-toast';
 
 type Tab = 'profile' | 'roles' | 'security' | 'activity';
@@ -55,10 +53,13 @@ export default function UserDetailPage() {
   const { data, isLoading, refetch } = useGetUserQuery(id!);
   const user = data?.data;
   const [tab, setTab] = useState<Tab>('profile');
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const saveProfileRef = useRef<(() => Promise<void>) | null>(null);
 
   if (isLoading) {
     return (
-      <div className="page-content">
+      <div className="page-content ud-page">
         <TableSkeleton columns={5} rows={5} />
       </div>
     );
@@ -66,83 +67,171 @@ export default function UserDetailPage() {
 
   if (!user) {
     return (
-      <div className="page-content">
+      <div className="page-content ud-page">
         <div className="info-card" style={{ textAlign: 'center', padding: 60 }}>
           <h3>User not found</h3>
-          <button className="btn btn-primary" onClick={() => navigate('/admin/users')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <List size={14} /> List
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/admin/users')}>
+            Close
           </button>
         </div>
       </div>
     );
   }
 
+  const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email;
+
   return (
-    <div className="page-content">
-      {/* Header */}
-      <div className="user-detail-header">
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{ alignSelf: 'flex-end', display: 'flex', alignItems: 'center', gap: 6 }}
-          onClick={() => navigate('/admin/users')}
-        >
-          <List size={14} /> List
-        </button>
-        <div className="user-detail-identity">
-          <AvatarUpload user={user} onRefresh={refetch} />
-          <div>
-            <h1>{user.firstName} {user.lastName}</h1>
-            <p className="text-secondary">{user.email}</p>
-            <div className="user-detail-badges">
-              <span className={`status-badge ${user.isActive ? 'active' : 'inactive'}`}>
-                {user.isActive ? 'Active' : 'Inactive'}
-              </span>
-              {user.mfaEnabled && (
-                <span className="status-badge active" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Lock size={12} /> MFA
-                </span>
-              )}
-              {user.jobTitle && <span className="role-chip">{user.jobTitle}</span>}
+    <div className="page-content ud-page">
+      {/* Top Action Bar — exact same title & Close button X/Y position as Users List */}
+      <div className="page-header ud-top-bar">
+        <div className="page-header-row" style={{ alignItems: 'center' }}>
+          <div className="page-title-row" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div>
+              <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>User Detail</h1>
             </div>
+          </div>
+          <div className="page-actions pms-action-bar">
+            {editingProfile ? (
+              <>
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--outline"
+                  onClick={() => setEditingProfile(false)}
+                  disabled={savingProfile}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--primary"
+                  onClick={() => saveProfileRef.current?.()}
+                  disabled={savingProfile}
+                >
+                  {savingProfile ? 'Saving…' : 'Save'}
+                </button>
+              </>
+            ) : (
+              <PermissionGuard permission="users.update">
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--accent-soft"
+                  onClick={() => { setTab('profile'); setEditingProfile(true); }}
+                >
+                  Edit
+                </button>
+              </PermissionGuard>
+            )}
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/admin/users')}
+            >
+              Close
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="tabs">
-        <button className={`tab ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>
-          <User size={15} /> Profile
-        </button>
-        <button className={`tab ${tab === 'roles' ? 'active' : ''}`} onClick={() => setTab('roles')}>
-          <KeyRound size={15} /> Roles & Permissions
-        </button>
-        <button className={`tab ${tab === 'security' ? 'active' : ''}`} onClick={() => setTab('security')}>
-          <Shield size={15} /> Security
-        </button>
-        <button className={`tab ${tab === 'activity' ? 'active' : ''}`} onClick={() => setTab('activity')}>
-          <Activity size={15} /> Activity
-        </button>
-      </div>
+      {/* Header Band */}
+      <section className="ud-band">
+        <div className="ud-hero">
+          <AvatarUpload user={user} onRefresh={refetch} />
+          <div className="ud-info">
+            <div className="ud-title-row">
+              <h2 className="ud-name" title={fullName}>{fullName}</h2>
+              <span className={`status-badge ${user.isActive ? 'active' : 'inactive'}`}>
+                {user.isActive ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+            <div className="ud-meta">
+              {user.email && (
+                <span className="ud-email">{user.email}</span>
+              )}
+              {user.employeeId && <span className="ud-code" title="Employee ID">{user.employeeId}</span>}
+              {user.jobTitle && <span className="role-chip">{user.jobTitle}</span>}
+              {user.mfaEnabled && (
+                <span className="status-badge active" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Lock size={11} /> MFA
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
 
-      <div className="tab-content">
-        {tab === 'profile' && <ProfileTab user={user} onRefresh={refetch} />}
-        {tab === 'roles' && <RolesTab user={user} onRefresh={refetch} />}
-        {tab === 'security' && <SecurityTab user={user} onRefresh={refetch} />}
-        {tab === 'activity' && <ActivityTab userId={user.id} />}
-      </div>
+      {/* Body Card (Tabs + Content) */}
+      <section className="ud-body">
+        <div className="ud-tabs">
+          <button
+            type="button"
+            className={tab === 'profile' ? 'active' : ''}
+            onClick={() => setTab('profile')}
+          >
+            <User size={13} /> Profile
+          </button>
+          <button
+            type="button"
+            className={tab === 'roles' ? 'active' : ''}
+            onClick={() => { setTab('roles'); setEditingProfile(false); }}
+          >
+            <KeyRound size={13} /> Roles & Permissions
+          </button>
+          <button
+            type="button"
+            className={tab === 'security' ? 'active' : ''}
+            onClick={() => { setTab('security'); setEditingProfile(false); }}
+          >
+            <Shield size={13} /> Security
+          </button>
+          <button
+            type="button"
+            className={tab === 'activity' ? 'active' : ''}
+            onClick={() => { setTab('activity'); setEditingProfile(false); }}
+          >
+            <Activity size={13} /> Activity
+          </button>
+        </div>
+
+        <div className="ud-content">
+          {tab === 'profile' && (
+            <ProfileTab
+              user={user}
+              onRefresh={refetch}
+              editing={editingProfile}
+              onEditingChange={setEditingProfile}
+              onSavingChange={setSavingProfile}
+              saveRef={saveProfileRef}
+            />
+          )}
+          {tab === 'roles' && <RolesTab user={user} onRefresh={refetch} />}
+          {tab === 'security' && <SecurityTab user={user} onRefresh={refetch} />}
+          {tab === 'activity' && <ActivityTab userId={user.id} />}
+        </div>
+      </section>
     </div>
   );
 }
 
 /* ─── Profile Tab ──────────────────────────── */
 
-function ProfileTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => void }) {
+function ProfileTab({
+  user,
+  onRefresh,
+  editing,
+  onEditingChange,
+  onSavingChange,
+  saveRef,
+}: {
+  user: UserDetail;
+  onRefresh: () => void;
+  editing: boolean;
+  onEditingChange: (v: boolean) => void;
+  onSavingChange: (v: boolean) => void;
+  saveRef: React.MutableRefObject<(() => Promise<void>) | null>;
+}) {
   const [updateUser, { isLoading }] = useUpdateUserMutation();
-  const { data: deptsData } = useGetDepartmentTreeQuery();
   const { data: posData } = useGetPositionsQuery();
   const positions = posData?.data || [];
-  const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({
     firstName: user.firstName || '',
     lastName: user.lastName || '',
@@ -155,7 +244,12 @@ function ProfileTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => vo
     locale: user.locale || 'en',
   });
 
-  const handleEditClick = () => {
+  useEffect(() => {
+    onSavingChange(isLoading);
+  }, [isLoading, onSavingChange]);
+
+  useEffect(() => {
+    if (!editing) return;
     setForm({
       firstName: user.firstName || '',
       lastName: user.lastName || '',
@@ -167,8 +261,7 @@ function ProfileTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => vo
       timezone: user.timezone || 'UTC',
       locale: user.locale || 'en',
     });
-    setEditing(true);
-  };
+  }, [editing, user]);
 
   const handleSave = async () => {
     try {
@@ -179,7 +272,7 @@ function ProfileTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => vo
       };
       await updateUser({ id: user.id, data: payload }).unwrap();
       toast.success('Profile updated');
-      setEditing(false);
+      onEditingChange(false);
       onRefresh();
     } catch (err: unknown) {
       const e = err as { data?: { errors?: { message: string }[] } };
@@ -187,128 +280,109 @@ function ProfileTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => vo
     }
   };
 
-  // Flatten department tree for select
-  const flatDepts: { id: string; name: string; depth: number }[] = [];
-  function flattenDepts(nodes: { id: string; name: string; children: unknown[] }[], depth = 0) {
-    for (const n of nodes) {
-      flatDepts.push({ id: n.id, name: n.name, depth });
-      if (n.children) flattenDepts(n.children as typeof nodes, depth + 1);
-    }
+  saveRef.current = handleSave;
+
+  if (!editing) {
+    return (
+      <div className="ud-profile-grid">
+        <div className="ud-card">
+          <h4>Personal & Contact</h4>
+          <div className="ud-info-rows">
+            <DetailRow label="First Name" value={user.firstName} />
+            <DetailRow label="Last Name" value={user.lastName} />
+            <DetailRow label="Email" value={user.email} />
+            <DetailRow label="Phone" value={user.phone} />
+            <DetailRow label="Mobile" value={user.mobile} />
+          </div>
+        </div>
+        <div className="ud-card">
+          <h4>Work & Account</h4>
+          <div className="ud-info-rows">
+            <DetailRow label="Employee ID" value={user.employeeId} />
+            <DetailRow label="Job Title" value={user.jobTitle} />
+            <DetailRow label="Division" value={user.department?.name} />
+            <DetailRow label="Position" value={user.position?.name} />
+            <DetailRow label="Timezone" value={user.timezone} />
+            <DetailRow label="Locale" value={user.locale} />
+            <DetailRow label="Date of Joining" value={user.dateOfJoining ? new Date(user.dateOfJoining).toLocaleDateString() : null} />
+            <DetailRow label="Created" value={new Date(user.createdAt).toLocaleString()} />
+            <DetailRow label="Last Login" value={user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : 'Never'} />
+          </div>
+        </div>
+      </div>
+    );
   }
-  if (deptsData?.data) flattenDepts(deptsData.data as { id: string; name: string; children: unknown[] }[]);
 
   return (
-    <div className="user-detail-section">
-      <div className="section-header">
-        <h3>Profile Information</h3>
-        {!editing ? (
-          <PermissionGuard permission="users.update">
-            <button className="btn btn-sm btn-primary" onClick={handleEditClick}>Edit</button>
-          </PermissionGuard>
-        ) : (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-sm" onClick={() => setEditing(false)}>Cancel</button>
-            <button className="btn btn-sm btn-primary" onClick={handleSave} disabled={isLoading}>
-              {isLoading ? 'Saving...' : 'Save'}
-            </button>
+    <div className="ud-profile-grid">
+      <div className="ud-card">
+        <h4>Personal & Contact</h4>
+        <div className="ud-edit-grid">
+          <div className="ud-edit-field">
+            <label>First Name</label>
+            <input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
           </div>
-        )}
+          <div className="ud-edit-field">
+            <label>Last Name</label>
+            <input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+          </div>
+          <div className="ud-edit-field">
+            <label>Phone</label>
+            <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          </div>
+          <div className="ud-edit-field">
+            <label>Mobile</label>
+            <input value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} />
+          </div>
+        </div>
       </div>
 
-      {!editing ? (
-        <div className="detail-grid">
-          <DetailRow label="First Name" value={user.firstName} />
-          <DetailRow label="Last Name" value={user.lastName} />
-          <DetailRow label="Email" value={user.email} />
-          <DetailRow label="Phone" value={user.phone} />
-          <DetailRow label="Mobile" value={user.mobile} />
-          <DetailRow label="Job Title" value={user.jobTitle} />
-          <DetailRow label="Employee ID" value={user.employeeId} />
-          <DetailRow label="Division" value={user.department?.name} />
-          <DetailRow label="Position" value={user.position?.name} />
-          <DetailRow label="Timezone" value={user.timezone} />
-          <DetailRow label="Locale" value={user.locale} />
-          <DetailRow label="Date of Joining" value={user.dateOfJoining ? new Date(user.dateOfJoining).toLocaleDateString() : null} />
-          <DetailRow label="Created" value={new Date(user.createdAt).toLocaleString()} />
-          <DetailRow label="Last Login" value={user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : 'Never'} />
-        </div>
-      ) : (
-        <div className="edit-form">
-          <div className="form-row-2">
-            <div className="form-group">
-              <label>First Name</label>
-              <input className="input-full" value={form.firstName}
-                onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label>Last Name</label>
-              <input className="input-full" value={form.lastName}
-                onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
-            </div>
+      <div className="ud-card">
+        <h4>Work & Preferences</h4>
+        <div className="ud-edit-grid">
+          <div className="ud-edit-field">
+            <label>Job Title</label>
+            <select
+              value={form.positionId}
+              onChange={(e) => {
+                const posId = e.target.value;
+                const pos = positions.find((p) => p.id === posId);
+                setForm({
+                  ...form,
+                  positionId: posId,
+                  jobTitle: pos ? pos.name : '',
+                });
+              }}
+            >
+              <option value="">— Select Job Title —</option>
+              {positions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
           </div>
-          <div className="form-row-2">
-            <div className="form-group">
-              <label>Phone</label>
-              <input className="input-full" value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label>Mobile</label>
-              <input className="input-full" value={form.mobile}
-                onChange={(e) => setForm({ ...form, mobile: e.target.value })} />
-            </div>
+          <div className="ud-edit-field">
+            <label>Employee ID</label>
+            <input value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })} />
           </div>
-          <div className="form-row-2">
-            <div className="form-group">
-              <label>Job Title</label>
-              <select
-                className="input-full"
-                value={form.positionId}
-                onChange={(e) => {
-                  const posId = e.target.value;
-                  const pos = positions.find((p) => p.id === posId);
-                  setForm({
-                    ...form,
-                    positionId: posId,
-                    jobTitle: pos ? pos.name : '',
-                  });
-                }}
-              >
-                <option value="">— Select Job Title —</option>
-                {positions.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Employee ID</label>
-              <input className="input-full" value={form.employeeId}
-                onChange={(e) => setForm({ ...form, employeeId: e.target.value })} />
-            </div>
+          <div className="ud-edit-field">
+            <label>Timezone</label>
+            <select value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })}>
+              {['UTC', 'Asia/Yangon', 'Asia/Singapore', 'Asia/Tokyo', 'America/New_York', 'Europe/London'].map(tz =>
+                <option key={tz} value={tz}>{tz}</option>
+              )}
+            </select>
           </div>
-          <div className="form-row-2">
-            <div className="form-group">
-              <label>Timezone</label>
-              <select className="input-full" value={form.timezone}
-                onChange={(e) => setForm({ ...form, timezone: e.target.value })}>
-                {['UTC', 'Asia/Yangon', 'Asia/Singapore', 'Asia/Tokyo', 'America/New_York', 'Europe/London'].map(tz =>
-                  <option key={tz} value={tz}>{tz}</option>
-                )}
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Locale</label>
-              <select className="input-full" value={form.locale}
-                onChange={(e) => setForm({ ...form, locale: e.target.value })}>
-                <option value="en">English</option>
-                <option value="my">Myanmar</option>
-              </select>
-            </div>
+          <div className="ud-edit-field">
+            <label>Locale</label>
+            <select value={form.locale} onChange={(e) => setForm({ ...form, locale: e.target.value })}>
+              <option value="en">English</option>
+              <option value="my">Myanmar</option>
+            </select>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -365,80 +439,131 @@ function RolesTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => void
   };
 
   return (
-    <div className="user-detail-section">
-      {/* Assigned Roles */}
-      <div className="section-header">
-        <h3>Assigned Roles ({user.roles.length})</h3>
-      </div>
-      <div className="role-list">
-        {user.roles.map(r => (
-          <div key={r.id} className="role-list-item">
-            <div>
-              <strong>{r.name}</strong>
-              {r.scopedProperties.length > 0 && (
-                <span className="text-muted text-small"> · Active Property: {r.scopedProperties.map(p => p.name).join(', ')}</span>
-              )}
-              {r.expiresAt && <span className="text-muted text-small"> · expires {new Date(r.expiresAt).toLocaleDateString()}</span>}
-            </div>
+    <div className="ud-roles-layout">
+      {/* Top 2-Column Row: Assigned Roles | Permission Overrides */}
+      <div className="ud-roles-top-grid">
+        {/* Assigned Roles Card */}
+        <div className="ud-card ud-roles-card">
+          <div className="ud-card-head">
+            <h4>Assigned Roles</h4>
+            <span className="ud-count-pill">{user.roles.length}</span>
+          </div>
+
+          <div className="ud-role-list">
+            {user.roles.map(r => (
+              <div key={r.id} className="ud-role-item">
+                <div className="ud-role-item-info">
+                  <div className="ud-role-item-title">{r.name}</div>
+                  {(r.scopedProperties.length > 0 || r.expiresAt) && (
+                    <div className="ud-role-item-sub">
+                      {r.scopedProperties.length > 0 && (
+                        <span>Property: {r.scopedProperties.map(p => p.name).join(', ')}</span>
+                      )}
+                      {r.expiresAt && (
+                        <span>Expires {new Date(r.expiresAt).toLocaleDateString()}</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <PermissionGuard permission="users.manage-roles">
+                  <button
+                    type="button"
+                    className="pms-act-btn pms-act-btn--danger"
+                    onClick={() => handleRemove(r.id, r.name)}
+                  >
+                    Remove
+                  </button>
+                </PermissionGuard>
+              </div>
+            ))}
+            {user.roles.length === 0 && (
+              <p className="ud-empty-note">No roles assigned yet.</p>
+            )}
+          </div>
+
+          {availableRoles.length > 0 && (
             <PermissionGuard permission="users.manage-roles">
-              <button className="btn btn-sm btn-danger" onClick={() => handleRemove(r.id, r.name)}>Remove</button>
+              <div className="ud-role-add-row">
+                <select
+                  value={selectedRoleId}
+                  onChange={(e) => setSelectedRoleId(e.target.value)}
+                >
+                  <option value="">Select role to assign…</option>
+                  {availableRoles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </select>
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--primary"
+                  onClick={handleAssign}
+                  disabled={!selectedRoleId}
+                >
+                  Assign
+                </button>
+              </div>
             </PermissionGuard>
-          </div>
-        ))}
-        {user.roles.length === 0 && <p className="text-muted">No roles assigned</p>}
-      </div>
+          )}
+        </div>
 
-      {/* Add Role */}
-      {availableRoles.length > 0 && (
-        <PermissionGuard permission="users.manage-roles">
-          <div className="add-role-row">
-            <select className="input-full" value={selectedRoleId} onChange={(e) => setSelectedRoleId(e.target.value)}>
-              <option value="">— Select role to add —</option>
-              {availableRoles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-            </select>
-            <button className="btn btn-primary" onClick={handleAssign} disabled={!selectedRoleId}>
-              + Assign
-            </button>
-          </div>
-        </PermissionGuard>
-      )}
-
-      {/* Effective Permissions — Grouped by Module */}
-      <div className="section-header" style={{ marginTop: 24 }}>
-        <h3>Effective Permissions ({user.effectivePermissions.length})</h3>
-      </div>
-      <EffectivePermissionsGrouped user={user} />
-
-      {/* Permission Overrides */}
-      <div className="section-header" style={{ marginTop: 24 }}>
-        <h3>Permission Overrides ({user.permissionOverrides.length})</h3>
-        <PermissionGuard permission="users.manage-permissions">
-          <button className="btn btn-sm btn-primary" onClick={() => setShowOverrideModal(true)}><Plus size={14} /> New</button>
-        </PermissionGuard>
-      </div>
-      <div className="role-list">
-        {user.permissionOverrides.map(o => (
-          <div key={o.id} className="role-list-item">
-            <div>
-              <span className={`status-badge ${o.overrideType === 'grant' ? 'active' : 'danger'}`}>
-                {o.overrideType}
-              </span>
-              <strong style={{ marginLeft: 8 }}>{o.permissionName}</strong>
-              <span className="text-muted text-small"> ({o.module})</span>
-              {o.reason && <span className="text-muted text-small"> — {o.reason}</span>}
-              {o.expiresAt && (
-                <span className="text-small" style={{ marginLeft: 8, color: 'var(--warning)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Clock size={12} /> expires {new Date(o.expiresAt).toLocaleDateString()}
-                </span>
-              )}
+        {/* Permission Overrides Card */}
+        <div className="ud-card ud-roles-card">
+          <div className="ud-card-head">
+            <div className="ud-card-head-left">
+              <h4>Permission Overrides</h4>
+              <span className="ud-count-pill">{user.permissionOverrides.length}</span>
             </div>
             <PermissionGuard permission="users.manage-permissions">
-              <button className="btn btn-sm btn-danger" onClick={() => handleRemoveOverride(o.id, o.permissionName)}>Remove</button>
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--primary"
+                onClick={() => setShowOverrideModal(true)}
+              >
+                New
+              </button>
             </PermissionGuard>
           </div>
-        ))}
-        {user.permissionOverrides.length === 0 && <p className="text-muted">No overrides — permissions come from assigned roles only</p>}
+
+          <div className="ud-role-list">
+            {user.permissionOverrides.map(o => (
+              <div key={o.id} className="ud-role-item">
+                <div className="ud-role-item-info">
+                  <div className="ud-override-head">
+                    <span className={`status-badge ${o.overrideType === 'grant' ? 'active' : 'danger'}`}>
+                      {o.overrideType}
+                    </span>
+                    <span className="ud-role-item-title">{o.permissionName}</span>
+                    <span className="ud-code">{moduleMenuTitle(o.module)}</span>
+                  </div>
+                  {(o.reason || o.expiresAt) && (
+                    <div className="ud-role-item-sub">
+                      {o.reason && <span>{o.reason}</span>}
+                      {o.expiresAt && (
+                        <span className="ud-expiry-text">
+                          <Clock size={11} /> Expires {new Date(o.expiresAt).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <PermissionGuard permission="users.manage-permissions">
+                  <button
+                    type="button"
+                    className="pms-act-btn pms-act-btn--danger"
+                    onClick={() => handleRemoveOverride(o.id, o.permissionName)}
+                  >
+                    Remove
+                  </button>
+                </PermissionGuard>
+              </div>
+            ))}
+            {user.permissionOverrides.length === 0 && (
+              <p className="ud-empty-note">No overrides — permissions come from assigned roles only.</p>
+            )}
+          </div>
+        </div>
       </div>
+
+      {/* Bottom Full-Width Card: Effective Permissions */}
+      <EffectivePermissionsGrouped user={user} />
 
       {/* Add Override Modal */}
       {showOverrideModal && (
@@ -491,124 +616,154 @@ function AddOverrideModal({
     }
   };
 
-  // Filter permissions and exclude already overridden ones
+  // Filter permissions (by menu name, section, permission name, or code) & sort by menu order
   const existingSet = new Set(existingOverrides);
-  const filteredModules = Object.entries(permsByModule)
-    .map(([module, perms]) => ({
-      module,
-      perms: perms.filter(p =>
-        !existingSet.has(p.code) &&
-        (searchFilter === '' || p.code.toLowerCase().includes(searchFilter.toLowerCase()) || p.name.toLowerCase().includes(searchFilter.toLowerCase()))
-      ),
-    }))
-    .filter(m => m.perms.length > 0);
+  const q = searchFilter.trim().toLowerCase();
+  const orderedModuleKeys = sortByMenuOrder(Object.keys(permsByModule));
+  const filteredModules = orderedModuleKeys
+    .map((module) => {
+      const menuTitle = moduleMenuTitle(module);
+      const menuMatches = Boolean(q) && (menuTitle.toLowerCase().includes(q) || module.toLowerCase().includes(q));
+      const perms = (permsByModule[module] ?? []).filter(
+        (p) =>
+          !existingSet.has(p.code) &&
+          (!q ||
+            menuMatches ||
+            p.code.toLowerCase().includes(q) ||
+            p.name.toLowerCase().includes(q)),
+      );
+      return { module, menuTitle, perms };
+    })
+    .filter((m) => m.perms.length > 0);
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
-        <div className="modal-header">
-          <h2>Add Permission Override</h2>
-          <button className="btn-icon" onClick={onClose}><X size={16} /></button>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="ud-ov-title">
+        <div className="ud-modal-head">
+          <div>
+            <h2 id="ud-ov-title">Add Permission Override</h2>
+            <p>Grant or revoke a specific permission for this user</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
-        <form onSubmit={handleSubmit} className="modal-body">
-          {/* Override Type */}
-          <div className="form-group">
-            <label>Override Type</label>
-            <div className="override-type-toggle">
-              <button
-                type="button"
-                className={`toggle-btn ${overrideType === 'grant' ? 'active grant' : ''}`}
-                onClick={() => setOverrideType('grant')}
-                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-              >
-                <CheckCircle2 size={14} /> Grant
-              </button>
-              <button
-                type="button"
-                className={`toggle-btn ${overrideType === 'revoke' ? 'active revoke' : ''}`}
-                onClick={() => setOverrideType('revoke')}
-                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-              >
-                <Ban size={14} /> Revoke
-              </button>
+
+        <form onSubmit={handleSubmit} className="ud-modal-form">
+          <div className="ud-modal-body">
+            {/* Override Type */}
+            <div className="ud-ov-field">
+              <label>Override Type</label>
+              <div className="ud-ov-seg">
+                <button
+                  type="button"
+                  className={`ud-ov-seg-btn ${overrideType === 'grant' ? 'is-grant' : ''}`}
+                  onClick={() => setOverrideType('grant')}
+                >
+                  Grant
+                </button>
+                <button
+                  type="button"
+                  className={`ud-ov-seg-btn ${overrideType === 'revoke' ? 'is-revoke' : ''}`}
+                  onClick={() => setOverrideType('revoke')}
+                >
+                  Revoke
+                </button>
+              </div>
+              <span className="ud-ov-hint">
+                {overrideType === 'grant'
+                  ? 'Grant this permission even if it is not included in any assigned role.'
+                  : 'Revoke this permission even if it is granted by an assigned role.'}
+              </span>
             </div>
-            <p className="text-small text-muted" style={{ marginTop: 4 }}>
-              {overrideType === 'grant'
-                ? 'Grant this permission even if not included in any role'
-                : 'Revoke this permission even if granted by a role'}
-            </p>
-          </div>
 
-          {/* Permission Picker */}
-          <div className="form-group">
-            <label>Permission</label>
-            <input
-              type="text"
-              placeholder="Search permissions..."
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              className="input-full"
-              style={{ marginBottom: 8 }}
-            />
-            <div className="override-perm-list">
-              {filteredModules.length === 0 && (
-                <p className="text-muted text-small" style={{ padding: 12 }}>
-                  {searchFilter ? 'No matching permissions' : 'All permissions are already overridden'}
-                </p>
-              )}
-              {filteredModules.map(({ module, perms }) => (
-                <div key={module} className="override-perm-module">
-                  <div className="override-module-label">{module}</div>
-                  {perms.map(p => (
-                    <label
-                      key={p.code}
-                      className={`override-perm-option ${selectedPerm === p.code ? 'selected' : ''}`}
-                    >
-                      <input
-                        type="radio"
-                        name="permCode"
-                        value={p.code}
-                        checked={selectedPerm === p.code}
-                        onChange={() => setSelectedPerm(p.code)}
-                      />
-                      <span className="override-perm-name">{p.name}</span>
-                      <span className="override-perm-code">{p.code}</span>
-                    </label>
-                  ))}
-                </div>
-              ))}
+            {/* Permission Picker */}
+            <div className="ud-ov-field">
+              <div className="ud-ov-label-row">
+                <label>Permission</label>
+                {selectedPerm && (
+                  <span className={`ud-ov-selected-chip ${overrideType === 'revoke' ? 'is-revoke' : ''}`}>
+                    {selectedPerm}
+                  </span>
+                )}
+              </div>
+              <input
+                type="text"
+                className="ud-ov-input"
+                placeholder="Search by menu, permission name, or code…"
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+              />
+              <div className="ud-ov-picker">
+                {filteredModules.length === 0 ? (
+                  <p className="ud-ov-empty">
+                    {searchFilter ? 'No matching permissions found.' : 'All permissions are already overridden.'}
+                  </p>
+                ) : (
+                  filteredModules.map(({ module, menuTitle, perms }) => (
+                    <div key={module} className="ud-ov-group">
+                      <div className="ud-ov-group-head">{menuTitle}</div>
+                      {perms.map((p) => {
+                        const isSel = selectedPerm === p.code;
+                        return (
+                          <label
+                            key={p.code}
+                            className={`ud-ov-option ${isSel ? 'is-selected' : ''} ${isSel && overrideType === 'revoke' ? 'is-revoke' : ''}`}
+                          >
+                            <input
+                              type="radio"
+                              name="permCode"
+                              value={p.code}
+                              checked={isSel}
+                              onChange={() => setSelectedPerm(p.code)}
+                            />
+                            <span className="ud-ov-opt-name">{p.name}</span>
+                            <span className="ud-ov-opt-code">{p.code}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Reason & Expiry (2-Column) */}
+            <div className="ud-ov-row">
+              <div className="ud-ov-field">
+                <label>Reason (optional)</label>
+                <input
+                  type="text"
+                  className="ud-ov-input"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="e.g., Temporary cover for leave"
+                />
+              </div>
+              <div className="ud-ov-field">
+                <label>Expires At (optional)</label>
+                <input
+                  type="date"
+                  className="ud-ov-input"
+                  value={expiresAt}
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                  min={new Date().toISOString().split('T')[0]}
+                />
+                <span className="ud-ov-hint">Leave empty for permanent override</span>
+              </div>
             </div>
           </div>
 
-          {/* Reason */}
-          <div className="form-group">
-            <label>Reason (optional)</label>
-            <input
-              type="text"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g., Temporary cover for leave"
-              className="input-full"
-            />
-          </div>
-
-          {/* Expiry */}
-          <div className="form-group">
-            <label>Expires At (optional)</label>
-            <input
-              type="date"
-              value={expiresAt}
-              onChange={(e) => setExpiresAt(e.target.value)}
-              min={new Date().toISOString().split('T')[0]}
-              className="input-full"
-            />
-            <p className="text-small text-muted">Leave empty for permanent override</p>
-          </div>
-
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={isLoading || !selectedPerm}>
-              {isLoading ? 'Adding...' : 'Add Override'}
+          <div className="ud-modal-footer">
+            <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose} disabled={isLoading}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={`pms-act-btn ${overrideType === 'revoke' ? 'pms-act-btn--danger' : 'pms-act-btn--primary'}`}
+              disabled={isLoading || !selectedPerm}
+            >
+              {isLoading ? 'Adding…' : overrideType === 'revoke' ? 'Revoke Permission' : 'Grant Permission'}
             </button>
           </div>
         </form>
@@ -630,19 +785,12 @@ const EFF_CHILD_MODULES = new Set(Object.values(EFF_NESTED_MODULES).flat());
 
 function EffectivePermissionsGrouped({ user }: { user: UserDetail }) {
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
-
-  if (user.effectivePermissions.length === 0 && user.permissionOverrides.filter(o => o.overrideType === 'revoke').length === 0) {
-    return <p className="text-muted">No permissions</p>;
-  }
+  const [permSearch, setPermSearch] = useState('');
 
   // Build override lookup by permission code
   const overrideMap = new Map(user.permissionOverrides.map(o => [o.permissionCode, o]));
-
-  // Build role→permissions lookup from role names (we'll mark granted permissions with role source)
-  // Since we don't have per-role permission breakdown in UserDetail, we show role names as a combined source
   const roleNames = user.roles.map(r => r.name);
 
-  // Group effective + revoked permissions by module
   type PermEntry = {
     code: string;
     action: string;
@@ -652,19 +800,21 @@ function EffectivePermissionsGrouped({ user }: { user: UserDetail }) {
   };
 
   const moduleMap = new Map<string, PermEntry[]>();
+  const q = permSearch.trim().toLowerCase();
 
-  // Add effective permissions
   for (const code of user.effectivePermissions) {
     const dotIdx = code.indexOf('.');
     const module = dotIdx > 0 ? code.substring(0, dotIdx) : 'general';
     const action = dotIdx > 0 ? code.substring(dotIdx + 1) : code;
+    const menuTitle = moduleMenuTitle(module);
+    if (q && !code.toLowerCase().includes(q) && !module.toLowerCase().includes(q) && !action.toLowerCase().includes(q) && !menuTitle.toLowerCase().includes(q)) continue;
 
     const override = overrideMap.get(code);
     let source: string;
     if (override?.overrideType === 'grant') {
-      source = '⊕ override (grant)';
+      source = 'override (grant)';
     } else {
-      source = roleNames.length > 0 ? `via ${roleNames.join(', ')}` : 'inherited';
+      source = roleNames.length > 0 ? roleNames.join(', ') : 'inherited';
     }
 
     if (!moduleMap.has(module)) moduleMap.set(module, []);
@@ -677,26 +827,29 @@ function EffectivePermissionsGrouped({ user }: { user: UserDetail }) {
     });
   }
 
-  // Add revoked overrides (not in effectivePermissions but still worth showing)
   for (const o of user.permissionOverrides) {
     if (o.overrideType === 'revoke') {
       const dotIdx = o.permissionCode.indexOf('.');
       const module = dotIdx > 0 ? o.permissionCode.substring(0, dotIdx) : 'general';
       const action = dotIdx > 0 ? o.permissionCode.substring(dotIdx + 1) : o.permissionCode;
+      const menuTitle = moduleMenuTitle(module);
+      if (q && !o.permissionCode.toLowerCase().includes(q) && !module.toLowerCase().includes(q) && !action.toLowerCase().includes(q) && !menuTitle.toLowerCase().includes(q)) continue;
 
       if (!moduleMap.has(module)) moduleMap.set(module, []);
       moduleMap.get(module)!.push({
         code: o.permissionCode,
         action,
-        source: '⊖ override (revoke)',
+        source: 'override (revoke)',
         isRevoked: true,
         expiresAt: o.expiresAt,
       });
     }
   }
 
-  const sortedModules = [...moduleMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const sortedModuleKeys = sortByMenuOrder([...moduleMap.keys()]);
+  const sortedModules: [string, PermEntry[]][] = sortedModuleKeys.map((k) => [k, moduleMap.get(k)!]);
   const topModules = sortedModules.filter(([module]) => !EFF_CHILD_MODULES.has(module));
+  const allExpanded = sortedModules.length > 0 && sortedModules.every(([m]) => expandedModules.has(m));
 
   const toggleModule = (mod: string) => {
     setExpandedModules(prev => {
@@ -707,48 +860,59 @@ function EffectivePermissionsGrouped({ user }: { user: UserDetail }) {
     });
   };
 
-  // Start all expanded
-  if (expandedModules.size === 0 && sortedModules.length > 0) {
-    const all = new Set(sortedModules.map(([m]) => m));
-    if (expandedModules.size !== all.size) {
-      // Use a ref-like pattern: set on first render
-      setTimeout(() => setExpandedModules(all), 0);
+  const toggleAll = () => {
+    if (allExpanded) {
+      setExpandedModules(new Set());
+    } else {
+      setExpandedModules(new Set(sortedModules.map(([m]) => m)));
     }
-  }
+  };
 
   const renderModule = (module: string, perms: PermEntry[], depth = 0) => {
-    const isExpanded = expandedModules.has(module);
+    const isExpanded = Boolean(q) || expandedModules.has(module);
     const grantedCount = perms.filter(p => !p.isRevoked).length;
     const revokedCount = perms.filter(p => p.isRevoked).length;
     const children = EFF_NESTED_MODULES[module] ?? [];
+    const label = moduleLabel(module);
+    const section = depth === 0 ? moduleSection(module) : undefined;
+    const showSection = Boolean(section && section.toLowerCase() !== label.toLowerCase());
 
     return (
-      <div key={module} className={depth > 0 ? 'eff-perm-submodule' : 'eff-perm-module'}>
+      <div key={module} className={depth > 0 ? 'ud-eff-submodule' : 'ud-eff-module'}>
         <button
-          className="eff-perm-module-header"
+          type="button"
+          className="ud-eff-module-header"
           onClick={() => toggleModule(module)}
         >
-          <span className="eff-perm-expand">{isExpanded ? '▾' : '▸'}</span>
-          <span className="eff-perm-module-name">{module}</span>
-          <span className="eff-perm-module-count">
+          <span className="ud-eff-expand">{isExpanded ? '▾' : '▸'}</span>
+          <span className="ud-eff-module-title">
+            {showSection && (
+              <>
+                <span className="ud-eff-module-section">{section}</span>
+                <span className="ud-eff-module-sep" aria-hidden="true">›</span>
+              </>
+            )}
+            <span className="ud-eff-module-name">{label}</span>
+          </span>
+          <span className="ud-eff-module-count">
             {grantedCount}
-            {revokedCount > 0 && <span className="revoked-count"> / {revokedCount} revoked</span>}
+            {revokedCount > 0 && <span className="revoked-count"> · {revokedCount} revoked</span>}
           </span>
         </button>
         {isExpanded && (
-          <>
-            <div className="eff-perm-list">
+          <div className="ud-eff-module-body">
+            <div className="ud-eff-perm-list">
               {perms.map(p => (
                 <div
                   key={p.code}
-                  className={`eff-perm-item ${p.isRevoked ? 'revoked' : ''}`}
+                  className={`ud-eff-perm-row ${p.isRevoked ? 'is-revoked' : ''}`}
                 >
-                  <span className={`eff-perm-action ${p.isRevoked ? 'strikethrough' : ''}`}>
+                  <span className={`ud-eff-perm-action ${p.isRevoked ? 'strikethrough' : ''}`}>
                     {p.action}
                   </span>
-                  <span className="eff-perm-source">{p.source}</span>
+                  <span className="ud-eff-perm-source">{p.source}</span>
                   {p.expiresAt && (
-                    <span className="eff-perm-expiry" title={`Expires ${new Date(p.expiresAt).toLocaleDateString()}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <span className="ud-expiry-text" title={`Expires ${new Date(p.expiresAt).toLocaleDateString()}`}>
                       <Clock size={11} /> {new Date(p.expiresAt).toLocaleDateString()}
                     </span>
                   )}
@@ -759,15 +923,50 @@ function EffectivePermissionsGrouped({ user }: { user: UserDetail }) {
               const childPerms = moduleMap.get(childModule);
               return childPerms ? renderModule(childModule, childPerms, depth + 1) : null;
             })}
-          </>
+          </div>
         )}
       </div>
     );
   };
 
+  const hasAny = user.effectivePermissions.length > 0 || user.permissionOverrides.some(o => o.overrideType === 'revoke');
+
   return (
-    <div className="eff-perm-grouped">
-      {topModules.map(([module, perms]) => renderModule(module, perms))}
+    <div className="ud-card ud-eff-card">
+      <div className="ud-card-head ud-eff-head">
+        <div className="ud-card-head-left">
+          <h4>Effective Permissions</h4>
+          <span className="ud-count-pill">{user.effectivePermissions.length}</span>
+        </div>
+        {hasAny && (
+          <div className="ud-eff-tools">
+            <input
+              type="text"
+              className="ud-eff-search"
+              placeholder="Filter permissions…"
+              value={permSearch}
+              onChange={(e) => setPermSearch(e.target.value)}
+            />
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={toggleAll}
+            >
+              {allExpanded ? 'Collapse All' : 'Expand All'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {!hasAny ? (
+        <p className="ud-empty-note">No effective permissions.</p>
+      ) : topModules.length === 0 ? (
+        <p className="ud-empty-note">No permissions matching “{permSearch}”.</p>
+      ) : (
+        <div className="ud-eff-grid">
+          {topModules.map(([module, perms]) => renderModule(module, perms))}
+        </div>
+      )}
     </div>
   );
 }
@@ -814,95 +1013,177 @@ function SecurityTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => v
   };
 
   return (
-    <div className="user-detail-section">
-      <div className="section-header"><h3>Security Actions</h3></div>
-
-      <div className="security-actions">
-        {/* Reset Password */}
-        <div className="security-card">
-          <div className="security-card-info">
-            <h4>Reset Password</h4>
-            <p className="text-muted text-small">Generate a temporary password. User will be forced to change it on next login.</p>
-          </div>
-          <PermissionGuard permission="users.update">
-            <button className="btn btn-primary" onClick={handleResetPassword}>Reset Password</button>
-          </PermissionGuard>
+    <div className="ud-sec-grid">
+      {/* Left Card: Security Actions */}
+      <div className="ud-card ud-sec-card">
+        <div className="ud-card-head">
+          <h4>Account Actions</h4>
         </div>
 
-        {tempPassword && (
-          <div className="info-card" style={{ background: 'var(--surface-elevated)', borderColor: 'var(--accent)' }}>
-            <p style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <AlertTriangle size={15} style={{ color: 'var(--warning)' }} />
-              <strong>Temporary Password:</strong>
-            </p>
-            <code className="temp-password">{tempPassword}</code>
-            <p className="text-small text-muted" style={{ marginTop: 8 }}>
-              Copy this now — it won't be shown again. The user must change it on next login.
-            </p>
-            <button className="btn btn-sm" style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => {
-              navigator.clipboard.writeText(tempPassword);
-              toast.success('Copied!');
-            }}><Copy size={13} /> Copy</button>
-          </div>
-        )}
-
-        {/* Deactivate / Reactivate */}
-        <div className="security-card">
-          <div className="security-card-info">
-            <h4>{user.isActive ? 'Deactivate Account' : 'Reactivate Account'}</h4>
-            <p className="text-muted text-small">
-              {user.isActive
-                ? 'Prevent this user from logging in and revoke all sessions.'
-                : 'Re-enable this user account to allow login.'}
-            </p>
-          </div>
-          <PermissionGuard permission="users.deactivate">
-            {user.isActive ? (
-              <button className="btn btn-danger" onClick={() => setShowDeactivate(true)}>Deactivate</button>
-            ) : (
-              <button className="btn btn-primary" onClick={handleReactivate}>Reactivate</button>
-            )}
-          </PermissionGuard>
-        </div>
-
-        {showDeactivate && (
-          <div className="info-card" style={{ borderColor: 'var(--error)' }}>
-            <div className="form-group">
-              <label>Reason for deactivation</label>
-              <input className="input-full" value={deactivateReason} placeholder="e.g. Employee left the company"
-                onChange={(e) => setDeactivateReason(e.target.value)} />
+        <div className="ud-sec-list">
+          {/* Reset Password */}
+          <div className="ud-sec-item">
+            <div className="ud-sec-item-info">
+              <div className="ud-sec-item-title">Reset Password</div>
+              <p className="ud-sec-item-desc">
+                Generate a temporary password. The user will be forced to change it on next login.
+              </p>
             </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-              <button className="btn btn-sm" onClick={() => setShowDeactivate(false)}>Cancel</button>
-              <button className="btn btn-sm btn-danger" onClick={handleDeactivate}>Confirm Deactivation</button>
-            </div>
+            <PermissionGuard permission="users.update">
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--accent-soft"
+                onClick={handleResetPassword}
+              >
+                Reset Password
+              </button>
+            </PermissionGuard>
           </div>
-        )}
 
-        {/* MFA Status */}
-        <div className="security-card">
-          <div className="security-card-info">
-            <h4>Multi-Factor Authentication</h4>
-            <p className="text-muted text-small">
-              Status: {user.mfaEnabled
-                ? <span className="status-badge active">Enabled</span>
-                : <span className="status-badge inactive">Disabled</span>}
-            </p>
-          </div>
-        </div>
-
-        {/* Account Info */}
-        <div className="security-card">
-          <div className="security-card-info">
-            <h4>Account Info</h4>
-            <div className="detail-grid" style={{ marginTop: 8 }}>
-              <DetailRow label="Created" value={new Date(user.createdAt).toLocaleString()} />
-              <DetailRow label="Last Login" value={user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : 'Never'} />
-              <DetailRow label="Status" value={user.isActive ? 'Active' : 'Inactive'} />
+          {tempPassword && (
+            <div className="ud-temp-pwd-box">
+              <div className="ud-temp-pwd-head">
+                <AlertTriangle size={14} />
+                <span>Temporary Password</span>
+              </div>
+              <div className="ud-temp-pwd-row">
+                <code className="ud-temp-pwd-code">{tempPassword}</code>
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--primary"
+                  onClick={() => {
+                    navigator.clipboard.writeText(tempPassword);
+                    toast.success('Copied!');
+                  }}
+                >
+                  Copy
+                </button>
+              </div>
+              <p className="ud-temp-pwd-note">
+                Copy this now — it will not be shown again. The user must change it on next login.
+              </p>
             </div>
+          )}
+
+          {/* Deactivate / Reactivate */}
+          <div className="ud-sec-item">
+            <div className="ud-sec-item-info">
+              <div className="ud-sec-item-title">
+                {user.isActive ? 'Deactivate Account' : 'Reactivate Account'}
+              </div>
+              <p className="ud-sec-item-desc">
+                {user.isActive
+                  ? 'Prevent this user from logging in and revoke all active sessions.'
+                  : 'Re-enable this user account so they can sign in again.'}
+              </p>
+            </div>
+            <PermissionGuard permission="users.deactivate">
+              {user.isActive ? (
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--danger"
+                  onClick={() => setShowDeactivate(true)}
+                >
+                  Deactivate
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--primary"
+                  onClick={handleReactivate}
+                >
+                  Reactivate
+                </button>
+              )}
+            </PermissionGuard>
           </div>
         </div>
       </div>
+
+      {/* Right Card: Authentication & Account Info */}
+      <div className="ud-card ud-sec-card">
+        <div className="ud-card-head">
+          <h4>Authentication & Account</h4>
+        </div>
+        <div className="ud-info-rows">
+          <div className="detail-row">
+            <span className="detail-label">Account Status</span>
+            <span className="detail-value">
+              <span className={`status-badge ${user.isActive ? 'active' : 'inactive'}`}>
+                {user.isActive ? 'Active' : 'Inactive'}
+              </span>
+            </span>
+          </div>
+          <div className="detail-row">
+            <span className="detail-label">Multi-Factor Auth</span>
+            <span className="detail-value">
+              <span className={`status-badge ${user.mfaEnabled ? 'active' : 'inactive'}`}>
+                {user.mfaEnabled ? 'Enabled' : 'Disabled'}
+              </span>
+            </span>
+          </div>
+          <DetailRow label="Created" value={new Date(user.createdAt).toLocaleString()} />
+          <DetailRow label="Last Login" value={user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : 'Never'} />
+        </div>
+      </div>
+
+      {/* Deactivate Account Modal */}
+      {showDeactivate && (
+        <div className="ud-modal-overlay" onClick={() => setShowDeactivate(false)}>
+          <div
+            className="ud-modal-box"
+            style={{ maxWidth: 460 }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ud-deact-title"
+          >
+            <div className="ud-modal-head">
+              <div>
+                <h2 id="ud-deact-title">Deactivate Account</h2>
+                <p>This will immediately block login and revoke all sessions for {user.email}.</p>
+              </div>
+              <button
+                type="button"
+                className="ud-modal-close"
+                onClick={() => setShowDeactivate(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="ud-modal-body">
+              <div className="ud-ov-field">
+                <label>Reason for deactivation (optional)</label>
+                <input
+                  type="text"
+                  className="ud-ov-input"
+                  value={deactivateReason}
+                  placeholder="e.g., Employee left the company"
+                  onChange={(e) => setDeactivateReason(e.target.value)}
+                  autoFocus
+                />
+              </div>
+            </div>
+            <div className="ud-modal-footer">
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--outline"
+                onClick={() => setShowDeactivate(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--danger"
+                onClick={handleDeactivate}
+              >
+                Deactivate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

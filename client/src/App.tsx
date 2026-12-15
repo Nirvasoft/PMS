@@ -289,6 +289,7 @@ function AuthBootstrap({ children }: { children: React.ReactNode }) {
             },
             accessToken: result.data.accessToken,
             expiresIn: result.data.expiresIn,
+            sessionLocked: Boolean(result.data.sessionLocked),
           }));
           return;
         }

@@ -83,6 +83,7 @@ export interface KycSummary {
 
 export interface TenantDetail {
   id: string;
+  code?: string | null;
   tenantType: 'individual' | 'company' | 'corporate';
   displayName: string;
   firstName: string | null;

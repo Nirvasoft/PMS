@@ -12,7 +12,9 @@ const USER_SORT_FIELDS: Record<
     { profile: { lastName: order } },
     { email: order },
   ],
+  employeeId: (order) => ({ profile: { employeeId: order } }),
   email: (order) => ({ email: order }),
+  phone: (order) => [{ profile: { phone: order } }, { profile: { mobile: order } }],
   jobTitle: (order) => ({ profile: { jobTitle: order } }),
   department: (order) => ({ profile: { department: { name: order } } }),
   isActive: (order) => ({ isActive: order }),
@@ -63,6 +65,9 @@ export class UsersService {
         { email: { contains: search, mode: 'insensitive' } },
         { profile: { firstName: { contains: search, mode: 'insensitive' } } },
         { profile: { lastName: { contains: search, mode: 'insensitive' } } },
+        { profile: { employeeId: { contains: search, mode: 'insensitive' } } },
+        { profile: { phone: { contains: search, mode: 'insensitive' } } },
+        { profile: { mobile: { contains: search, mode: 'insensitive' } } },
       ];
     }
 
@@ -102,6 +107,9 @@ export class UsersService {
         id: u.id,
         email: u.email,
         fullName: u.profile ? `${u.profile.firstName} ${u.profile.lastName}` : u.email,
+        phone: u.profile?.phone ?? null,
+        mobile: u.profile?.mobile ?? null,
+        employeeId: u.profile?.employeeId ?? null,
         jobTitle: u.profile?.jobTitle,
         avatarUrl: u.profile?.avatarUrl,
         department: u.profile?.department,

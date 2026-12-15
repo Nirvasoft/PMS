@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.7 - 2026-12-15
+- Added Security,UI: Session lock screen, table settings, and user/tenant detail redesign
+
 ## v2.17.6 - 2026-12-15
 - Added UI,auth: Sortable table headers and live password policy
 

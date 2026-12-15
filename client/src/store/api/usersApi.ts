@@ -24,6 +24,9 @@ export interface UserListItem {
   id: string;
   email: string;
   fullName: string;
+  phone: string | null;
+  mobile: string | null;
+  employeeId: string | null;
   jobTitle: string | null;
   avatarUrl: string | null;
   department: { id: string; name: string } | null;

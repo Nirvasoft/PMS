@@ -3,12 +3,17 @@ import { useNavigate } from 'react-router-dom';
 import { Clock, LogOut } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../store';
-import { clearAuth } from '../store/slices/authSlice';
-import { authApi, useGetMeQuery, useLogoutMutation } from '../store/api/authApi';
+import { setSessionLocked } from '../store/slices/authSlice';
+import { useGetMeQuery, useLockSessionMutation, useLogoutMutation } from '../store/api/authApi';
+import {
+  SESSION_LOCK_EVENT_KEY,
+  broadcastSessionLock,
+  releaseSessionLockGate,
+} from '../utils/sessionLockGate';
+import SessionLockScreen from './SessionLockScreen';
 import './IdleSessionGuard.css';
 
 const LAST_ACTIVITY_KEY = 'pms-idle-last-activity';
-const IDLE_LOGOUT_KEY = 'pms-idle-logout-at';
 const ACTIVITY_EVENTS: (keyof WindowEventMap)[] = [
   'mousemove',
   'mousedown',
@@ -29,16 +34,17 @@ function formatCountdown(totalSeconds: number): string {
 export default function IdleSessionGuard() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { isAuthenticated, accessToken } = useAppSelector((s) => s.auth);
+  const { isAuthenticated, accessToken, sessionLocked } = useAppSelector((s) => s.auth);
   const active = isAuthenticated && Boolean(accessToken);
 
   const { data: meData } = useGetMeQuery(undefined, { skip: !active });
   const [logout] = useLogoutMutation();
+  const [lockSessionApi] = useLockSessionMutation();
 
   const rawTimeout = Number(meData?.data?.sessionTimeoutMins);
   const timeoutMins = Number.isFinite(rawTimeout) && rawTimeout >= 1 ? rawTimeout : 480;
   const timeoutMs = timeoutMins * 60 * 1000;
-  // Warn 60s before logout (or 15s–25% for very short timeouts like 1 min)
+  // Warn 60s before locking (or 15s–25% for very short timeouts like 1 min)
   const warningLeadMs = Math.min(60_000, Math.max(15_000, Math.floor(timeoutMs * 0.25)));
 
   const [warningOpen, setWarningOpen] = useState(false);
@@ -47,11 +53,16 @@ export default function IdleSessionGuard() {
   const lastActivityRef = useRef<number>(Date.now());
   const lastStorageWriteRef = useRef<number>(0);
   const warningOpenRef = useRef<boolean>(false);
-  const loggingOutRef = useRef<boolean>(false);
+  const lockingRef = useRef<boolean>(false);
+  const sessionLockedRef = useRef<boolean>(sessionLocked);
 
   useEffect(() => {
     warningOpenRef.current = warningOpen;
   }, [warningOpen]);
+
+  useEffect(() => {
+    sessionLockedRef.current = sessionLocked;
+  }, [sessionLocked]);
 
   const recordActivity = useCallback((forceWrite = false) => {
     const now = Date.now();
@@ -66,65 +77,54 @@ export default function IdleSessionGuard() {
     }
   }, []);
 
-  const performLogout = useCallback(
-    async (reason: 'timeout' | 'manual' | 'sibling') => {
-      if (loggingOutRef.current) return;
-      loggingOutRef.current = true;
-      setWarningOpen(false);
-
-      if (reason === 'timeout') {
-        try {
-          localStorage.setItem(IDLE_LOGOUT_KEY, String(Date.now()));
-        } catch {
-          // Ignore storage errors
-        }
-      }
-
-      if (reason !== 'sibling') {
-        try {
-          await logout({ allDevices: false }).unwrap();
-        } catch {
-          // Clear client auth even if API logout fails
-        }
-      }
-
-      dispatch(clearAuth());
-      dispatch(authApi.util.resetApiState());
-
-      if (reason === 'manual') {
-        toast.success('Signed out successfully');
-      } else {
-        toast.error('You have been signed out due to inactivity.', {
-          id: 'idle-session-timeout',
-          duration: 6000,
-        });
-      }
-
-      navigate('/login', { replace: true });
-    },
-    [dispatch, logout, navigate],
-  );
-
-  // Reset activity state whenever authentication session starts or ends
+  // Release any held API requests once the session is unlocked or ended
   useEffect(() => {
-    if (!active) {
-      loggingOutRef.current = false;
-      setWarningOpen(false);
-      return;
+    if (!active || !sessionLocked) {
+      releaseSessionLockGate();
+      lockingRef.current = false;
     }
-    loggingOutRef.current = false;
+    if (active && !sessionLocked) {
+      recordActivity(true);
+    }
+  }, [active, sessionLocked, recordActivity]);
+
+  const performLock = useCallback(async () => {
+    if (lockingRef.current || sessionLockedRef.current) return;
+    lockingRef.current = true;
     setWarningOpen(false);
-    recordActivity(true);
+    dispatch(setSessionLocked(true));
+    broadcastSessionLock(true);
+    try {
+      await lockSessionApi().unwrap();
+    } catch {
+      // Lock screen stays visible client-side even if the server call fails
+    }
+  }, [dispatch, lockSessionApi]);
+
+  const performManualLogout = useCallback(async () => {
+    setWarningOpen(false);
+    try {
+      await logout({ allDevices: false }).unwrap();
+    } catch {
+      // logout mutation clears client auth regardless
+    }
+    toast.success('Signed out successfully');
+    navigate('/login', { replace: true });
+  }, [logout, navigate]);
+
+  // Reset state whenever an authenticated session starts or ends
+  useEffect(() => {
+    setWarningOpen(false);
+    if (active) recordActivity(true);
   }, [active, recordActivity]);
 
-  // Listen to user activity and cross-tab storage synchronization
+  // User activity + cross-tab synchronization
   useEffect(() => {
     if (!active) return;
 
     const handleUserActivity = () => {
-      // Once the warning modal is visible, require explicit "Stay Signed In" click
-      // so an accidental mouse bump doesn't silently dismiss it.
-      if (warningOpenRef.current) return;
+      // Ignore activity while locked or while the warning requires an explicit choice
+      if (warningOpenRef.current || sessionLockedRef.current) return;
       recordActivity(false);
     };
 
@@ -133,12 +133,20 @@ export default function IdleSessionGuard() {
         const ts = Number(e.newValue);
         if (Number.isFinite(ts) && ts > lastActivityRef.current) {
           lastActivityRef.current = ts;
-          if (warningOpenRef.current) {
-            setWarningOpen(false);
-          }
+          if (warningOpenRef.current) setWarningOpen(false);
         }
-      } else if (e.key === IDLE_LOGOUT_KEY && e.newValue) {
-        void performLogout('sibling');
+      } else if (e.key === SESSION_LOCK_EVENT_KEY && e.newValue) {
+        try {
+          const evt = JSON.parse(e.newValue) as { locked?: boolean };
+          if (evt.locked) {
+            setWarningOpen(false);
+            dispatch(setSessionLocked(true));
+          } else {
+            dispatch(setSessionLocked(false));
+          }
+        } catch {
+          // Ignore malformed payloads
+        }
       }
     };
 
@@ -153,27 +161,25 @@ export default function IdleSessionGuard() {
       });
       window.removeEventListener('storage', handleStorage);
     };
-  }, [active, performLogout, recordActivity]);
+  }, [active, dispatch, recordActivity]);
 
-  // 1-second timer checking inactivity against live sessionTimeoutMins
+  // 1-second inactivity timer (paused while locked)
   useEffect(() => {
-    if (!active) return;
+    if (!active || sessionLocked) return;
 
     const tick = () => {
-      if (loggingOutRef.current) return;
+      if (lockingRef.current || sessionLockedRef.current) return;
       const elapsed = Date.now() - lastActivityRef.current;
       const remainingMs = timeoutMs - elapsed;
 
       if (remainingMs <= 0) {
-        void performLogout('timeout');
+        void performLock();
         return;
       }
 
       if (remainingMs <= warningLeadMs) {
         setRemainingSeconds(Math.max(1, Math.ceil(remainingMs / 1000)));
-        if (!warningOpenRef.current) {
-          setWarningOpen(true);
-        }
+        if (!warningOpenRef.current) setWarningOpen(true);
       } else if (warningOpenRef.current) {
         setWarningOpen(false);
       }
@@ -181,14 +187,20 @@ export default function IdleSessionGuard() {
 
     const intervalId = window.setInterval(tick, 1000);
     return () => window.clearInterval(intervalId);
-  }, [active, timeoutMs, warningLeadMs, performLogout]);
+  }, [active, sessionLocked, timeoutMs, warningLeadMs, performLock]);
 
   const handleStaySignedIn = () => {
     recordActivity(true);
     setWarningOpen(false);
   };
 
-  if (!active || !warningOpen) return null;
+  if (!active) return null;
+
+  if (sessionLocked) {
+    return <SessionLockScreen fallbackTimeoutMins={timeoutMins} />;
+  }
+
+  if (!warningOpen) return null;
 
   return (
     <div className="modal-overlay idle-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="idle-modal-title">
@@ -198,29 +210,20 @@ export default function IdleSessionGuard() {
             <Clock size={22} />
           </div>
           <h2 id="idle-modal-title" className="idle-modal-title">
-            Session Expiring Soon
+            Session Locking Soon
           </h2>
           <p className="idle-modal-desc">
-            You have been inactive for a while. For your security, you will be automatically signed out in:
+            You have been inactive for a while. For your security, this session will be locked in:
           </p>
           <div className="idle-modal-countdown" aria-live="polite">
             {formatCountdown(remainingSeconds)}
           </div>
           <div className="idle-modal-actions">
-            <button
-              type="button"
-              className="btn idle-logout-btn"
-              onClick={() => void performLogout('manual')}
-            >
+            <button type="button" className="btn idle-logout-btn" onClick={() => void performManualLogout()}>
               <LogOut size={14} />
               <span>Log Out Now</span>
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleStaySignedIn}
-              autoFocus
-            >
+            <button type="button" className="btn btn-primary" onClick={handleStaySignedIn} autoFocus>
               Stay Signed In
             </button>
           </div>

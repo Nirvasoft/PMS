@@ -146,6 +146,30 @@ export class TokenService {
   /**
    * Validate a refresh token. Implements token rotation with reuse detection.
    */
+  /**
+   * List the user's currently valid sessions. Redis is the source of truth for refresh validity
+   * (a refresh token present in DB but missing from Redis is treated as expired).
+   */
+  async getActiveSessions(userId: string): Promise<Array<{ family: string; deviceId: string | null }>> {
+    const sessions: Array<{ family: string; deviceId: string | null }> = [];
+    const keys = await redis.keys(`${KEY_PREFIX}refresh:${userId}:*`);
+    for (const rawKey of keys) {
+      const key = rawKey.startsWith(KEY_PREFIX) ? rawKey.slice(KEY_PREFIX.length) : rawKey;
+      const stored = await redis.get(key);
+      if (!stored) continue;
+      const family = key.split(':').pop();
+      if (!family) continue;
+      if (await this.isSessionRevoked(family)) continue;
+      try {
+        const data = JSON.parse(stored) as { deviceId?: string | null };
+        sessions.push({ family, deviceId: data.deviceId ?? null });
+      } catch {
+        sessions.push({ family, deviceId: null });
+      }
+    }
+    return sessions;
+  }
+
   async validateRefreshToken(
     rawToken: string,
     userId: string,
@@ -364,6 +388,34 @@ export class TokenService {
     if (!sessionId) return false;
     const result = await redis.get(`blacklist:session:${sessionId}`);
     return result !== null;
+  }
+
+  // ─── Idle Session Lock (screen lock without ending the session) ───
+
+  private static readonly SESSION_LOCK_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+  async lockSession(sessionId: string): Promise<void> {
+    if (!sessionId) return;
+    await redis.set(`session_lock:${sessionId}`, String(Date.now()), 'EX', TokenService.SESSION_LOCK_TTL_SECONDS);
+  }
+
+  async unlockSession(sessionId: string): Promise<void> {
+    if (!sessionId) return;
+    await redis.del(`session_lock:${sessionId}`, `session_unlock_fail:${sessionId}`);
+  }
+
+  async isSessionLocked(sessionId: string): Promise<boolean> {
+    if (!sessionId) return false;
+    const result = await redis.get(`session_lock:${sessionId}`);
+    return result !== null;
+  }
+
+  async incrementUnlockFailures(sessionId: string): Promise<number> {
+    const key = `session_unlock_fail:${sessionId}`;
+    const current = Number(await redis.get(key)) || 0;
+    const next = current + 1;
+    await redis.set(key, String(next), 'EX', TokenService.SESSION_LOCK_TTL_SECONDS);
+    return next;
   }
 
   /**

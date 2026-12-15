@@ -21,6 +21,8 @@ export enum AuthEventType {
   SSO_LOGIN = 'sso_login',
   IP_BLOCKED = 'ip_blocked',
   TOKEN_REUSE = 'token_reuse',
+  SESSION_LOCKED = 'session_locked',
+  SESSION_UNLOCKED = 'session_unlocked',
   PERMISSION_OVERRIDE_EXPIRED = 'permission_override_expired',
 }
 

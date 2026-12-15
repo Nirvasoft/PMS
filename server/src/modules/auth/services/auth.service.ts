@@ -239,39 +239,47 @@ export class AuthService {
       });
     }
 
-    // Enforce concurrent active device limit (block new device when limit reached)
+    // Enforce concurrent active device limit for non-Super Admin users (block new device when limit reached)
     const loginPolicy = await prisma.passwordPolicy.findUnique({
       where: { companyId: user.companyId },
       select: { maxConcurrentDevices: true },
     });
     const maxDevices = loginPolicy?.maxConcurrentDevices ?? 0;
     if (maxDevices > 0) {
-      const limitCheck = await deviceService.checkConcurrentDeviceLimit(
-        user.id,
-        maxDevices,
-        dto.deviceFingerprint,
-        context.userAgent,
+      const isSuperAdmin = Boolean(
+        await prisma.userRole.findFirst({
+          where: { userId: user.id, role: { name: 'Super Admin', isActive: true } },
+          select: { id: true },
+        }),
       );
-      if (!limitCheck.allowed) {
-        await auditService.log({
-          userId: user.id,
-          email,
-          companyId: user.companyId,
-          eventType: AuthEventType.LOGIN_FAILURE,
-          status: 'failure',
-          context,
-          metadata: {
-            reason: 'max_concurrent_devices',
-            activeCount: limitCheck.activeCount,
-            limit: limitCheck.limit,
-          },
-        });
-        emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
-        throw new AppError(
-          403,
-          'MAX_DEVICES_REACHED',
-          `Maximum active devices (${limitCheck.limit}) reached. Please sign out or revoke an existing device before signing in.`,
+      if (!isSuperAdmin) {
+        const limitCheck = await deviceService.checkConcurrentDeviceLimit(
+          user.id,
+          maxDevices,
+          dto.deviceFingerprint,
+          context.userAgent,
         );
+        if (!limitCheck.allowed) {
+          await auditService.log({
+            userId: user.id,
+            email,
+            companyId: user.companyId,
+            eventType: AuthEventType.LOGIN_FAILURE,
+            status: 'failure',
+            context,
+            metadata: {
+              reason: 'max_concurrent_devices',
+              activeCount: limitCheck.activeCount,
+              limit: limitCheck.limit,
+            },
+          });
+          emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
+          throw new AppError(
+            403,
+            'MAX_DEVICES_REACHED',
+            `Maximum active devices (${limitCheck.limit}) reached. Please sign out or revoke an existing device before signing in.`,
+          );
+        }
       }
     }
 
@@ -416,39 +424,47 @@ export class AuthService {
       throw AppError.invalidMfaCode();
     }
 
-    // Re-check concurrent device limit on MFA completion
+    // Re-check concurrent device limit on MFA completion (Super Admin is exempt)
     const mfaPolicy = await prisma.passwordPolicy.findUnique({
       where: { companyId: user.companyId },
       select: { maxConcurrentDevices: true },
     });
     const mfaMaxDevices = mfaPolicy?.maxConcurrentDevices ?? 0;
     if (mfaMaxDevices > 0) {
-      const limitCheck = await deviceService.checkConcurrentDeviceLimit(
-        user.id,
-        mfaMaxDevices,
-        deviceInfo?.deviceFingerprint,
-        context.userAgent,
+      const isSuperAdmin = Boolean(
+        await prisma.userRole.findFirst({
+          where: { userId: user.id, role: { name: 'Super Admin', isActive: true } },
+          select: { id: true },
+        }),
       );
-      if (!limitCheck.allowed) {
-        await auditService.log({
-          userId: user.id,
-          email: user.email,
-          companyId: user.companyId,
-          eventType: AuthEventType.LOGIN_FAILURE,
-          status: 'failure',
-          context,
-          metadata: {
-            reason: 'max_concurrent_devices',
-            activeCount: limitCheck.activeCount,
-            limit: limitCheck.limit,
-          },
-        });
-        emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
-        throw new AppError(
-          403,
-          'MAX_DEVICES_REACHED',
-          `Maximum active devices (${limitCheck.limit}) reached. Please sign out or revoke an existing device before signing in.`,
+      if (!isSuperAdmin) {
+        const limitCheck = await deviceService.checkConcurrentDeviceLimit(
+          user.id,
+          mfaMaxDevices,
+          deviceInfo?.deviceFingerprint,
+          context.userAgent,
         );
+        if (!limitCheck.allowed) {
+          await auditService.log({
+            userId: user.id,
+            email: user.email,
+            companyId: user.companyId,
+            eventType: AuthEventType.LOGIN_FAILURE,
+            status: 'failure',
+            context,
+            metadata: {
+              reason: 'max_concurrent_devices',
+              activeCount: limitCheck.activeCount,
+              limit: limitCheck.limit,
+            },
+          });
+          emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
+          throw new AppError(
+            403,
+            'MAX_DEVICES_REACHED',
+            `Maximum active devices (${limitCheck.limit}) reached. Please sign out or revoke an existing device before signing in.`,
+          );
+        }
       }
     }
 

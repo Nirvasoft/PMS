@@ -16,6 +16,7 @@ interface LoginSuccessData {
   accessToken: string;
   expiresIn: number;
   tokenType: string;
+  sessionLocked?: boolean;
   user: {
     id: string;
     email: string;
@@ -181,6 +182,29 @@ export const authApi = createApi({
     getMe: builder.query<ApiResponse<Record<string, unknown>>, void>({
       query: () => '/auth/me',
       providesTags: ['Me'],
+    }),
+
+    // Idle session screen lock
+    getSessionStatus: builder.query<
+      ApiResponse<{
+        locked: boolean;
+        email: string;
+        fullName: string;
+        companyCode: string | null;
+        companyName: string | null;
+        sessionTimeoutMins: number;
+      }>,
+      void
+    >({
+      query: () => '/auth/session/status',
+    }),
+
+    lockSession: builder.mutation<ApiResponse<{ locked: boolean }>, void>({
+      query: () => ({ url: '/auth/session/lock', method: 'POST' }),
+    }),
+
+    unlockSession: builder.mutation<ApiResponse<{ locked: boolean }>, { password: string }>({
+      query: (body) => ({ url: '/auth/session/unlock', method: 'POST', body }),
     }),
 
     changePassword: builder.mutation<ApiResponse<null>, { currentPassword: string; newPassword: string; confirmPassword: string }>({
@@ -421,6 +445,9 @@ export const {
   useLogoutMutation,
   useRefreshTokensMutation,
   useGetMeQuery,
+  useGetSessionStatusQuery,
+  useLockSessionMutation,
+  useUnlockSessionMutation,
   useChangePasswordMutation,
   useRequestPasswordResetMutation,
   useGetResetPasswordPolicyQuery,
