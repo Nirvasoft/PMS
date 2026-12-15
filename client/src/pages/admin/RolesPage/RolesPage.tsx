@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
-import { useState, useEffect } from 'react';
+import { SortHeaderButton, getAriaSort, type SortOrder } from '../../../components/common/SortHeaderButton';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, ChevronLeft, ChevronRight, Pencil, Trash2, Key } from 'lucide-react';
 import {
@@ -18,14 +19,27 @@ export default function RolesPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
   const [search, setSearch] = useState('');
+  const [roleSortOrder, setRoleSortOrder] = useState<SortOrder | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 25;
 
-  // System roles (e.g. Super Admin) surface first, then custom roles alphabetically.
-  const roles = [...(data?.data ?? [])].sort((a, b) => {
-    if (a.isSystem !== b.isSystem) return a.isSystem ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
+  const handleToggleRoleSort = () => {
+    setRoleSortOrder((prev) => (prev === null ? 'asc' : prev === 'asc' ? 'desc' : null));
+    setPage(1);
+  };
+
+  // System roles (e.g. Super Admin) surface first by default; explicit Role sort orders all roles by name.
+  const roles = useMemo(() => {
+    const list = [...(data?.data ?? [])];
+    if (roleSortOrder) {
+      const mult = roleSortOrder === 'asc' ? 1 : -1;
+      return list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) * mult);
+    }
+    return list.sort((a, b) => {
+      if (a.isSystem !== b.isSystem) return a.isSystem ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [data?.data, roleSortOrder]);
 
   const filteredRoles = roles.filter((r) => {
     if (!search.trim()) return true;
@@ -145,7 +159,13 @@ export default function RolesPage() {
             <table className="audit-table billing-table positions-table roles-table" id="roles-table">
               <thead>
                 <tr>
-                  <th style={{ minWidth: 200 }}>Role</th>
+                  <th style={{ minWidth: 200 }} aria-sort={getAriaSort(roleSortOrder)}>
+                    <SortHeaderButton
+                      label="Role"
+                      order={roleSortOrder}
+                      onClick={handleToggleRoleSort}
+                    />
+                  </th>
                   <th style={{ minWidth: 260 }}>Description</th>
                   <th style={{ width: 110 }}>Users</th>
                   <th style={{ width: 130 }}>Permissions</th>

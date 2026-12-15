@@ -24,6 +24,7 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import ImportLeadModal from './ImportLeadModal';
 import LeaseTemplatesPage from './LeaseTemplatesPage';
 import LeaseClausesPage from './LeaseClausesPage';
@@ -71,8 +72,14 @@ export default function LeaseListPage() {
   const [status, setStatus]           = useState('');
   const [floorNumber, setFloorNumber] = useState('');
   const [expiring, setExpiring]       = useState<number | undefined>(undefined);
+  const [sortState, setSortState]     = useState<SortState<'leaseNumber' | 'unitNumber' | 'code' | 'tenant' | 'rentAmount'> | null>(null);
   const [page, setPage]               = useState(1);
   const pageSize = 25;
+
+  const handleToggleSort = (field: 'leaseNumber' | 'unitNumber' | 'code' | 'tenant' | 'rentAmount') => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
   const [showImportModal, setShowImportModal] = useState(false);
   const activePropertyFilter = useSelectedPropertyFilter();
 
@@ -106,6 +113,7 @@ export default function LeaseListPage() {
     propertyId: activePropertyFilter || undefined,
     page,
     limit: pageSize,
+    ...(sortState ? { sort: sortState.field, order: sortState.order } : {}),
   });
 
   // Count expiring soon for alert banner
@@ -285,12 +293,59 @@ export default function LeaseListPage() {
           <table className="lease-table billing-table">
             <thead>
               <tr>
-                <th className="col-lease-num">Lease #</th>
-                <th className="col-unit">Unit</th>
-                <th className="col-code">Code</th>
-                <th className="col-tenant">Tenant</th>
+                <th
+                  className="col-lease-num"
+                  aria-sort={getAriaSort(sortState?.field === 'leaseNumber' ? sortState.order : null)}
+                >
+                  <SortHeaderButton
+                    label="Lease #"
+                    order={sortState?.field === 'leaseNumber' ? sortState.order : null}
+                    onClick={() => handleToggleSort('leaseNumber')}
+                  />
+                </th>
+                <th
+                  className="col-unit"
+                  aria-sort={getAriaSort(sortState?.field === 'unitNumber' ? sortState.order : null)}
+                >
+                  <SortHeaderButton
+                    label="Unit"
+                    order={sortState?.field === 'unitNumber' ? sortState.order : null}
+                    onClick={() => handleToggleSort('unitNumber')}
+                  />
+                </th>
+                <th
+                  className="col-code"
+                  aria-sort={getAriaSort(sortState?.field === 'code' ? sortState.order : null)}
+                >
+                  <SortHeaderButton
+                    label="Code"
+                    order={sortState?.field === 'code' ? sortState.order : null}
+                    onClick={() => handleToggleSort('code')}
+                  />
+                </th>
+                <th
+                  className="col-tenant"
+                  aria-sort={getAriaSort(sortState?.field === 'tenant' ? sortState.order : null)}
+                >
+                  <SortHeaderButton
+                    label="Tenant"
+                    order={sortState?.field === 'tenant' ? sortState.order : null}
+                    onClick={() => handleToggleSort('tenant')}
+                  />
+                </th>
                 <th className="col-dates">Dates</th>
-                <th className="col-rent text-right">Rent</th>
+                <th
+                  className="col-rent text-right"
+                  aria-sort={getAriaSort(sortState?.field === 'rentAmount' ? sortState.order : null)}
+                >
+                  <SortHeaderButton
+                    label="Rent"
+                    order={sortState?.field === 'rentAmount' ? sortState.order : null}
+                    onClick={() => handleToggleSort('rentAmount')}
+                    kind="number"
+                    align="right"
+                  />
+                </th>
                 <th className="col-status">Status</th>
                 <th className="col-action text-center"></th>
               </tr>

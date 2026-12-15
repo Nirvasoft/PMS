@@ -4210,6 +4210,7 @@ button.pms-filter-btn .pms-filter-count {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
   padding: 0;
   margin: 0;
   border: none;
@@ -4221,6 +4222,16 @@ button.pms-filter-btn .pms-filter-count {
   cursor: pointer;
   user-select: none;
   transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.th-sort-btn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.th-sort-btn--right {
+  justify-content: flex-end;
 }
 
 .th-sort-btn:hover {
@@ -4244,13 +4255,19 @@ button.pms-filter-btn .pms-filter-count {
   opacity: 1;
 }
 
+[data-theme="light"] .th-sort-btn,
 [data-theme="light"] .th-sort-btn:hover,
 [data-theme="light"] .th-sort-btn.is-sorted {
-  opacity: 0.92;
+  color: var(--table-header-text, #ffffff);
+  opacity: 1;
 }
 
 [data-theme="light"] .th-sort-icon.is-idle {
-  opacity: 0.7;
+  opacity: 0.72;
+}
+
+[data-theme="light"] .th-sort-btn:hover .th-sort-icon.is-idle {
+  opacity: 1;
 }
 
 #users-table.billing-table tbody tr,

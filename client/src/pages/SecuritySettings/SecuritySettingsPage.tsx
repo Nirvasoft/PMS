@@ -146,8 +146,8 @@ export default function SecuritySettingsPage() {
   const [showAddIpModal, setShowAddIpModal] = useState(false);
   const [showLockAccountModal, setShowLockAccountModal] = useState(false);
 
-  // Non-Super Admin users only see Password, MFA, and Password Policy (read-only)
-  const allowedForNonSuperAdmin: TabId[] = ['password', 'mfa', 'pw-policy'];
+  // Non-Super Admin users only see Password and MFA
+  const allowedForNonSuperAdmin: TabId[] = ['password', 'mfa'];
   const normalizedTab: TabId =
     !isSuperAdmin && !allowedForNonSuperAdmin.includes(activeTab)
       ? 'password'
@@ -313,16 +313,6 @@ export default function SecuritySettingsPage() {
         >
           MFA
         </button>
-        {!isSuperAdmin && (
-          <button
-            type="button"
-            className={`tab ${effectiveTab === 'pw-policy' ? 'active' : ''}`}
-            onClick={() => !mustChangePassword && setActiveTab('pw-policy')}
-            disabled={mustChangePassword}
-          >
-            Password Policy
-          </button>
-        )}
 
         {isSuperAdmin && (
           <>
@@ -397,7 +387,7 @@ export default function SecuritySettingsPage() {
             onCloseAddModal={() => setShowAddIpModal(false)}
           />
         )}
-        {effectiveTab === 'pw-policy' && <PasswordPolicySection readOnly={!isSuperAdmin} />}
+        {effectiveTab === 'pw-policy' && isSuperAdmin && <PasswordPolicySection />}
         {effectiveTab === 'locked-accounts' && isSuperAdmin && (
           <LockedAccountsSection
             showLockModal={showLockAccountModal}
@@ -413,7 +403,10 @@ export default function SecuritySettingsPage() {
 
 function ChangePasswordSection() {
   const [changePassword, { isLoading }] = useChangePasswordMutation();
-  const { data: reqData } = useGetPasswordRequirementsQuery();
+  const { data: reqData } = useGetPasswordRequirementsQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+    refetchOnFocus: true,
+  });
   const reqs = reqData?.data ?? {
     minLength: 8,
     requireUppercase: true,
@@ -452,7 +445,7 @@ function ChangePasswordSection() {
     if (reqs.requireSpecial) {
       items.push({
         label: 'Special character (!@#$)',
-        met: /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(newPassword),
+        met: /[^A-Za-z0-9]/.test(newPassword),
       });
     }
     return items;
@@ -553,7 +546,7 @@ function ChangePasswordSection() {
           {submitted && newPassword && !allChecklistMet && (
             <span className="field-error-text">New password does not meet all requirements</span>
           )}
-          <PasswordStrengthMeter password={newPassword} />
+          <PasswordStrengthMeter password={newPassword} policy={reqs} showRules={false} />
 
           <div className="sec-pw-checklist-inline">
             {checklist.map((item) => (

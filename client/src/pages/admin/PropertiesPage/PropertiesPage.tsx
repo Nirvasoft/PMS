@@ -34,6 +34,7 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { ISO_CURRENCY_LIST } from '../../../constants/currencies';
 import { isValidCurrencyOverridePasscode } from '../../../utils/passcode';
@@ -637,8 +638,14 @@ export default function PropertiesPage() {
   const { listView, listFilters } = useAppSelector((s) => s.properties);
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  const [sortState, setSortState] = useState<SortState<'name' | 'propertyType' | 'units' | 'city'> | null>(null);
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [editingProperty, setEditingProperty] = useState<PropertyListItem | null>(null);
+
+  const handleToggleSort = (field: 'name' | 'propertyType' | 'units' | 'city') => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   // When the sidebar's Active Property is a specific property (not "All Properties"),
   // the list narrows to just that one property instead of the full portfolio.
@@ -654,6 +661,7 @@ export default function PropertiesPage() {
     regionId: listFilters.regionId || undefined,
     page: activePropertyFilter ? 1 : page,
     limit: activePropertyFilter ? 100 : (listView === 'list' ? pageSize : 12),
+    ...(sortState ? { sort: sortState.field, order: sortState.order } : {}),
   });
 
   const [deleteProperty] = useDeletePropertyMutation();
@@ -761,11 +769,48 @@ export default function PropertiesPage() {
               <table className="audit-table billing-table positions-table properties-table" id="properties-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: 240, paddingLeft: 32 }}>Name</th>
-                    <th style={{ minWidth: 150 }}>Type</th>
+                    <th
+                      style={{ minWidth: 240, paddingLeft: 32 }}
+                      aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}
+                    >
+                      <SortHeaderButton
+                        label="Name"
+                        order={sortState?.field === 'name' ? sortState.order : null}
+                        onClick={() => handleToggleSort('name')}
+                      />
+                    </th>
+                    <th
+                      style={{ minWidth: 150 }}
+                      aria-sort={getAriaSort(sortState?.field === 'propertyType' ? sortState.order : null)}
+                    >
+                      <SortHeaderButton
+                        label="Type"
+                        order={sortState?.field === 'propertyType' ? sortState.order : null}
+                        onClick={() => handleToggleSort('propertyType')}
+                      />
+                    </th>
                     <th style={{ width: 150 }}>Status</th>
-                    <th style={{ width: 100 }}>Units</th>
-                    <th style={{ minWidth: 140 }}>City</th>
+                    <th
+                      style={{ width: 100 }}
+                      aria-sort={getAriaSort(sortState?.field === 'units' ? sortState.order : null)}
+                    >
+                      <SortHeaderButton
+                        label="Units"
+                        order={sortState?.field === 'units' ? sortState.order : null}
+                        onClick={() => handleToggleSort('units')}
+                        kind="number"
+                      />
+                    </th>
+                    <th
+                      style={{ minWidth: 140 }}
+                      aria-sort={getAriaSort(sortState?.field === 'city' ? sortState.order : null)}
+                    >
+                      <SortHeaderButton
+                        label="City"
+                        order={sortState?.field === 'city' ? sortState.order : null}
+                        onClick={() => handleToggleSort('city')}
+                      />
+                    </th>
                     <th style={{ width: 110, textAlign: 'center' }}></th>
                   </tr>
                 </thead>

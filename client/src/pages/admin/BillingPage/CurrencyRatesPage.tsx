@@ -1,6 +1,7 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { useState, useEffect, useMemo } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
@@ -114,17 +115,37 @@ export default function CurrencyRatesPage() {
     return baseRows[0]?.currency || '';
   }, [rates]);
 
-  // ── Search ────────────────────────────────────────────
+  // ── Search & Sort ─────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('');
+  const [ratesSort, setRatesSort] = useState<SortState<'code' | 'rate'> | null>(null);
 
-  const filteredRates = rates
-    .filter((r) => {
-      const q = searchQuery.toLowerCase().trim();
+  const handleToggleRatesSort = (field: 'code' | 'rate') => {
+    setRatesSort((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
+
+  const filteredRates = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    const list = rates.filter((r) => {
       if (!q) return true;
       return r.currency.toLowerCase().includes(q) || r.baseCurrency.toLowerCase().includes(q) || (r.remarks || '').toLowerCase().includes(q);
-    })
+    });
+    if (ratesSort) {
+      const mult = ratesSort.order === 'asc' ? 1 : -1;
+      return [...list].sort((a, b) => {
+        if (ratesSort.field === 'code') {
+          const cmp = a.currency.localeCompare(b.currency, undefined, { sensitivity: 'base' }) * mult;
+          return cmp !== 0 ? cmp : b.effectiveDate.localeCompare(a.effectiveDate);
+        }
+        const diff = (Number(a.rate) - Number(b.rate)) * mult;
+        return diff !== 0 ? diff : a.currency.localeCompare(b.currency, undefined, { sensitivity: 'base' });
+      });
+    }
     // Base currency always pinned to top, then alphabetical, then newest-first within each code.
-    .sort((a, b) => (b.isBaseCurrency ? 1 : 0) - (a.isBaseCurrency ? 1 : 0) || a.currency.localeCompare(b.currency) || b.effectiveDate.localeCompare(a.effectiveDate));
+    return [...list].sort(
+      (a, b) => (b.isBaseCurrency ? 1 : 0) - (a.isBaseCurrency ? 1 : 0) || a.currency.localeCompare(b.currency) || b.effectiveDate.localeCompare(a.effectiveDate),
+    );
+  }, [rates, searchQuery, ratesSort]);
 
   // ── Pagination ──────────────────────────────────────
   const pageSize = 25;
@@ -134,12 +155,18 @@ export default function CurrencyRatesPage() {
   const currentPage = Math.min(page, totalPages);
   const paginatedRates = filteredRates.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  // ── History Search, Filter & Pagination ─────────────
+  // ── History Search, Filter, Sort & Pagination ───────
   const [historySearch, setHistorySearch] = useState('');
   const [historyCurrencyFilter, setHistoryCurrencyFilter] = useState('');
   const [historyActionFilter, setHistoryActionFilter] = useState('');
+  const [historySort, setHistorySort] = useState<SortState<'changedAt' | 'newRate'> | null>(null);
   const historyPageSize = 25;
   const [historyPage, setHistoryPage] = useState(1);
+
+  const handleToggleHistorySort = (field: 'changedAt' | 'newRate') => {
+    setHistorySort((prev) => cycleSortState(prev, field));
+    setHistoryPage(1);
+  };
 
   const historyCurrencies = useMemo(() => {
     const set = new Set<string>();
@@ -168,7 +195,7 @@ export default function CurrencyRatesPage() {
 
   const filteredHistory = useMemo(() => {
     const q = historySearch.toLowerCase().trim();
-    return historyList.filter((h) => {
+    const list = historyList.filter((h) => {
       if (historyCurrencyFilter && h.currency !== historyCurrencyFilter) return false;
       if (historyActionFilter && h.action.toLowerCase() !== historyActionFilter) return false;
       if (!q) return true;
@@ -182,7 +209,21 @@ export default function CurrencyRatesPage() {
         (h.remarks || '').toLowerCase().includes(q)
       );
     });
-  }, [historyList, historySearch, historyCurrencyFilter, historyActionFilter]);
+    if (!historySort) return list;
+    const mult = historySort.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (historySort.field === 'changedAt') {
+        return (new Date(a.changedAt).getTime() - new Date(b.changedAt).getTime()) * mult;
+      }
+      const aRate = a.newRate != null && a.newRate !== '' ? Number(a.newRate) : null;
+      const bRate = b.newRate != null && b.newRate !== '' ? Number(b.newRate) : null;
+      if (aRate == null && bRate == null) return 0;
+      if (aRate == null) return 1;
+      if (bRate == null) return -1;
+      const diff = (aRate - bRate) * mult;
+      return diff !== 0 ? diff : new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime();
+    });
+  }, [historyList, historySearch, historyCurrencyFilter, historyActionFilter, historySort]);
 
   useEffect(() => { setHistoryPage(1); }, [historySearch, historyCurrencyFilter, historyActionFilter, historyPageSize, activePropertyId]);
   const totalHistoryPages = Math.max(1, Math.ceil(filteredHistory.length / historyPageSize));
@@ -386,11 +427,24 @@ export default function CurrencyRatesPage() {
               <table className="billing-table">
               <thead>
                 <tr>
-                  <th>Code</th>
+                  <th aria-sort={getAriaSort(ratesSort?.field === 'code' ? ratesSort.order : null)}>
+                    <SortHeaderButton
+                      label="Code"
+                      order={ratesSort?.field === 'code' ? ratesSort.order : null}
+                      onClick={() => handleToggleRatesSort('code')}
+                    />
+                  </th>
                   <th>Description</th>
                   <th>Symbol</th>
                   <th>Operator</th>
-                  <th>Rate</th>
+                  <th aria-sort={getAriaSort(ratesSort?.field === 'rate' ? ratesSort.order : null)}>
+                    <SortHeaderButton
+                      label="Rate"
+                      order={ratesSort?.field === 'rate' ? ratesSort.order : null}
+                      onClick={() => handleToggleRatesSort('rate')}
+                      kind="number"
+                    />
+                  </th>
                   <th style={{ width: 60, textAlign: 'center' }}></th>
                 </tr>
               </thead>
@@ -511,13 +565,31 @@ export default function CurrencyRatesPage() {
               <table className="billing-table">
                 <thead>
                   <tr>
-                    <th>Date & Time</th>
+                    <th aria-sort={getAriaSort(historySort?.field === 'changedAt' ? historySort.order : null)}>
+                      <SortHeaderButton
+                        label="Date & Time"
+                        order={historySort?.field === 'changedAt' ? historySort.order : null}
+                        onClick={() => handleToggleHistorySort('changedAt')}
+                        kind="date"
+                      />
+                    </th>
                     <th>Code</th>
                     <th>Base Currency</th>
                     <th>Operator</th>
                     <th>Action</th>
                     <th className="text-right">Old Rate</th>
-                    <th className="text-right">New Rate</th>
+                    <th
+                      className="text-right"
+                      aria-sort={getAriaSort(historySort?.field === 'newRate' ? historySort.order : null)}
+                    >
+                      <SortHeaderButton
+                        label="New Rate"
+                        order={historySort?.field === 'newRate' ? historySort.order : null}
+                        onClick={() => handleToggleHistorySort('newRate')}
+                        kind="number"
+                        align="right"
+                      />
+                    </th>
                     <th>Changed By</th>
                   </tr>
                 </thead>

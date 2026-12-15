@@ -191,6 +191,23 @@ export const authApi = createApi({
       query: (body) => ({ url: '/auth/password/reset-request', method: 'POST', body }),
     }),
 
+    getResetPasswordPolicy: builder.query<
+      ApiResponse<{
+        valid: boolean;
+        requirements: {
+          minLength: number;
+          requireUppercase: boolean;
+          requireLowercase: boolean;
+          requireNumber: boolean;
+          requireSpecial: boolean;
+          historyCount: number;
+        } | null;
+      }>,
+      string
+    >({
+      query: (token) => ({ url: '/auth/password/reset-policy', params: { token } }),
+    }),
+
     resetPassword: builder.mutation<ApiResponse<null>, { token: string; newPassword: string; confirmPassword: string }>({
       query: (body) => ({ url: '/auth/password/reset', method: 'POST', body }),
     }),
@@ -406,6 +423,7 @@ export const {
   useGetMeQuery,
   useChangePasswordMutation,
   useRequestPasswordResetMutation,
+  useGetResetPasswordPolicyQuery,
   useResetPasswordMutation,
   useSetupMfaMutation,
   useEnableMfaMutation,

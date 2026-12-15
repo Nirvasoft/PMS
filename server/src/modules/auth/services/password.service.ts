@@ -31,11 +31,19 @@ export class PasswordService {
     userId: string,
     companyId: string,
   ): Promise<void> {
-    const policy = await prisma.passwordPolicy.findUnique({
+    const dbPolicy = await prisma.passwordPolicy.findUnique({
       where: { companyId },
     });
 
-    if (!policy) return; // no policy = no restrictions
+    // Fall back to standard defaults when no custom policy row has been saved yet
+    const policy = dbPolicy ?? {
+      minLength: 8,
+      requireUppercase: true,
+      requireLowercase: true,
+      requireNumber: true,
+      requireSpecial: true,
+      historyCount: 5,
+    };
 
     const errors: string[] = [];
 
@@ -54,7 +62,7 @@ export class PasswordService {
     if (policy.requireNumber && !/[0-9]/.test(password)) {
       errors.push('Password must contain at least one number');
     }
-    if (policy.requireSpecial && !/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+    if (policy.requireSpecial && !/[^A-Za-z0-9]/.test(password)) {
       errors.push('Password must contain at least one special character');
     }
 
@@ -62,13 +70,27 @@ export class PasswordService {
       throw new AppError(422, 'PASSWORD_POLICY_VIOLATION', errors.join('. '));
     }
 
-    // Password history check
+    // Password reuse check (checks current password + last N password history entries)
     if (policy.historyCount > 0) {
-      const history = await prisma.passwordHistory.findMany({
-        where: { userId },
-        orderBy: { createdAt: 'desc' },
-        take: policy.historyCount,
-      });
+      const [currentUser, history] = await Promise.all([
+        prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } }),
+        prisma.passwordHistory.findMany({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
+          take: policy.historyCount,
+        }),
+      ]);
+
+      if (currentUser?.passwordHash) {
+        const matchesCurrent = await this.compare(password, currentUser.passwordHash);
+        if (matchesCurrent) {
+          throw new AppError(
+            422,
+            'PASSWORD_IN_HISTORY',
+            'New password cannot be the same as your current password',
+          );
+        }
+      }
 
       for (const entry of history) {
         const isReused = await this.compare(password, entry.passwordHash);

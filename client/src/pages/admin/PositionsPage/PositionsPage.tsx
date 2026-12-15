@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { useState, useEffect, useMemo } from 'react';
 import { useGetPositionsQuery, useCreatePositionMutation, useDeletePositionMutation, useGetDepartmentTreeQuery } from '../../../store/api/usersApi';
 import { Plus, Briefcase, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -26,8 +27,14 @@ export default function PositionsPage() {
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [approvalFilter, setApprovalFilter] = useState('');
   const [levelFilter, setLevelFilter] = useState('');
+  const [sortState, setSortState] = useState<SortState<'name' | 'approval'> | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 25;
+
+  const handleToggleSort = (field: 'name' | 'approval') => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   const nameError = hasAttemptedSubmit && !form.name.trim() ? 'Position name is required' : '';
 
@@ -145,7 +152,32 @@ export default function PositionsPage() {
     );
   });
 
-  const totalPages = Math.max(1, Math.ceil(filteredPositions.length / pageSize));
+  const sortedPositions = useMemo(() => {
+    if (!sortState) return filteredPositions;
+    const mult = sortState.order === 'asc' ? 1 : -1;
+    const getApprovalRank = (pos: (typeof filteredPositions)[number]) => {
+      const canApprove = Boolean((pos as any).canApprove);
+      if (!canApprove) return -1;
+      const limit = (pos as any).approvalLimit;
+      if (limit != null && String(limit).trim() !== '' && Number(limit) > 0) {
+        return Number(limit);
+      }
+      return Number.POSITIVE_INFINITY;
+    };
+    return [...filteredPositions].sort((a, b) => {
+      if (sortState.field === 'name') {
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) * mult;
+      }
+      const rankA = getApprovalRank(a);
+      const rankB = getApprovalRank(b);
+      if (rankA !== rankB) {
+        return (rankA < rankB ? -1 : 1) * mult;
+      }
+      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    });
+  }, [filteredPositions, sortState]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedPositions.length / pageSize));
   useEffect(() => {
     setPage(1);
   }, [search, departmentFilter, approvalFilter, levelFilter, pageSize]);
@@ -154,7 +186,7 @@ export default function PositionsPage() {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
-  const pagedPositions = filteredPositions.slice((page - 1) * pageSize, page * pageSize);
+  const pagedPositions = sortedPositions.slice((page - 1) * pageSize, page * pageSize);
 
   if (isLoading) return <div className="page-content"><TableSkeleton columns={5} rows={5} /></div>;
 
@@ -286,10 +318,29 @@ export default function PositionsPage() {
             <table className="audit-table billing-table positions-table" id="positions-table">
               <thead>
                 <tr>
-                  <th style={{ minWidth: 200 }}>Position Name</th>
+                  <th
+                    style={{ minWidth: 200 }}
+                    aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}
+                  >
+                    <SortHeaderButton
+                      label="Position Name"
+                      order={sortState?.field === 'name' ? sortState.order : null}
+                      onClick={() => handleToggleSort('name')}
+                    />
+                  </th>
                   <th style={{ width: 120 }}>Level</th>
                   <th style={{ minWidth: 180 }}>Division</th>
-                  <th style={{ width: 160 }}>Approval</th>
+                  <th
+                    style={{ width: 160 }}
+                    aria-sort={getAriaSort(sortState?.field === 'approval' ? sortState.order : null)}
+                  >
+                    <SortHeaderButton
+                      label="Approval"
+                      order={sortState?.field === 'approval' ? sortState.order : null}
+                      onClick={() => handleToggleSort('approval')}
+                      kind="number"
+                    />
+                  </th>
                   <th style={{ width: 70, textAlign: 'center' }}></th>
                 </tr>
               </thead>

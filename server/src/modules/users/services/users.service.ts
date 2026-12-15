@@ -21,16 +21,43 @@ const USER_SORT_FIELDS: Record<
 };
 
 export class UsersService {
+  /** Check whether a user holds the Super Admin role */
+  async isUserSuperAdmin(userId: string): Promise<boolean> {
+    const match = await prisma.userRole.findFirst({
+      where: { userId, role: { name: 'Super Admin' } },
+      select: { id: true },
+    });
+    return Boolean(match);
+  }
+
+  /** Check whether any of the given roleIds corresponds to Super Admin */
+  async containsSuperAdminRole(roleIds: string[]): Promise<boolean> {
+    const clean = roleIds.filter(Boolean);
+    if (clean.length === 0) return false;
+    const match = await prisma.role.findFirst({
+      where: { id: { in: clean }, name: 'Super Admin' },
+      select: { id: true },
+    });
+    return Boolean(match);
+  }
+
   /** List users with filters and pagination */
   async findAll(companyId: string, query: {
     search?: string; departmentId?: string; roleId?: string;
     isActive?: boolean; page?: number; limit?: number;
     sort?: string; order?: 'asc' | 'desc';
+    excludeSuperAdmins?: boolean;
   }) {
-    const { search, departmentId, roleId, isActive, page = 1, limit = 20, sort = 'createdAt', order = 'desc' } = query;
+    const {
+      search, departmentId, roleId, isActive, page = 1, limit = 20,
+      sort = 'createdAt', order = 'desc', excludeSuperAdmins = false,
+    } = query;
 
     const where: Record<string, unknown> = { companyId, deletedAt: null };
     if (isActive !== undefined) where.isActive = isActive;
+    if (excludeSuperAdmins) {
+      where.NOT = { userRoles: { some: { role: { name: 'Super Admin' } } } };
+    }
     if (search) {
       where.OR = [
         { email: { contains: search, mode: 'insensitive' } },

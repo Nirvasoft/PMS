@@ -20,9 +20,10 @@ export class LeasesService {
   // ── List ──────────────────────────────────
   async findAll(companyId: string, query: {
     search?: string; propertyId?: string; unitId?: string; tenantId?: string;
-    status?: string; floorNumber?: number; expiringWithinDays?: number; page?: number; limit?: number;
+    status?: string; floorNumber?: number; expiringWithinDays?: number;
+    page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc';
   }) {
-    const { search, propertyId, unitId, tenantId, status, floorNumber, expiringWithinDays, page = 1, limit = 20 } = query;
+    const { search, propertyId, unitId, tenantId, status, floorNumber, expiringWithinDays, page = 1, limit = 20, sort, order } = query;
     const where: Record<string, unknown> = { companyId, deletedAt: null };
     if (propertyId) where.propertyId = propertyId;
     if (unitId)     where.unitId = unitId;
@@ -52,25 +53,82 @@ export class LeasesService {
       ];
     }
 
-    const [raw, total] = await Promise.all([
-      prisma.lease.findMany({
+    const fullSelect = {
+      id: true, leaseNumber: true, status: true,
+      startDate: true, endDate: true, leaseTermMonths: true,
+      rentAmount: true, currency: true, billingCycle: true, securityDeposit: true,
+      paymentType: true,
+      esignStatus: true, createdAt: true,
+      unit:     { select: { id: true, unitNumber: true, unitType: true, areaSqft: true, floorNumber: true, floorLabel: true, status: true, shopProfile: { select: { brandName: true } } } },
+      property: { select: { id: true, name: true, addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true } },
+      tenant:   { select: { id: true, firstName: true, lastName: true, companyName: true, tenantType: true, email: true, mobile: true, phone: true } },
+    };
+
+    const dir: 'asc' | 'desc' = order === 'desc' ? 'desc' : 'asc';
+    let raw: Array<any>;
+    let total: number;
+
+    if (sort === 'code' || sort === 'tenant') {
+      const sortRows = await prisma.lease.findMany({
         where,
         select: {
-          id: true, leaseNumber: true, status: true,
-          startDate: true, endDate: true, leaseTermMonths: true,
-          rentAmount: true, currency: true, billingCycle: true, securityDeposit: true,
-          paymentType: true,
-          esignStatus: true, createdAt: true,
-          unit:     { select: { id: true, unitNumber: true, unitType: true, areaSqft: true, floorNumber: true, floorLabel: true, status: true, shopProfile: { select: { brandName: true } } } },
-          property: { select: { id: true, name: true, addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true } },
-          tenant:   { select: { id: true, firstName: true, lastName: true, companyName: true, tenantType: true, email: true, mobile: true, phone: true } },
+          id: true,
+          createdAt: true,
+          tenant: { select: { firstName: true, lastName: true, companyName: true } },
         },
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.lease.count({ where }),
-    ]);
+      });
+      total = sortRows.length;
+      const mult = dir === 'asc' ? 1 : -1;
+      const compareNullable = (a: string | null | undefined, b: string | null | undefined) => {
+        const av = (a ?? '').trim();
+        const bv = (b ?? '').trim();
+        if (!av && !bv) return 0;
+        if (!av) return 1;
+        if (!bv) return -1;
+        return av.localeCompare(bv, undefined, { sensitivity: 'base', numeric: true }) * mult;
+      };
+      sortRows.sort((a, b) => {
+        const aVal = sort === 'code'
+          ? a.tenant?.firstName
+          : (a.tenant?.lastName || a.tenant?.companyName);
+        const bVal = sort === 'code'
+          ? b.tenant?.firstName
+          : (b.tenant?.lastName || b.tenant?.companyName);
+        const cmp = compareNullable(aVal, bVal);
+        return cmp !== 0 ? cmp : b.createdAt.getTime() - a.createdAt.getTime();
+      });
+      const pageIds = sortRows.slice((page - 1) * limit, page * limit).map((r) => r.id);
+      if (pageIds.length === 0) {
+        raw = [];
+      } else {
+        const fetched = await prisma.lease.findMany({
+          where: { id: { in: pageIds } },
+          select: fullSelect,
+        });
+        const byId = new Map(fetched.map((r) => [r.id, r]));
+        raw = pageIds.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => Boolean(r));
+      }
+    } else {
+      let orderBy: any = { createdAt: 'desc' };
+      if (sort === 'leaseNumber') {
+        orderBy = [{ leaseNumber: dir }, { createdAt: 'desc' }];
+      } else if (sort === 'unitNumber') {
+        orderBy = [{ unit: { unitNumber: dir } }, { createdAt: 'desc' }];
+      } else if (sort === 'rentAmount') {
+        orderBy = [{ rentAmount: dir }, { createdAt: 'desc' }];
+      }
+
+      [raw, total] = await Promise.all([
+        prisma.lease.findMany({
+          where,
+          select: fullSelect,
+          orderBy,
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        prisma.lease.count({ where }),
+      ]);
+    }
 
     const raShopByLeaseId = new Map<string, string>();
     if (raw.length > 0) {

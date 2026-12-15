@@ -236,6 +236,42 @@ authRouter.post('/password/reset-request', validateRequest(passwordResetRequestS
   res.json({ success: true, data: { message: 'If that email exists, a reset link has been sent.' } });
 }));
 
+// Public endpoint so ResetPasswordPage can render the company's live password policy checklist
+authRouter.get('/password/reset-policy', asyncHandler(async (req: Request, res: Response) => {
+  const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  if (!token) {
+    res.json({ success: true, data: { valid: false, requirements: null } });
+    return;
+  }
+  const crypto = await import('crypto');
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const resetToken = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash },
+    include: { user: { select: { companyId: true } } },
+  });
+  if (!resetToken || resetToken.usedAt || resetToken.expiresAt < new Date()) {
+    res.json({ success: true, data: { valid: false, requirements: null } });
+    return;
+  }
+  const policy = await prisma.passwordPolicy.findUnique({
+    where: { companyId: resetToken.user.companyId },
+  });
+  res.json({
+    success: true,
+    data: {
+      valid: true,
+      requirements: {
+        minLength: policy?.minLength ?? DEFAULT_PASSWORD_POLICY.minLength,
+        requireUppercase: policy?.requireUppercase ?? DEFAULT_PASSWORD_POLICY.requireUppercase,
+        requireLowercase: policy?.requireLowercase ?? DEFAULT_PASSWORD_POLICY.requireLowercase,
+        requireNumber: policy?.requireNumber ?? DEFAULT_PASSWORD_POLICY.requireNumber,
+        requireSpecial: policy?.requireSpecial ?? DEFAULT_PASSWORD_POLICY.requireSpecial,
+        historyCount: policy?.historyCount ?? DEFAULT_PASSWORD_POLICY.historyCount,
+      },
+    },
+  });
+}));
+
 authRouter.post('/password/reset', validateRequest(passwordResetSchema), asyncHandler(async (req: Request, res: Response) => {
   const { token, newPassword, confirmPassword } = req.body;
   if (newPassword !== confirmPassword) {

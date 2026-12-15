@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.6 - 2026-12-15
+- Added UI,auth: Sortable table headers and live password policy
+
 ## v2.17.5 - 2026-12-10
 - Added Security: Admin MFA management, manual lock, and device rename
 

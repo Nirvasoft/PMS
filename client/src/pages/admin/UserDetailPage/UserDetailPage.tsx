@@ -13,6 +13,7 @@ import {
 import { useGetAuditLogsQuery } from '../../../store/api/authApi';
 import { useConfirm } from '../../../components/DialogProvider';
 import { useRefreshAuth } from '../../../hooks/useRefreshAuth';
+import { useAppSelector } from '../../../store';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import {
   Plus,
@@ -325,9 +326,12 @@ function RolesTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => void
   const [selectedRoleId, setSelectedRoleId] = useState('');
   const [showOverrideModal, setShowOverrideModal] = useState(false);
 
+  const isSuperAdmin = useAppSelector((s) => s.auth.user?.roles?.includes('Super Admin') ?? false);
   const allRoles = rolesData?.data ?? [];
   const assignedIds = new Set(user.roles.map(r => r.id));
-  const availableRoles = allRoles.filter(r => !assignedIds.has(r.id));
+  const availableRoles = allRoles.filter(
+    (r) => !assignedIds.has(r.id) && (isSuperAdmin || r.name !== 'Super Admin'),
+  );
 
   const handleAssign = async () => {
     if (!selectedRoleId) return;

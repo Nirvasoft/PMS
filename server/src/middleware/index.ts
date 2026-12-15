@@ -34,6 +34,7 @@ const PUBLIC_ROUTES = [
   'POST /api/v1/auth/mfa/verify',
   'POST /api/v1/auth/refresh',
   'POST /api/v1/auth/password/reset-request',
+  'GET /api/v1/auth/password/reset-policy',
   'POST /api/v1/auth/password/reset',
   'GET /api/v1/health',
   'POST /api/v1/invitations/accept',

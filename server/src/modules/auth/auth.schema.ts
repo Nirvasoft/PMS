@@ -56,7 +56,7 @@ export const passwordResetRequestSchema = z.object({
 export const passwordResetSchema = z.object({
   body: z.object({
     token: z.string().min(1, 'Token is required'),
-    newPassword: z.string().min(8, 'Password must be at least 8 characters'),
+    newPassword: z.string().min(1, 'New password is required'),
     confirmPassword: z.string().min(1, 'Confirm password is required'),
   }).refine((data) => data.newPassword === data.confirmPassword, {
     message: 'Passwords do not match',
@@ -67,7 +67,7 @@ export const passwordResetSchema = z.object({
 export const passwordChangeSchema = z.object({
   body: z.object({
     currentPassword: z.string().min(1, 'Current password is required'),
-    newPassword: z.string().min(8, 'Password must be at least 8 characters'),
+    newPassword: z.string().min(1, 'New password is required'),
     confirmPassword: z.string().min(1, 'Confirm password is required'),
   }).refine((data) => data.newPassword === data.confirmPassword, {
     message: 'Passwords do not match',

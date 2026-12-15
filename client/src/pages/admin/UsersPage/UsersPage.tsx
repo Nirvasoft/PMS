@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, getAriaSort, type SortOrder } from '../../../components/common/SortHeaderButton';
 import { useState, useEffect, useMemo } from 'react';
 import {
   useGetUsersQuery,
@@ -17,6 +18,7 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useConfirm } from '../../../components/DialogProvider';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useAppSelector } from '../../../store';
 import toast from 'react-hot-toast';
 import { Plus, Undo2, Users, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown, X, Copy, Check } from 'lucide-react';
 import { BulkImportTab } from './BulkImportTab';
@@ -33,6 +35,7 @@ function flattenDepartments(nodes: DepartmentNode[], depth = 0): { value: string
 }
 
 export default function UsersPage() {
+  const isSuperAdmin = useAppSelector((s) => s.auth.user?.roles?.includes('Super Admin') ?? false);
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
   const [tab, setTab] = useState<'users' | 'invitations' | 'import'>('users');
@@ -76,7 +79,10 @@ export default function UsersPage() {
     skip: tab !== 'invitations',
   });
   const users = data?.data ?? [];
-  const roleOptions = rolesListData?.data ?? [];
+  const roleOptions = useMemo(() => {
+    const all = rolesListData?.data ?? [];
+    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin');
+  }, [rolesListData?.data, isSuperAdmin]);
   const divisionOptions = useMemo(
     () => flattenDepartments(deptTreeData?.data ?? []),
     [deptTreeData?.data],
@@ -330,8 +336,13 @@ export default function UsersPage() {
 }
 
 function CreateUserModal({ onClose }: { onClose: () => void }) {
+  const isSuperAdmin = useAppSelector((s) => s.auth.user?.roles?.includes('Super Admin') ?? false);
   const [createUser, { isLoading }] = useCreateUserMutation();
   const { data: rolesData } = useGetRolesQuery();
+  const assignableRoles = useMemo(() => {
+    const all = rolesData?.data ?? [];
+    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin');
+  }, [rolesData?.data, isSuperAdmin]);
   const { data: positionsData } = useGetPositionsQuery();
   const positions = positionsData?.data || [];
   const [form, setForm] = useState({
@@ -464,7 +475,7 @@ function CreateUserModal({ onClose }: { onClose: () => void }) {
             <select className="input-full" value={form.roleIds[0] || ''}
               onChange={(e) => setForm({ ...form, roleIds: e.target.value ? [e.target.value] : [] })}>
               <option value="">— Select Role —</option>
-              {rolesData?.data?.map((r) => (
+              {assignableRoles.map((r) => (
                 <option key={r.id} value={r.id}>{r.name}</option>
               ))}
             </select>
@@ -491,9 +502,13 @@ function InviteUserModal({
   onClose: () => void;
   onInvited: (inviteUrl: string, email: string) => void;
 }) {
+  const isSuperAdmin = useAppSelector((s) => s.auth.user?.roles?.includes('Super Admin') ?? false);
   const { data: rolesData } = useGetRolesQuery({});
   const [sendInvite, { isLoading: sending }] = useSendInvitationMutation();
-  const roles = rolesData?.data || [];
+  const roles = useMemo(() => {
+    const all = rolesData?.data || [];
+    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin');
+  }, [rolesData?.data, isSuperAdmin]);
 
   const [form, setForm] = useState({ email: '', roleId: '', message: '' });
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -602,9 +617,15 @@ function InvitationsTab({
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | 'pending' | 'accepted' | 'expired'>('');
+  const [emailSortOrder, setEmailSortOrder] = useState<SortOrder | null>(null);
   const [copied, setCopied] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 25;
+
+  const handleToggleEmailSort = () => {
+    setEmailSortOrder((prev) => (prev === null ? 'asc' : prev === 'asc' ? 'desc' : null));
+    setPage(1);
+  };
 
   const inviteFilterFields = useMemo<FilterFieldDef[]>(() => [
     {
@@ -626,7 +647,7 @@ function InvitationsTab({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return invitations.filter((inv) => {
+    const list = invitations.filter((inv) => {
       if (statusFilter && getStatusKey(inv) !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -635,7 +656,12 @@ function InvitationsTab({
         (inv.inviter?.email || '').toLowerCase().includes(q)
       );
     });
-  }, [invitations, search, statusFilter]);
+    if (!emailSortOrder) return list;
+    const mult = emailSortOrder === 'asc' ? 1 : -1;
+    return [...list].sort(
+      (a, b) => (a.email || '').localeCompare(b.email || '', undefined, { sensitivity: 'base' }) * mult,
+    );
+  }, [invitations, search, statusFilter, emailSortOrder]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -731,7 +757,13 @@ function InvitationsTab({
             <table className="audit-table billing-table users-table">
               <thead>
                 <tr>
-                  <th style={{ minWidth: 220 }}>Email</th>
+                  <th style={{ minWidth: 220 }} aria-sort={getAriaSort(emailSortOrder)}>
+                    <SortHeaderButton
+                      label="Email"
+                      order={emailSortOrder}
+                      onClick={handleToggleEmailSort}
+                    />
+                  </th>
                   <th style={{ minWidth: 140 }}>Role</th>
                   <th style={{ width: 120 }}>Status</th>
                   <th style={{ width: 130 }}>Expires</th>

@@ -23,6 +23,7 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import KycRequirementsPage from './KycRequirementsPage';
@@ -93,8 +94,20 @@ export default function TenantListPage() {
   const [tenantType, setTenantType]   = useState('');
   const [kycStatus, setKycStatus]     = useState('');
   const [showBlacklisted, setShowBlacklisted] = useState<boolean | undefined>(undefined);
+  const [sortState, setSortState]     = useState<SortState<'code' | 'tenant' | 'lease'> | null>(null);
   const [page, setPage]               = useState(1);
   const pageSize = 25;
+
+  const handleToggleSort = (field: 'code' | 'tenant' | 'lease') => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
+
+  useEffect(() => {
+    if (tenantType === 'company' && sortState?.field === 'code') {
+      setSortState(null);
+    }
+  }, [tenantType, sortState?.field]);
 
   // Reset to page 1 whenever filters, active property, or page size change
   useEffect(() => { setPage(1); }, [propertyId, pageSize, search, tenantType, kycStatus, showBlacklisted]);
@@ -107,6 +120,7 @@ export default function TenantListPage() {
     propertyId: propertyId || undefined,
     page,
     limit: pageSize,
+    ...(sortState ? { sort: sortState.field, order: sortState.order } : {}),
   });
 
   const [deleteTenant] = useDeleteTenantMutation();
@@ -302,12 +316,46 @@ export default function TenantListPage() {
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="tenant-table-inner">
             <div className="tenant-table-header">
-              {isCompanyTab
-                ? <span style={{ gridColumn: 'span 2' }}>Company</span>
-                : <><span>Code</span><span>Tenant</span></>
-              }
+              {isCompanyTab ? (
+                <span
+                  style={{ gridColumn: 'span 2' }}
+                  aria-sort={getAriaSort(sortState?.field === 'tenant' ? sortState.order : null)}
+                >
+                  <SortHeaderButton
+                    label="Company"
+                    order={sortState?.field === 'tenant' ? sortState.order : null}
+                    onClick={() => handleToggleSort('tenant')}
+                  />
+                </span>
+              ) : (
+                <>
+                  <span aria-sort={getAriaSort(sortState?.field === 'code' ? sortState.order : null)}>
+                    <SortHeaderButton
+                      label="Code"
+                      order={sortState?.field === 'code' ? sortState.order : null}
+                      onClick={() => handleToggleSort('code')}
+                    />
+                  </span>
+                  <span aria-sort={getAriaSort(sortState?.field === 'tenant' ? sortState.order : null)}>
+                    <SortHeaderButton
+                      label="Tenant"
+                      order={sortState?.field === 'tenant' ? sortState.order : null}
+                      onClick={() => handleToggleSort('tenant')}
+                    />
+                  </span>
+                </>
+              )}
               <span>Type</span>
-              <span>KYC Status</span><span>Lease</span><span></span>
+              <span>KYC Status</span>
+              <span aria-sort={getAriaSort(sortState?.field === 'lease' ? sortState.order : null)}>
+                <SortHeaderButton
+                  label="Lease"
+                  order={sortState?.field === 'lease' ? sortState.order : null}
+                  onClick={() => handleToggleSort('lease')}
+                  kind="number"
+                />
+              </span>
+              <span></span>
             </div>
 
             {isLoading ? (

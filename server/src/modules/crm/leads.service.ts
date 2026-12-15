@@ -19,9 +19,10 @@ export class LeadsService {
   // ── List ────────────────────────────────
   async findAll(companyId: string, query: {
     propertyId?: string; stage?: string; assignedTo?: string;
-    source?: string; priority?: string; search?: string; page?: number; limit?: number;
+    source?: string; priority?: string; search?: string;
+    page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc';
   }) {
-    const { propertyId, stage, assignedTo, source, priority, search, page = 1, limit = 20 } = query;
+    const { propertyId, stage, assignedTo, source, priority, search, page = 1, limit = 20, sort, order } = query;
     const where: Record<string, unknown> = { companyId, deletedAt: null };
     if (propertyId)  where.propertyId = propertyId;
     if (stage)       where.stage = stage;
@@ -38,16 +39,76 @@ export class LeadsService {
       ];
     }
 
+    const includeClause = {
+      property: { select: { id: true, name: true } },
+      agent:    { select: { id: true, email: true, profile: { select: { firstName: true, lastName: true } } } },
+      campaign: { select: { id: true, name: true } },
+      convertedLease: { select: { id: true, leaseNumber: true } },
+    };
+
+    const dir: 'asc' | 'desc' = order === 'desc' ? 'desc' : 'asc';
+
+    if (sort === 'leaseNumber' || sort === 'name') {
+      const sortRows = await prisma.lead.findMany({
+        where,
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          companyName: true,
+          createdAt: true,
+          ...(sort === 'leaseNumber' ? { convertedLease: { select: { leaseNumber: true } } } : {}),
+        },
+      });
+      const total = sortRows.length;
+      const mult = dir === 'asc' ? 1 : -1;
+      const compareNullable = (a: string | null | undefined, b: string | null | undefined) => {
+        const av = (a ?? '').trim();
+        const bv = (b ?? '').trim();
+        if (!av && !bv) return 0;
+        if (!av) return 1;
+        if (!bv) return -1;
+        return av.localeCompare(bv, undefined, { sensitivity: 'base', numeric: true }) * mult;
+      };
+      const leadName = (l: { firstName: string | null; lastName: string | null; companyName: string | null }) =>
+        [l.firstName, l.lastName].filter(Boolean).join(' ').trim() || l.companyName?.trim() || '';
+
+      sortRows.sort((a, b) => {
+        const aVal = sort === 'leaseNumber'
+          ? (a as any).convertedLease?.leaseNumber
+          : leadName(a);
+        const bVal = sort === 'leaseNumber'
+          ? (b as any).convertedLease?.leaseNumber
+          : leadName(b);
+        const cmp = compareNullable(aVal, bVal);
+        return cmp !== 0 ? cmp : b.createdAt.getTime() - a.createdAt.getTime();
+      });
+
+      const pageIds = sortRows.slice((page - 1) * limit, page * limit).map((r) => r.id);
+      if (pageIds.length === 0) {
+        return { data: [], meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+      }
+      const rows = await prisma.lead.findMany({
+        where: { id: { in: pageIds } },
+        include: includeClause,
+      });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const ordered = pageIds.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => Boolean(r));
+      return { data: ordered, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+    }
+
+    let orderBy: any = { createdAt: 'desc' };
+    if (sort === 'leadNumber') {
+      orderBy = [{ leadNumber: { sort: dir, nulls: 'last' } }, { createdAt: 'desc' }];
+    } else if (sort === 'createdAt') {
+      orderBy = { createdAt: dir };
+    }
+
     const [data, total] = await Promise.all([
       prisma.lead.findMany({
         where,
-        include: {
-          property: { select: { id: true, name: true } },
-          agent:    { select: { id: true, email: true, profile: { select: { firstName: true, lastName: true } } } },
-          campaign: { select: { id: true, name: true } },
-          convertedLease: { select: { id: true, leaseNumber: true } },
-        },
-        orderBy: { createdAt: 'desc' },
+        include: includeClause,
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
       }),

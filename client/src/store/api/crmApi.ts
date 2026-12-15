@@ -92,6 +92,7 @@ export interface CampaignItem {
   totalLeads: number;
   totalConversions: number;
   totalRevenue: string;
+  roi?: number;
   createdAt: string;
   property: { id: string; name: string } | null;
   creator: { id: string; email: string; profile: { firstName: string; lastName: string } | null } | null;
@@ -123,7 +124,8 @@ export const crmApi = createApi({
 
     getLeads: builder.query<PaginatedResponse<LeadListItem>, {
       propertyId?: string; stage?: string; assignedTo?: string;
-      source?: string; priority?: string; search?: string; page?: number; limit?: number;
+      source?: string; priority?: string; search?: string;
+      page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc';
     }>({
       query: (params) => ({ url: '/leads', params }),
       providesTags: ['Leads'],
@@ -212,7 +214,10 @@ export const crmApi = createApi({
     }),
 
     // Campaigns
-    getCampaigns: builder.query<PaginatedResponse<CampaignItem>, { propertyId?: string; search?: string; status?: string; channel?: string; page?: number; limit?: number }>({
+    getCampaigns: builder.query<PaginatedResponse<CampaignItem>, {
+      propertyId?: string; search?: string; status?: string; channel?: string;
+      page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc';
+    }>({
       query: (params) => ({ url: '/marketing-campaigns', params }),
       providesTags: ['Campaigns'],
     }),

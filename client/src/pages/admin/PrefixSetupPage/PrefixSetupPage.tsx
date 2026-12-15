@@ -16,6 +16,7 @@ import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useConfirm } from '../../../components/DialogProvider';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { TableScrollWrapper } from '../BillingPage/components/TableScrollWrapper';
 import '../BillingPage/BillingPage.css';
 import './PrefixSetupPage.css';
@@ -161,9 +162,20 @@ export default function PrefixSetupPage() {
     return properties.find((p) => p.id === activePropertyId) || null;
   }, [properties, activePropertyId]);
 
-  // Module tab & search
+  // Module tab, search & sort
   const [activeTab, setActiveTab] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const [sortState, setSortState] = useState<SortState<'label' | 'module'> | null>(null);
+
+  const handleToggleSort = (field: 'label' | 'module') => {
+    setSortState((prev) => cycleSortState(prev, field));
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'all' && sortState?.field === 'module') {
+      setSortState(null);
+    }
+  }, [activeTab, sortState?.field]);
 
   // Fetch sequences from server for the active property
   const { data: serverSequences = [], isLoading, refetch } = useGetSequencesQuery(
@@ -250,10 +262,10 @@ export default function PrefixSetupPage() {
     return false;
   }, [rows, initialRows]);
 
-  // Filtered rows across active module tab and search
+  // Filtered & sorted rows across active module tab and search
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter((r) => {
+    const list = rows.filter((r) => {
       if (activeTab !== 'all' && r.module !== activeTab) return false;
       if (!q) return true;
       const modLabel = (MODULE_LABELS[r.module] || r.module).toLowerCase();
@@ -265,7 +277,20 @@ export default function PrefixSetupPage() {
         sample.includes(q)
       );
     });
-  }, [rows, activeTab, search]);
+    if (!sortState) return list;
+    const mult = sortState.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      // Keep newly added unsaved rows pinned at bottom so editing doesn't jump
+      if (Boolean(a.isNew) !== Boolean(b.isNew)) return a.isNew ? 1 : -1;
+      if (sortState.field === 'label') {
+        return a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) * mult;
+      }
+      const modA = MODULE_LABELS[a.module] || a.module;
+      const modB = MODULE_LABELS[b.module] || b.module;
+      const cmp = modA.localeCompare(modB, undefined, { sensitivity: 'base' }) * mult;
+      return cmp !== 0 ? cmp : a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
+    });
+  }, [rows, activeTab, search, sortState]);
 
   // Available document types that haven't been added yet
   const availableTypes = useMemo(() => {
@@ -492,8 +517,28 @@ export default function PrefixSetupPage() {
           <table className="billing-table prefix-billing-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 210 }}>Document Type</th>
-                {showModuleColumn && <th style={{ width: 130 }}>Module</th>}
+                <th
+                  style={{ minWidth: 210 }}
+                  aria-sort={getAriaSort(sortState?.field === 'label' ? sortState.order : null)}
+                >
+                  <SortHeaderButton
+                    label="Document Type"
+                    order={sortState?.field === 'label' ? sortState.order : null}
+                    onClick={() => handleToggleSort('label')}
+                  />
+                </th>
+                {showModuleColumn && (
+                  <th
+                    style={{ width: 130 }}
+                    aria-sort={getAriaSort(sortState?.field === 'module' ? sortState.order : null)}
+                  >
+                    <SortHeaderButton
+                      label="Module"
+                      order={sortState?.field === 'module' ? sortState.order : null}
+                      onClick={() => handleToggleSort('module')}
+                    />
+                  </th>
+                )}
                 <th style={{ width: 130 }}>Prefix 1</th>
                 <th style={{ width: 150 }}>Date Prefix</th>
                 <th className="text-center" style={{ width: 110 }}>Digits</th>
