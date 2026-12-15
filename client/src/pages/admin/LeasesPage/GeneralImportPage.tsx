@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileUp, Eye, Upload, Download, FolderOpen } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -40,6 +40,7 @@ function errMessage(e: unknown, fallback: string): string {
 }
 
 export default function GeneralImportPage() {
+  const navigate = useNavigate();
   const dispatch = useDispatch();
   const [searchParams] = useSearchParams();
   const initialType = (searchParams.get('type') as GeneralImportType) || 'meter';
@@ -142,24 +143,35 @@ export default function GeneralImportPage() {
   return (
     <div className="general-import-page">
       <div className="page-header" style={{ marginBottom: 0 }}>
-        <div className="page-title-row">
-          <div
-            className="page-icon-lg"
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 12,
-              background: 'rgba(16, 185, 129, 0.15)',
-              color: 'var(--accent)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <FileUp size={22} />
+        <div className="page-header-row" style={{ alignItems: 'center' }}>
+          <div className="page-title-row">
+            <div
+              className="page-icon-lg"
+              style={{
+                width: 46,
+                height: 46,
+                borderRadius: 12,
+                background: 'rgba(16, 185, 129, 0.15)',
+                color: 'var(--accent)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <FileUp size={22} />
+            </div>
+            <div>
+              <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>General Import</h1>
+            </div>
           </div>
-          <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>General Import</h1>
+          <div className="page-actions pms-action-bar">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/dashboard')}
+            >
+              Close
+            </button>
           </div>
         </div>
       </div>

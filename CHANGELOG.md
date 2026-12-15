@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.8 - 2026-12-15
+- Added UI: Apply unified action bars and TableSettings across admin pages
+
 ## v2.17.7 - 2026-12-15
 - Added Security,UI: Session lock screen, table settings, and user/tenant detail redesign
 

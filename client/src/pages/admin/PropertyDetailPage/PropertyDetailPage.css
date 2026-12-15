@@ -5,8 +5,356 @@
 .property-detail {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: auto;
 }
+
+.pd-stats-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.pd-stat-item {
+  display: flex;
+  flex-direction: column;
+  padding-right: 20px;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+.pd-stat-item:last-child { border-right: none; padding-right: 0; }
+.pd-detail-content {
+  padding: 18px 20px 20px !important;
+}
+[data-theme="light"] .pd-stats-strip { border-top-color: #e2e8f0; }
+[data-theme="light"] .pd-stat-item { border-right-color: #e2e8f0; }
+
+/* Consistent card/box elevation shadows inside Property Detail */
+.property-detail .info-card,
+.property-detail .facility-card,
+.property-detail .contact-card,
+.property-detail .photo-card {
+  border-color: rgba(143, 181, 162, 0.16);
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.42), 0 2px 6px -1px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+[data-theme="light"] .property-detail .info-card,
+[data-theme="light"] .property-detail .facility-card,
+[data-theme="light"] .property-detail .contact-card,
+[data-theme="light"] .property-detail .photo-card {
+  border-color: #e2e8f0;
+  box-shadow: 0 4px 14px -3px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+/* ── Key Contacts Modern UI ── */
+.kc-section { display: flex; flex-direction: column; gap: 14px; }
+.kc-head { padding-bottom: 10px; }
+.kc-form-card {
+  border-radius: 12px !important;
+  border: 1px solid rgba(143, 181, 162, 0.22) !important;
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.kc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 14px;
+}
+.kc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px 16px !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.028);
+  transition: border-color 0.15s, transform 0.15s;
+}
+.kc-card:hover {
+  border-color: rgba(16, 185, 129, 0.32) !important;
+}
+.kc-card.is-primary {
+  border-color: rgba(245, 158, 11, 0.30) !important;
+}
+.kc-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.kc-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: #34d399;
+}
+.kc-avatar.is-primary {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.32);
+  color: #fbbf24;
+}
+.kc-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.kc-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.kc-name {
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kc-primary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.34);
+  color: #fbbf24;
+}
+.kc-role-chip {
+  width: fit-content;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(143, 181, 162, 0.18);
+  color: var(--text-secondary, #cbd5e1);
+}
+.kc-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.kc-act-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(143, 181, 162, 0.2);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.kc-act-btn:hover {
+  color: var(--accent, #10b981);
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.10);
+}
+.kc-act-btn.is-danger:hover {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.12);
+}
+.kc-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.kc-chan {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 0.76rem;
+  color: var(--text-secondary, #cbd5e1);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(143, 181, 162, 0.15);
+}
+.kc-chan-tag {
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+}
+
+/* Light Mode — Key Contacts */
+[data-theme="light"] .kc-form-card {
+  background: #ffffff;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 6px 20px -4px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+[data-theme="light"] .kc-card { background: #ffffff; }
+[data-theme="light"] .kc-avatar { background: rgba(5, 150, 105, 0.10); border-color: rgba(5, 150, 105, 0.25); color: #047857; }
+[data-theme="light"] .kc-avatar.is-primary { background: rgba(245, 158, 11, 0.12); border-color: rgba(217, 119, 6, 0.30); color: #b45309; }
+[data-theme="light"] .kc-primary-pill { background: rgba(245, 158, 11, 0.12); border-color: rgba(217, 119, 6, 0.30); color: #b45309; }
+[data-theme="light"] .kc-role-chip { background: #f1f5f9; border-color: #e2e8f0; color: #334155; }
+[data-theme="light"] .kc-act-btn { background: #f8fafc; border-color: #cbd5e1; color: #64748b; }
+[data-theme="light"] .kc-channels { border-top-color: #e2e8f0; }
+[data-theme="light"] .kc-chan { background: #f8fafc; border-color: #e2e8f0; color: #334155; }
+[data-theme="light"] .kc-chan-tag { background: rgba(5, 150, 105, 0.10); color: #047857; }
+
+/* ── Status History Modern Timeline ── */
+.pd-hist-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 24px;
+}
+.pd-hist-list::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: rgba(143, 181, 162, 0.22);
+  border-radius: 2px;
+}
+.pd-hist-item {
+  position: relative;
+}
+.pd-hist-dot {
+  position: absolute;
+  left: -22px;
+  top: 16px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #10b981;
+  border: 2px solid #0b1412;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+.pd-hist-dot.is-pending { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22); }
+.pd-hist-dot.is-danger { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22); }
+.pd-hist-dot.is-inactive { background: #64748b; box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.22); }
+.pd-hist-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 16px;
+  background: rgba(255, 255, 255, 0.028);
+  border: 1px solid rgba(143, 181, 162, 0.16);
+  border-radius: 11px;
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+.pd-hist-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pd-hist-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pd-hist-arrow { color: var(--text-muted); }
+.pd-hist-time {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pd-hist-reason {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-secondary, #cbd5e1);
+}
+.pd-hist-author {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.pd-hist-author strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Light Mode — Status History */
+[data-theme="light"] .pd-hist-list::before { background: #cbd5e1; }
+[data-theme="light"] .pd-hist-dot { border-color: #ffffff; }
+[data-theme="light"] .pd-hist-card {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 4px 12px -3px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+[data-theme="light"] .pd-hist-reason { color: #334155; }
+
+/* ── Property Settings Clean 2-Column Layout ── */
+.pd-set-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pd-set-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+@media (max-width: 900px) {
+  .pd-set-grid { grid-template-columns: 1fr; }
+}
+.pd-set-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pd-set-hint {
+  font-size: 0.73rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.pd-set-toggle-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.pd-set-toggle-box--top {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+.pd-set-toggle-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.pd-set-toggle-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Light Mode — Property Settings */
+[data-theme="light"] .pd-set-toggle-box { border-top-color: #e2e8f0; }
 
 /* ─── Header ────────────────────────────────── */
 .detail-header {

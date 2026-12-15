@@ -9,18 +9,10 @@ import { useGetUsersQuery } from '../../../store/api/usersApi';
 import { useGetLeadsQuery } from '../../../store/api/crmApi';
 import ComboBox, { type ComboBoxOption } from '../../../components/ComboBox';
 import {
-  List,
-  CheckCircle,
-  XCircle,
-  PenLine,
   AlertTriangle,
-  Send,
-  RefreshCw,
-  Scissors,
   ChevronRight,
-  Edit2,
+  ClipboardList,
   X,
-  FileText,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -105,71 +97,92 @@ export default function LeaseDetailPage() {
 
   return (
     <div className="lease-detail-page">
-      {/* Header */}
-      <div className="ld-header">
+      {/* Top Action Bar — exact List⇄Detail alignment with LeaseListPage */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg"><ClipboardList size={22} /></div>
+          <div>
+            <h1>Lease Detail</h1>
+            <p>{lease.leaseNumber}</p>
+          </div>
+        </div>
+        <div className="pms-action-bar">
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--accent-soft"
+            onClick={() => setShowPreviewModal(true)}
+          >
+            Preview
+          </button>
+          {isDraft && (
+            <PermissionGuard permission="leases.update">
+              <button type="button" className="pms-act-btn pms-act-btn--accent-soft" onClick={() => setShowEditDraft(true)}>
+                Edit
+              </button>
+            </PermissionGuard>
+          )}
+          {isDraft && (
+            <PermissionGuard permission="leases.update">
+              <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit} disabled={submitting}>
+                {submitting ? 'Submitting…' : 'Submit'}
+              </button>
+            </PermissionGuard>
+          )}
+          {(isApproved || isPending || isDraft) && (
+            <PermissionGuard permission="leases.approve">
+              <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleActivate} disabled={activating}>
+                {activating ? 'Activating…' : 'Activate'}
+              </button>
+            </PermissionGuard>
+          )}
+          {isActive && (
+            <PermissionGuard permission="leases.update">
+              <button type="button" className="pms-act-btn pms-act-btn--accent-soft" onClick={() => setShowAmendModal(true)}>
+                Amend
+              </button>
+            </PermissionGuard>
+          )}
+          {isActive && (
+            <PermissionGuard permission="leases.update">
+              <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => setShowRenewalModal(true)}>
+                Renew
+              </button>
+            </PermissionGuard>
+          )}
+          {isActive && (
+            <PermissionGuard permission="leases.terminate">
+              <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={() => setShowTerminateModal(true)}>
+                Terminate
+              </button>
+            </PermissionGuard>
+          )}
+          {(isDraft || isPending) && (
+            <PermissionGuard permission="leases.update">
+              <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={handleCancel} disabled={cancelling}>
+                {cancelling ? 'Cancelling…' : 'Cancel'}
+              </button>
+            </PermissionGuard>
+          )}
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/admin/leases')}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+
+      {/* Framed Hero + Parties + Key Metrics Band */}
+      <div className="ud-band ld-band">
         <div className="ld-hero">
           <div className="ld-hero-left">
             <div className="lease-num-lg">{lease.leaseNumber}</div>
             <span className="status-pill-lg" style={{ color, background: color + '1a', borderColor: color + '40' }}>
-              {lease.status.replace(/_/g,' ')}
+              {lease.status.replace(/_/g, ' ')}
             </span>
             {lease.daysUntilExpiry <= 30 && isActive && (
-              <span className="exp-badge"><AlertTriangle size={12}/> Expires in {lease.daysUntilExpiry}d</span>
-            )}
-          </div>
-
-          {/* Action toolbar */}
-          <div className="ld-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-              onClick={() => navigate('/admin/leases')}
-            >
-              <List size={14}/> List
-            </button>
-            <button
-              type="button"
-              className="btn-action-preview"
-              onClick={() => setShowPreviewModal(true)}
-            >
-              <FileText size={14}/> Preview
-            </button>
-            {isDraft  && (
-              <PermissionGuard permission="leases.update">
-                <button className="btn-action-edit" onClick={() => setShowEditDraft(true)}><Edit2 size={14}/> Edit</button>
-              </PermissionGuard>
-            )}
-            {isDraft  && (
-              <PermissionGuard permission="leases.update">
-                <button className="btn-action-submit" onClick={handleSubmit}  disabled={submitting}><Send size={14}/> Submit</button>
-              </PermissionGuard>
-            )}
-            {(isApproved || isPending || isDraft) && (
-              <PermissionGuard permission="leases.approve">
-                <button className="btn-action-activate" onClick={handleActivate} disabled={activating}><CheckCircle size={14}/> Activate</button>
-              </PermissionGuard>
-            )}
-
-            {isActive  && (
-              <PermissionGuard permission="leases.update">
-                <button className="btn-action-amend"     onClick={() => setShowAmendModal(true)}><PenLine size={14}/> Amend</button>
-              </PermissionGuard>
-            )}
-            {isActive  && (
-              <PermissionGuard permission="leases.update">
-                <button className="btn-action-renew"     onClick={() => setShowRenewalModal(true)}><RefreshCw size={14}/> Renew</button>
-              </PermissionGuard>
-            )}
-            {isActive  && (
-              <PermissionGuard permission="leases.terminate">
-                <button className="btn-action-terminate" onClick={() => setShowTerminateModal(true)}><Scissors size={14}/> Terminate</button>
-              </PermissionGuard>
-            )}
-            {(isDraft || isPending) && (
-              <PermissionGuard permission="leases.update">
-                <button className="btn-action-cancel" onClick={handleCancel} disabled={cancelling}><XCircle size={14}/> Cancel</button>
-              </PermissionGuard>
+              <span className="exp-badge"><AlertTriangle size={12} /> Expires in {lease.daysUntilExpiry}d</span>
             )}
           </div>
         </div>
@@ -179,78 +192,84 @@ export default function LeaseDetailPage() {
           <div className="party-card">
             <div className="party-label">Tenant</div>
             <div className="party-name">{lease.tenant.displayName}</div>
-            <div className="party-sub">{lease.tenant.email}</div>
+            {lease.tenant.email && <div className="party-sub">{lease.tenant.email}</div>}
           </div>
-          <ChevronRight size={16} className="party-arrow"/>
+          <ChevronRight size={16} className="party-arrow" />
           <div className="party-card">
             <div className="party-label">Unit</div>
             <div className="party-name">{lease.unit.unitNumber}</div>
-            <div className="party-sub">{lease.unit.unitType?.replace(/_/g,' ')}</div>
+            {lease.unit.unitType && <div className="party-sub">{lease.unit.unitType.replace(/_/g, ' ')}</div>}
           </div>
-          <ChevronRight size={16} className="party-arrow"/>
+          <ChevronRight size={16} className="party-arrow" />
           <div className="party-card">
             <div className="party-label">Property</div>
             <div className="party-name">{lease.property.name}</div>
           </div>
         </div>
+
+        {/* Key metrics bar */}
+        <div className="ld-metrics">
+          <Metric
+            label="Rent"
+            value={`${lease.currency} ${formatCompactAmount(lease.rentAmount)}`}
+            title={`${lease.currency} ${formatFullAmount(lease.rentAmount)}`}
+            sub={lease.billingCycle}
+          />
+          <Metric
+            label="Deposit"
+            value={`${lease.currency} ${formatCompactAmount(lease.securityDeposit)}`}
+            title={`${lease.currency} ${formatFullAmount(lease.securityDeposit)}`}
+            sub={lease.depositPaid ? 'Paid' : 'Unpaid'}
+          />
+          <Metric label="Start"  value={new Date(lease.startDate).toLocaleDateString()} />
+          <Metric label="End"    value={new Date(lease.endDate).toLocaleDateString()} sub={`${lease.leaseTermMonths}mo term`} />
+          <Metric label="E-Sign" value={lease.esignStatus.replace(/_/g, ' ')} sub="status" />
+        </div>
       </div>
 
-      {/* Key metrics bar */}
-      <div className="ld-metrics">
-        <Metric
-          label="Rent"
-          value={`${lease.currency} ${formatCompactAmount(lease.rentAmount)}`}
-          title={`${lease.currency} ${formatFullAmount(lease.rentAmount)}`}
-          sub={lease.billingCycle}
-        />
-        <Metric
-          label="Deposit"
-          value={`${lease.currency} ${formatCompactAmount(lease.securityDeposit)}`}
-          title={`${lease.currency} ${formatFullAmount(lease.securityDeposit)}`}
-          sub={lease.depositPaid ? '✓ Paid' : 'Unpaid'}
-        />
-        <Metric label="Start"    value={new Date(lease.startDate).toLocaleDateString()} />
-        <Metric label="End"      value={new Date(lease.endDate).toLocaleDateString()} sub={`${lease.leaseTermMonths}mo term`} />
-        <Metric label="E-Sign"   value={lease.esignStatus.replace(/_/g,' ')} sub="status" />
-      </div>
+      {/* Framed Body Card with Standard Tabs */}
+      <div className="ud-body">
+        <div className="ld-tabs">
+          {(['overview', 'terms', 'amendments', 'esign', 'documents', 'history'] as Tab[]).map((t) => (
+            <button key={t} type="button" className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+              {t === 'amendments' && lease.amendments.length > 0 && <span className="tab-cnt">{lease.amendments.length}</span>}
+              {t === 'esign' ? 'E-Sign' : t.charAt(0).toUpperCase() + t.slice(1)}
+            </button>
+          ))}
+        </div>
 
-      {/* Tabs */}
-      <div className="ld-tabs">
-        {(['overview','terms','amendments','esign','documents','history'] as Tab[]).map((t) => (
-          <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-            {t === 'amendments' && lease.amendments.length > 0 && <span className="tab-cnt">{lease.amendments.length}</span>}
-            {t.charAt(0).toUpperCase() + t.slice(1)}
-          </button>
-        ))}
+        <div className="ld-body-content">
+          {tab === 'overview'    && <OverviewTab lease={lease} />}
+          {tab === 'terms'       && <TermsTab lease={lease} />}
+          {tab === 'amendments'  && <AmendmentsTab leaseId={id!} lease={lease} onAddAmendment={() => setShowAmendModal(true)} />}
+          {tab === 'esign'       && <ESignTab leaseId={id!} lease={lease} onSend={() => setShowEsignModal(true)} />}
+          {tab === 'documents'   && <DocumentsTab lease={lease} />}
+          {tab === 'history'     && <HistoryTab lease={lease} />}
+        </div>
       </div>
-
-      {/* Tab panels */}
-      {tab === 'overview'    && <OverviewTab lease={lease} />}
-      {tab === 'terms'       && <TermsTab lease={lease} />}
-      {tab === 'amendments'  && <AmendmentsTab leaseId={id!} lease={lease} onAddAmendment={() => setShowAmendModal(true)} />}
-      {tab === 'esign'       && <ESignTab leaseId={id!} lease={lease} onSend={() => setShowEsignModal(true)} />}
-      {tab === 'documents'   && <DocumentsTab lease={lease} />}
-      {tab === 'history'     && <HistoryTab lease={lease} />}
 
       {/* Modals */}
       {showPreviewModal && (
         <div
-          className="ld-preview-popup-overlay"
+          className="ud-modal-overlay"
           onClick={() => setShowPreviewModal(false)}
         >
           <div
-            className="ld-preview-popup"
+            className="ud-modal-box ld-preview-modal"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="ld-preview-popup-header">
-              <h3>Preview</h3>
+            <div className="ud-modal-head">
+              <div>
+                <h2>Preview Document</h2>
+                <p>Choose a printable format for {lease.leaseNumber}</p>
+              </div>
               <button
                 type="button"
-                className="ld-preview-close-circle"
+                className="ud-modal-close"
                 onClick={() => setShowPreviewModal(false)}
-                title="Close"
+                aria-label="Close"
               >
-                <X size={14} />
+                <X size={16} />
               </button>
             </div>
             <ul className="ld-preview-list">

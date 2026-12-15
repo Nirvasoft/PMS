@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  Plus,
   Tag,
   RotateCcw,
 } from 'lucide-react';
@@ -152,6 +152,7 @@ function isRowModified(row: EditableRow): boolean {
 }
 
 export default function PrefixSetupPage() {
+  const navigate = useNavigate();
   const confirmDialog = useConfirm();
 
   // Active Property from global application context
@@ -458,24 +459,33 @@ export default function PrefixSetupPage() {
             </p>
           </div>
 
-          <div className="prefix-header-actions">
+          <div className="prefix-header-actions pms-action-bar">
             {isDirty && <span className="prefix-dirty-pill">● Unsaved Changes</span>}
             {availableTypes.length > 0 && (
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="pms-act-btn pms-act-btn--accent-soft"
                 onClick={handleAddRow}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              ><Plus size={14} /> New</button>
+              >
+                New
+              </button>
             )}
             <button
               type="button"
-              className="btn btn-primary"
+              className="pms-act-btn pms-act-btn--primary"
               onClick={handleSave}
               disabled={isSaving || !isDirty}
               title={isDirty ? 'Save changes' : 'No unsaved changes'}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            ><span>{isSaving ? 'Saving...' : 'Save Changes'}</span></button>
+            >
+              {isSaving ? 'Saving…' : 'Save'}
+            </button>
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/dashboard')}
+            >
+              Close
+            </button>
           </div>
         </div>
       </div>

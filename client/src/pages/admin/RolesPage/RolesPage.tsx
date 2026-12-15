@@ -1,9 +1,10 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { SortHeaderButton, getAriaSort, type SortOrder } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import { Plus, ChevronLeft, ChevronRight, Pencil, Trash2, Key } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Pencil, Trash2, Key, X } from 'lucide-react';
 import {
   useGetRolesQuery, useCreateRoleMutation, useUpdateRoleMutation, useDeleteRoleMutation, type RoleItem,
 } from '../../../store/api/usersApi';
@@ -12,34 +13,58 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 
+type RoleColKey = 'role' | 'description' | 'users' | 'permissions';
+const ROLE_COLUMNS: TableColumnDef[] = [
+  { key: 'role', label: 'Role', required: true },
+  { key: 'description', label: 'Description' },
+  { key: 'users', label: 'Users' },
+  { key: 'permissions', label: 'Permissions' },
+];
+
 export default function RolesPage() {
+  const navigate = useNavigate();
   const confirmDialog = useConfirm();
   const { data, isLoading } = useGetRolesQuery({ includePermissions: false });
   const [deleteRole] = useDeleteRoleMutation();
   const [showCreate, setShowCreate] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
   const [search, setSearch] = useState('');
-  const [roleSortOrder, setRoleSortOrder] = useState<SortOrder | null>(null);
+  const [roleSortKey, setRoleSortKey] = useState<'role' | 'users' | 'permissions' | null>(null);
+  const [roleSortOrder, setRoleSortOrder] = useState<SortOrder>(null);
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  const tableSettings = useTableSettings('roles.list', ROLE_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as RoleColKey[];
 
-  const handleToggleRoleSort = () => {
-    setRoleSortOrder((prev) => (prev === null ? 'asc' : prev === 'asc' ? 'desc' : null));
+  const handleToggleRoleSort = (key: 'role' | 'users' | 'permissions') => {
+    if (roleSortKey !== key) {
+      setRoleSortKey(key);
+      setRoleSortOrder('asc');
+    } else if (roleSortOrder === 'asc') {
+      setRoleSortOrder('desc');
+    } else {
+      setRoleSortKey(null);
+      setRoleSortOrder(null);
+    }
     setPage(1);
   };
 
-  // System roles (e.g. Super Admin) surface first by default; explicit Role sort orders all roles by name.
+  // System roles (e.g. Super Admin) surface first by default; explicit sort orders all roles.
   const roles = useMemo(() => {
     const list = [...(data?.data ?? [])];
-    if (roleSortOrder) {
+    if (roleSortKey && roleSortOrder) {
       const mult = roleSortOrder === 'asc' ? 1 : -1;
-      return list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) * mult);
+      return list.sort((a, b) => {
+        if (roleSortKey === 'users') return (a.userCount - b.userCount) * mult;
+        if (roleSortKey === 'permissions') return ((a.permissionCount ?? 0) - (b.permissionCount ?? 0)) * mult;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) * mult;
+      });
     }
     return list.sort((a, b) => {
       if (a.isSystem !== b.isSystem) return a.isSystem ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
-  }, [data?.data, roleSortOrder]);
+  }, [data?.data, roleSortKey, roleSortOrder]);
 
   const filteredRoles = roles.filter((r) => {
     if (!search.trim()) return true;
@@ -134,10 +159,24 @@ export default function RolesPage() {
               </p>
             </div>
           </div>
-          <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="page-actions pms-action-bar">
             <PermissionGuard permission="roles.create">
-              <button className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--primary"
+                onClick={() => setShowCreate(true)}
+              >
+                New
+              </button>
             </PermissionGuard>
+            <TableSettingsButton settings={tableSettings} />
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/dashboard')}
+            >
+              Close
+            </button>
           </div>
         </div>
       </div>
@@ -159,41 +198,67 @@ export default function RolesPage() {
             <table className="audit-table billing-table positions-table roles-table" id="roles-table">
               <thead>
                 <tr>
-                  <th style={{ minWidth: 200 }} aria-sort={getAriaSort(roleSortOrder)}>
-                    <SortHeaderButton
-                      label="Role"
-                      order={roleSortOrder}
-                      onClick={handleToggleRoleSort}
-                    />
-                  </th>
-                  <th style={{ minWidth: 260 }}>Description</th>
-                  <th style={{ width: 110 }}>Users</th>
-                  <th style={{ width: 130 }}>Permissions</th>
+                  {visibleCols.map((col) => {
+                    if (col === 'role') {
+                      const ord = roleSortKey === 'role' ? roleSortOrder : null;
+                      return (
+                        <th key={col} style={{ minWidth: 200 }} aria-sort={getAriaSort(ord)}>
+                          <SortHeaderButton label="Role" order={ord} onClick={() => handleToggleRoleSort('role')} />
+                        </th>
+                      );
+                    }
+                    if (col === 'description') return <th key={col} style={{ minWidth: 260 }}>Description</th>;
+                    if (col === 'users') {
+                      const ord = roleSortKey === 'users' ? roleSortOrder : null;
+                      return (
+                        <th key={col} style={{ width: 110 }} aria-sort={getAriaSort(ord)}>
+                          <SortHeaderButton label="Users" order={ord} onClick={() => handleToggleRoleSort('users')} />
+                        </th>
+                      );
+                    }
+                    const ord = roleSortKey === 'permissions' ? roleSortOrder : null;
+                    return (
+                      <th key={col} style={{ width: 130 }} aria-sort={getAriaSort(ord)}>
+                        <SortHeaderButton label="Permissions" order={ord} onClick={() => handleToggleRoleSort('permissions')} />
+                      </th>
+                    );
+                  })}
                   <th style={{ width: 80, textAlign: 'center' }}></th>
                 </tr>
               </thead>
               <tbody>
                 {pagedRoles.map((role) => (
                   <tr key={role.id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Link
-                          to={`/admin/roles/assign-permission?roleId=${role.id}`}
-                          className="user-cell-name user-name-link"
-                        >
-                          {role.name}
-                        </Link>
-                        {role.isSystem && <span className="role-chip system">System</span>}
-                      </div>
-                    </td>
-                    <td className="text-secondary text-small">{role.description || 'No description'}</td>
-                    <td className="text-muted text-small">{role.userCount}</td>
-                    <td className="text-muted text-small">{role.permissionCount ?? 0}</td>
+                    {visibleCols.map((col) => {
+                      if (col === 'role') {
+                        return (
+                          <td key={col}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <Link
+                                to={`/admin/roles/assign-permission?roleId=${role.id}`}
+                                className="user-cell-name user-name-link"
+                              >
+                                {role.name}
+                              </Link>
+                              {role.isSystem && <span className="role-chip system">System</span>}
+                            </div>
+                          </td>
+                        );
+                      }
+                      if (col === 'description') {
+                        return <td key={col} className="text-secondary text-small">{role.description || '—'}</td>;
+                      }
+                      if (col === 'users') {
+                        return <td key={col} className="text-muted text-small">{role.userCount}</td>;
+                      }
+                      return <td key={col} className="text-muted text-small">{role.permissionCount ?? 0}</td>;
+                    })}
                     <td style={{ textAlign: 'center' }}>
                       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                         {!role.isSystem && (
                           <PermissionGuard permission="roles.manage">
                             <button
+                              type="button"
                               className="btn-icon"
                               title="Edit"
                               onClick={(e) => { e.stopPropagation(); setEditingRole(role); }}
@@ -205,6 +270,7 @@ export default function RolesPage() {
                         {!role.isSystem && (
                           <PermissionGuard permission="roles.manage">
                             <button
+                              type="button"
                               className="btn-icon"
                               title="Delete"
                               style={{ color: 'var(--text-muted)' }}
@@ -222,7 +288,7 @@ export default function RolesPage() {
                 ))}
                 {pagedRoles.length === 0 && (
                   <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: '36px 16px' }} className="text-muted">
+                    <td colSpan={visibleCols.length + 1} style={{ textAlign: 'center', padding: '36px 16px' }} className="text-muted">
                       {search.trim() ? 'No roles match your search' : 'No roles found'}
                     </td>
                   </tr>
@@ -267,31 +333,47 @@ function CreateRoleModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>Create Role</h2>
-          <button className="btn-icon" onClick={onClose}>✕</button>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="role-create-title">
+        <div className="ud-modal-head">
+          <div>
+            <h2 id="role-create-title">Create Role</h2>
+            <p>Add a new role and assign permissions afterwards</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
-        <form onSubmit={handleSubmit} className="modal-body" noValidate>
-          <div className="form-group">
-            <label>Role Name *</label>
-            <input
-              className={`input-full${nameError ? ' input-error' : ''}`}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            {nameError && <span className="field-error-text">{nameError}</span>}
+        <form onSubmit={handleSubmit} className="ud-modal-form" noValidate>
+          <div className="ud-modal-body">
+            <div className="ud-ov-field">
+              <label>Role Name *</label>
+              <input
+                className={`ud-ov-input${nameError ? ' input-error' : ''}`}
+                value={name}
+                placeholder="e.g., Leasing Manager"
+                onChange={(e) => setName(e.target.value)}
+                autoFocus
+              />
+              {nameError && <span className="field-error-text">{nameError}</span>}
+            </div>
+            <div className="ud-ov-field">
+              <label>Description</label>
+              <input
+                className="ud-ov-input"
+                value={description}
+                placeholder="Brief summary of this role's responsibilities"
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
           </div>
-          <div className="form-group">
-            <label>Description</label>
-            <input className="input-full" value={description}
-              onChange={(e) => setDescription(e.target.value)} />
-          </div>
-
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={creating}>Create Role</button>
+          <div className="ud-modal-footer">
+            <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose} disabled={creating}>
+              Cancel
+            </button>
+            <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={creating}>
+              {creating ? 'Creating…' : 'Create Role'}
+            </button>
           </div>
         </form>
       </div>
@@ -326,35 +408,51 @@ function EditRoleModal({ role, onClose }: { role: RoleItem; onClose: () => void 
   };
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>{isSystem ? role.name : `Edit: ${name}`}</h2>
-          <button className="btn-icon" onClick={onClose}>✕</button>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="role-edit-title">
+        <div className="ud-modal-head">
+          <div>
+            <h2 id="role-edit-title">{isSystem ? role.name : 'Edit Role'}</h2>
+            <p>{isSystem ? 'System role details are read-only' : 'Update role name and description'}</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
-        <form onSubmit={handleSubmit} className="modal-body" noValidate>
-          <div className="form-group">
-            <label>Role Name *</label>
-            <input
-              className={`input-full${nameError ? ' input-error' : ''}`}
-              value={name}
-              disabled={isSystem}
-              onChange={(e) => setName(e.target.value)}
-            />
-            {nameError && <span className="field-error-text">{nameError}</span>}
-          </div>
-          <div className="form-group">
-            <label>Description</label>
-            <input className="input-full" value={description} disabled={isSystem}
-              onChange={(e) => setDescription(e.target.value)} />
-          </div>
-
-          {!isSystem && (
-            <div className="modal-actions">
-              <button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={updating}>Update Role</button>
+        <form onSubmit={handleSubmit} className="ud-modal-form" noValidate>
+          <div className="ud-modal-body">
+            <div className="ud-ov-field">
+              <label>Role Name *</label>
+              <input
+                className={`ud-ov-input${nameError ? ' input-error' : ''}`}
+                value={name}
+                disabled={isSystem}
+                onChange={(e) => setName(e.target.value)}
+                autoFocus={!isSystem}
+              />
+              {nameError && <span className="field-error-text">{nameError}</span>}
             </div>
-          )}
+            <div className="ud-ov-field">
+              <label>Description</label>
+              <input
+                className="ud-ov-input"
+                value={description}
+                disabled={isSystem}
+                placeholder="Brief summary of this role's responsibilities"
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="ud-modal-footer">
+            <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose} disabled={updating}>
+              {isSystem ? 'Close' : 'Cancel'}
+            </button>
+            {!isSystem && (
+              <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={updating}>
+                {updating ? 'Saving…' : 'Save'}
+              </button>
+            )}
+          </div>
         </form>
       </div>
     </div>

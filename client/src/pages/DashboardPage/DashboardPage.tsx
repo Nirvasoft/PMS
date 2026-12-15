@@ -386,7 +386,7 @@ export default function DashboardLayout() {
                 </NavLink>
               </PermissionGuard>
               <PermissionGuard hideWhenDenied permission="properties.read">
-                <NavLink to="/admin/properties" end className="nav-item" title="Properties">
+                <NavLink to="/admin/properties" className="nav-item" title="Properties">
                   <Home size={18} />
                   <span>Properties</span>
                 </NavLink>

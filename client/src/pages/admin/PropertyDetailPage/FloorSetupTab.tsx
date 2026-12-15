@@ -3,7 +3,7 @@ import {
   useGetFloorSetupsQuery, useCreateFloorSetupMutation, useUpdateFloorSetupMutation, useDeleteFloorSetupMutation,
   type FloorSetup,
 } from '../../../store/api/propertiesApi';
-import { Building2, Plus, X, Pencil, Trash2, Settings2 } from 'lucide-react';
+import { Plus, X, Pencil, Trash2, Settings2 } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import './FloorSetupTab.css';
@@ -196,8 +196,21 @@ export default function FloorSetupTab({ propertyId, property }: FloorSetupTabPro
 
   return (
     <div className="tab-section">
-      <div className="section-header">
-        <h3><Building2 size={16} /> Floor Setup</h3>
+      <div className="ud-card-head" style={{ marginBottom: 14 }}>
+        <div className="ud-card-head-left">
+          <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>Floor Setup</h3>
+          {total > 0 && <span className="ud-count-pill">{configuredCount} / {total}</span>}
+        </div>
+        {configuredCount < total && canCreateFloor && (
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--accent-soft"
+            disabled={filling}
+            onClick={handleFillRemaining}
+          >
+            {filling ? 'Filling…' : `Auto-fill ${total - configuredCount} Remaining`}
+          </button>
+        )}
       </div>
 
       <div className="floor-skyline-stage">
@@ -289,12 +302,6 @@ export default function FloorSetupTab({ propertyId, property }: FloorSetupTabPro
                   <span>Empty slot</span>
                 </div>
               </div>
-
-              {configuredCount < total && canCreateFloor && (
-                <button type="button" className="bl-fill-btn fip-fill-btn" disabled={filling} onClick={handleFillRemaining}>
-                  {filling ? 'Filling…' : `Auto-fill ${total - configuredCount} remaining`}
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -302,22 +309,31 @@ export default function FloorSetupTab({ propertyId, property }: FloorSetupTabPro
 
       {/* Create / Edit Form Modal */}
       {showForm && (
-        <div className="modal-overlay">
-          <div className="modal-box floor-setup-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Building2 size={16} style={{ color: 'var(--accent)' }} />
-                {editing ? 'Edit Floor' : 'New Floor'}
-              </h3>
-              <button type="button" onClick={closeForm}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={closeForm}>
+          <div
+            className="ud-modal-box"
+            style={{ maxWidth: 480 }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fs-modal-title"
+          >
+            <div className="ud-modal-head">
+              <div>
+                <h2 id="fs-modal-title">{editing ? 'Edit Floor' : 'New Floor'}</h2>
+                <p>Configure floor number, display label, and optional unit prefix</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={closeForm} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <form onSubmit={handleSubmit} noValidate>
-              <div className="modal-body">
-                <div className="rff-row" style={{ alignItems: 'flex-start' }}>
-                  <div className="rff-field rff-grow">
+            <form onSubmit={handleSubmit} className="ud-modal-form" noValidate>
+              <div className="ud-modal-body">
+                <div className="ud-ov-row">
+                  <div className="ud-ov-field">
                     <label>Floor Number *</label>
                     <select
-                      className={hasAttemptedSubmit && !form.floorNumber ? 'input-error' : ''}
+                      className={`ud-ov-input${hasAttemptedSubmit && !form.floorNumber ? ' input-error' : ''}`}
                       value={form.floorNumber}
                       onChange={(e) => {
                         const floorNumber = e.target.value;
@@ -329,53 +345,55 @@ export default function FloorSetupTab({ propertyId, property }: FloorSetupTabPro
                         }
                       }}
                     >
-                      <option value="">{total === 0 ? 'No total floors set for this property' : 'Select floor…'}</option>
+                      <option value="">{total === 0 ? 'No total floors set' : 'Select floor…'}</option>
                       {floorNumberOptions.map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
                     {hasAttemptedSubmit && !form.floorNumber && (
                       <span className="field-error-text">Floor number is required</span>
                     )}
                   </div>
-                  <div className="rff-field rff-grow">
-                    <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span>Floor Label *</span>
-                      <span style={{ fontSize: 10, fontWeight: 400, color: form.floorLabel.length >= 12 ? '#ef4444' : 'var(--text-muted)' }}>
+                  <div className="ud-ov-field">
+                    <div className="ud-ov-label-row">
+                      <label>Floor Label *</label>
+                      <span style={{ fontSize: 10, color: form.floorLabel.length >= 12 ? '#ef4444' : 'var(--text-muted)' }}>
                         {form.floorLabel.length}/12
                       </span>
-                    </label>
+                    </div>
                     <input
-                      className={hasAttemptedSubmit && !form.floorLabel.trim() ? 'input-error' : ''}
+                      className={`ud-ov-input${hasAttemptedSubmit && !form.floorLabel.trim() ? ' input-error' : ''}`}
                       placeholder="e.g. 10th Floor"
                       value={form.floorLabel}
                       maxLength={12}
                       onChange={(e) => { setLabelTouched(true); setForm({ ...form, floorLabel: e.target.value }); }}
+                      autoFocus
                     />
                     {hasAttemptedSubmit && !form.floorLabel.trim() && (
                       <span className="field-error-text">Floor label is required</span>
                     )}
                   </div>
                 </div>
-                <div className="rff-row">
-                  <div className="rff-field rff-grow">
-                    <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span>Prefix <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400, textTransform: 'none' }}>(optional)</span></span>
-                      <span style={{ fontSize: 10, fontWeight: 400, color: (form.prefix ?? '').length >= 4 ? '#ef4444' : 'var(--text-muted)' }}>
-                        {(form.prefix ?? '').length}/4
-                      </span>
-                    </label>
-                    <input
-                      placeholder="e.g. FL, B"
-                      value={form.prefix}
-                      maxLength={4}
-                      onChange={(e) => setForm({ ...form, prefix: e.target.value })}
-                    />
+                <div className="ud-ov-field">
+                  <div className="ud-ov-label-row">
+                    <label>Prefix (optional)</label>
+                    <span style={{ fontSize: 10, color: (form.prefix ?? '').length >= 4 ? '#ef4444' : 'var(--text-muted)' }}>
+                      {(form.prefix ?? '').length}/4
+                    </span>
                   </div>
+                  <input
+                    className="ud-ov-input"
+                    placeholder="e.g. FL, B"
+                    value={form.prefix}
+                    maxLength={4}
+                    onChange={(e) => setForm({ ...form, prefix: e.target.value })}
+                  />
                 </div>
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn-ghost" onClick={closeForm}>Cancel</button>
-                <button type="submit" className="btn-primary" disabled={creating || updating}>
-                  {creating || updating ? 'Saving…' : editing ? 'Save Changes' : 'Create Floor'}
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeForm} disabled={creating || updating}>
+                  Cancel
+                </button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={creating || updating}>
+                  {creating || updating ? 'Saving…' : editing ? 'Save' : 'Create'}
                 </button>
               </div>
             </form>

@@ -1,4 +1,3 @@
-import { Send, FileText } from 'lucide-react';
 import { useGetEsignStatusQuery, type LeaseDetail } from '../../../../../../store/api/leasesApi';
 import { PermissionGuard } from '../../../../../../components/guards/PermissionGuard';
 
@@ -14,11 +13,13 @@ export function ESignTab({ leaseId, lease, onSend }: { leaseId: string; lease: L
     <div className="tab-panel">
       <div className="esign-overview">
         <div className="esign-status-lg" style={{ color: ESIGN_COLOR[lease.esignStatus] || '#95a5a6' }}>
-          {lease.esignStatus.replace(/_/g,' ')}
+          {lease.esignStatus.replace(/_/g, ' ')}
         </div>
         {lease.esignStatus !== 'completed' && (
           <PermissionGuard permission="leases.update">
-            <button className="btn-send-esign" onClick={onSend}><Send size={14}/> Send for Signing</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={onSend}>
+              Send for Signing
+            </button>
           </PermissionGuard>
         )}
       </div>
@@ -35,7 +36,7 @@ export function ESignTab({ leaseId, lease, onSend }: { leaseId: string; lease: L
       ))}
 
       {lease.esignRecipients.length === 0 && lease.esignStatus === 'not_started' && (
-        <div className="empty-state"><FileText size={36}/><p>No signing requests sent yet</p></div>
+        <div className="empty-state"><p>No signing requests sent yet</p></div>
       )}
     </div>
   );

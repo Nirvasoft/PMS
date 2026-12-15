@@ -18,12 +18,12 @@ import FloorSetupTab from './FloorSetupTab';
 import RentalRateSetupTab from './RentalRateSetupTab';
 import ChargesRateUpdateTab from './ChargesRateUpdateTab';
 import {
-  List, Building2, MapPin, Calendar, Users, Phone, Mail,
-  Globe, Clock, Star, Trash2, Plus, Upload, CheckCircle,
+  Building2, MapPin, Users, Phone, Mail,
+  Globe, Star, Trash2, Plus, CheckCircle,
   AlertCircle, Wrench, ChevronRight, ChevronLeft, X, Camera, Edit3, GripVertical,
   Waves, Dumbbell, Flame, TreePine, Lock, Zap, Car, Coffee, FileText, DollarSign, Briefcase,
   Wifi, Shield, ArrowUp, ShoppingBag, UtensilsCrossed, MonitorSmartphone,
-  Smartphone, MessageCircle, MessageSquare, Send, MoreHorizontal, ChevronDown, Check, BookOpen, type LucideIcon,
+  Smartphone, MessageCircle, MessageSquare, Send, MoreHorizontal, ChevronDown, Check, type LucideIcon,
 } from 'lucide-react';
 import {
   CONTACT_CHANNEL_OPTIONS, channelOption, contactChannelsOf, validateChannelEntry,
@@ -53,12 +53,6 @@ const STATUS_TRANSITIONS: Record<string, Array<{ value: string; label: string }>
   active:           [{ value: 'under_renovation', label: 'Put Under Renovation' }, { value: 'decommissioned', label: 'Decommission' }],
   under_renovation: [{ value: 'active', label: 'Mark Active' }, { value: 'decommissioned', label: 'Decommission' }],
   decommissioned:   [],
-};
-
-const STATUS_BADGE_STYLE: Record<string, { bg: string; color: string }> = {
-  active:           { bg: 'rgba(46,204,113,0.12)', color: '#2ecc71' },
-  under_renovation: { bg: 'rgba(243,156,18,0.12)', color: '#f39c12' },
-  decommissioned:   { bg: 'rgba(231,76,60,0.12)', color: '#e74c3c' },
 };
 
 export default function PropertyDetailPage() {
@@ -124,119 +118,173 @@ export default function PropertyDetailPage() {
 
   if (isLoading) return <div className="detail-loading"><div className="loading-pulse" /></div>;
   if (!property) return (
-    <div className="detail-not-found">
-      <AlertCircle size={48} />
-      <h3>Property not found</h3>
-      <button onClick={() => navigate('/admin/properties')}>Back to Properties</button>
+    <div className="page-content ud-page">
+      <div className="info-card" style={{ textAlign: 'center', padding: 60 }}>
+        <AlertCircle size={48} style={{ opacity: 0.4, marginBottom: 12 }} />
+        <h3>Property not found</h3>
+        <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/admin/properties')}>
+          Close
+        </button>
+      </div>
     </div>
   );
 
-  const statusStyle = STATUS_BADGE_STYLE[property.status] || { bg: 'rgba(255,255,255,0.1)', color: '#fff' };
+  const statusBadgeClass =
+    property.status === 'active'
+      ? 'active'
+      : property.status === 'under_renovation'
+        ? 'pending'
+        : 'inactive';
   const transitions = STATUS_TRANSITIONS[property.status] || [];
 
   return (
-    <div className="property-detail">
-      {/* Header */}
-      <div className="detail-header">
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{ alignSelf: 'flex-end', display: 'flex', alignItems: 'center', gap: 6 }}
-          onClick={() => navigate('/admin/properties')}
-        >
-          <List size={14} /> List
-        </button>
+    <div className="page-content ud-page property-detail">
+      {/* Top Action Bar — exact same title & Close button X/Y position as Properties List */}
+      <div className="page-header ud-top-bar">
+        <div className="page-header-row" style={{ alignItems: 'center' }}>
+          <div className="page-title-row" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div>
+              <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Property Detail</h1>
+            </div>
+          </div>
+          <div className="page-actions pms-action-bar">
+            {transitions.length > 0 && (
+              <PermissionGuard permission="properties.update">
+                {transitions.map((t) => {
+                  const tone =
+                    t.value === 'decommissioned'
+                      ? 'pms-act-btn--danger'
+                      : t.value === 'under_renovation'
+                        ? 'pms-act-btn--warning'
+                        : 'pms-act-btn--primary';
+                  return (
+                    <button
+                      key={t.value}
+                      type="button"
+                      className={`pms-act-btn ${tone}`}
+                      onClick={() => { setNewStatus(t.value); setStatusModal(true); }}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </PermissionGuard>
+            )}
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/admin/properties')}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
 
-        <div className="detail-title">
+      {/* Framed Hero + Quick Stats Band */}
+      <section className="ud-band">
+        <div className="ud-hero">
           <div className="property-cover-thumb">
             {property.coverImageUrl
               ? <img src={property.coverImageUrl} alt={property.name} />
-              : <Building2 size={28} />}
+              : <Building2 size={26} />}
           </div>
-          <div>
-            <h1>{property.name}</h1>
-            <div className="property-meta">
-              {property.code && <span className="meta-code">{property.code}</span>}
-              <span className="meta-type">{property.propertyType.replace(/_/g, ' ')}</span>
-              {property.city && <span className="meta-location"><MapPin size={12} /> {[property.city, property.country].filter(Boolean).join(', ')}</span>}
+          <div className="ud-info">
+            <div className="ud-title-row">
+              <h2 className="ud-name" title={property.name}>{property.name}</h2>
+              <span className={`status-badge ${statusBadgeClass}`} style={{ textTransform: 'capitalize' }}>
+                {property.status.replace(/_/g, ' ')}
+              </span>
+            </div>
+            <div className="ud-meta">
+              {property.code && <span className="ud-code">{property.code}</span>}
+              <span className="role-chip" style={{ textTransform: 'capitalize' }}>
+                {property.propertyType.replace(/_/g, ' ')}
+              </span>
+              {property.city && (
+                <span className="ud-email">
+                  <MapPin size={12} /> {[property.city, property.country].filter(Boolean).join(', ')}
+                </span>
+              )}
             </div>
           </div>
         </div>
 
-        <div className="detail-header-actions">
-          <div className="status-chip" style={{ background: statusStyle.bg, color: statusStyle.color }}>
-            {property.status.replace(/_/g, ' ')}
-          </div>
-          {transitions.length > 0 && (
-            <PermissionGuard permission="properties.update">
-              <div className="status-actions">
-                {transitions.map((t) => (
-                  <button key={t.value} className="btn-status" onClick={() => { setNewStatus(t.value); setStatusModal(true); }}>
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </PermissionGuard>
-          )}
+        {/* Quick stats strip inside band */}
+        <div className="pd-stats-strip">
+          <div className="pd-stat-item"><span className="stat-val">{unitStats?.total ?? property.totalUnits}</span><span className="stat-lbl">Total Units</span></div>
+          <div className="pd-stat-item"><span className="stat-val">{unitStats?.occupied ?? 0}</span><span className="stat-lbl">Occupied</span></div>
+          <div className="pd-stat-item"><span className="stat-val">{unitStats?.occupancyRate ?? 0}%</span><span className="stat-lbl">Occupancy</span></div>
+          <div className="pd-stat-item"><span className="stat-val">{property.currency}</span><span className="stat-lbl">Currency</span></div>
+          <div className="pd-stat-item"><span className="stat-val">{property.billingCycle}</span><span className="stat-lbl">Billing Cycle</span></div>
+          {property.yearBuilt && <div className="pd-stat-item"><span className="stat-val">{property.yearBuilt}</span><span className="stat-lbl">Year Built</span></div>}
+          <div className="pd-stat-item"><span className="stat-val">{property.totalFloors ?? '—'}</span><span className="stat-lbl">Floors</span></div>
         </div>
-      </div>
+      </section>
 
-      {/* Quick stats bar */}
-      <div className="stats-bar">
-        <div className="stat-item"><span className="stat-val">{unitStats?.total ?? property.totalUnits}</span><span className="stat-lbl">Total Units</span></div>
-        <div className="stat-item"><span className="stat-val">{unitStats?.occupied ?? 0}</span><span className="stat-lbl">Occupied</span></div>
-        <div className="stat-item"><span className="stat-val">{unitStats?.occupancyRate ?? 0}%</span><span className="stat-lbl">Occupancy</span></div>
-        <div className="stat-item"><span className="stat-val">{property.currency}</span><span className="stat-lbl">Currency</span></div>
-        <div className="stat-item"><span className="stat-val">{property.billingCycle}</span><span className="stat-lbl">Billing Cycle</span></div>
-        {property.yearBuilt && <div className="stat-item"><span className="stat-val">{property.yearBuilt}</span><span className="stat-lbl">Year Built</span></div>}
-        <div className="stat-item"><span className="stat-val">{property.totalFloors ?? '—'}</span><span className="stat-lbl">Floors</span></div>
-      </div>
+      {/* Framed Body Card (Tabs + Content) */}
+      <section className="ud-body">
+        <div className="ud-tabs">
+          {(['overview', 'floorSetup', 'rentalRateSetup', 'units', 'chargesRateUpdate', 'documents', 'photos', 'history', 'settings'] as Tab[])
+            .filter((tab) => tab !== 'floorSetup' || canViewFloorSetup)
+            .map((tab) => (
+              <button key={tab} type="button" className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>
+                {TAB_LABELS[tab] ?? tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </button>
+            ))}
+        </div>
 
-      {/* Tab navigation */}
-      <div className="detail-tabs">
-        {(['overview', 'floorSetup', 'rentalRateSetup', 'units', 'chargesRateUpdate', 'documents', 'photos', 'history', 'settings'] as Tab[])
-          .filter((tab) => tab !== 'floorSetup' || canViewFloorSetup)
-          .map((tab) => (
-            <button key={tab} className={`tab-btn ${activeTab === tab ? 'active' : ''}`} onClick={() => setActiveTab(tab)}>
-              {TAB_LABELS[tab] ?? tab.charAt(0).toUpperCase() + tab.slice(1)}
-            </button>
-          ))}
-      </div>
-
-      {/* Tab content */}
-      <div className={`detail-content${activeTab === 'units' ? ' units-content' : ''}`}>
-        {activeTab === 'overview' && <OverviewSection property={property} propertyId={id!} />}
-        {activeTab === 'floorSetup' && canViewFloorSetup && <FloorSetupTab propertyId={id!} property={property} />}
-        {activeTab === 'rentalRateSetup' && <RentalRateSetupTab propertyId={id!} property={property} />}
-        {activeTab === 'units' && <UnitsTab />}
-        {activeTab === 'chargesRateUpdate' && <ChargesRateUpdateTab propertyId={id!} property={property} />}
-        {activeTab === 'documents' && <DocumentsTab propertyId={id!} />}
-        {activeTab === 'photos' && <PhotosTab propertyId={id!} />}
-        {activeTab === 'history' && <HistoryTab propertyId={id!} />}
-        {activeTab === 'settings' && <SettingsTab property={property} />}
-      </div>
+        <div className={`detail-content pd-detail-content${activeTab === 'units' ? ' units-content' : ''}`}>
+          {activeTab === 'overview' && <OverviewSection property={property} propertyId={id!} />}
+          {activeTab === 'floorSetup' && canViewFloorSetup && <FloorSetupTab propertyId={id!} property={property} />}
+          {activeTab === 'rentalRateSetup' && <RentalRateSetupTab propertyId={id!} property={property} />}
+          {activeTab === 'units' && <UnitsTab />}
+          {activeTab === 'chargesRateUpdate' && <ChargesRateUpdateTab propertyId={id!} property={property} />}
+          {activeTab === 'documents' && <DocumentsTab propertyId={id!} />}
+          {activeTab === 'photos' && <PhotosTab propertyId={id!} />}
+          {activeTab === 'history' && <HistoryTab propertyId={id!} />}
+          {activeTab === 'settings' && <SettingsTab property={property} />}
+        </div>
+      </section>
 
       {/* Status change modal */}
       {statusModal && (
-        <div className="modal-overlay">
-          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Change Status</h3>
-              <button onClick={() => setStatusModal(false)}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={() => setStatusModal(false)}>
+          <div className="ud-modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="pd-status-title">
+            <div className="ud-modal-head">
+              <div>
+                <h2 id="pd-status-title">Change Property Status</h2>
+                <p>Changing status to <strong style={{ textTransform: 'capitalize' }}>{newStatus.replace(/_/g, ' ')}</strong></p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setStatusModal(false)} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <div className="modal-body">
-              <p>Changing status to: <strong>{newStatus.replace(/_/g, ' ')}</strong></p>
-              <label>Reason (optional)</label>
-              <textarea
-                placeholder="Provide a reason for this status change..."
-                value={statusReason}
-                onChange={(e) => setStatusReason(e.target.value)}
-                rows={3}
-              />
+            <div className="ud-modal-body">
+              <div className="ud-ov-field">
+                <label>Reason (optional)</label>
+                <textarea
+                  className="ud-ov-input"
+                  style={{ height: 'auto', padding: '9px 11px', resize: 'vertical' }}
+                  placeholder="Provide a reason for this status change…"
+                  value={statusReason}
+                  onChange={(e) => setStatusReason(e.target.value)}
+                  rows={3}
+                  autoFocus
+                />
+              </div>
             </div>
-            <div className="modal-footer">
-              <button className="btn-ghost" onClick={() => setStatusModal(false)}>Cancel</button>
-              <button className="btn-primary" onClick={handleStatusChange}>Confirm Change</button>
+            <div className="ud-modal-footer">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setStatusModal(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`pms-act-btn ${newStatus === 'decommissioned' ? 'pms-act-btn--danger' : newStatus === 'under_renovation' ? 'pms-act-btn--warning' : 'pms-act-btn--primary'}`}
+                onClick={handleStatusChange}
+              >
+                Confirm
+              </button>
             </div>
           </div>
         </div>
@@ -270,7 +318,7 @@ function OverviewTab({ property }: { property: any }) {
     <div className="overview-grid">
       {/* Location card */}
       <div className="info-card">
-        <h4><MapPin size={16} /> Address</h4>
+        <h4>Address</h4>
         <div className="info-rows">
           {property.addressLine1 && <div className="info-row"><span className="label">Address Line 1</span><span>{property.addressLine1}</span></div>}
           {property.addressLine2 && <div className="info-row"><span className="label">Address Line 2</span><span>{property.addressLine2}</span></div>}
@@ -295,7 +343,7 @@ function OverviewTab({ property }: { property: any }) {
 
       {/* Property details */}
       <div className="info-card">
-        <h4><Building2 size={16} /> Property Details</h4>
+        <h4>Property Details</h4>
         <div className="info-rows">
           {property.legalName      && <div className="info-row"><span className="label">Legal Name</span><span>{property.legalName}</span></div>}
           {property.registrationNo && <div className="info-row"><span className="label">Registration No.</span><span>{property.registrationNo}</span></div>}
@@ -309,7 +357,7 @@ function OverviewTab({ property }: { property: any }) {
       {/* Manager */}
       {property.manager && (
         <div className="info-card">
-          <h4><Users size={16} /> Property Manager</h4>
+          <h4>Property Manager</h4>
           <div className="manager-card">
             <div className="manager-avatar">
               {property.manager.profile
@@ -330,7 +378,7 @@ function OverviewTab({ property }: { property: any }) {
 
       {/* Billing */}
       <div className="info-card">
-        <h4><Calendar size={16} /> Billing Settings</h4>
+        <h4>Billing Settings</h4>
         <div className="info-rows">
           <div className="info-row"><span className="label">Cycle</span><span className="capitalize">{property.billingCycle}</span></div>
           <div className="info-row"><span className="label">Day of Month</span><span>{property.billingDay}</span></div>
@@ -421,10 +469,19 @@ function FacilitiesTab({ propertyId }: { propertyId: string }) {
 
   return (
     <div className="tab-section">
-      <div className="section-header">
-        <h3>Facilities &amp; Amenities</h3>
+      <div className="ud-card-head" style={{ marginBottom: 14 }}>
+        <div className="ud-card-head-left">
+          <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>Facilities &amp; Amenities</h3>
+          <span className="ud-count-pill">{facilities.length}</span>
+        </div>
         <PermissionGuard permission="properties.update">
-          <button className="btn btn-primary" onClick={() => { setAdding(!adding); if (adding) resetForm(); }}><Plus size={14} /> New</button>
+          <button
+            type="button"
+            className={`pms-act-btn ${adding ? 'pms-act-btn--outline' : 'pms-act-btn--primary'}`}
+            onClick={() => { setAdding(!adding); if (adding) resetForm(); }}
+          >
+            {adding ? 'Cancel' : 'New'}
+          </button>
         </PermissionGuard>
       </div>
 
@@ -476,9 +533,9 @@ function FacilitiesTab({ propertyId }: { propertyId: string }) {
               </div>
             )}
           </div>
-          <div className="form-actions" style={{ justifyContent: 'flex-end' }}>
-            <button className="btn-ghost" onClick={() => { setAdding(false); resetForm(); }}>Cancel</button>
-            <button className="btn-primary" onClick={handleAdd} disabled={isSubmitting}>{isSubmitting ? 'Adding…' : 'Add Facility'}</button>
+          <div className="form-actions pms-action-bar" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => { setAdding(false); resetForm(); }}>Cancel</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleAdd} disabled={isSubmitting}>{isSubmitting ? 'Adding…' : 'Add Facility'}</button>
           </div>
         </div>
       )}
@@ -726,11 +783,20 @@ function ContactsTab({ propertyId }: { propertyId: string }) {
   };
 
   return (
-    <div className="tab-section">
-      <div className="section-header">
-        <h3>Key Contacts</h3>
+    <div className="tab-section kc-section">
+      <div className="ud-card-head kc-head">
+        <div className="ud-card-head-left">
+          <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>Key Contacts</h3>
+          <span className="ud-count-pill">{contacts.length}</span>
+        </div>
         <PermissionGuard permission="properties.update">
-          <button className="btn btn-primary" onClick={() => { if (showForm) { setShowForm(false); setEditingId(null); resetValidation(); } else openNewForm(); }}>{showForm ? 'Cancel' : <><Plus size={14} /> New</>}</button>
+          <button
+            type="button"
+            className={`pms-act-btn ${showForm ? 'pms-act-btn--outline' : 'pms-act-btn--primary'}`}
+            onClick={() => { if (showForm) { setShowForm(false); setEditingId(null); resetValidation(); } else openNewForm(); }}
+          >
+            {showForm ? 'Cancel' : 'New'}
+          </button>
         </PermissionGuard>
       </div>
 
@@ -746,7 +812,7 @@ function ContactsTab({ propertyId }: { propertyId: string }) {
       )}
 
       {showForm && (
-        <div className="contact-form cf">
+        <div className="contact-form cf kc-form-card">
           <div className="cf-header">
             <div className="cf-title">{editingId ? 'Edit Contact' : 'New Contact'}</div>
           </div>
@@ -833,10 +899,10 @@ function ContactsTab({ propertyId }: { propertyId: string }) {
             <span>Mark as primary contact</span>
           </label>
 
-          <div className="form-actions cf-actions">
-            <button className="btn-ghost" onClick={() => { setShowForm(false); setEditingId(null); resetValidation(); }}>Cancel</button>
-            <button className="btn-primary" onClick={handleSave} disabled={isAdding}>
-              {isAdding ? 'Saving…' : editingId ? 'Update Contact' : 'Save Contact'}
+          <div className="form-actions cf-actions pms-action-bar" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => { setShowForm(false); setEditingId(null); resetValidation(); }}>Cancel</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSave} disabled={isAdding}>
+              {isAdding ? 'Saving…' : editingId ? 'Save' : 'Create'}
             </button>
           </div>
         </div>
@@ -844,38 +910,58 @@ function ContactsTab({ propertyId }: { propertyId: string }) {
 
       {contacts.length === 0
         ? <div className="empty-section">No contacts added yet</div>
-        : <div className="contacts-list">
-            {contacts.map((c) => (
-              <div key={c.id} className="contact-card">
-                <div className="contact-avatar" style={{ background: c.isPrimary ? 'rgba(243,156,18,0.15)' : 'rgba(16,185,129,0.12)', color: c.isPrimary ? '#f39c12' : '#10b981' }}>
-                  {c.name.charAt(0).toUpperCase()}
+        : <div className="kc-grid">
+            {contacts.map((c) => {
+              const roleLabel = CONTACT_ROLES.find(r => r.value === c.role)?.label || c.role.replace(/_/g, ' ');
+              const channels = contactChannelsOf(c);
+              return (
+                <div key={c.id} className={`contact-card kc-card${c.isPrimary ? ' is-primary' : ''}`}>
+                  <div className="kc-card-top">
+                    <div className={`kc-avatar${c.isPrimary ? ' is-primary' : ''}`}>
+                      {c.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="kc-identity">
+                      <div className="kc-name-row">
+                        <span className="kc-name" title={c.name}>{c.name}</span>
+                        {c.isPrimary && (
+                          <span className="kc-primary-pill">
+                            <Star size={10} /> Primary
+                          </span>
+                        )}
+                      </div>
+                      <span className="kc-role-chip">{roleLabel}</span>
+                    </div>
+                    <PermissionGuard permission="properties.update">
+                      <div className="kc-actions">
+                        <button type="button" className="kc-act-btn" title="Edit" onClick={() => handleEdit(c)}>
+                          <Edit3 size={13} />
+                        </button>
+                        <button type="button" className="kc-act-btn is-danger" title="Remove" disabled={isRemoving === c.id} onClick={() => handleRemove(c.id)}>
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </PermissionGuard>
+                  </div>
+
+                  {channels.length > 0 && (
+                    <div className="kc-channels">
+                      {channels.map((ch, i) => {
+                        const Icon = CHANNEL_ICONS[ch.type];
+                        return (
+                          <span key={`${ch.type}-${i}`} className={`kc-chan is-${ch.type}`} title={channelOption(ch.type).label}>
+                            <Icon size={12} />
+                            <span className="kc-chan-val">{ch.value}</span>
+                            {!['phone', 'email'].includes(ch.type) && (
+                              <span className="kc-chan-tag">{channelOption(ch.type).label}</span>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-                <div className="contact-body">
-                  <div className="contact-role">
-                    <span>{CONTACT_ROLES.find(r => r.value === c.role)?.label || c.role.replace(/_/g, ' ')}</span>
-                    {c.isPrimary && <span className="primary-badge"><Star size={11} /> Primary</span>}
-                  </div>
-                  <div className="contact-name">{c.name}</div>
-                  <div className="contact-details">
-                    {contactChannelsOf(c).map((ch, i) => {
-                      const Icon = CHANNEL_ICONS[ch.type];
-                      return (
-                        <span key={`${ch.type}-${i}`} className={`contact-chan is-${ch.type}`} title={channelOption(ch.type).label}>
-                          <Icon size={12} /> {ch.value}
-                          {!['phone', 'email'].includes(ch.type) && <span className="contact-tag">{channelOption(ch.type).label}</span>}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-                <PermissionGuard permission="properties.update">
-                  <div className="contact-card-actions">
-                    <button className="edit-btn" title="Edit" onClick={() => handleEdit(c)}><Edit3 size={14} /></button>
-                    <button className="remove-btn" disabled={isRemoving === c.id} onClick={() => handleRemove(c.id)}><Trash2 size={14} /></button>
-                  </div>
-                </PermissionGuard>
-              </div>
-            ))}
+              );
+            })}
           </div>
       }
     </div>
@@ -965,13 +1051,16 @@ function PhotosTab({ propertyId }: { propertyId: string }) {
 
   return (
     <div className="tab-section">
-      <div className="section-header">
-        <h3>Photo Gallery</h3>
-        <div className="section-header-actions">
+      <div className="ud-card-head" style={{ marginBottom: 14 }}>
+        <div className="ud-card-head-left">
+          <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>Photo Gallery</h3>
+          <span className="ud-count-pill">{photos.length}</span>
+        </div>
+        <div className="section-header-actions pms-action-bar">
           {photos.length > 1 && <span className="drag-hint"><GripVertical size={12} /> Drag to reorder</span>}
           <PermissionGuard permission="properties.update">
-            <label className="btn btn-primary upload-label">
-              <Upload size={14} /> Upload Photos
+            <label className="pms-act-btn pms-act-btn--primary upload-label" style={{ cursor: 'pointer' }}>
+              Upload Photos
               <input type="file" multiple accept="image/*" hidden onChange={handleUpload} />
             </label>
           </PermissionGuard>
@@ -1046,35 +1135,61 @@ function HistoryTab({ propertyId }: { propertyId: string }) {
   const { data } = useGetStatusHistoryQuery(propertyId);
   const history = data?.data || [];
 
+  const statusTone = (status?: string | null) => {
+    if (status === 'active') return 'active';
+    if (status === 'under_renovation') return 'pending';
+    if (status === 'decommissioned') return 'danger';
+    return 'inactive';
+  };
+
   return (
     <div className="tab-section">
-      <h3>Status History</h3>
-      {history.length === 0
-        ? <div className="empty-section">No status changes recorded</div>
-        : <div className="history-list">
-            {history.map((h) => (
-              <div key={h.id} className="history-item">
-                <div className="history-dot" />
-                <div className="history-body">
-                  <div className="history-change">
-                    {h.fromStatus ? <span className="from-status">{h.fromStatus.replace(/_/g, ' ')}</span> : <span className="from-status">—</span>}
-                    <ChevronRight size={14} />
-                    <span className="to-status">{h.toStatus.replace(/_/g, ' ')}</span>
+      <div className="ud-card-head" style={{ marginBottom: 16 }}>
+        <div className="ud-card-head-left">
+          <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>Status History</h3>
+          <span className="ud-count-pill">{history.length}</span>
+        </div>
+      </div>
+
+      {history.length === 0 ? (
+        <div className="empty-section">No status changes recorded yet</div>
+      ) : (
+        <div className="pd-hist-list">
+          {history.map((h) => {
+            const toTone = statusTone(h.toStatus);
+            const author = h.changedByUser
+              ? h.changedByUser.profile
+                ? `${h.changedByUser.profile.firstName} ${h.changedByUser.profile.lastName}`.trim()
+                : h.changedByUser.email
+              : null;
+            return (
+              <div key={h.id} className="pd-hist-item">
+                <span className={`pd-hist-dot is-${toTone}`} aria-hidden="true" />
+                <div className="pd-hist-card">
+                  <div className="pd-hist-top">
+                    <div className="pd-hist-change">
+                      {h.fromStatus ? (
+                        <span className={`status-badge ${statusTone(h.fromStatus)}`} style={{ textTransform: 'capitalize' }}>
+                          {h.fromStatus.replace(/_/g, ' ')}
+                        </span>
+                      ) : (
+                        <span className="status-badge inactive">Initial</span>
+                      )}
+                      <ChevronRight size={14} className="pd-hist-arrow" />
+                      <span className={`status-badge ${toTone}`} style={{ textTransform: 'capitalize' }}>
+                        {h.toStatus.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <span className="pd-hist-time">{new Date(h.changedAt).toLocaleString()}</span>
                   </div>
-                  {h.reason && <p className="history-reason">{h.reason}</p>}
-                  <div className="history-meta">
-                    {h.changedByUser && (
-                      <span>by {h.changedByUser.profile
-                        ? `${h.changedByUser.profile.firstName} ${h.changedByUser.profile.lastName}`
-                        : h.changedByUser.email}</span>
-                    )}
-                    <span>{new Date(h.changedAt).toLocaleString()}</span>
-                  </div>
+                  {h.reason && <p className="pd-hist-reason">{h.reason}</p>}
+                  {author && <div className="pd-hist-author">Changed by <strong>{author}</strong></div>}
                 </div>
               </div>
-            ))}
-          </div>
-      }
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -1187,243 +1302,183 @@ function SettingsTab({ property }: { property: any }) {
     }
   };
 
-  const savedPolicy = {
-    enabled:          rawPolicy.enabled === undefined ? true : Boolean(rawPolicy.enabled),
-    mode:             (['formula', 'fixed', 'percent'].includes(rawPolicy.mode) ? rawPolicy.mode : 'formula') as PenaltyMode,
-    maxMonths:        Number(rawPolicy.maxMonths ?? 3),
-    remainingPercent: Number(rawPolicy.remainingPercent ?? 50),
-    fixedAmount:      Number(rawPolicy.fixedAmount ?? 0),
-  };
-
-  const policySummaryText = !savedPolicy.enabled
-    ? 'Disabled (No penalty)'
-    : savedPolicy.mode === 'fixed'
-      ? `Fixed (${property.currency || 'USD'} ${savedPolicy.fixedAmount.toLocaleString()})`
-      : savedPolicy.mode === 'percent'
-        ? `${savedPolicy.remainingPercent}% of monthly rent`
-        : `Min(${savedPolicy.maxMonths} mo rent, Remaining × ${savedPolicy.remainingPercent}%)`;
-
   return (
-    <div className="tab-section settings-tab">
-      <div className="section-header">
-        <h3>Property Settings</h3>
+    <div className="tab-section pd-set-page">
+      <div className="ud-card-head">
+        <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>Property Settings</h3>
         <PermissionGuard permission="properties.update">
           <button
-            className="btn btn-primary"
+            type="button"
+            className="pms-act-btn pms-act-btn--primary"
             onClick={handleSave}
             disabled={isLoading}
-            style={{ gap: 6 }}
           >
-            {isLoading ? 'Saving…' : saved ? '✓ Saved' : 'Save Changes'}
+            {isLoading ? 'Saving…' : saved ? 'Saved' : 'Save'}
           </button>
         </PermissionGuard>
       </div>
 
-      <div className="settings-form">
-        {/* Billing Cycle */}
-        <div className="settings-field">
-          <label className="settings-field-label">
-            <Calendar size={14} /> Billing Cycle
-          </label>
-          <div className="settings-field-desc">How often invoices are generated for this property</div>
-          <select
-            className="settings-select"
-            value={form.billingCycle}
-            onChange={e => set('billingCycle', e.target.value)}
-          >
-            {BILLING_CYCLES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-          </select>
-        </div>
+      <div className="pd-set-grid">
+        {/* Billing & Accounting */}
+        <div className="ud-card pd-set-card">
+          <h4>Billing &amp; Accounting</h4>
 
-        {/* Billing Day */}
-        <div className="settings-field">
-          <label className="settings-field-label">
-            <Calendar size={14} /> Billing Day
-          </label>
-          <div className="settings-field-desc">Day of the month invoices are issued (1–28)</div>
-          <input
-            type="number"
-            className="settings-input"
-            min={1} max={28}
-            value={form.billingDay}
-            onChange={e => set('billingDay', e.target.value)}
-          />
-        </div>
-
-        {/* Timezone */}
-        <div className="settings-field">
-          <label className="settings-field-label">
-            <Clock size={14} /> Timezone
-          </label>
-          <div className="settings-field-desc">Used for invoice dates and lease expiry calculations</div>
-          <select
-            className="settings-select"
-            value={form.timezone}
-            onChange={e => set('timezone', e.target.value)}
-          >
-            {TIMEZONES.map(tz => <option key={tz} value={tz}>{tz}</option>)}
-          </select>
-        </div>
-
-        {/* Currency */}
-        <div className="settings-field">
-          <label className="settings-field-label">
-            <Globe size={14} /> Currency
-          </label>
-          <div className="settings-field-desc">Default currency for rent and billing amounts (cannot be changed after creation)</div>
-          <select
-            className="settings-select"
-            value={form.currency}
-            disabled
-            title="Currency cannot be changed after property creation"
-          >
-            {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </div>
-      </div>
-
-      {/* Accounting & Journal Settings — visible when V6 integration is disabled or inactive */}
-      {!isV6Active && (
-        <>
-          <div className="finance-sub-title" style={{ marginTop: 24 }}>
-            <BookOpen size={15} /> Accounting &amp; Journal Settings
-          </div>
-          <div className="settings-form">
-            <div className="settings-field">
-              <label className="settings-field-label">
-                <BookOpen size={14} /> Use Account and Journal Entry
-              </label>
-              <div className="settings-field-desc">
-                Require Account, Department, and Cost Center checks and auto-generate Journal Entries from Invoices, Receipts, and Payments
-              </div>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Billing Cycle</label>
               <select
-                className="settings-select"
-                value={form.useAccountAndJournalEntry ? 'enabled' : 'disabled'}
-                onChange={e => set('useAccountAndJournalEntry', e.target.value === 'enabled')}
+                className="ud-ov-input"
+                value={form.billingCycle}
+                onChange={e => set('billingCycle', e.target.value)}
               >
-                <option value="disabled">Disabled (Off)</option>
-                <option value="enabled">Enabled (On)</option>
+                {BILLING_CYCLES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </div>
+
+            <div className="ud-ov-field">
+              <label>Billing Day (1–28)</label>
+              <input
+                type="number"
+                className="ud-ov-input"
+                min={1} max={28}
+                value={form.billingDay}
+                onChange={e => set('billingDay', e.target.value)}
+              />
+            </div>
+
+            <div className="ud-ov-field">
+              <label>Timezone</label>
+              <select
+                className="ud-ov-input"
+                value={form.timezone}
+                onChange={e => set('timezone', e.target.value)}
+              >
+                {TIMEZONES.map(tz => <option key={tz} value={tz}>{tz}</option>)}
+              </select>
+            </div>
+
+            <div className="ud-ov-field">
+              <label>Currency</label>
+              <select
+                className="ud-ov-input"
+                value={form.currency}
+                disabled
+                title="Currency cannot be changed after property creation"
+              >
+                {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
           </div>
-        </>
-      )}
 
-      {/* Early Termination Policy */}
-      <div className="finance-sub-title" style={{ marginTop: 24 }}>
-        <Shield size={15} /> Early Termination Policy
-      </div>
-      <div className="settings-form">
-        {/* Penalty Enabled */}
-        <div className="settings-field">
-          <label className="settings-field-label">
-            <AlertCircle size={14} /> Early Termination Penalty
-          </label>
-          <div className="settings-field-desc">Charge a penalty when an active lease is terminated before its end date</div>
-          <select
-            className="settings-select"
-            value={form.penaltyEnabled ? 'enabled' : 'disabled'}
-            onChange={e => set('penaltyEnabled', e.target.value === 'enabled')}
-          >
-            <option value="enabled">Enabled</option>
-            <option value="disabled">Disabled (No Penalty)</option>
-          </select>
-        </div>
-
-        {/* Calculation Mode */}
-        <div className="settings-field">
-          <label className="settings-field-label">
-            <FileText size={14} /> Calculation Mode
-          </label>
-          <div className="settings-field-desc">How the early termination penalty is calculated</div>
-          <select
-            className="settings-select"
-            value={form.penaltyMode}
-            disabled={!form.penaltyEnabled}
-            onChange={e => set('penaltyMode', e.target.value as PenaltyMode)}
-          >
-            {PENALTY_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
-        </div>
-
-        {/* Max Months of Rent */}
-        <div className="settings-field">
-          <label className="settings-field-label">
-            <Calendar size={14} /> Max Months of Rent
-          </label>
-          <div className="settings-field-desc">
-            Maximum cap in months of rent (used in Formula mode, default: 3)
-          </div>
-          <input
-            type="number"
-            className="settings-input"
-            min={0}
-            step="0.5"
-            disabled={!form.penaltyEnabled || form.penaltyMode !== 'formula'}
-            value={form.penaltyMaxMonths}
-            onChange={e => set('penaltyMaxMonths', e.target.value)}
-          />
-        </div>
-
-        {/* Remaining-Month % / Rent % */}
-        <div className="settings-field">
-          <label className="settings-field-label">
-            <DollarSign size={14} /> {form.penaltyMode === 'percent' ? 'Rent Percentage (%)' : 'Remaining-Month Percentage (%)'}
-          </label>
-          <div className="settings-field-desc">
-            {form.penaltyMode === 'percent'
-              ? 'Percentage of monthly rent charged as penalty (default: 50%)'
-              : 'Percentage of rent charged per remaining month in Formula mode (default: 50%)'}
-          </div>
-          <input
-            type="number"
-            className="settings-input"
-            min={0}
-            max={1000}
-            step="1"
-            disabled={!form.penaltyEnabled || form.penaltyMode === 'fixed'}
-            value={form.penaltyRemainingPct}
-            onChange={e => set('penaltyRemainingPct', e.target.value)}
-          />
-        </div>
-
-        {/* Fixed Amount */}
-        <div className="settings-field">
-          <label className="settings-field-label">
-            <DollarSign size={14} /> Fixed Penalty Amount ({form.currency})
-          </label>
-          <div className="settings-field-desc">
-            Flat penalty amount charged when Calculation Mode is Fixed Amount
-          </div>
-          <input
-            type="number"
-            className="settings-input"
-            min={0}
-            step="0.01"
-            disabled={!form.penaltyEnabled || form.penaltyMode !== 'fixed'}
-            value={form.penaltyFixedAmount}
-            onChange={e => set('penaltyFixedAmount', e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Current values summary */}
-      <div className="settings-summary">
-        <div className="settings-summary-title">Current Settings</div>
-        <div className="settings-grid">
-          <div className="setting-row"><span className="setting-label">Billing Cycle</span><span className="capitalize">{property.billingCycle}</span></div>
-          <div className="setting-row"><span className="setting-label">Billing Day</span><span>{property.billingDay}</span></div>
-          <div className="setting-row"><span className="setting-label">Timezone</span><span>{property.timezone}</span></div>
-          <div className="setting-row"><span className="setting-label">Currency</span><span>{property.currency}</span></div>
           {!isV6Active && (
-            <div className="setting-row">
-              <span className="setting-label">Use Account and Journal Entry</span>
-              <span>{property.settings?.useAccountAndJournalEntry === true ? 'Enabled' : 'Disabled'}</span>
+            <div className="pd-set-toggle-box">
+              <div className="pd-set-toggle-info">
+                <div className="pd-set-toggle-title">Use Account &amp; Journal Entry</div>
+                <div className="pd-set-hint">Auto-generate journal entries for invoices, receipts, and payments.</div>
+              </div>
+              <button
+                type="button"
+                className={`toggle-switch ${form.useAccountAndJournalEntry ? 'on' : ''}`}
+                onClick={() => set('useAccountAndJournalEntry', !form.useAccountAndJournalEntry)}
+                aria-pressed={form.useAccountAndJournalEntry}
+              >
+                <span className="toggle-knob" />
+              </button>
             </div>
           )}
-          <div className="setting-row"><span className="setting-label">Early Termination Penalty</span><span>{policySummaryText}</span></div>
         </div>
-        <p className="settings-note">Changes take effect on the next billing cycle / lease termination.</p>
+
+        {/* Early Termination Policy */}
+        <div className="ud-card pd-set-card">
+          <h4>Early Termination Policy</h4>
+
+          <div className="pd-set-toggle-box pd-set-toggle-box--top">
+            <div className="pd-set-toggle-info">
+              <div className="pd-set-toggle-title">Early Termination Penalty</div>
+              <div className="pd-set-hint">Apply a penalty when a lease ends before its expiry date.</div>
+            </div>
+            <button
+              type="button"
+              className={`toggle-switch ${form.penaltyEnabled ? 'on' : ''}`}
+              onClick={() => set('penaltyEnabled', !form.penaltyEnabled)}
+              aria-pressed={form.penaltyEnabled}
+            >
+              <span className="toggle-knob" />
+            </button>
+          </div>
+
+          {form.penaltyEnabled && (
+            <>
+              <div className="ud-ov-field">
+                <label>Calculation Mode</label>
+                <select
+                  className="ud-ov-input"
+                  value={form.penaltyMode}
+                  onChange={e => set('penaltyMode', e.target.value as PenaltyMode)}
+                >
+                  {PENALTY_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                </select>
+              </div>
+
+              {form.penaltyMode === 'formula' && (
+                <div className="ud-edit-grid">
+                  <div className="ud-ov-field">
+                    <label>Max Months of Rent</label>
+                    <input
+                      type="number"
+                      className="ud-ov-input"
+                      min={0}
+                      step="0.5"
+                      value={form.penaltyMaxMonths}
+                      onChange={e => set('penaltyMaxMonths', e.target.value)}
+                    />
+                  </div>
+                  <div className="ud-ov-field">
+                    <label>Remaining-Month (%)</label>
+                    <input
+                      type="number"
+                      className="ud-ov-input"
+                      min={0}
+                      max={1000}
+                      step="1"
+                      value={form.penaltyRemainingPct}
+                      onChange={e => set('penaltyRemainingPct', e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {form.penaltyMode === 'percent' && (
+                <div className="ud-ov-field">
+                  <label>Rent Percentage (%)</label>
+                  <input
+                    type="number"
+                    className="ud-ov-input"
+                    min={0}
+                    max={1000}
+                    step="1"
+                    value={form.penaltyRemainingPct}
+                    onChange={e => set('penaltyRemainingPct', e.target.value)}
+                  />
+                </div>
+              )}
+
+              {form.penaltyMode === 'fixed' && (
+                <div className="ud-ov-field">
+                  <label>Fixed Penalty Amount ({form.currency})</label>
+                  <input
+                    type="number"
+                    className="ud-ov-input"
+                    min={0}
+                    step="0.01"
+                    value={form.penaltyFixedAmount}
+                    onChange={e => set('penaltyFixedAmount', e.target.value)}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1449,9 +1504,9 @@ function DocumentsTab({ propertyId }: { propertyId: string }) {
   return (
     <div className="tab-section">
       <div className="section-header">
-        <h3><FileText size={16} /> Documents</h3>
-        <Link to="/admin/documents" className="btn btn-primary" style={{ textDecoration: 'none' }}>
-          <Plus size={14} /> Manage Documents
+        <h3>Documents</h3>
+        <Link to="/admin/documents" className="pms-act-btn pms-act-btn--primary" style={{ textDecoration: 'none' }}>
+          Manage Documents
         </Link>
       </div>
 

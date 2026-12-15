@@ -63,7 +63,7 @@ export const NAV_GROUPS: NavTopGroup[] = [
         id: 'lea-tenancy',
         title: 'Properties & Tenancy',
         items: [
-          { to: '/admin/properties', label: 'Properties', description: 'Buildings, floors and units', icon: Home, end: true, permission: 'properties.read' },
+          { to: '/admin/properties', label: 'Properties', description: 'Buildings, floors and units', icon: Home, permission: 'properties.read' },
           { to: '/admin/tenants', label: 'Tenants', description: 'Tenant profiles, KYC and contacts', icon: Users2, permission: 'tenants.read' },
           {
             to: '/admin/leases',

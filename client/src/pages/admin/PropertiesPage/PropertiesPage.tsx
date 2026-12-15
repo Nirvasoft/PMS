@@ -11,7 +11,6 @@ import { useAppSelector, useAppDispatch } from '../../../store';
 import { setListView, setListFilter } from '../../../store/slices/propertiesSlice';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Plus,
   LayoutGrid,
   List,
   Search,
@@ -35,11 +34,21 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { ISO_CURRENCY_LIST } from '../../../constants/currencies';
 import { isValidCurrencyOverridePasscode } from '../../../utils/passcode';
 import './PropertiesPage.css';
 
+
+const PROPERTY_COLUMNS: TableColumnDef[] = [
+  { key: 'name', label: 'Name', required: true },
+  { key: 'type', label: 'Type' },
+  { key: 'status', label: 'Status' },
+  { key: 'units', label: 'Units' },
+  { key: 'city', label: 'City' },
+];
+type PropColKey = 'name' | 'type' | 'status' | 'units' | 'city';
 
 const STATUS_COLORS: Record<string, string> = {
   active: '#2ecc71',
@@ -684,6 +693,9 @@ export default function PropertiesPage() {
     }
   };
 
+  const tableSettings = useTableSettings('properties.list', PROPERTY_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as PropColKey[];
+
   return (
     <div className="properties-page">
       <div className="properties-header">
@@ -700,14 +712,16 @@ export default function PropertiesPage() {
             </p>
           </div>
         </div>
-        <div className="header-actions">
+        <div className="header-actions pms-action-bar">
           <div className="view-toggle">
-            <button className={listView === 'grid' ? 'active' : ''} onClick={() => dispatch(setListView('grid'))}><LayoutGrid size={16} /></button>
-            <button className={listView === 'list' ? 'active' : ''} onClick={() => dispatch(setListView('list'))}><List size={16} /></button>
+            <button type="button" className={listView === 'grid' ? 'active' : ''} onClick={() => dispatch(setListView('grid'))}><LayoutGrid size={16} /></button>
+            <button type="button" className={listView === 'list' ? 'active' : ''} onClick={() => dispatch(setListView('list'))}><List size={16} /></button>
           </div>
           <PermissionGuard permission="properties.create">
-            <button className="btn-primary" onClick={() => navigate('/admin/properties/create')}><Plus size={14} /> New</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => navigate('/admin/properties/create')}>New</button>
           </PermissionGuard>
+          {listView === 'list' && <TableSettingsButton settings={tableSettings} />}
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>Close</button>
         </div>
       </div>
 
@@ -746,7 +760,7 @@ export default function PropertiesPage() {
           <h3>No properties found</h3>
           <p>Add your first property to get started</p>
           <PermissionGuard permission="properties.create">
-            <button className="btn-primary" onClick={() => navigate('/admin/properties/create')}><Plus size={14} /> New</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => navigate('/admin/properties/create')}>New</button>
           </PermissionGuard>
         </div>
       ) : listView === 'grid' ? (
@@ -769,48 +783,68 @@ export default function PropertiesPage() {
               <table className="audit-table billing-table positions-table properties-table" id="properties-table">
                 <thead>
                   <tr>
-                    <th
-                      style={{ minWidth: 240, paddingLeft: 32 }}
-                      aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}
-                    >
-                      <SortHeaderButton
-                        label="Name"
-                        order={sortState?.field === 'name' ? sortState.order : null}
-                        onClick={() => handleToggleSort('name')}
-                      />
-                    </th>
-                    <th
-                      style={{ minWidth: 150 }}
-                      aria-sort={getAriaSort(sortState?.field === 'propertyType' ? sortState.order : null)}
-                    >
-                      <SortHeaderButton
-                        label="Type"
-                        order={sortState?.field === 'propertyType' ? sortState.order : null}
-                        onClick={() => handleToggleSort('propertyType')}
-                      />
-                    </th>
-                    <th style={{ width: 150 }}>Status</th>
-                    <th
-                      style={{ width: 100 }}
-                      aria-sort={getAriaSort(sortState?.field === 'units' ? sortState.order : null)}
-                    >
-                      <SortHeaderButton
-                        label="Units"
-                        order={sortState?.field === 'units' ? sortState.order : null}
-                        onClick={() => handleToggleSort('units')}
-                        kind="number"
-                      />
-                    </th>
-                    <th
-                      style={{ minWidth: 140 }}
-                      aria-sort={getAriaSort(sortState?.field === 'city' ? sortState.order : null)}
-                    >
-                      <SortHeaderButton
-                        label="City"
-                        order={sortState?.field === 'city' ? sortState.order : null}
-                        onClick={() => handleToggleSort('city')}
-                      />
-                    </th>
+                    {visibleCols.map((col, idx) => {
+                      if (col === 'name') {
+                        return (
+                          <th
+                            key={col}
+                            style={{ minWidth: 240, paddingLeft: idx === 0 ? 32 : undefined }}
+                            aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}
+                          >
+                            <SortHeaderButton
+                              label="Name"
+                              order={sortState?.field === 'name' ? sortState.order : null}
+                              onClick={() => handleToggleSort('name')}
+                            />
+                          </th>
+                        );
+                      }
+                      if (col === 'type') {
+                        return (
+                          <th
+                            key={col}
+                            style={{ minWidth: 150 }}
+                            aria-sort={getAriaSort(sortState?.field === 'propertyType' ? sortState.order : null)}
+                          >
+                            <SortHeaderButton
+                              label="Type"
+                              order={sortState?.field === 'propertyType' ? sortState.order : null}
+                              onClick={() => handleToggleSort('propertyType')}
+                            />
+                          </th>
+                        );
+                      }
+                      if (col === 'status') return <th key={col} style={{ width: 150 }}>Status</th>;
+                      if (col === 'units') {
+                        return (
+                          <th
+                            key={col}
+                            style={{ width: 100 }}
+                            aria-sort={getAriaSort(sortState?.field === 'units' ? sortState.order : null)}
+                          >
+                            <SortHeaderButton
+                              label="Units"
+                              order={sortState?.field === 'units' ? sortState.order : null}
+                              onClick={() => handleToggleSort('units')}
+                              kind="number"
+                            />
+                          </th>
+                        );
+                      }
+                      return (
+                        <th
+                          key={col}
+                          style={{ minWidth: 140 }}
+                          aria-sort={getAriaSort(sortState?.field === 'city' ? sortState.order : null)}
+                        >
+                          <SortHeaderButton
+                            label="City"
+                            order={sortState?.field === 'city' ? sortState.order : null}
+                            onClick={() => handleToggleSort('city')}
+                          />
+                        </th>
+                      );
+                    })}
                     <th style={{ width: 110, textAlign: 'center' }}></th>
                   </tr>
                 </thead>
@@ -819,6 +853,7 @@ export default function PropertiesPage() {
                     <PropertyRow
                       key={p.id}
                       property={p}
+                      visibleCols={visibleCols}
                       onView={() => navigate(`/admin/properties/${p.id}`)}
                       onEdit={() => setEditingProperty(p)}
                       onDelete={() => handleDelete(p.id, p.name)}
@@ -951,8 +986,8 @@ function PropertyCard({ property: p, menuOpen, onMenuOpen, onView, onEdit, onDel
 }
 
 // ─── Property Row (List view Table Row) ───────
-function PropertyRow({ property: p, onView, onEdit, onDelete }: {
-  property: PropertyListItem; onView: () => void; onEdit: () => void; onDelete: () => void;
+function PropertyRow({ property: p, visibleCols, onView, onEdit, onDelete }: {
+  property: PropertyListItem; visibleCols: PropColKey[]; onView: () => void; onEdit: () => void; onDelete: () => void;
 }) {
   const statusClass =
     p.status === 'active'
@@ -963,36 +998,50 @@ function PropertyRow({ property: p, onView, onEdit, onDelete }: {
 
   return (
     <tr className="table-row-clickable" onClick={onView}>
-      <td>
-        <div className="row-name">
-          <div className="row-avatar" style={{ width: 30, height: 30, borderRadius: 7 }}>
-            {p.coverImageUrl ? <img src={p.coverImageUrl} alt={p.name} /> : <Building2 size={15} />}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <Link to={`/admin/properties/${p.id}`} className="name user-name-link" onClick={(e) => e.stopPropagation()}>
-              {p.name}
-            </Link>
-            {p.code && (
-              <span className="role-chip" style={{ fontSize: 11, padding: '1px 7px' }}>
-                {p.code}
+      {visibleCols.map((col) => {
+        if (col === 'name') {
+          return (
+            <td key={col}>
+              <div className="row-name">
+                <div className="row-avatar" style={{ width: 30, height: 30, borderRadius: 7 }}>
+                  {p.coverImageUrl ? <img src={p.coverImageUrl} alt={p.name} /> : <Building2 size={15} />}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <Link to={`/admin/properties/${p.id}`} className="name user-name-link" onClick={(e) => e.stopPropagation()}>
+                    {p.name}
+                  </Link>
+                  {p.code && (
+                    <span className="role-chip" style={{ fontSize: 11, padding: '1px 7px' }}>
+                      {p.code}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </td>
+          );
+        }
+        if (col === 'type') {
+          return (
+            <td key={col}>
+              <span className="row-type" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                {TYPE_ICONS[p.propertyType] || <Building2 size={13} />}
+                {p.propertyType.replace(/_/g, ' ')}
               </span>
-            )}
-          </div>
-        </div>
-      </td>
-      <td>
-        <span className="row-type" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-          {TYPE_ICONS[p.propertyType] || <Building2 size={13} />}
-          {p.propertyType.replace(/_/g, ' ')}
-        </span>
-      </td>
-      <td>
-        <span className={`status-badge ${statusClass}`} style={{ textTransform: 'capitalize' }}>
-          {p.status.replace(/_/g, ' ')}
-        </span>
-      </td>
-      <td style={{ fontWeight: 600 }}>{p.totalUnits}</td>
-      <td className="text-secondary">{p.city || '—'}</td>
+            </td>
+          );
+        }
+        if (col === 'status') {
+          return (
+            <td key={col}>
+              <span className={`status-badge ${statusClass}`} style={{ textTransform: 'capitalize' }}>
+                {p.status.replace(/_/g, ' ')}
+              </span>
+            </td>
+          );
+        }
+        if (col === 'units') return <td key={col} style={{ fontWeight: 600 }}>{p.totalUnits}</td>;
+        return <td key={col} className="text-secondary">{p.city || '—'}</td>;
+      })}
       <td style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
         <div className="row-actions" style={{ justifyContent: 'center' }}>
           <button title="View" onClick={onView}><Eye size={14} /></button>

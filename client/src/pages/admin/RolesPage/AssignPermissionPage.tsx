@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowUpDown, MinusSquare, PlusSquare } from 'lucide-react';
+import { ArrowUpDown, MinusSquare, PlusSquare, X } from 'lucide-react';
 import {
   useGetRolesQuery, useGetRoleQuery, useGetPermissionsQuery, useUpdateRoleMutation,
   type PermissionsByModule,
@@ -352,26 +352,76 @@ export default function AssignPermissionPage() {
 
 
   return (
-    <div className="page-content">
-      <div className="pms-form-header">
-        <button
-          type="button"
-          className="back-btn"
-          onClick={() => navigate('/admin/roles')}
-        >
-          <ArrowLeft size={16} /> Roles
-        </button>
-        <h1>{isViewOnly ? 'View Permissions' : 'Assign Permission'}</h1>
-      </div>
-
-      <form onSubmit={handleSubmit} className="detail-form">
-        <div className="form-group">
-          <label>Role</label>
-          <div className="input-full" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'var(--bg-secondary, #f5f5f5)', borderRadius: 6, border: '1px solid var(--border)' }}>
-            <span style={{ fontWeight: 600 }}>{selectedRoleData?.name ?? '—'}</span>
-            {isViewOnly && <span className="role-chip system">System</span>}
+    <div className="page-content ud-page">
+      {/* Top Action Bar — exact same title & Close button X/Y position as Roles List */}
+      <div className="page-header ud-top-bar">
+        <div className="page-header-row" style={{ alignItems: 'center' }}>
+          <div className="page-title-row" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div>
+              <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>
+                {isViewOnly ? 'View Permissions' : 'Assign Permissions'}
+              </h1>
+            </div>
+          </div>
+          <div className="page-actions pms-action-bar">
+            {!isViewOnly && (
+              <PermissionGuard permission="roles.manage">
+                <button
+                  type="submit"
+                  form="assign-perm-form"
+                  className="pms-act-btn pms-act-btn--primary"
+                  disabled={!roleId || saving}
+                >
+                  {saving ? 'Saving…' : 'Save'}
+                </button>
+              </PermissionGuard>
+            )}
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/admin/roles')}
+            >
+              Close
+            </button>
           </div>
         </div>
+      </div>
+
+      {/* Framed Role Header Band */}
+      <section className="ud-band">
+        <div className="ap-role-band">
+          <div className="ap-role-main">
+            <div className="ud-title-row" style={{ marginBottom: selectedRoleData?.description ? 2 : 0 }}>
+              <h2 className="ud-name">{selectedRoleData?.name ?? '—'}</h2>
+              {isViewOnly ? (
+                <span className="role-chip system">System</span>
+              ) : (
+                <span className="status-badge active">Custom Role</span>
+              )}
+            </div>
+            {selectedRoleData?.description && (
+              <p className="ap-role-desc">{selectedRoleData.description}</p>
+            )}
+          </div>
+          {roleId && (
+            <div className="ap-role-stats">
+              <span className="ud-code">
+                {selectedPerms.size} / {allCodes.length} Permissions
+              </span>
+              <span className="ud-code">
+                {isViewOnly ? properties.length : selectedPropertyIds.size} / {properties.length} Properties
+              </span>
+              <span className="ud-code">
+                {isViewOnly || selectedFloorNumbers.size === 0 ? 'All Floors' : `${selectedFloorNumbers.size} Floors`}
+              </span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Framed Permissions Body Card */}
+      <section className="ud-body ap-body">
+      <form id="assign-perm-form" onSubmit={handleSubmit} className="detail-form ap-form">
 
         {roleId && (() => {
           // Build the tab list: Active Property first, then blocks — except in "group" sort
@@ -839,74 +889,63 @@ export default function AssignPermissionPage() {
         })()}
 
         {!isViewOnly && roleId && selectedPerms.size < 2 && (
-          <p style={{ color: 'var(--warning)', fontSize: '0.85rem' }}>
+          <p className="ap-warn-note">
             {selectedPerms.size === 0
               ? 'No permissions selected — this role will end up with no access.'
-              : 'Only one permission selected.'} Check at least two permissions before assigning.
+              : 'Only one permission selected.'} Check at least two permissions before saving.
           </p>
         )}
 
         {!isViewOnly && roleId && properties.length > 0 && selectedPropertyIds.size === 0 && (
-          <p style={{ color: 'var(--warning)', fontSize: '0.85rem' }}>
-            No active property selected — check at least one property before assigning.
+          <p className="ap-warn-note">
+            No active property selected — check at least one property before saving.
           </p>
         )}
-
-        {!isViewOnly && (
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => navigate('/admin/roles')}>Cancel</button>
-            <PermissionGuard permission="roles.manage">
-              <button type="submit" className="btn btn-primary" disabled={!roleId || saving}>Assign Permissions</button>
-            </PermissionGuard>
-          </div>
-        )}
-
-        {isViewOnly && (
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => navigate('/admin/roles')}>← Back to Roles</button>
-          </div>
-        )}
       </form>
+      </section>
 
 
       {floorModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640 }}>
-            <div className="modal-header">
-              <h2>All Floor</h2>
-              <button className="modal-close" onClick={() => setFloorModalOpen(false)}>✕</button>
+        <div className="ud-modal-overlay" onClick={() => setFloorModalOpen(false)}>
+          <div className="ud-modal-box" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="ap-floor-title">
+            <div className="ud-modal-head">
+              <div>
+                <h2 id="ap-floor-title">All Floor</h2>
+                <p>Check the floor numbers this role can access. Leave all unchecked for all floors.</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setFloorModalOpen(false)} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <div className="modal-body">
-              <p className="text-muted text-small" style={{ marginBottom: 16 }}>
-                Check the floor numbers this role can access. Leave all unchecked for unrestricted (all floors).
-              </p>
+            <div className="ud-modal-body">
               {floorOptions.length === 0 ? (
-                <p className="text-muted text-small">
+                <p className="ud-empty-note">
                   No floors available — check an active property with floors set up first.
                 </p>
               ) : (
                 <>
-                  <label className="perm-item" style={{ marginBottom: 12 }}>
+                  <label className="perm-item" style={{ marginBottom: 4 }}>
                     <input type="checkbox" checked={allFloorsChecked} onChange={toggleAllFloors} />
-                    <span>Select All</span>
+                    <span>Select All ({floorOptions.length})</span>
                   </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                  <div className="ap-floor-grid">
                     {floorOptions.map((n) => (
                       <label
                         key={n}
-                        className={`perm-item ${selectedFloorNumbers.has(n) ? 'selected' : ''}`}
-                        style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px' }}
+                        className={`perm-item ap-floor-item ${selectedFloorNumbers.has(n) ? 'selected' : ''}`}
                       >
                         <input type="checkbox" checked={selectedFloorNumbers.has(n)} onChange={() => toggleFloor(n)} />
-                        <span style={{ textTransform: 'uppercase' }}>Floor {n}</span>
+                        <span>Floor {n}</span>
                       </label>
                     ))}
                   </div>
                 </>
               )}
             </div>
-            <div className="modal-footer">
-              <button type="button" className="btn btn-primary" onClick={() => setFloorModalOpen(false)}>Done</button>
+            <div className="ud-modal-footer">
+              <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => setFloorModalOpen(false)}>
+                Done
+              </button>
             </div>
           </div>
         </div>

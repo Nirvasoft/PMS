@@ -5,7 +5,6 @@ import { useGetLeasesQuery, useDeleteLeaseMutation } from '../../../store/api/le
 import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Plus,
   ClipboardList,
   AlertTriangle,
   Trash2,
@@ -14,7 +13,6 @@ import {
   XCircle,
   PenLine,
   Archive,
-  Import,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -25,6 +23,7 @@ import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import ImportLeadModal from './ImportLeadModal';
 import LeaseTemplatesPage from './LeaseTemplatesPage';
 import LeaseClausesPage from './LeaseClausesPage';
@@ -33,6 +32,17 @@ import {
   formatCompactAmount as formatCompactRent,
 } from '../../../utils/formatCurrency';
 import './LeaseListPage.css';
+
+type LeaseColKey = 'leaseNumber' | 'unit' | 'code' | 'tenant' | 'dates' | 'rent' | 'status';
+const LEASE_COLUMNS: TableColumnDef[] = [
+  { key: 'leaseNumber', label: 'Lease #', required: true },
+  { key: 'unit', label: 'Unit' },
+  { key: 'code', label: 'Code' },
+  { key: 'tenant', label: 'Tenant' },
+  { key: 'dates', label: 'Dates' },
+  { key: 'rent', label: 'Rent' },
+  { key: 'status', label: 'Status' },
+];
 
 const STATUS_META: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
   draft:            { label: 'Draft',            color: '#95a5a6', icon: <PenLine size={11} /> },
@@ -47,6 +57,8 @@ const STATUS_META: Record<string, { label: string; color: string; icon: React.Re
 
 export default function LeaseListPage() {
   const navigate = useNavigate();
+  const tableSettings = useTableSettings('leases.list', LEASE_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as LeaseColKey[];
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
   const urlTab = searchParams.get('tab');
@@ -164,29 +176,30 @@ export default function LeaseListPage() {
             <p>{meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}</p>
           </div>
         </div>
-        <div className="lease-header-actions">
+        <div className="lease-header-actions pms-action-bar">
           {activeTab === 'leases' && (
             <>
               <PermissionGuard permission="leases.create">
-                <button className="btn-ghost" onClick={() => setShowImportModal(true)}>
-                  <Import size={14} className="import-lead-icon" /> Import Lead
+                <button type="button" className="pms-act-btn pms-act-btn--accent-soft" onClick={() => setShowImportModal(true)}>
+                  Import Lead
                 </button>
               </PermissionGuard>
               <PermissionGuard permission="leases.create">
-                <button className="btn-primary" onClick={() => navigate('/admin/leases/new')}>
-                  <Plus size={14} /> New
+                <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => navigate('/admin/leases/new')}>
+                  New
                 </button>
               </PermissionGuard>
+              <TableSettingsButton settings={tableSettings} />
             </>
           )}
           {activeTab === 'templates' && (
             <PermissionGuard permission="leases.update">
               <button
                 type="button"
-                className="btn-primary"
+                className="pms-act-btn pms-act-btn--primary"
                 onClick={() => setShowTemplateForm((prev) => !prev)}
               >
-                <Plus size={14} /> New
+                New
               </button>
             </PermissionGuard>
           )}
@@ -194,13 +207,16 @@ export default function LeaseListPage() {
             <PermissionGuard permission="leases.update">
               <button
                 type="button"
-                className="btn-primary"
+                className="pms-act-btn pms-act-btn--primary"
                 onClick={() => setShowClauseForm((prev) => !prev)}
               >
-                <Plus size={14} /> New
+                New
               </button>
             </PermissionGuard>
           )}
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
         </div>
       </div>
 
@@ -293,69 +309,96 @@ export default function LeaseListPage() {
           <table className="lease-table billing-table">
             <thead>
               <tr>
-                <th
-                  className="col-lease-num"
-                  aria-sort={getAriaSort(sortState?.field === 'leaseNumber' ? sortState.order : null)}
-                >
-                  <SortHeaderButton
-                    label="Lease #"
-                    order={sortState?.field === 'leaseNumber' ? sortState.order : null}
-                    onClick={() => handleToggleSort('leaseNumber')}
-                  />
-                </th>
-                <th
-                  className="col-unit"
-                  aria-sort={getAriaSort(sortState?.field === 'unitNumber' ? sortState.order : null)}
-                >
-                  <SortHeaderButton
-                    label="Unit"
-                    order={sortState?.field === 'unitNumber' ? sortState.order : null}
-                    onClick={() => handleToggleSort('unitNumber')}
-                  />
-                </th>
-                <th
-                  className="col-code"
-                  aria-sort={getAriaSort(sortState?.field === 'code' ? sortState.order : null)}
-                >
-                  <SortHeaderButton
-                    label="Code"
-                    order={sortState?.field === 'code' ? sortState.order : null}
-                    onClick={() => handleToggleSort('code')}
-                  />
-                </th>
-                <th
-                  className="col-tenant"
-                  aria-sort={getAriaSort(sortState?.field === 'tenant' ? sortState.order : null)}
-                >
-                  <SortHeaderButton
-                    label="Tenant"
-                    order={sortState?.field === 'tenant' ? sortState.order : null}
-                    onClick={() => handleToggleSort('tenant')}
-                  />
-                </th>
-                <th className="col-dates">Dates</th>
-                <th
-                  className="col-rent text-right"
-                  aria-sort={getAriaSort(sortState?.field === 'rentAmount' ? sortState.order : null)}
-                >
-                  <SortHeaderButton
-                    label="Rent"
-                    order={sortState?.field === 'rentAmount' ? sortState.order : null}
-                    onClick={() => handleToggleSort('rentAmount')}
-                    kind="number"
-                    align="right"
-                  />
-                </th>
-                <th className="col-status">Status</th>
+                {visibleCols.map((col) => {
+                  if (col === 'leaseNumber') {
+                    return (
+                      <th
+                        key={col}
+                        className="col-lease-num"
+                        aria-sort={getAriaSort(sortState?.field === 'leaseNumber' ? sortState.order : null)}
+                      >
+                        <SortHeaderButton
+                          label="Lease #"
+                          order={sortState?.field === 'leaseNumber' ? sortState.order : null}
+                          onClick={() => handleToggleSort('leaseNumber')}
+                        />
+                      </th>
+                    );
+                  }
+                  if (col === 'unit') {
+                    return (
+                      <th
+                        key={col}
+                        className="col-unit"
+                        aria-sort={getAriaSort(sortState?.field === 'unitNumber' ? sortState.order : null)}
+                      >
+                        <SortHeaderButton
+                          label="Unit"
+                          order={sortState?.field === 'unitNumber' ? sortState.order : null}
+                          onClick={() => handleToggleSort('unitNumber')}
+                        />
+                      </th>
+                    );
+                  }
+                  if (col === 'code') {
+                    return (
+                      <th
+                        key={col}
+                        className="col-code"
+                        aria-sort={getAriaSort(sortState?.field === 'code' ? sortState.order : null)}
+                      >
+                        <SortHeaderButton
+                          label="Code"
+                          order={sortState?.field === 'code' ? sortState.order : null}
+                          onClick={() => handleToggleSort('code')}
+                        />
+                      </th>
+                    );
+                  }
+                  if (col === 'tenant') {
+                    return (
+                      <th
+                        key={col}
+                        className="col-tenant"
+                        aria-sort={getAriaSort(sortState?.field === 'tenant' ? sortState.order : null)}
+                      >
+                        <SortHeaderButton
+                          label="Tenant"
+                          order={sortState?.field === 'tenant' ? sortState.order : null}
+                          onClick={() => handleToggleSort('tenant')}
+                        />
+                      </th>
+                    );
+                  }
+                  if (col === 'dates') return <th key={col} className="col-dates">Dates</th>;
+                  if (col === 'rent') {
+                    return (
+                      <th
+                        key={col}
+                        className="col-rent text-right"
+                        aria-sort={getAriaSort(sortState?.field === 'rentAmount' ? sortState.order : null)}
+                      >
+                        <SortHeaderButton
+                          label="Rent"
+                          order={sortState?.field === 'rentAmount' ? sortState.order : null}
+                          onClick={() => handleToggleSort('rentAmount')}
+                          kind="number"
+                          align="right"
+                        />
+                      </th>
+                    );
+                  }
+                  return <th key={col} className="col-status">Status</th>;
+                })}
                 <th className="col-action text-center"></th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <TableSkeletonRows columns={8} rows={6} />
+                <TableSkeletonRows columns={visibleCols.length + 1} rows={6} />
               ) : leases.length === 0 ? (
                 <tr>
-                  <td colSpan={8}>
+                  <td colSpan={visibleCols.length + 1}>
                     <div className="table-empty"><ClipboardList size={40} /><p>No leases found{hasFilters ? ' — try clearing filters' : ''}</p></div>
                   </td>
                 </tr>
@@ -371,67 +414,87 @@ export default function LeaseListPage() {
                       key={lease.id}
                       className={expiring ? 'expiring' : ''}
                     >
-                      <td className="col-lease-num">
-                        <div className="lease-num">
-                          <Link to={`/admin/leases/${lease.id}`} className="user-name-link">
-                            {lease.leaseNumber}
-                          </Link>
-                          {expiring && (
-                            <span className="exp-warn">
-                              <AlertTriangle size={10} /> {lease.daysUntilExpiry}d left
+                      {visibleCols.map((col) => {
+                        if (col === 'leaseNumber') {
+                          return (
+                            <td key={col} className="col-lease-num">
+                              <div className="lease-num">
+                                <Link to={`/admin/leases/${lease.id}`} className="user-name-link">
+                                  {lease.leaseNumber}
+                                </Link>
+                                {expiring && (
+                                  <span className="exp-warn">
+                                    <AlertTriangle size={10} /> {lease.daysUntilExpiry}d left
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          );
+                        }
+                        if (col === 'unit') {
+                          return (
+                            <td key={col} className="col-unit">
+                              <div className="lease-tenant lu-number" title={lease.unit?.unitNumber || undefined}>
+                                <span>{lease.unit?.unitNumber || '—'}</span>
+                              </div>
+                            </td>
+                          );
+                        }
+                        if (col === 'code') {
+                          return (
+                            <td key={col} className="col-code">
+                              <div className="lease-tenant" title={tenantCode !== '—' ? tenantCode : undefined}>
+                                <span>{tenantCode}</span>
+                              </div>
+                            </td>
+                          );
+                        }
+                        if (col === 'tenant') {
+                          return (
+                            <td key={col} className="col-tenant">
+                              <div className="lease-tenant" title={tenantName !== '—' ? tenantName : undefined}>
+                                <span>{tenantName}</span>
+                              </div>
+                            </td>
+                          );
+                        }
+                        if (col === 'dates') {
+                          return (
+                            <td key={col} className="col-dates">
+                              <div className="lease-dates">
+                                <div className="lease-dates-stack">
+                                  <span>{lease.startDate ? new Date(lease.startDate).toLocaleDateString() : '—'}</span>
+                                  <span>{lease.endDate ? new Date(lease.endDate).toLocaleDateString() : '—'}</span>
+                                </div>
+                                {lease.leaseTermMonths ? (
+                                  <span className="lease-term-middle">{lease.leaseTermMonths} mo</span>
+                                ) : null}
+                              </div>
+                            </td>
+                          );
+                        }
+                        if (col === 'rent') {
+                          return (
+                            <td key={col} className="col-rent text-right">
+                              <div
+                                className="lease-rent"
+                                style={{ justifyContent: 'flex-end', cursor: 'help' }}
+                                title={`${formatRentDetail(lease.rentAmount)} ${lease.currency || 'USD'}`}
+                              >
+                                <span className="rent-val">{formatCompactRent(lease.rentAmount)}</span>
+                                <span className="rent-cur">{lease.currency || 'USD'}</span>
+                              </div>
+                            </td>
+                          );
+                        }
+                        return (
+                          <td key={col} className="col-status">
+                            <span className="status-pill" style={{ color: s.color, background: s.color + '1a', borderColor: s.color + '40' }}>
+                              {s.icon}{s.label}
                             </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="col-unit">
-                        <div className="lease-tenant lu-number" title={lease.unit?.unitNumber || undefined}>
-                          <span>
-                            {lease.unit?.unitNumber || '—'}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="col-code">
-                        <div className="lease-tenant" title={tenantCode !== '—' ? tenantCode : undefined}>
-                          <span>
-                            {tenantCode}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="col-tenant">
-                        <div className="lease-tenant" title={tenantName !== '—' ? tenantName : undefined}>
-                          <span>
-                            {tenantName}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="col-dates">
-                        <div className="lease-dates">
-                          <div className="lease-dates-stack">
-                            <span>{lease.startDate ? new Date(lease.startDate).toLocaleDateString() : '—'}</span>
-                            <span>{lease.endDate ? new Date(lease.endDate).toLocaleDateString() : '—'}</span>
-                          </div>
-                          {lease.leaseTermMonths ? (
-                            <span className="lease-term-middle">
-                              {lease.leaseTermMonths} mo
-                            </span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td className="col-rent text-right">
-                        <div
-                          className="lease-rent"
-                          style={{ justifyContent: 'flex-end', cursor: 'help' }}
-                          title={`${formatRentDetail(lease.rentAmount)} ${lease.currency || 'USD'}`}
-                        >
-                          <span className="rent-val">{formatCompactRent(lease.rentAmount)}</span>
-                          <span className="rent-cur">{lease.currency || 'USD'}</span>
-                        </div>
-                      </td>
-                      <td className="col-status">
-                        <span className="status-pill" style={{ color: s.color, background: s.color + '1a', borderColor: s.color + '40' }}>
-                          {s.icon}{s.label}
-                        </span>
-                      </td>
+                          </td>
+                        );
+                      })}
                       <td className="col-action text-center" onClick={(e) => e.stopPropagation()}>
                         {['draft', 'cancelled', 'expired', 'terminated'].includes(lease.status) && (
                           <PermissionGuard permission="leases.terminate">

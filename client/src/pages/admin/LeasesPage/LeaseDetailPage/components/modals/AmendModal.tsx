@@ -34,8 +34,10 @@ export function AmendModal({ leaseId, onClose }: { leaseId: string; onClose: () 
         {form.amendmentType === 'term_extension' && <div className="form-field"><label>New End Date</label><input type="date" value={form.newEndDate} onChange={(e) => setForm({ ...form, newEndDate: e.target.value })} /></div>}
       </div>
       <div className="modal-footer">
-        <button className="btn-ghost-sm" onClick={onClose}>Cancel</button>
-        <button className="btn-primary-sm" onClick={handleSubmit} disabled={isLoading}>{isLoading ? '…' : 'Create Amendment'}</button>
+        <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+        <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit} disabled={isLoading}>
+          {isLoading ? 'Saving…' : 'Create Amendment'}
+        </button>
       </div>
     </Modal>
   );
