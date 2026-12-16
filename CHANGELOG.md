@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.17.9 - 2026-12-16
+- Added Billing: Billing period from-to on schedule confirm and roll dates on billing run
+- Changed Billing: Align rental invoice notice recipient, subject, paragraph, date, and note
+- Added Billing: Allow running billing with unconfirmed categories after separate-invoice confirmation
+- Added Billing: Save manual invoices as draft with edit and issue actions
+- Added Billing: Store schedule_type on billing schedules by creation source
+- Changed Crm: Replace lead loi_details JSON with separate columns
+- Changed Leases: Replace rental_agreement JSON with separate columns
+- Fixed Billing: Meter due date, export speed, unbilled guard, and lighting sync
+- Fixed Billing: Meter tenant round-trip, multi-meter billing, cycle, and re-import sync
+- Fixed Meter-records: Unwrap excel cells, handle zero-usage and validation, and batch import queries
+
 ## v2.17.8 - 2026-12-15
 - Added UI: Apply unified action bars and TableSettings across admin pages
 
