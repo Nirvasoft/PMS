@@ -1168,10 +1168,43 @@ authRouter.put('/password-policy', adminOnly, validateRequest(updatePasswordPoli
     create: { companyId: req.user!.companyId, ...data },
     update: data,
   });
+
+  // Immediately enforce maxConcurrentDevices across all active non-Super Admin users
+  let enforcedCount = 0;
+  if (typeof data.maxConcurrentDevices === 'number' && data.maxConcurrentDevices > 0) {
+    const kickedUsers = await deviceService.enforceCompanyConcurrentDeviceLimit(
+      req.user!.companyId,
+      data.maxConcurrentDevices,
+    );
+    enforcedCount = kickedUsers.reduce((sum, u) => sum + u.revokedDeviceCount, 0);
+
+    for (const kicked of kickedUsers) {
+      await forceLogoutDeviceSockets(kicked.userId, {
+        fingerprints: kicked.revokedFingerprints,
+        sessionIds: kicked.revokedSessionIds,
+        message: `You were signed out because your administrator set the maximum active devices limit to ${data.maxConcurrentDevices}.`,
+      });
+      emitToUser(kicked.userId, 'devices:updated', { action: 'limit_enforced' });
+      await auditService.log({
+        userId: kicked.userId,
+        companyId: req.user!.companyId,
+        eventType: AuthEventType.DEVICE_REVOKED,
+        status: 'success',
+        context: getContext(req),
+        metadata: {
+          reason: 'max_concurrent_devices_enforced',
+          maxConcurrentDevices: data.maxConcurrentDevices,
+          revokedDeviceCount: kicked.revokedDeviceCount,
+          revokedBy: req.user!.sub,
+        },
+      });
+    }
+  }
+
   emitToCompany(req.user!.companyId, 'security:updated', {
-    tags: ['PasswordPolicy', 'Me'],
+    tags: enforcedCount > 0 ? ['PasswordPolicy', 'Me', 'Devices', 'AuditLogs'] : ['PasswordPolicy', 'Me'],
   });
-  res.json({ success: true, data: policy });
+  res.json({ success: true, data: policy, meta: { enforcedRevokedDevices: enforcedCount } });
 }));
 
 // ─── Security Alert Preferences (Super Admin Only) ──

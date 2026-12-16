@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetAllocationsQuery, useCreateAllocationMutation, useCancelAllocationMutation,
   useUpdateAllocationMutation, useGetVehiclesQuery,
@@ -10,11 +11,30 @@ import { TenantBrowser } from '../../../components/common/TenantBrowser';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
-import { Plus, Link2, Trash2, Car, Edit3, X, Calendar, DollarSign, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
+import { Link2, Trash2, Car, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import './ParkingPage.css';
+
+const ALLOC_COLUMNS: TableColumnDef[] = [
+  { key: 'slot',   label: 'Slot',    required: true },
+  { key: 'zone',   label: 'Zone' },
+  { key: 'tenant', label: 'Tenant' },
+  { key: 'dates',  label: 'Dates' },
+  { key: 'rate',   label: 'Rate/mo' },
+  { key: 'status', label: 'Status' },
+];
+
+const ALLOC_COL_WIDTH: Record<string, string> = {
+  slot:   'minmax(110px, 0.9fr)',
+  zone:   'minmax(130px, 1.05fr)',
+  tenant: 'minmax(180px, 1.5fr)',
+  dates:  'minmax(135px, 1.1fr)',
+  rate:   'minmax(100px, 0.85fr)',
+  status: 'minmax(96px, 0.8fr)',
+};
 
 function ordinalSuffix(n: number): string {
   const j = n % 10, k = n % 100;
@@ -49,6 +69,7 @@ const ALLOCATION_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 export default function AllocationManager() {
+  const navigate = useNavigate();
   const confirmDialog = useConfirm();
   const selectedProperty = useSelectedPropertyFilter();
   const [search, setSearch] = useState('');
@@ -57,6 +78,19 @@ export default function AllocationManager() {
   const pageSize = 25;
   const [showCreate, setShowCreate] = useState(false);
   const [editingAlloc, setEditingAlloc] = useState<ParkingAllocation | null>(null);
+
+  const tableSettings = useTableSettings('parking_allocations_list_v2', ALLOC_COLUMNS);
+  const visibleColumns = useMemo(
+    () =>
+      tableSettings.visibleKeys
+        .map((k) => ALLOC_COLUMNS.find((c) => c.key === k))
+        .filter((c): c is TableColumnDef => Boolean(c)),
+    [tableSettings.visibleKeys],
+  );
+  const gridTemplateColumns = useMemo(
+    () => `${visibleColumns.map((c) => ALLOC_COL_WIDTH[c.key] || '1fr').join(' ')} 48px`,
+    [visibleColumns],
+  );
 
   const { data, isLoading } = useGetAllocationsQuery({ propertyId: selectedProperty || undefined, page, limit: pageSize });
 
@@ -109,13 +143,21 @@ export default function AllocationManager() {
             </p>
           </div>
         </div>
-        <PermissionGuard permission="parking-allocations.write">
-          <button
-            className="btn btn-primary"
-            onClick={() => setShowCreate(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          ><Plus size={14} /> New</button>
-        </PermissionGuard>
+        <div className="pms-action-bar">
+          <PermissionGuard permission="parking-allocations.write">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={() => setShowCreate(true)}
+            >
+              New
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
+        </div>
       </div>
 
       <div className="pk-toolbar">
@@ -136,48 +178,97 @@ export default function AllocationManager() {
       <div className="alloc-table-wrap">
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="alloc-table-inner">
-            <div className="alloc-table-header">
-              <span>Slot</span><span>Tenant</span><span>Dates</span>
-              <span>Rate/mo</span><span>Status</span><span></span>
+            <div className="alloc-table-header" style={{ gridTemplateColumns }}>
+              {visibleColumns.map((col) => (
+                <span
+                  key={col.key}
+                  className={col.key === 'status' ? 'pk-col-center' : col.key === 'rate' ? 'pk-col-right' : undefined}
+                >
+                  {col.label}
+                </span>
+              ))}
+              <span></span>
             </div>
             {isLoading ? (
-              <TableSkeleton columns={6} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
+              <TableSkeleton columns={visibleColumns.length + 1} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : allocations.length === 0 ? (
               <div className="table-empty"><Car size={40} /><p>No allocations found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (
               allocations.map((a: ParkingAllocation) => {
                 const tenantName = formatAllocationTenantName(a.tenant);
+                const isActive = a.status === 'active';
                 return (
-                  <div key={a.id} className="alloc-row">
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{a.slot.slotNumber}</div>
-                      {a.slot.zone && <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{a.slot.zone.name}</div>}
-                    </div>
-                    <div>
-                      <div>{tenantName}</div>
-                      {a.unit && <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Unit {a.unit.unitNumber}</div>}
-                      {a.vehicle && <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>🚗 {a.vehicle.plateNumber}</div>}
-                    </div>
-                    <div style={{ fontSize: 12 }}>
-                      {new Date(a.startDate).toLocaleDateString()}
-                      {a.endDate ? ` → ${new Date(a.endDate).toLocaleDateString()}` : ' → Ongoing'}
-                    </div>
-                    <div style={{ fontWeight: 600 }}>${Number(a.monthlyRate).toLocaleString()}</div>
-                    <div>
-                      <span className="slot-status-badge" style={{
-                        background: a.status === 'active' ? '#10b98118' : a.status === 'cancelled' ? '#ef444418' : '#6b728018',
-                        color: a.status === 'active' ? '#10b981' : a.status === 'cancelled' ? '#ef4444' : '#6b7280',
-                      }}>
-                        {a.status}
-                      </span>
-                    </div>
+                  <div key={a.id} className="alloc-row" style={{ gridTemplateColumns }}>
+                    {visibleColumns.map((col) => {
+                      switch (col.key) {
+                        case 'slot':
+                          return (
+                            <div key={col.key}>
+                              {isActive ? (
+                                <button
+                                  type="button"
+                                  className="user-name-link"
+                                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontWeight: 600 }}
+                                  onClick={() => setEditingAlloc(a)}
+                                >
+                                  {a.slot.slotNumber}
+                                </button>
+                              ) : (
+                                <div style={{ fontWeight: 600 }}>{a.slot.slotNumber}</div>
+                              )}
+                            </div>
+                          );
+                        case 'zone':
+                          return (
+                            <div key={col.key} style={{ color: a.slot.zone?.name ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
+                              {a.slot.zone?.name || '—'}
+                            </div>
+                          );
+                        case 'tenant':
+                          return (
+                            <div key={col.key}>
+                              <div style={{ fontWeight: 500 }}>{tenantName}</div>
+                              {(a.unit || a.vehicle) && (
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                  {[a.unit ? `Unit ${a.unit.unitNumber}` : null, a.vehicle?.plateNumber].filter(Boolean).join(' · ')}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        case 'dates':
+                          return (
+                            <div key={col.key} className="pk-dates-stack">
+                              <span>{new Date(a.startDate).toLocaleDateString()}</span>
+                              <span style={{ color: 'var(--text-muted)' }}>
+                                {a.endDate ? new Date(a.endDate).toLocaleDateString() : 'Ongoing'}
+                              </span>
+                            </div>
+                          );
+                        case 'rate':
+                          return (
+                            <div key={col.key} className="pk-col-right" style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                              ${Number(a.monthlyRate).toLocaleString()}
+                            </div>
+                          );
+                        case 'status':
+                          return (
+                            <div key={col.key} className="pk-col-center">
+                              <span className="slot-status-badge" style={{
+                                background: isActive ? '#10b98118' : a.status === 'cancelled' ? '#ef444418' : '#6b728018',
+                                color: isActive ? '#10b981' : a.status === 'cancelled' ? '#ef4444' : '#6b7280',
+                              }}>
+                                {a.status}
+                              </span>
+                            </div>
+                          );
+                        default:
+                          return <div key={col.key}>—</div>;
+                      }
+                    })}
                     <div className="alloc-row-actions">
-                      {a.status === 'active' && (
+                      {isActive && (
                         <PermissionGuard permission="parking-allocations.write">
-                          <button className="row-btn-edit" onClick={() => setEditingAlloc(a)} title="Edit allocation">
-                            <Edit3 size={13} />
-                          </button>
-                          <button className="row-btn-delete" onClick={() => handleCancel(a.id, a.slot.slotNumber)} title="Cancel allocation">
+                          <button type="button" className="row-btn-delete" onClick={() => handleCancel(a.id, a.slot.slotNumber)} title="Cancel allocation">
                             <Trash2 size={13} />
                           </button>
                         </PermissionGuard>
@@ -278,15 +369,19 @@ function EditAllocationModal({ allocation, onClose }: { allocation: ParkingAlloc
   const tenantName = formatAllocationTenantName(allocation.tenant);
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal alloc-edit-modal" onClick={e => e.stopPropagation()}>
-        <div className="alloc-edit-header">
-          <div className="alloc-edit-icon"><Edit3 size={20} /></div>
-          <h2>Edit Allocation</h2>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 540 }} onClick={e => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>Edit Allocation</h2>
+            <p>{allocation.slot.slotNumber} · {tenantName}</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
 
-        <div className="alloc-edit-scroll">
-          {/* Read-only summary */}
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="alloc-edit-summary">
             <div className="aes-row">
               <span className="aes-label">Slot</span>
@@ -308,74 +403,69 @@ function EditAllocationModal({ allocation, onClose }: { allocation: ParkingAlloc
             </div>
           </div>
 
-          {/* Editable fields */}
-          <div className="alloc-edit-fields">
-            <div className="form-row">
-              <div className="form-group">
-                <label><Calendar size={11} /> End Date</label>
-                <input
-                  className="form-input"
-                  type="date"
-                  value={form.endDate}
-                  onChange={e => set('endDate', e.target.value)}
-                />
-                <span className="form-hint">Leave empty for ongoing allocation</span>
-              </div>
-              <div className="form-group">
-                <label><DollarSign size={11} /> Monthly Rate</label>
-                <input
-                  className="form-input"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.monthlyRate}
-                  onChange={e => set('monthlyRate', e.target.value)}
-                />
-              </div>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>End Date</label>
+              <input
+                className="ud-ov-input"
+                type="date"
+                value={form.endDate}
+                onChange={e => set('endDate', e.target.value)}
+              />
             </div>
-
-            <div className="form-row">
-              <div className="form-group">
-                <label>Billing Day</label>
-                <select className="form-input" value={form.billingDay} onChange={e => set('billingDay', e.target.value)}>
-                  {Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
-                    <option key={d} value={d}>{d}{ordinalSuffix(d)} of month</option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group">
-                <label><Car size={11} /> Vehicle</label>
-                <select className="form-input" value={form.vehicleId} onChange={e => set('vehicleId', e.target.value)}>
-                  <option value="">— No vehicle linked —</option>
-                  {vehicles.map(v => (
-                    <option key={v.id} value={v.id}>
-                      {v.plateNumber} {v.make ? `(${v.make} ${v.model || ''})` : ''}
-                    </option>
-                  ))}
-                </select>
-                {vehicles.length === 0 && tenantId && (
-                  <span className="form-hint">No vehicles registered for this tenant</span>
-                )}
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label><FileText size={11} /> Notes</label>
-              <textarea
-                className="form-input"
-                value={form.notes}
-                onChange={e => set('notes', e.target.value)}
-                placeholder="Internal notes about this allocation…"
-                rows={3}
-                style={{ resize: 'vertical' }}
+            <div className="ud-ov-field">
+              <label>Monthly Rate</label>
+              <input
+                className="ud-ov-input"
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.monthlyRate}
+                onChange={e => set('monthlyRate', e.target.value)}
               />
             </div>
           </div>
+
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Billing Day</label>
+              <select className="ud-ov-input" value={form.billingDay} onChange={e => set('billingDay', e.target.value)}>
+                {Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
+                  <option key={d} value={d}>{d}{ordinalSuffix(d)} of month</option>
+                ))}
+              </select>
+            </div>
+            <div className="ud-ov-field">
+              <label>Vehicle</label>
+              <select className="ud-ov-input" value={form.vehicleId} onChange={e => set('vehicleId', e.target.value)}>
+                <option value="">No vehicle linked</option>
+                {vehicles.map(v => (
+                  <option key={v.id} value={v.id}>
+                    {v.plateNumber} {v.make ? `(${v.make} ${v.model || ''})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="ud-ov-field">
+            <label>Notes</label>
+            <textarea
+              className="ud-ov-input"
+              value={form.notes}
+              onChange={e => set('notes', e.target.value)}
+              placeholder="Internal notes about this allocation…"
+              rows={3}
+              style={{ height: 'auto', padding: '8px 10px', resize: 'vertical' }}
+            />
+          </div>
         </div>
 
-        <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" onClick={handleSubmit} disabled={isLoading}>{isLoading ? 'Saving…' : 'Save Changes'}</button>
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit} disabled={isLoading}>
+            {isLoading ? 'Saving…' : 'Save'}
+          </button>
         </div>
       </div>
     </div>
@@ -442,112 +532,121 @@ function CreateAllocationModal({ activeProperty, onClose }: { activeProperty: st
   };
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal" onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <h2 style={{ marginBottom: 0 }}>New Parking Allocation</h2>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)', padding: 4, display: 'flex' }}
-          >
-            <X size={18} />
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 540 }} onClick={e => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>New Parking Allocation</h2>
+            <p>Assign an available parking slot to a verified tenant</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
           </button>
         </div>
-        <div className="form-row">
-          <div className="form-group">
-            <label>Parking Type</label>
-            <select
-              className="form-input"
-              value={parkingType}
-              onChange={e => handleTypeChange(e.target.value)}
-              disabled={!propertyId || parkingTypes.length === 0}
-            >
-              <option value="">All Types</option>
-              {parkingTypes.map((t: ParkingUnitType) => <option key={t.code} value={t.code}>{t.name}</option>)}
-            </select>
+
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Parking Type</label>
+              <select
+                className="ud-ov-input"
+                value={parkingType}
+                onChange={e => handleTypeChange(e.target.value)}
+                disabled={!propertyId || parkingTypes.length === 0}
+              >
+                <option value="">All Types</option>
+                {parkingTypes.map((t: ParkingUnitType) => <option key={t.code} value={t.code}>{t.name}</option>)}
+              </select>
+            </div>
+            <div className="ud-ov-field">
+              <label>Zone</label>
+              <select
+                className="ud-ov-input"
+                value={zoneId}
+                onChange={e => handleZoneChange(e.target.value)}
+                disabled={!propertyId || zones.length === 0}
+              >
+                <option value="">All Zones</option>
+                {zones.map((z: any) => <option key={z.id} value={z.id}>{z.name}</option>)}
+              </select>
+            </div>
           </div>
-          <div className="form-group">
-            <label>Zone</label>
+
+          <div className="ud-ov-field">
+            <label>Available Slot *</label>
             <select
-              className="form-input"
-              value={zoneId}
-              onChange={e => handleZoneChange(e.target.value)}
-              disabled={!propertyId || zones.length === 0}
+              className={`ud-ov-input${hasAttemptedSubmit && !form.slotId ? ' input-error' : ''}`}
+              value={form.slotId}
+              onChange={e => set('slotId', e.target.value)}
+              disabled={!propertyId}
             >
-              <option value="">All Zones</option>
-              {zones.map((z: any) => <option key={z.id} value={z.id}>{z.name}</option>)}
+              <option value="">{propertyId ? 'Select slot…' : 'Select property first…'}</option>
+              {slots.map((s: any) => <option key={s.id} value={s.id}>{s.slotNumber} ({s.zone?.name || 'No zone'})</option>)}
             </select>
-          </div>
-        </div>
-        <div className="form-group">
-          <label>Available Slot *</label>
-          <select
-            className={`form-input ${hasAttemptedSubmit && !form.slotId ? 'input-error' : ''}`}
-            value={form.slotId}
-            onChange={e => set('slotId', e.target.value)}
-            disabled={!propertyId}
-          >
-            <option value="">{propertyId ? '— Select slot —' : '— Select property first —'}</option>
-            {slots.map((s: any) => <option key={s.id} value={s.id}>{s.slotNumber} ({s.zone?.name || 'No zone'})</option>)}
-          </select>
-          {hasAttemptedSubmit && !form.slotId && (
-            <span className="field-error-text">Available slot is required</span>
-          )}
-        </div>
-        <div className={`form-group${hasAttemptedSubmit && !form.tenantId ? ' alloc-field-error' : ''}`}>
-          <label htmlFor="alloc-tenant">Tenant *</label>
-          <TenantBrowser
-            id="alloc-tenant"
-            value={form.tenantId}
-            selectedLabel={form.tenantCode}
-            propertyId={propertyId || undefined}
-            kycStatus="verified"
-            isBlacklisted={false}
-            error={hasAttemptedSubmit && !form.tenantId}
-            placeholder="Select tenant…"
-            emptyMessage="No KYC-verified tenants found"
-            onChange={(v, item) => {
-              set('tenantId', v);
-              set('tenantCode', item?.name || '');
-            }}
-          />
-          {hasAttemptedSubmit && !form.tenantId && (
-            <span className="field-error-text">Tenant is required</span>
-          )}
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-          <div className="form-group">
-            <label>Start Date *</label>
-            <input
-              className={`form-input ${hasAttemptedSubmit && !form.startDate ? 'input-error' : ''}`}
-              type="date"
-              value={form.startDate}
-              onChange={e => set('startDate', e.target.value)}
-            />
-            {hasAttemptedSubmit && !form.startDate && (
-              <span className="field-error-text">Start date is required</span>
+            {hasAttemptedSubmit && !form.slotId && (
+              <span className="field-error-text">Available slot is required</span>
             )}
           </div>
-          <div className="form-group"><label>End Date</label><input className="form-input" type="date" value={form.endDate} onChange={e => set('endDate', e.target.value)} /></div>
-          <div className="form-group">
-            <label>Monthly Rate *</label>
-            <input
-              className={`form-input ${hasAttemptedSubmit && !form.monthlyRate ? 'input-error' : ''}`}
-              type="number"
-              value={form.monthlyRate}
-              onChange={e => set('monthlyRate', e.target.value)}
-              placeholder="100"
+
+          <div className={`ud-ov-field${hasAttemptedSubmit && !form.tenantId ? ' alloc-field-error' : ''}`}>
+            <label htmlFor="alloc-tenant">Tenant *</label>
+            <TenantBrowser
+              id="alloc-tenant"
+              value={form.tenantId}
+              selectedLabel={form.tenantCode}
+              propertyId={propertyId || undefined}
+              kycStatus="verified"
+              isBlacklisted={false}
+              error={hasAttemptedSubmit && !form.tenantId}
+              placeholder="Select tenant…"
+              emptyMessage="No KYC-verified tenants found"
+              onChange={(v, item) => {
+                set('tenantId', v);
+                set('tenantCode', item?.name || '');
+              }}
             />
-            {hasAttemptedSubmit && !form.monthlyRate && (
-              <span className="field-error-text">Monthly rate is required</span>
+            {hasAttemptedSubmit && !form.tenantId && (
+              <span className="field-error-text">Tenant is required</span>
             )}
           </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <div className="ud-ov-field">
+              <label>Start Date *</label>
+              <input
+                className={`ud-ov-input${hasAttemptedSubmit && !form.startDate ? ' input-error' : ''}`}
+                type="date"
+                value={form.startDate}
+                onChange={e => set('startDate', e.target.value)}
+              />
+              {hasAttemptedSubmit && !form.startDate && (
+                <span className="field-error-text">Start date is required</span>
+              )}
+            </div>
+            <div className="ud-ov-field">
+              <label>End Date</label>
+              <input className="ud-ov-input" type="date" value={form.endDate} onChange={e => set('endDate', e.target.value)} />
+            </div>
+            <div className="ud-ov-field">
+              <label>Monthly Rate *</label>
+              <input
+                className={`ud-ov-input${hasAttemptedSubmit && !form.monthlyRate ? ' input-error' : ''}`}
+                type="number"
+                value={form.monthlyRate}
+                onChange={e => set('monthlyRate', e.target.value)}
+                placeholder="100"
+              />
+              {hasAttemptedSubmit && !form.monthlyRate && (
+                <span className="field-error-text">Monthly rate is required</span>
+              )}
+            </div>
+          </div>
         </div>
-        <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={isLoading} onClick={handleSubmit}>
-            {isLoading ? 'Creating…' : 'Create Allocation'}
+
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" disabled={isLoading} onClick={handleSubmit}>
+            {isLoading ? 'Creating…' : 'Create'}
           </button>
         </div>
       </div>

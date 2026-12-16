@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.11 - 2026-12-16
+- Added Parking,security: Parking table settings and live device limit enforcement
+
 ## v2.17.10 - 2026-12-16
 - Added Crm: Redesign crm pages with table settings and fix ts errors
 

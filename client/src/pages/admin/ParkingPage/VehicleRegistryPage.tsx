@@ -1,4 +1,5 @@
-import { useState, useEffect, type ReactNode } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetAllVehiclesQuery, useAddVehicleMutation,
   useUpdateVehicleMutation, useDeactivateVehicleMutation,
@@ -10,16 +11,11 @@ import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { TenantBrowser } from '../../../components/common/TenantBrowser';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
-import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import {
-  Plus,
   Car,
-  Edit3,
   Trash2,
-  Wifi,
-  AlertTriangle,
-  Truck,
-  Bike,
   X,
   ChevronLeft,
   ChevronRight,
@@ -29,12 +25,32 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import './ParkingPage.css';
 
-const VEHICLE_TYPES: Record<string, { label: string; icon: ReactNode; color: string }> = {
-  car:        { label: 'Car',        icon: <Car size={13} />,   color: '#3b82f6' },
-  suv:        { label: 'SUV',        icon: <Car size={13} />,   color: '#8b5cf6' },
-  motorcycle: { label: 'Motorcycle', icon: <Bike size={13} />,  color: '#f59e0b' },
-  truck:      { label: 'Truck',      icon: <Truck size={13} />, color: '#ef4444' },
-  van:        { label: 'Van',        icon: <Truck size={13} />, color: '#06b6d4' },
+const VEHICLE_COLUMNS: TableColumnDef[] = [
+  { key: 'plate',     label: 'Plate No.',    required: true },
+  { key: 'tenant',    label: 'Tenant' },
+  { key: 'type',      label: 'Type' },
+  { key: 'makeModel', label: 'Make / Model' },
+  { key: 'color',     label: 'Color' },
+  { key: 'rfid',      label: 'RFID Tag' },
+  { key: 'status',    label: 'Status' },
+];
+
+const VEHICLE_COL_WIDTH: Record<string, string> = {
+  plate:     'minmax(120px, 1fr)',
+  tenant:    'minmax(170px, 1.45fr)',
+  type:      'minmax(100px, 0.85fr)',
+  makeModel: 'minmax(140px, 1.15fr)',
+  color:     'minmax(95px, 0.8fr)',
+  rfid:      'minmax(115px, 0.95fr)',
+  status:    'minmax(92px, 0.75fr)',
+};
+
+const VEHICLE_TYPES: Record<string, string> = {
+  car:        'Car',
+  suv:        'SUV',
+  motorcycle: 'Motorcycle',
+  truck:      'Truck',
+  van:        'Van',
 };
 
 export function getTenantDisplay(t: TenantListItem): { label: string; sublabel?: string } {
@@ -63,7 +79,7 @@ const VEHICLE_FILTER_FIELDS: FilterFieldDef[] = [
   {
     key: 'vehicleType',
     label: 'Type',
-    options: Object.entries(VEHICLE_TYPES).map(([value, v]) => ({ value, label: v.label })),
+    options: Object.entries(VEHICLE_TYPES).map(([value, label]) => ({ value, label })),
   },
   {
     key: 'status',
@@ -76,6 +92,7 @@ const VEHICLE_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 export default function VehicleRegistryPage() {
+  const navigate = useNavigate();
   const selectedProperty = useSelectedPropertyFilter();
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -85,6 +102,19 @@ export default function VehicleRegistryPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<TenantVehicle | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TenantVehicle | null>(null);
+
+  const tableSettings = useTableSettings('parking_vehicles_list', VEHICLE_COLUMNS);
+  const visibleColumns = useMemo(
+    () =>
+      tableSettings.visibleKeys
+        .map((k) => VEHICLE_COLUMNS.find((c) => c.key === k))
+        .filter((c): c is TableColumnDef => Boolean(c)),
+    [tableSettings.visibleKeys],
+  );
+  const gridTemplateColumns = useMemo(
+    () => `${visibleColumns.map((c) => VEHICLE_COL_WIDTH[c.key] || '1fr').join(' ')} 48px`,
+    [visibleColumns],
+  );
 
   const debouncedSearch = useDebouncedValue(search, 300);
 
@@ -130,14 +160,25 @@ export default function VehicleRegistryPage() {
             </p>
           </div>
         </div>
-        <PermissionGuard permission="parking-vehicles.write">
+        <div className="pms-action-bar">
+          <PermissionGuard permission="parking-vehicles.write">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={() => { setEditingVehicle(null); setShowAddModal(true); }}
+            >
+              New
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
           <button
             type="button"
-            className="btn btn-primary"
-            onClick={() => { setEditingVehicle(null); setShowAddModal(true); }}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          ><Plus size={14} /> New</button>
-        </PermissionGuard>
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
       {/* Standard Search & Filter Toolbar */}
@@ -161,103 +202,128 @@ export default function VehicleRegistryPage() {
       </div>
 
       {/* Standard PMS Table */}
-      <div className="billing-table-wrap">
-        <TableScrollWrapper>
-          <table className="billing-table">
-            <thead>
-              <tr>
-                <th>Plate No.</th>
-                <th>Tenant</th>
-                <th>Type</th>
-                <th>Make / Model</th>
-                <th>Color</th>
-                <th>RFID Tag</th>
-                <th>Status</th>
-                <th style={{ width: 88, textAlign: 'right' }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <TableSkeletonRows columns={8} />
-              ) : vehicles.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="billing-empty">
-                    {hasFilters ? 'No vehicles match your filters' : 'No vehicles registered yet'}
-                  </td>
-                </tr>
-              ) : (
-                vehicles.map((v: TenantVehicle) => {
-                  const vType = VEHICLE_TYPES[v.vehicleType] || VEHICLE_TYPES.car;
-                  const makeModel = [v.make, v.model].filter(Boolean).join(' ') || '—';
-                  const tenantName = formatVehicleTenantName(v.tenant);
-                  return (
-                    <tr key={v.id} className={!v.isActive ? 'vr-row-inactive' : ''}>
-                      <td><span className="cell-primary">{v.plateNumber}</span></td>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{tenantName}</div>
-                      </td>
-                      <td>
-                        <span className="vc-type-badge" style={{ color: vType.color, background: vType.color + '18' }}>
-                          {vType.icon}
-                          {vType.label}
-                        </span>
-                      </td>
-                      <td style={{ fontWeight: 500 }}>{makeModel}</td>
-                      <td>
-                        {v.color ? (
-                          <span className="vc-color-inline">
-                            <span className="vc-color-dot" style={{ background: getColorHex(v.color) }} />
-                            {v.color}
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--text-tertiary)' }}>—</span>
-                        )}
-                      </td>
-                      <td>
-                        {v.rfidTagNo ? (
-                          <span className="vc-rfid">
-                            <Wifi size={12} />
-                            <span>{v.rfidTagNo}</span>
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--text-tertiary)' }}>—</span>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`status-badge ${v.isActive ? 'active' : 'inactive'}`}>
-                          {v.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="alloc-row-actions">
-                          {v.isActive && (
-                            <PermissionGuard permission="parking-vehicles.write">
-                              <button
-                                type="button"
-                                className="row-btn-edit"
-                                onClick={() => { setEditingVehicle(v); setShowAddModal(true); }}
-                                title="Edit vehicle"
+      <div className="alloc-table-wrap">
+        <TableScrollWrapper className="tenant-table-scroll">
+          <div className="alloc-table-inner">
+            <div className="alloc-table-header" style={{ gridTemplateColumns }}>
+              {visibleColumns.map((col) => (
+                <span
+                  key={col.key}
+                  className={col.key === 'status' ? 'pk-col-center' : undefined}
+                >
+                  {col.label}
+                </span>
+              ))}
+              <span></span>
+            </div>
+            {isLoading ? (
+              <TableSkeleton columns={visibleColumns.length + 1} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
+            ) : vehicles.length === 0 ? (
+              <div className="table-empty">
+                <Car size={40} />
+                <p>{hasFilters ? 'No vehicles match your filters' : 'No vehicles registered yet'}</p>
+              </div>
+            ) : (
+              vehicles.map((v: TenantVehicle) => {
+                const vTypeLabel = VEHICLE_TYPES[v.vehicleType] || 'Car';
+                const makeModel = [v.make, v.model].filter(Boolean).join(' ') || '—';
+                const tenantName = formatVehicleTenantName(v.tenant);
+                return (
+                  <div
+                    key={v.id}
+                    className={`alloc-row${!v.isActive ? ' vr-row-inactive' : ''}`}
+                    style={{ gridTemplateColumns }}
+                  >
+                    {visibleColumns.map((col) => {
+                      switch (col.key) {
+                        case 'plate':
+                          return (
+                            <div key={col.key}>
+                              {v.isActive ? (
+                                <button
+                                  type="button"
+                                  className="user-name-link"
+                                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontWeight: 600 }}
+                                  onClick={() => { setEditingVehicle(v); setShowAddModal(true); }}
+                                >
+                                  {v.plateNumber}
+                                </button>
+                              ) : (
+                                <span style={{ fontWeight: 600 }}>{v.plateNumber}</span>
+                              )}
+                            </div>
+                          );
+                        case 'tenant':
+                          return (
+                            <div key={col.key} style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {tenantName}
+                            </div>
+                          );
+                        case 'type':
+                          return (
+                            <div key={col.key} style={{ color: 'var(--text-secondary)' }}>
+                              {vTypeLabel}
+                            </div>
+                          );
+                        case 'makeModel':
+                          return (
+                            <div key={col.key} style={{ color: makeModel === '—' ? 'var(--text-muted)' : 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {makeModel}
+                            </div>
+                          );
+                        case 'color':
+                          return (
+                            <div key={col.key} style={{ color: v.color ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
+                              {v.color || '—'}
+                            </div>
+                          );
+                        case 'rfid':
+                          return (
+                            <div key={col.key}>
+                              {v.rfidTagNo ? (
+                                <span className="vc-rfid">{v.rfidTagNo}</span>
+                              ) : (
+                                <span style={{ color: 'var(--text-muted)' }}>—</span>
+                              )}
+                            </div>
+                          );
+                        case 'status':
+                          return (
+                            <div key={col.key} className="pk-col-center">
+                              <span
+                                className="slot-status-badge"
+                                style={{
+                                  background: v.isActive ? '#10b98118' : '#6b728018',
+                                  color: v.isActive ? '#10b981' : '#6b7280',
+                                }}
                               >
-                                <Edit3 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className="row-btn-delete"
-                                onClick={() => setDeleteTarget(v)}
-                                title="Deactivate vehicle"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </PermissionGuard>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                                {v.isActive ? 'Active' : 'Inactive'}
+                              </span>
+                            </div>
+                          );
+                        default:
+                          return <div key={col.key}>—</div>;
+                      }
+                    })}
+                    <div className="alloc-row-actions">
+                      {v.isActive && (
+                        <PermissionGuard permission="parking-vehicles.write">
+                          <button
+                            type="button"
+                            className="row-btn-delete"
+                            onClick={() => setDeleteTarget(v)}
+                            title="Deactivate vehicle"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </PermissionGuard>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </TableScrollWrapper>
 
         {meta && meta.total > 25 && (
@@ -368,98 +434,94 @@ function VehicleFormModal({
   };
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal vr-modal" onClick={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          style={{ position: 'absolute', top: 20, right: 20, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)', padding: 4, display: 'flex' }}
-        >
-          <X size={18} />
-        </button>
-        <div className="vr-modal-header">
-          <div className="vr-modal-icon">
-            <Car size={20} />
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>{isEdit ? 'Edit Vehicle' : 'Register Vehicle'}</h2>
+            <p>{isEdit ? `Update vehicle details for ${vehicle.plateNumber}` : 'Register a tenant vehicle for parking access'}</p>
           </div>
-          <h2>{isEdit ? 'Edit Vehicle' : 'Register Vehicle'}</h2>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
 
-        {!isEdit && (
-          <div className={`form-group${hasAttemptedSubmit && !tenantId ? ' alloc-field-error' : ''}`}>
-            <label htmlFor="vr-modal-tenant">Tenant <span className="req">*</span></label>
-            <TenantBrowser
-              id="vr-modal-tenant"
-              value={tenantId}
-              selectedLabel={tenantLabel}
-              propertyId={propertyId || undefined}
-              kycStatus="verified"
-              isBlacklisted={false}
-              error={hasAttemptedSubmit && !tenantId}
-              placeholder="Select tenant…"
-              emptyMessage="No KYC-verified tenants found"
-              onChange={(v, item) => {
-                setTenantId(v);
-                setTenantLabel(item?.name || '');
-              }}
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {!isEdit && (
+            <div className={`ud-ov-field${hasAttemptedSubmit && !tenantId ? ' alloc-field-error' : ''}`}>
+              <label htmlFor="vr-modal-tenant">Tenant <span className="req">*</span></label>
+              <TenantBrowser
+                id="vr-modal-tenant"
+                value={tenantId}
+                selectedLabel={tenantLabel}
+                propertyId={propertyId || undefined}
+                kycStatus="verified"
+                isBlacklisted={false}
+                error={hasAttemptedSubmit && !tenantId}
+                placeholder="Select tenant…"
+                emptyMessage="No KYC-verified tenants found"
+                onChange={(v, item) => {
+                  setTenantId(v);
+                  setTenantLabel(item?.name || '');
+                }}
+              />
+              {hasAttemptedSubmit && !tenantId && (
+                <span className="field-error-text">Tenant is required</span>
+              )}
+            </div>
+          )}
+
+          <div className="ud-ov-field">
+            <label>Plate Number <span className="req">*</span></label>
+            <input
+              className={`ud-ov-input vr-plate-input${hasAttemptedSubmit && !form.plateNumber.trim() ? ' input-error' : ''}`}
+              value={form.plateNumber}
+              onChange={(e) => set('plateNumber', e.target.value.toUpperCase())}
+              placeholder="ABC-1234"
+              autoFocus={isEdit}
             />
-            {hasAttemptedSubmit && !tenantId && (
-              <span className="field-error-text">Tenant is required</span>
+            {hasAttemptedSubmit && !form.plateNumber.trim() && (
+              <span className="field-error-text">Plate number is required</span>
             )}
           </div>
-        )}
 
-        <div className="form-group">
-          <label>Plate Number <span className="req">*</span></label>
-          <input
-            className={`form-input vr-plate-input ${hasAttemptedSubmit && !form.plateNumber.trim() ? 'input-error' : ''}`}
-            value={form.plateNumber}
-            onChange={(e) => set('plateNumber', e.target.value.toUpperCase())}
-            placeholder="ABC-1234"
-            autoFocus={isEdit}
-          />
-          {hasAttemptedSubmit && !form.plateNumber.trim() && (
-            <span className="field-error-text">Plate number is required</span>
-          )}
-        </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="ud-ov-field">
+              <label>Make</label>
+              <input className="ud-ov-input" value={form.make} onChange={(e) => set('make', e.target.value)} placeholder="Toyota" />
+            </div>
+            <div className="ud-ov-field">
+              <label>Model</label>
+              <input className="ud-ov-input" value={form.model} onChange={(e) => set('model', e.target.value)} placeholder="Camry" />
+            </div>
+          </div>
 
-        <div className="form-row">
-          <div className="form-group">
-            <label>Make</label>
-            <input className="form-input" value={form.make} onChange={(e) => set('make', e.target.value)} placeholder="Toyota" />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="ud-ov-field">
+              <label>Color</label>
+              <input className="ud-ov-input" value={form.color} onChange={(e) => set('color', e.target.value)} placeholder="Silver" />
+            </div>
+            <div className="ud-ov-field">
+              <label>Vehicle Type</label>
+              <select className="ud-ov-input" value={form.vehicleType} onChange={(e) => set('vehicleType', e.target.value)}>
+                {Object.entries(VEHICLE_TYPES).map(([k, label]) => (
+                  <option key={k} value={k}>{label}</option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div className="form-group">
-            <label>Model</label>
-            <input className="form-input" value={form.model} onChange={(e) => set('model', e.target.value)} placeholder="Camry" />
-          </div>
-        </div>
 
-        <div className="form-row">
-          <div className="form-group">
-            <label>Color</label>
-            <input className="form-input" value={form.color} onChange={(e) => set('color', e.target.value)} placeholder="Silver" />
-          </div>
-          <div className="form-group">
-            <label>Vehicle Type</label>
-            <select className="form-input" value={form.vehicleType} onChange={(e) => set('vehicleType', e.target.value)}>
-              {Object.entries(VEHICLE_TYPES).map(([k, v]) => (
-                <option key={k} value={k}>{v.label}</option>
-              ))}
-            </select>
+          <div className="ud-ov-field">
+            <label>RFID Tag No.</label>
+            <input className="ud-ov-input" value={form.rfidTagNo} onChange={(e) => set('rfidTagNo', e.target.value)} placeholder="RFID-0001" />
           </div>
         </div>
 
-        <div className="form-group">
-          <label>RFID Tag No.</label>
-          <div className="vr-rfid-input-wrap">
-            <Wifi size={14} />
-            <input className="form-input" value={form.rfidTagNo} onChange={(e) => set('rfidTagNo', e.target.value)} placeholder="RFID-0001" />
-          </div>
-        </div>
-
-        <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn-primary" onClick={handleSubmit} disabled={isSaving}>{isSaving ? 'Saving…' : isEdit ? 'Update Vehicle' : 'Register Vehicle'}</button>
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit} disabled={isSaving}>
+            {isSaving ? 'Saving…' : isEdit ? 'Update Vehicle' : 'Register Vehicle'}
+          </button>
         </div>
       </div>
     </div>
@@ -490,37 +552,35 @@ function DeleteVehicleConfirm({
   };
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
-        <div className="vr-delete-icon"><AlertTriangle size={28} /></div>
-        <h2 style={{ textAlign: 'center', paddingRight: 0 }}>Deactivate Vehicle?</h2>
-        <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)', marginBottom: 4 }}>
-          This will deactivate <strong>{vehicle.plateNumber}</strong>
-          {vehicle.make && ` (${vehicle.make} ${vehicle.model || ''})`}.
-        </p>
-        <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-tertiary)' }}>
-          The vehicle record will be preserved but marked as inactive.
-        </p>
-        <div className="modal-actions" style={{ justifyContent: 'center' }}>
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn-danger" onClick={handleDelete} disabled={isLoading}>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>Deactivate Vehicle?</h2>
+            <p>Confirm vehicle deactivation</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--text-primary)' }}>
+            This will deactivate <strong>{vehicle.plateNumber}</strong>
+            {vehicle.make && ` (${vehicle.make}${vehicle.model ? ` ${vehicle.model}` : ''})`}.
+          </p>
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+            The vehicle record will be preserved but marked as inactive.
+          </p>
+        </div>
+
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={handleDelete} disabled={isLoading}>
             {isLoading ? 'Deactivating…' : 'Deactivate'}
           </button>
         </div>
       </div>
     </div>
   );
-}
-
-// ── Helpers ────────────────────────────────
-
-function getColorHex(colorName: string): string {
-  const map: Record<string, string> = {
-    black: '#1a1a1a', white: '#e5e5e5', silver: '#a3a3a3', gray: '#6b7280',
-    grey: '#6b7280', red: '#ef4444', blue: '#3b82f6', green: '#22c55e',
-    yellow: '#eab308', gold: '#ca8a04', orange: '#f97316', brown: '#92400e',
-    beige: '#d4c5a9', maroon: '#7f1d1d', navy: '#1e3a5f', purple: '#7c3aed',
-    pink: '#ec4899', champagne: '#f5e6cc', bronze: '#cd7f32',
-  };
-  return map[colorName.toLowerCase()] || '#6b7280';
 }

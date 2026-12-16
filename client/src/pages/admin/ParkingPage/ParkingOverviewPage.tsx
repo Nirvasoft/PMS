@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useGetUnitsQuery, type UnitListItem } from '../../../store/api/unitsApi';
@@ -9,7 +10,7 @@ import {
   useGetOccupancyAllQuery, useGetZonesAllQuery, useGetSlotsAllQuery,
   type ParkingZone, type ParkingSlot, type ParkingUnitType,
 } from '../../../store/api/parkingApi';
-import { Car, Plus, Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Car, Trash2, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
@@ -62,6 +63,7 @@ function getFloorLabel(u: { floorLabel: string | null; floorNumber: number | nul
 }
 
 export default function ParkingOverviewPage() {
+  const navigate = useNavigate();
   const [parkingType, setParkingType] = useState('');
   const [floor, setFloor] = useState('');
   const [unitId, setUnitId] = useState('');
@@ -227,16 +229,15 @@ export default function ParkingOverviewPage() {
           </div>
         </div>
 
-        <div className="pk-header-actions">
+        <div className="pms-action-bar">
           {scopeReady && activeTab === 'slots' && (
             <PermissionGuard permission="parking-overview.write">
               <button
                 type="button"
-                className="btn btn-primary"
+                className="pms-act-btn pms-act-btn--primary"
                 onClick={() => setShowBulkSlots(true)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                <Plus size={14} /> New
+                New
               </button>
             </PermissionGuard>
           )}
@@ -244,14 +245,16 @@ export default function ParkingOverviewPage() {
             <PermissionGuard permission="parking-overview.write">
               <button
                 type="button"
-                className="btn btn-primary"
+                className="pms-act-btn pms-act-btn--primary"
                 onClick={() => setShowCreateZone(true)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                <Plus size={14} /> New
+                New
               </button>
             </PermissionGuard>
           )}
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
         </div>
       </div>
 
@@ -740,15 +743,15 @@ function SlotsManager({
       {/* Standard PMS Table */}
       <div className="billing-table-wrap">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="billing-table pk-table">
             <thead>
               <tr>
-                <th>Slot #</th>
-                <th>Zone</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th className="text-right">Monthly Rate</th>
-                <th style={{ width: 88, textAlign: 'right' }}></th>
+                <th style={{ width: '18%' }}>Slot #</th>
+                <th style={{ width: '24%' }}>Zone</th>
+                <th style={{ width: '16%' }}>Type</th>
+                <th style={{ width: '16%', textAlign: 'center' }}>Status</th>
+                <th className="text-right" style={{ width: '18%' }}>Monthly Rate</th>
+                <th style={{ width: 56, textAlign: 'right' }}></th>
               </tr>
             </thead>
             <tbody>
@@ -763,12 +766,28 @@ function SlotsManager({
               ) : (
                 slots.map((slot: ParkingSlot) => {
                   const statusColor = STATUS_COLORS[slot.status] || '#64748b';
+                  const inUse = slotInUse(slot);
                   return (
                     <tr key={slot.id}>
-                      <td><span className="cell-primary">{slot.slotNumber}</span></td>
+                      <td>
+                        {inUse ? (
+                          <span className="cell-primary" title={`Slot is ${slot.status} — cannot edit`}>
+                            {slot.slotNumber}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="cell-primary user-name-link"
+                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
+                            onClick={() => setEditingSlot(slot)}
+                          >
+                            {slot.slotNumber}
+                          </button>
+                        )}
+                      </td>
                       <td style={{ color: 'var(--text-secondary)' }}>{slot.zone?.name || '—'}</td>
                       <td><span className="pk-type-chip">{formatLabel(slot.slotType)}</span></td>
-                      <td>
+                      <td style={{ textAlign: 'center' }}>
                         <span className="slot-status-badge" style={{ background: `${statusColor}18`, color: statusColor }}>
                           {STATUS_LABELS[slot.status] || formatLabel(slot.status)}
                         </span>
@@ -781,16 +800,9 @@ function SlotsManager({
                           <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
                             <button
                               type="button"
-                              className="btn-icon-sm"
-                              title={slotInUse(slot) ? `Slot is ${slot.status} — cannot edit` : 'Edit slot'}
-                              disabled={slotInUse(slot)}
-                              onClick={() => setEditingSlot(slot)}
-                            ><Pencil size={14} /></button>
-                            <button
-                              type="button"
                               className="btn-icon-sm btn-icon-danger"
-                              title={slotInUse(slot) ? `Slot is ${slot.status} — cannot delete` : 'Delete slot'}
-                              disabled={slotInUse(slot)}
+                              title={inUse ? `Slot is ${slot.status} — cannot delete` : 'Delete slot'}
+                              disabled={inUse}
                               onClick={() => setDeletingSlot(slot)}
                             ><Trash2 size={14} /></button>
                           </div>
@@ -895,14 +907,14 @@ function SlotsManagerAll() {
 
       <div className="billing-table-wrap">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="billing-table pk-table">
             <thead>
               <tr>
-                <th>Slot #</th>
-                <th>Property</th>
-                <th>Zone</th>
-                <th>Status</th>
-                <th className="text-right">Monthly Rate</th>
+                <th style={{ width: '18%' }}>Slot #</th>
+                <th style={{ width: '24%' }}>Property</th>
+                <th style={{ width: '22%' }}>Zone</th>
+                <th style={{ width: '16%', textAlign: 'center' }}>Status</th>
+                <th className="text-right" style={{ width: '20%' }}>Monthly Rate</th>
               </tr>
             </thead>
             <tbody>
@@ -922,7 +934,7 @@ function SlotsManagerAll() {
                       <td><span className="cell-primary">{slot.slotNumber}</span></td>
                       <td style={{ color: 'var(--text-secondary)' }}>{slot.property?.name || '—'}</td>
                       <td style={{ color: 'var(--text-secondary)' }}>{slot.zone?.name || '—'}</td>
-                      <td>
+                      <td style={{ textAlign: 'center' }}>
                         <span className="slot-status-badge" style={{ background: `${statusColor}18`, color: statusColor }}>
                           {STATUS_LABELS[slot.status] || formatLabel(slot.status)}
                         </span>
@@ -1062,15 +1074,15 @@ function ZonesManager({
 
       <div className="billing-table-wrap">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="billing-table pk-table">
             <thead>
               <tr>
-                <th>Zone</th>
-                <th>Code</th>
-                <th>Type</th>
-                <th className="text-right">Slots</th>
-                <th>Status</th>
-                <th style={{ width: 88, textAlign: 'right' }}></th>
+                <th style={{ width: '28%' }}>Zone</th>
+                <th style={{ width: '14%' }}>Code</th>
+                <th style={{ width: '18%' }}>Type</th>
+                <th className="text-right" style={{ width: '14%' }}>Slots</th>
+                <th style={{ width: '18%', textAlign: 'center' }}>Status</th>
+                <th style={{ width: 56, textAlign: 'right' }}></th>
               </tr>
             </thead>
             <tbody>
@@ -1079,17 +1091,26 @@ function ZonesManager({
               ) : zones.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="billing-empty">
-                    {hasFilters ? 'No zones match your filters' : 'No zones yet — click + New to create one.'}
+                    {hasFilters ? 'No zones match your filters' : 'No zones yet — click New to create one.'}
                   </td>
                 </tr>
               ) : (
                 zones.map((z: ParkingZone) => (
                   <tr key={z.id}>
-                    <td><span className="cell-primary">{z.name}</span></td>
+                    <td>
+                      <button
+                        type="button"
+                        className="cell-primary user-name-link"
+                        style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
+                        onClick={() => setEditingZone(z)}
+                      >
+                        {z.name}
+                      </button>
+                    </td>
                     <td><span className="cell-mono">{z.code || '—'}</span></td>
                     <td><span className="pk-type-chip">{formatLabel(z.zoneType)}</span></td>
                     <td className="text-right"><span className="cell-mono">{z._count.slots}</span></td>
-                    <td>
+                    <td style={{ textAlign: 'center' }}>
                       <span className={`status-badge ${z.isActive ? 'active' : 'inactive'}`}>
                         {z.isActive ? 'Active' : 'Inactive'}
                       </span>
@@ -1097,12 +1118,6 @@ function ZonesManager({
                     <td>
                       <PermissionGuard permission="parking-overview.write">
                         <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
-                          <button
-                            type="button"
-                            className="btn-icon-sm"
-                            title="Edit zone"
-                            onClick={() => setEditingZone(z)}
-                          ><Pencil size={14} /></button>
                           <button
                             type="button"
                             className="btn-icon-sm btn-icon-danger"
@@ -1188,14 +1203,14 @@ function ZonesManagerAll() {
 
       <div className="billing-table-wrap">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="billing-table pk-table">
             <thead>
               <tr>
-                <th>Zone</th>
-                <th>Property</th>
-                <th>Type</th>
-                <th className="text-right">Slots</th>
-                <th>Status</th>
+                <th style={{ width: '26%' }}>Zone</th>
+                <th style={{ width: '26%' }}>Property</th>
+                <th style={{ width: '18%' }}>Type</th>
+                <th className="text-right" style={{ width: '12%' }}>Slots</th>
+                <th style={{ width: '18%', textAlign: 'center' }}>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -1214,7 +1229,7 @@ function ZonesManagerAll() {
                     <td style={{ color: 'var(--text-secondary)' }}>{z.property?.name || '—'}</td>
                     <td><span className="pk-type-chip">{formatLabel(z.zoneType)}</span></td>
                     <td className="text-right"><span className="cell-mono">{z._count.slots}</span></td>
-                    <td>
+                    <td style={{ textAlign: 'center' }}>
                       <span className={`status-badge ${z.isActive ? 'active' : 'inactive'}`}>
                         {z.isActive ? 'Active' : 'Inactive'}
                       </span>
@@ -1260,50 +1275,60 @@ function BulkCreateModal({ zones, onClose, onSubmit }: {
   };
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Bulk Create Parking Slots</h2>
-        <div className="form-group">
-          <label>Zone</label>
-          <select className="form-input" value={form.zoneId} onChange={(e) => set('zoneId', e.target.value)}>
-            <option value="">— No zone —</option>
-            {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-          </select>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>Bulk Create Parking Slots</h2>
+            <p>Generate numbered parking slots in a range</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-          <div className="form-group">
-            <label>Prefix <span className="req">*</span></label>
-            <input
-              className={`form-input ${hasAttemptedSubmit && !form.prefix.trim() ? 'input-error' : ''}`}
-              value={form.prefix}
-              onChange={(e) => set('prefix', e.target.value)}
-              placeholder="A-"
-            />
-            {hasAttemptedSubmit && !form.prefix.trim() && (
-              <span className="field-error-text">Prefix is required</span>
-            )}
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="ud-ov-field">
+            <label>Zone</label>
+            <select className="ud-ov-input" value={form.zoneId} onChange={(e) => set('zoneId', e.target.value)}>
+              <option value="">No zone</option>
+              {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+            </select>
           </div>
-          <div className="form-group">
-            <label>From</label>
-            <input className="form-input" type="number" value={form.rangeStart} onChange={(e) => set('rangeStart', e.target.value)} />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <div className="ud-ov-field">
+              <label>Prefix *</label>
+              <input
+                className={`ud-ov-input${hasAttemptedSubmit && !form.prefix.trim() ? ' input-error' : ''}`}
+                value={form.prefix}
+                onChange={(e) => set('prefix', e.target.value)}
+                placeholder="A-"
+              />
+              {hasAttemptedSubmit && !form.prefix.trim() && (
+                <span className="field-error-text">Prefix is required</span>
+              )}
+            </div>
+            <div className="ud-ov-field">
+              <label>From</label>
+              <input className="ud-ov-input" type="number" value={form.rangeStart} onChange={(e) => set('rangeStart', e.target.value)} />
+            </div>
+            <div className="ud-ov-field">
+              <label>To</label>
+              <input className="ud-ov-input" type="number" value={form.rangeEnd} onChange={(e) => set('rangeEnd', e.target.value)} />
+            </div>
           </div>
-          <div className="form-group">
-            <label>To</label>
-            <input className="form-input" type="number" value={form.rangeEnd} onChange={(e) => set('rangeEnd', e.target.value)} />
+          <div className="ud-ov-field">
+            <label>Monthly Rate</label>
+            <input className="ud-ov-input" type="number" value={form.monthlyRate} onChange={(e) => set('monthlyRate', e.target.value)} placeholder="0" />
           </div>
+          {form.prefix && (
+            <div className="bulk-preview">
+              Preview: {previewSlots.join(', ')} ({(parseInt(form.rangeEnd) || 1) - (parseInt(form.rangeStart) || 1) + 1} slots)
+            </div>
+          )}
         </div>
-        <div className="form-group">
-          <label>Monthly Rate</label>
-          <input className="form-input" type="number" value={form.monthlyRate} onChange={(e) => set('monthlyRate', e.target.value)} placeholder="0" />
-        </div>
-        {form.prefix && (
-          <div className="bulk-preview">
-            Preview: {previewSlots.join(', ')} ({(parseInt(form.rangeEnd) || 1) - (parseInt(form.rangeStart) || 1) + 1} slots)
-          </div>
-        )}
-        <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn-primary" onClick={handleSubmit}>
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit}>
             Create Slots
           </button>
         </div>
@@ -1339,69 +1364,79 @@ function EditSlotModal({ slot, zones, onClose, onSubmit }: {
   };
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Edit Slot</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div className="form-group">
-            <label>Slot Number <span className="req">*</span></label>
-            <input
-              className={`form-input ${hasAttemptedSubmit && !slotNumber.trim() ? 'input-error' : ''}`}
-              value={slotNumber}
-              onChange={(e) => setSlotNumber(e.target.value)}
-            />
-            {hasAttemptedSubmit && !slotNumber.trim() && (
-              <span className="field-error-text">Slot number is required</span>
-            )}
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>Edit Slot</h2>
+            <p>Update parking slot details and rates</p>
           </div>
-          <div className="form-group">
-            <label>Zone</label>
-            <select className="form-input" value={zoneId} onChange={(e) => setZoneId(e.target.value)}>
-              <option value="">— No zone —</option>
-              {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-            </select>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Slot Number *</label>
+              <input
+                className={`ud-ov-input${hasAttemptedSubmit && !slotNumber.trim() ? ' input-error' : ''}`}
+                value={slotNumber}
+                onChange={(e) => setSlotNumber(e.target.value)}
+              />
+              {hasAttemptedSubmit && !slotNumber.trim() && (
+                <span className="field-error-text">Slot number is required</span>
+              )}
+            </div>
+            <div className="ud-ov-field">
+              <label>Zone</label>
+              <select className="ud-ov-input" value={zoneId} onChange={(e) => setZoneId(e.target.value)}>
+                <option value="">No zone</option>
+                {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Slot Type</label>
+              <select className="ud-ov-input" value={slotType} onChange={(e) => setSlotType(e.target.value)}>
+                <option value="standard">Standard</option>
+                <option value="vip">VIP</option>
+                <option value="handicap">Handicap</option>
+                <option value="ev">EV</option>
+                <option value="motorcycle">Motorcycle</option>
+                <option value="visitor">Visitor</option>
+                <option value="loading">Loading</option>
+              </select>
+            </div>
+            <div className="ud-ov-field">
+              <label>Size</label>
+              <select className="ud-ov-input" value={size} onChange={(e) => setSize(e.target.value)}>
+                <option value="compact">Compact</option>
+                <option value="standard">Standard</option>
+                <option value="large">Large</option>
+              </select>
+            </div>
+          </div>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Monthly Rate</label>
+              <input className="ud-ov-input" type="number" value={monthlyRate} onChange={(e) => setMonthlyRate(e.target.value)} placeholder="0" />
+            </div>
+            <div className="ud-ov-field">
+              <label>Hourly Rate</label>
+              <input className="ud-ov-input" type="number" value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} placeholder="0" />
+            </div>
+          </div>
+          <div className="ud-ov-field">
+            <label>Notes</label>
+            <input className="ud-ov-input" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div className="form-group">
-            <label>Slot Type</label>
-            <select className="form-input" value={slotType} onChange={(e) => setSlotType(e.target.value)}>
-              <option value="standard">Standard</option>
-              <option value="vip">VIP</option>
-              <option value="handicap">Handicap</option>
-              <option value="ev">EV</option>
-              <option value="motorcycle">Motorcycle</option>
-              <option value="visitor">Visitor</option>
-              <option value="loading">Loading</option>
-            </select>
-          </div>
-          <div className="form-group">
-            <label>Size</label>
-            <select className="form-input" value={size} onChange={(e) => setSize(e.target.value)}>
-              <option value="compact">Compact</option>
-              <option value="standard">Standard</option>
-              <option value="large">Large</option>
-            </select>
-          </div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div className="form-group">
-            <label>Monthly Rate</label>
-            <input className="form-input" type="number" value={monthlyRate} onChange={(e) => setMonthlyRate(e.target.value)} placeholder="0" />
-          </div>
-          <div className="form-group">
-            <label>Hourly Rate</label>
-            <input className="form-input" type="number" value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} placeholder="0" />
-          </div>
-        </div>
-        <div className="form-group">
-          <label>Notes</label>
-          <input className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn-primary" onClick={handleSubmit}>
-            Save Changes
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit}>
+            Save
           </button>
         </div>
       </div>
@@ -1413,13 +1448,25 @@ function ConfirmDeleteModal({ title, message, isLoading, onClose, onConfirm }: {
   title: string; message: string; isLoading?: boolean; onClose: () => void; onConfirm: () => void;
 }) {
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 400 }}>
-        <h2>{title}</h2>
-        <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>{message}</p>
-        <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={isLoading}>Cancel</button>
-          <button type="button" className="btn-danger" onClick={onConfirm} disabled={isLoading}>{isLoading ? 'Deleting…' : 'Delete'}</button>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>{title}</h2>
+            <p>This action cannot be undone</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="ud-modal-body">
+          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.84rem', lineHeight: 1.55 }}>{message}</p>
+        </div>
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose} disabled={isLoading}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={onConfirm} disabled={isLoading}>
+            {isLoading ? 'Deleting…' : 'Delete'}
+          </button>
         </div>
       </div>
     </div>
@@ -1439,36 +1486,48 @@ function CreateZoneModal({ zone, onClose, onSubmit }: { zone?: ParkingZone; onCl
   };
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{zone ? 'Edit Parking Zone' : 'New Parking Zone'}</h2>
-        <div className="form-group">
-          <label>Zone Name <span className="req">*</span></label>
-          <input
-            className={`form-input ${hasAttemptedSubmit && !name.trim() ? 'input-error' : ''}`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Level B1"
-          />
-          {hasAttemptedSubmit && !name.trim() && (
-            <span className="field-error-text">Zone name is required</span>
-          )}
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div className="form-group">
-            <label>Code</label>
-            <input className="form-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="B1" />
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>{zone ? 'Edit Parking Zone' : 'New Parking Zone'}</h2>
+            <p>{zone ? 'Update zone name, code, and type' : 'Create a parking zone for this unit'}</p>
           </div>
-          <div className="form-group">
-            <label>Type</label>
-            <select className="form-input" value={zoneType} onChange={(e) => setZoneType(e.target.value)}>
-              {ZONE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-            </select>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="ud-ov-field">
+            <label>Zone Name *</label>
+            <input
+              className={`ud-ov-input${hasAttemptedSubmit && !name.trim() ? ' input-error' : ''}`}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Level B1"
+            />
+            {hasAttemptedSubmit && !name.trim() && (
+              <span className="field-error-text">Zone name is required</span>
+            )}
+          </div>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Code</label>
+              <input className="ud-ov-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="B1" />
+            </div>
+            <div className="ud-ov-field">
+              <label>Type</label>
+              <select className="ud-ov-input" value={zoneType} onChange={(e) => setZoneType(e.target.value)}>
+                {ZONE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </div>
           </div>
         </div>
-        <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn-primary" onClick={handleSubmit}>{zone ? 'Save Changes' : 'Create'}</button>
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit}>
+            {zone ? 'Save' : 'Create'}
+          </button>
         </div>
       </div>
     </div>

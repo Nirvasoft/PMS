@@ -280,6 +280,142 @@ export class DeviceService {
     };
   }
 
+  /**
+   * Immediately enforce a company's maxConcurrentDevices limit across all active non-Super Admin users.
+   * For any user exceeding the limit, keeps the `maxConcurrentDevices` most recently active device(s)/session(s)
+   * and revokes the oldest excess device(s)/session(s), returning details so callers can push real-time force-logout.
+   */
+  async enforceCompanyConcurrentDeviceLimit(
+    companyId: string,
+    maxConcurrentDevices: number,
+  ): Promise<Array<{
+    userId: string;
+    revokedFingerprints: string[];
+    revokedSessionIds: string[];
+    revokedDeviceCount: number;
+  }>> {
+    if (!maxConcurrentDevices || maxConcurrentDevices <= 0) {
+      return [];
+    }
+
+    const users = await prisma.user.findMany({
+      where: {
+        companyId,
+        isActive: true,
+        deletedAt: null,
+        NOT: {
+          userRoles: {
+            some: { role: { name: 'Super Admin', isActive: true } },
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    const results: Array<{
+      userId: string;
+      revokedFingerprints: string[];
+      revokedSessionIds: string[];
+      revokedDeviceCount: number;
+    }> = [];
+
+    for (const user of users) {
+      const liveSessions = await tokenService.getActiveSessions(user.id);
+      if (liveSessions.length <= maxConcurrentDevices) continue;
+
+      const groupMap = new Map<string, { deviceId: string | null; families: string[] }>();
+      for (const s of liveSessions) {
+        const key = s.deviceId ?? `session:${s.family}`;
+        const entry = groupMap.get(key);
+        if (entry) {
+          entry.families.push(s.family);
+        } else {
+          groupMap.set(key, { deviceId: s.deviceId, families: [s.family] });
+        }
+      }
+
+      if (groupMap.size <= maxConcurrentDevices) continue;
+
+      const deviceIds = Array.from(groupMap.values())
+        .map((g) => g.deviceId)
+        .filter((id): id is string => Boolean(id));
+      const allFamilies = liveSessions.map((s) => s.family);
+
+      const [devices, tokens] = await Promise.all([
+        deviceIds.length > 0
+          ? prisma.userDevice.findMany({
+              where: { id: { in: deviceIds }, userId: user.id },
+              select: { id: true, fingerprint: true, lastSeenAt: true },
+            })
+          : Promise.resolve([]),
+        allFamilies.length > 0
+          ? prisma.refreshToken.findMany({
+              where: { userId: user.id, family: { in: allFamilies } },
+              select: { family: true, issuedAt: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const deviceById = new Map(devices.map((d) => [d.id, d]));
+      const latestIssuedByFamily = new Map<string, number>();
+      for (const t of tokens) {
+        const ms = t.issuedAt.getTime();
+        const prev = latestIssuedByFamily.get(t.family) ?? 0;
+        if (ms > prev) latestIssuedByFamily.set(t.family, ms);
+      }
+
+      const ranked = Array.from(groupMap.values())
+        .map((g) => {
+          const dev = g.deviceId ? deviceById.get(g.deviceId) : undefined;
+          const familyMaxMs = g.families.reduce(
+            (max, f) => Math.max(max, latestIssuedByFamily.get(f) ?? 0),
+            0,
+          );
+          const lastActivityMs = Math.max(dev?.lastSeenAt?.getTime() ?? 0, familyMaxMs);
+          return {
+            deviceId: g.deviceId,
+            fingerprint: dev?.fingerprint ?? null,
+            families: g.families,
+            lastActivityMs,
+          };
+        })
+        .sort((a, b) => b.lastActivityMs - a.lastActivityMs);
+
+      const toRevoke = ranked.slice(maxConcurrentDevices);
+      const revokedFingerprints = new Set<string>();
+      const revokedSessionIds = new Set<string>();
+
+      for (const item of toRevoke) {
+        if (item.deviceId) {
+          await prisma.userDevice.updateMany({
+            where: { id: item.deviceId, userId: user.id },
+            data: { revokedAt: new Date() },
+          });
+          const fams = await tokenService.revokeDeviceTokens(user.id, item.deviceId);
+          for (const f of fams) revokedSessionIds.add(f);
+          if (item.fingerprint) revokedFingerprints.add(item.fingerprint);
+        }
+        for (const family of item.families) {
+          if (!revokedSessionIds.has(family)) {
+            await tokenService.revokeSessionByFamily(user.id, family, 'device_limit_exceeded');
+            revokedSessionIds.add(family);
+          }
+        }
+      }
+
+      if (revokedSessionIds.size > 0 || revokedFingerprints.size > 0) {
+        results.push({
+          userId: user.id,
+          revokedFingerprints: Array.from(revokedFingerprints),
+          revokedSessionIds: Array.from(revokedSessionIds),
+          revokedDeviceCount: toRevoke.length,
+        });
+      }
+    }
+
+    return results;
+  }
+
   /** Rename / label any active device in a company (Super Admin) */
   async renameCompanyDevice(deviceId: string, companyId: string, deviceName: string) {
     const existing = await prisma.userDevice.findFirst({

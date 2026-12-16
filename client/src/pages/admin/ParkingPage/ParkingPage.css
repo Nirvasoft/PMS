@@ -1401,3 +1401,95 @@
   .vr-filter-bar { flex-direction: column; align-items: stretch; }
   .vr-tenant-combobox-wrap, .vr-vehicle-search-wrap { max-width: none; width: 100%; }
 }
+
+/* ═══ Parking Module V7 + PMS Standard Elevation & Modals ═══ */
+.parking-page .occupancy-kpi-card,
+.parking-page .occupancy-card,
+.parking-page .zone-card,
+.parking-page .slot-table-wrap,
+.parking-page .alloc-table-wrap,
+.parking-page .billing-table-wrap,
+.parking-page .visitor-pass-card {
+  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+[data-theme="light"] .parking-page .occupancy-kpi-card,
+[data-theme="light"] .parking-page .occupancy-card,
+[data-theme="light"] .parking-page .zone-card,
+[data-theme="light"] .parking-page .slot-table-wrap,
+[data-theme="light"] .parking-page .alloc-table-wrap,
+[data-theme="light"] .parking-page .billing-table-wrap,
+[data-theme="light"] .parking-page .visitor-pass-card {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 4px 12px -3px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.parking-page .alloc-table-header,
+.parking-page .alloc-row {
+  padding: 8px 18px;
+  gap: 14px;
+  align-items: center;
+  min-width: 720px;
+}
+.parking-page .alloc-table-header {
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.parking-page .alloc-row {
+  min-height: 54px;
+}
+.pk-col-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.pk-col-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: right;
+}
+.pk-dates-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.parking-page .pk-table th {
+  padding: 11px 16px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.parking-page .pk-table td {
+  padding: 11px 16px;
+  vertical-align: middle;
+}
+.parking-page .pk-table .cell-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+.parking-page select.ud-ov-input,
+.parking-page input[type="date"].ud-ov-input,
+.parking-page input[type="datetime-local"].ud-ov-input {
+  color-scheme: dark;
+}
+.parking-page select.ud-ov-input option {
+  background: #111917;
+  color: #e2e8f0;
+}
+[data-theme="light"] .parking-page select.ud-ov-input,
+[data-theme="light"] .parking-page input[type="date"].ud-ov-input,
+[data-theme="light"] .parking-page input[type="datetime-local"].ud-ov-input {
+  color-scheme: light;
+}
+[data-theme="light"] .parking-page select.ud-ov-input option {
+  background: #ffffff;
+  color: #0f172a;
+}

@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetVisitorPassesQuery, useIssueVisitorPassMutation, useCancelVisitorPassMutation,
   type VisitorPass,
@@ -9,18 +10,10 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
-import { Plus, Ticket, X, Clock, CheckCircle, AlertCircle, QrCode, Download, Printer, Maximize2 } from 'lucide-react';
+import { Ticket, X, Maximize2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import './ParkingPage.css';
-
-const STATUS_ICON: Record<string, React.ReactNode> = {
-  pending:   <Clock size={12} />,
-  active:    <CheckCircle size={12} />,
-  completed: <CheckCircle size={12} />,
-  cancelled: <X size={12} />,
-  expired:   <AlertCircle size={12} />,
-};
 
 const STATUS_COLORS: Record<string, string> = {
   pending: '#f59e0b', active: '#10b981', completed: '#3b82f6',
@@ -41,6 +34,7 @@ const VISITOR_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 export default function VisitorParkingPage() {
+  const navigate = useNavigate();
   const confirmDialog = useConfirm();
   const propertyFilter = useSelectedPropertyFilter();
   const [search, setSearch] = useState('');
@@ -101,13 +95,20 @@ export default function VisitorParkingPage() {
             </p>
           </div>
         </div>
-        <PermissionGuard permission="parking-visitors.write">
-          <button
-            className="btn btn-primary"
-            onClick={() => setShowIssue(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          ><Plus size={14} /> New</button>
-        </PermissionGuard>
+        <div className="pms-action-bar">
+          <PermissionGuard permission="parking-visitors.write">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={() => setShowIssue(true)}
+            >
+              New
+            </button>
+          </PermissionGuard>
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
+        </div>
       </div>
 
       <div className="pk-toolbar">
@@ -136,7 +137,7 @@ export default function VisitorParkingPage() {
               <div className="vpc-header">
                 <span className="vpc-name">{pass.visitorName}</span>
                 <span className="slot-status-badge" style={{ background: (STATUS_COLORS[pass.status] || '#666') + '18', color: STATUS_COLORS[pass.status] || '#666' }}>
-                  {STATUS_ICON[pass.status]} {pass.status}
+                  {pass.status}
                 </span>
               </div>
               <div className="vpc-details">
@@ -165,12 +166,14 @@ export default function VisitorParkingPage() {
               </div>
 
               <div className="vpc-actions">
-                <button className="btn-sm btn-ghost" onClick={() => setQrPass(pass)} title="Show QR Code">
-                  <QrCode size={13} /> QR
+                <button type="button" className="pms-act-btn pms-act-btn--accent-soft" onClick={() => setQrPass(pass)}>
+                  QR
                 </button>
                 {['pending', 'active'].includes(pass.status) && (
                   <PermissionGuard permission="parking-visitors.write">
-                    <button className="btn-sm btn-ghost" style={{ color: '#ef4444' }} onClick={() => handleCancel(pass.id)}>Cancel</button>
+                    <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={() => handleCancel(pass.id)}>
+                      Cancel
+                    </button>
                   </PermissionGuard>
                 )}
               </div>
@@ -255,49 +258,58 @@ function QRCodeModal({ pass, onClose }: { pass: VisitorPass; onClose: () => void
   const isActive = ['pending', 'active'].includes(pass.status);
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal qr-modal" onClick={e => e.stopPropagation()}>
-        <div className="qr-modal-header">
-          <div className="qr-modal-icon"><QrCode size={22} /></div>
-          <h2>Visitor Pass QR Code</h2>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box qr-modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>Visitor Pass QR Code</h2>
+            <p>Scan this QR code at the parking gate for entry</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
 
-        {/* Large QR Code */}
-        <div className={`qr-modal-code ${!isActive ? 'qr-expired' : ''}`}>
-          <QRCode value={pass.qrToken} size={200} />
-          {!isActive && <div className="qr-expired-overlay">{pass.status.toUpperCase()}</div>}
-        </div>
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+          {/* Large QR Code */}
+          <div className={`qr-modal-code ${!isActive ? 'qr-expired' : ''}`}>
+            <QRCode value={pass.qrToken} size={200} />
+            {!isActive && <div className="qr-expired-overlay">{pass.status.toUpperCase()}</div>}
+          </div>
 
-        {/* Token display */}
-        <div className="qr-token-display">{pass.qrToken}</div>
+          {/* Token display */}
+          <div className="qr-token-display">{pass.qrToken}</div>
 
-        {/* Pass details */}
-        <div className="qr-pass-details">
-          <div className="qr-detail"><span>Visitor</span><strong>{pass.visitorName}</strong></div>
-          <div className="qr-detail"><span>Vehicle</span><strong>{pass.visitorVehiclePlate || '—'}</strong></div>
-          <div className="qr-detail"><span>Slot</span><strong>{pass.slot?.slotNumber || 'Any'}</strong></div>
-          <div className="qr-detail"><span>Valid</span><strong>{new Date(pass.validFrom).toLocaleDateString()} → {new Date(pass.validTo).toLocaleDateString()}</strong></div>
-          <div className="qr-detail"><span>Max Hours</span><strong>{pass.maxHours}h</strong></div>
-          <div className="qr-detail">
-            <span>Status</span>
-            <strong style={{ color: STATUS_COLORS[pass.status] }}>{pass.status}</strong>
+          {/* Pass details */}
+          <div className="qr-pass-details" style={{ width: '100%' }}>
+            <div className="qr-detail"><span>Visitor</span><strong>{pass.visitorName}</strong></div>
+            <div className="qr-detail"><span>Vehicle</span><strong>{pass.visitorVehiclePlate || '—'}</strong></div>
+            <div className="qr-detail"><span>Slot</span><strong>{pass.slot?.slotNumber || 'Any'}</strong></div>
+            <div className="qr-detail"><span>Valid</span><strong>{new Date(pass.validFrom).toLocaleDateString()} → {new Date(pass.validTo).toLocaleDateString()}</strong></div>
+            <div className="qr-detail"><span>Max Hours</span><strong>{pass.maxHours}h</strong></div>
+            <div className="qr-detail">
+              <span>Status</span>
+              <strong style={{ color: STATUS_COLORS[pass.status] }}>{pass.status}</strong>
+            </div>
           </div>
         </div>
 
         {/* Action buttons */}
-        <div className="qr-modal-actions">
-          <button className="btn-secondary" onClick={onClose}>
-            <X size={14} /> Close
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>
+            Close
           </button>
-          <button className="btn-secondary" onClick={() => downloadQR(pass.qrToken, `visitor-pass-${pass.visitorName.replace(/\s+/g, '-')}`)}>
-            <Download size={14} /> Download
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--accent-soft"
+            onClick={() => downloadQR(pass.qrToken, `visitor-pass-${pass.visitorName.replace(/\s+/g, '-')}`)}
+          >
+            Download
           </button>
-          <button className="btn-primary" onClick={handlePrint}>
-            <Printer size={14} /> Print Pass
+          <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handlePrint}>
+            Print Pass
           </button>
         </div>
-
-        <div className="qr-modal-hint">Scan this QR code at the parking gate for entry</div>
       </div>
     </div>
   );
@@ -305,13 +317,13 @@ function QRCodeModal({ pass, onClose }: { pass: VisitorPass; onClose: () => void
 
 // ── Issue Pass Modal ───────────────────────
 
-function getCurrentDateTimeLocalString(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
+function getDateTimeLocalString(offsetHours = 0): string {
+  const d = new Date(Date.now() + offsetHours * 3600000);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hours = String(d.getHours()).padStart(2, '0');
+  const minutes = String(d.getMinutes()).padStart(2, '0');
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
@@ -320,7 +332,7 @@ function IssuePassModal({ activeProperty, onClose }: { activeProperty: string; o
 
   const [form, setForm] = useState({
     visitorName: '', visitorVehiclePlate: '',
-    validFrom: getCurrentDateTimeLocalString(), validTo: '', maxHours: '4',
+    validFrom: getDateTimeLocalString(0), validTo: getDateTimeLocalString(4), maxHours: '4',
   });
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
@@ -347,66 +359,75 @@ function IssuePassModal({ activeProperty, onClose }: { activeProperty: string; o
   };
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal" onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <h2 style={{ marginBottom: 0 }}>Issue Visitor Pass</h2>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)', padding: 4, display: 'flex' }}
-          >
-            <X size={18} />
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>Issue Visitor Pass</h2>
+            <p>Generate a time-limited QR parking pass</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
           </button>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div className="form-group">
-            <label>Visitor Name *</label>
-            <input
-              className={`form-input ${hasAttemptedSubmit && !form.visitorName.trim() ? 'input-error' : ''}`}
-              value={form.visitorName}
-              onChange={e => set('visitorName', e.target.value)}
-              placeholder="Jane Smith"
-            />
-            {hasAttemptedSubmit && !form.visitorName.trim() && (
-              <span className="field-error-text">Visitor name is required</span>
-            )}
+
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Visitor Name *</label>
+              <input
+                className={`ud-ov-input${hasAttemptedSubmit && !form.visitorName.trim() ? ' input-error' : ''}`}
+                value={form.visitorName}
+                onChange={e => set('visitorName', e.target.value)}
+                placeholder="Jane Smith"
+                autoFocus
+              />
+              {hasAttemptedSubmit && !form.visitorName.trim() && (
+                <span className="field-error-text">Visitor name is required</span>
+              )}
+            </div>
+            <div className="ud-ov-field">
+              <label>Vehicle Plate</label>
+              <input className="ud-ov-input" value={form.visitorVehiclePlate} onChange={e => set('visitorVehiclePlate', e.target.value)} placeholder="ABC-123" />
+            </div>
           </div>
-          <div className="form-group"><label>Vehicle Plate</label><input className="form-input" value={form.visitorVehiclePlate} onChange={e => set('visitorVehiclePlate', e.target.value)} placeholder="ABC-123" /></div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div className="form-group">
-            <label>Valid From *</label>
-            <input
-              className={`form-input ${hasAttemptedSubmit && !form.validFrom ? 'input-error' : ''}`}
-              type="datetime-local"
-              value={form.validFrom}
-              onChange={e => set('validFrom', e.target.value)}
-            />
-            {hasAttemptedSubmit && !form.validFrom && (
-              <span className="field-error-text">Valid from date is required</span>
-            )}
+
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Valid From *</label>
+              <input
+                className={`ud-ov-input${hasAttemptedSubmit && !form.validFrom ? ' input-error' : ''}`}
+                type="datetime-local"
+                value={form.validFrom}
+                onChange={e => set('validFrom', e.target.value)}
+              />
+              {hasAttemptedSubmit && !form.validFrom && (
+                <span className="field-error-text">Valid from date is required</span>
+              )}
+            </div>
+            <div className="ud-ov-field">
+              <label>Valid To *</label>
+              <input
+                className={`ud-ov-input${hasAttemptedSubmit && !form.validTo ? ' input-error' : ''}`}
+                type="datetime-local"
+                value={form.validTo}
+                onChange={e => set('validTo', e.target.value)}
+              />
+              {hasAttemptedSubmit && !form.validTo && (
+                <span className="field-error-text">Valid to date is required</span>
+              )}
+            </div>
           </div>
-          <div className="form-group">
-            <label>Valid To *</label>
-            <input
-              className={`form-input ${hasAttemptedSubmit && !form.validTo ? 'input-error' : ''}`}
-              type="datetime-local"
-              value={form.validTo}
-              onChange={e => set('validTo', e.target.value)}
-            />
-            {hasAttemptedSubmit && !form.validTo && (
-              <span className="field-error-text">Valid to date is required</span>
-            )}
+
+          <div className="ud-ov-field" style={{ maxWidth: 160 }}>
+            <label>Max Hours</label>
+            <input className="ud-ov-input" type="number" value={form.maxHours} onChange={e => set('maxHours', e.target.value)} />
           </div>
         </div>
-        <div className="form-group" style={{ maxWidth: 160 }}>
-          <label>Max Hours</label>
-          <input className="form-input" type="number" value={form.maxHours} onChange={e => set('maxHours', e.target.value)} />
-        </div>
-        <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={isLoading} onClick={handleSubmit}>
+
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" disabled={isLoading} onClick={handleSubmit}>
             {isLoading ? 'Issuing…' : 'Issue Pass'}
           </button>
         </div>
