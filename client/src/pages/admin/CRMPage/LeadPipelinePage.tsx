@@ -1,19 +1,38 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   useGetLeadsQuery,
   type LeadListItem,
 } from '../../../store/api/crmApi';
-import { Plus, Target, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Target, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import './CRMPage.css';
+
+const LEAD_COLUMNS: TableColumnDef[] = [
+  { key: 'leadNumber',  label: 'Lead Number',  required: true },
+  { key: 'leaseNumber', label: 'Lease Number' },
+  { key: 'name',        label: 'Name' },
+  { key: 'date',        label: 'Date' },
+  { key: 'stage',       label: 'Stage' },
+  { key: 'priority',    label: 'Priority' },
+];
+
+const LEAD_COL_WIDTH: Record<string, string> = {
+  leadNumber:  '1.1fr',
+  leaseNumber: '1.1fr',
+  name:        '1.6fr',
+  date:        '1fr',
+  stage:       '1fr',
+  priority:    '0.8fr',
+};
 
 const STAGE_META: Record<string, { label: string; color: string }> = {
   new:                { label: 'New',               color: '#3b82f6' },
@@ -79,6 +98,19 @@ export default function LeadPipelinePage() {
     { skip: !selectedPropertyId },
   );
 
+  const tableSettings = useTableSettings('crm_leads_list', LEAD_COLUMNS);
+  const visibleColumns = useMemo(
+    () =>
+      tableSettings.visibleKeys
+        .map((k) => LEAD_COLUMNS.find((c) => c.key === k))
+        .filter((c): c is TableColumnDef => Boolean(c)),
+    [tableSettings.visibleKeys],
+  );
+  const gridTemplateColumns = useMemo(
+    () => visibleColumns.map((c) => LEAD_COL_WIDTH[c.key] || '1fr').join(' '),
+    [visibleColumns],
+  );
+
   const leads = leadsData?.data || [];
   const meta = leadsData?.meta;
   const hasFilters = !!search || !!stageFilter || !!priorityFilter;
@@ -88,31 +120,27 @@ export default function LeadPipelinePage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div
-            className="page-icon-lg"
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 12,
-              background: 'rgba(16, 185, 129, 0.15)',
-              color: 'var(--accent)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
+          <div className="page-icon-lg">
             <Target size={22} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Lead Pipeline</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+            <h1>Lead Pipeline</h1>
+            <p>
               {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
-        <PermissionGuard permission="crm-leads.write">
-          <button className="btn-primary" onClick={() => navigate('/admin/crm/leads/new')}><Plus size={14} /> New</button>
-        </PermissionGuard>
+        <div className="pms-action-bar">
+          <PermissionGuard permission="crm-leads.write">
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => navigate('/admin/crm/leads/new')}>
+              New
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
+        </div>
       </div>
 
       {/* Search & Filters */}
@@ -142,42 +170,59 @@ export default function LeadPipelinePage() {
       <div className="lead-table-wrap">
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="lead-table-inner">
-            <div className="lead-table-header">
-              <span aria-sort={getAriaSort(sortState?.field === 'leadNumber' ? sortState.order : null)}>
-                <SortHeaderButton
-                  label="Lead Number"
-                  order={sortState?.field === 'leadNumber' ? sortState.order : null}
-                  onClick={() => handleToggleSort('leadNumber')}
-                />
-              </span>
-              <span aria-sort={getAriaSort(sortState?.field === 'leaseNumber' ? sortState.order : null)}>
-                <SortHeaderButton
-                  label="Lease Number"
-                  order={sortState?.field === 'leaseNumber' ? sortState.order : null}
-                  onClick={() => handleToggleSort('leaseNumber')}
-                />
-              </span>
-              <span aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}>
-                <SortHeaderButton
-                  label="Name"
-                  order={sortState?.field === 'name' ? sortState.order : null}
-                  onClick={() => handleToggleSort('name')}
-                />
-              </span>
-              <span aria-sort={getAriaSort(sortState?.field === 'createdAt' ? sortState.order : null)}>
-                <SortHeaderButton
-                  label="Date"
-                  order={sortState?.field === 'createdAt' ? sortState.order : null}
-                  onClick={() => handleToggleSort('createdAt')}
-                  kind="date"
-                />
-              </span>
-              <span>Stage</span>
-              <span>Priority</span>
+            <div className="lead-table-header" style={{ gridTemplateColumns }}>
+              {visibleColumns.map((col) => {
+                if (col.key === 'leadNumber') {
+                  return (
+                    <span key={col.key} aria-sort={getAriaSort(sortState?.field === 'leadNumber' ? sortState.order : null)}>
+                      <SortHeaderButton
+                        label="Lead Number"
+                        order={sortState?.field === 'leadNumber' ? sortState.order : null}
+                        onClick={() => handleToggleSort('leadNumber')}
+                      />
+                    </span>
+                  );
+                }
+                if (col.key === 'leaseNumber') {
+                  return (
+                    <span key={col.key} aria-sort={getAriaSort(sortState?.field === 'leaseNumber' ? sortState.order : null)}>
+                      <SortHeaderButton
+                        label="Lease Number"
+                        order={sortState?.field === 'leaseNumber' ? sortState.order : null}
+                        onClick={() => handleToggleSort('leaseNumber')}
+                      />
+                    </span>
+                  );
+                }
+                if (col.key === 'name') {
+                  return (
+                    <span key={col.key} aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}>
+                      <SortHeaderButton
+                        label="Name"
+                        order={sortState?.field === 'name' ? sortState.order : null}
+                        onClick={() => handleToggleSort('name')}
+                      />
+                    </span>
+                  );
+                }
+                if (col.key === 'date') {
+                  return (
+                    <span key={col.key} aria-sort={getAriaSort(sortState?.field === 'createdAt' ? sortState.order : null)}>
+                      <SortHeaderButton
+                        label="Date"
+                        order={sortState?.field === 'createdAt' ? sortState.order : null}
+                        onClick={() => handleToggleSort('createdAt')}
+                        kind="date"
+                      />
+                    </span>
+                  );
+                }
+                return <span key={col.key}>{col.label}</span>;
+              })}
             </div>
 
             {isFetching && leads.length === 0 ? (
-              <TableSkeleton columns={6} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
+              <TableSkeleton columns={visibleColumns.length} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : leads.length === 0 ? (
               <div className="table-empty">
                 <Target size={40} />
@@ -187,30 +232,50 @@ export default function LeadPipelinePage() {
               leads.map((lead) => {
                 const stageMeta = STAGE_META[lead.stage];
                 return (
-                  <div key={lead.id} className="lead-row">
-                    <span>
-                      {lead.leadNumber ? (
-                        <Link to={`/admin/crm/leads/${lead.id}`} className="user-name-link">
-                          {lead.leadNumber}
-                        </Link>
-                      ) : (
-                        '–'
-                      )}
-                    </span>
-                    <span>
-                      {lead.convertedLease?.leaseNumber || '–'}
-                    </span>
-                    <span className="lc-name">
-                      {leadDisplayName(lead)}
-                      {lead.isBlacklisted && <span className="blacklist-chip"><ShieldOff size={9} /> Blacklisted</span>}
-                    </span>
-                    <span>{new Date(lead.createdAt).toLocaleDateString()}</span>
-                    <span>
-                      <span className="stage-chip" style={{ background: `${stageMeta?.color || '#666'}18`, color: stageMeta?.color || '#666' }}>
-                        {stageMeta?.label || lead.stage}
-                      </span>
-                    </span>
-                    <span><span className={`priority-chip ${lead.priority}`}>{lead.priority}</span></span>
+                  <div key={lead.id} className="lead-row" style={{ gridTemplateColumns }}>
+                    {visibleColumns.map((col) => {
+                      switch (col.key) {
+                        case 'leadNumber':
+                          return (
+                            <span key={col.key}>
+                              {lead.leadNumber ? (
+                                <Link to={`/admin/crm/leads/${lead.id}`} className="user-name-link">
+                                  {lead.leadNumber}
+                                </Link>
+                              ) : (
+                                '–'
+                              )}
+                            </span>
+                          );
+                        case 'leaseNumber':
+                          return <span key={col.key}>{lead.convertedLease?.leaseNumber || '–'}</span>;
+                        case 'name':
+                          return (
+                            <span key={col.key} className="lc-name">
+                              {leadDisplayName(lead)}
+                              {lead.isBlacklisted && <span className="blacklist-chip"><ShieldOff size={9} /> Blacklisted</span>}
+                            </span>
+                          );
+                        case 'date':
+                          return <span key={col.key}>{new Date(lead.createdAt).toLocaleDateString()}</span>;
+                        case 'stage':
+                          return (
+                            <span key={col.key}>
+                              <span className="stage-chip" style={{ background: `${stageMeta?.color || '#666'}18`, color: stageMeta?.color || '#666' }}>
+                                {stageMeta?.label || lead.stage}
+                              </span>
+                            </span>
+                          );
+                        case 'priority':
+                          return (
+                            <span key={col.key}>
+                              <span className={`priority-chip ${lead.priority}`}>{lead.priority}</span>
+                            </span>
+                          );
+                        default:
+                          return <span key={col.key}>—</span>;
+                      }
+                    })}
                   </div>
                 );
               })

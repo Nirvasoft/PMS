@@ -58,7 +58,7 @@ export class LeasesService {
       id: true, leaseNumber: true, status: true,
       startDate: true, endDate: true, leaseTermMonths: true,
       rentAmount: true, currency: true, billingCycle: true, securityDeposit: true,
-      paymentType: true,
+      paymentType: true, shopName: true,
       esignStatus: true, createdAt: true,
       unit:     { select: { id: true, unitNumber: true, unitType: true, areaSqft: true, floorNumber: true, floorLabel: true, status: true, shopProfile: { select: { brandName: true } } } },
       property: { select: { id: true, name: true, addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true } },
@@ -73,14 +73,9 @@ export class LeasesService {
       const sortRows = await prisma.lease.findMany({
         where,
         select: {
-          id: true, leaseNumber: true, status: true,
-          startDate: true, endDate: true, leaseTermMonths: true,
-          rentAmount: true, currency: true, billingCycle: true, securityDeposit: true,
-          paymentType: true, shopName: true,
-          esignStatus: true, createdAt: true,
-          unit:     { select: { id: true, unitNumber: true, unitType: true, areaSqft: true, floorNumber: true, floorLabel: true, status: true, shopProfile: { select: { brandName: true } } } },
-          property: { select: { id: true, name: true, addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true } },
-          tenant:   { select: { id: true, firstName: true, lastName: true, companyName: true, tenantType: true, email: true, mobile: true, phone: true } },
+          id: true,
+          createdAt: true,
+          tenant: { select: { firstName: true, lastName: true, companyName: true } },
         },
       });
       total = sortRows.length;

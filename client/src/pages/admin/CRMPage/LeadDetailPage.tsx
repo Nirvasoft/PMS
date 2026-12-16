@@ -17,30 +17,15 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  List,
-  User,
   Calendar,
   Mail,
-  FileText,
-  Eye,
-  Activity,
   CheckCircle,
   Clock,
-  MessageSquare,
-  PhoneCall,
-  Send,
   Target,
-  ChevronRight,
-  Edit3,
   X,
-  Trash2,
-  Repeat,
   Search,
   UserPlus,
-  AlertTriangle,
-  RefreshCw,
   ShieldOff,
-  Shield,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import './CRMPage.css';
@@ -123,30 +108,21 @@ export default function LeadDetailPage() {
 
   return (
     <div className="lead-detail-page">
-      {/* Header */}
-      <div className="lead-detail-header">
-        <div>
-          <div className="lead-name">{displayName}</div>
-          <div className="lead-meta">
-            {lead.leadNumber && <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{lead.leadNumber}</span>}
-            <span className="stage-badge" style={{ background: stageMeta.color + '18', color: stageMeta.color, border: `1px solid ${stageMeta.color}40` }}>
-              {stageMeta.label}
-            </span>
-            <span className={`priority-chip ${lead.priority}`}>{lead.priority}</span>
+      {/* Top Action Bar — exact List⇄Detail alignment with LeadPipelinePage */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <Target size={22} />
+          </div>
+          <div>
+            <h1>Lead Detail</h1>
           </div>
         </div>
-        <div className="lead-header-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            onClick={() => navigate('/admin/crm/leads')}
-          >
-            <List size={14} /> List
-          </button>
+        <div className="pms-action-bar">
           <PermissionGuard permission="crm-leads.write">
             <button
-              className="btn-convert"
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
               disabled={convertDisabled}
               title={
                 lead.isBlacklisted ? 'Blacklisted leads cannot be converted'
@@ -155,39 +131,51 @@ export default function LeadDetailPage() {
               }
               onClick={() => setShowConvert(true)}
             >
-              <Repeat size={14} /> Convert to Lease
+              Convert to Lease
             </button>
             {lead.isBlacklisted ? (
-              <button className="btn-sm btn-secondary" onClick={handleUnblacklist} title="Remove from blacklist">
-                <Shield size={14} /> Unblacklist
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={handleUnblacklist}>
+                Unblacklist
               </button>
             ) : (
-              <button className="btn-sm btn-blacklist" onClick={() => setShowBlacklistConfirm(true)} title="Blacklist lead">
-                <ShieldOff size={14} /> Blacklist
+              <button type="button" className="pms-act-btn pms-act-btn--warning" onClick={() => setShowBlacklistConfirm(true)}>
+                Blacklist
               </button>
             )}
             <StageSelector leadId={lead.id} currentStage={lead.stage} />
-            <button className="btn-ghost btn-danger-ghost" onClick={() => setShowDeleteConfirm(true)} title="Delete Lead">
-              <Trash2 size={14} />
+            <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={() => setShowDeleteConfirm(true)}>
+              Delete
             </button>
           </PermissionGuard>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/admin/crm/leads')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
       {/* Converted Banner */}
       {lead.stage === 'lease_signed' && lead.convertedLease && (
-        <div className="converted-banner">
+        <div className="converted-banner" style={{ marginBottom: 0 }}>
           <CheckCircle size={16} />
           Converted — Lease {lead.convertedLease.leaseNumber}
-          <button className="btn-ghost" onClick={() => navigate(`/admin/leases/${lead.convertedLease!.id}`)}>
-            View Lease <ChevronRight size={12} />
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--accent-soft"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => navigate(`/admin/leases/${lead.convertedLease!.id}`)}
+          >
+            View Lease
           </button>
         </div>
       )}
 
       {/* Blacklisted Banner */}
       {lead.isBlacklisted && (
-        <div className="blacklisted-banner">
+        <div className="blacklisted-banner" style={{ marginBottom: 0 }}>
           <ShieldOff size={16} />
           <div>
             <strong>This lead is blacklisted</strong>
@@ -199,23 +187,26 @@ export default function LeadDetailPage() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="lead-tabs">
-        <button className={`lead-tab ${activeTab === 'info' ? 'active' : ''}`} onClick={() => setActiveTab('info')}>
-          <User size={14} /> Info
-        </button>
-        <button className={`lead-tab ${activeTab === 'viewings' ? 'active' : ''}`} onClick={() => setActiveTab('viewings')}>
-          <Eye size={14} /> Viewings
-        </button>
-        <button className={`lead-tab ${activeTab === 'activity' ? 'active' : ''}`} onClick={() => setActiveTab('activity')}>
-          <Activity size={14} /> Activity
-        </button>
-      </div>
+      {/* Framed Body Card with Clean Tabs */}
+      <div className="ud-body">
+        <div className="lead-tabs crm-detail-tabs">
+          <button type="button" className={`lead-tab ${activeTab === 'info' ? 'active' : ''}`} onClick={() => setActiveTab('info')}>
+            Info
+          </button>
+          <button type="button" className={`lead-tab ${activeTab === 'viewings' ? 'active' : ''}`} onClick={() => setActiveTab('viewings')}>
+            Viewings
+          </button>
+          <button type="button" className={`lead-tab ${activeTab === 'activity' ? 'active' : ''}`} onClick={() => setActiveTab('activity')}>
+            Activity
+          </button>
+        </div>
 
-      {/* Tab Content */}
-      {activeTab === 'info' && <InfoTab lead={lead} leadId={lead.id} />}
-      {activeTab === 'viewings' && <ViewingsTab leadId={lead.id} />}
-      {activeTab === 'activity' && <ActivityTab leadId={lead.id} />}
+        <div className="crm-detail-body-content">
+          {activeTab === 'info' && <InfoTab lead={lead} leadId={lead.id} />}
+          {activeTab === 'viewings' && <ViewingsTab leadId={lead.id} />}
+          {activeTab === 'activity' && <ActivityTab leadId={lead.id} />}
+        </div>
+      </div>
 
       {/* Convert Modal */}
       {showConvert && (
@@ -229,16 +220,27 @@ export default function LeadDetailPage() {
 
       {/* Delete Confirmation */}
       {showDeleteConfirm && (
-        <div className="crm-modal-overlay">
-          <div className="crm-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
-            <div className="delete-confirm-icon"><AlertTriangle size={28} /></div>
-            <h2 style={{ textAlign: 'center' }}>Delete Lead?</h2>
-            <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8 }}>
-              This will permanently delete <strong>{displayName}</strong> and all associated viewings, activities, and data.
-            </p>
-            <div className="modal-actions" style={{ justifyContent: 'center' }}>
-              <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
-              <button className="btn-danger" onClick={handleDelete} disabled={isDeleting}>
+        <div className="ud-modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
+          <div className="ud-modal-box" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>Delete Lead</h2>
+                <p>This action cannot be undone</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setShowDeleteConfirm(false)} aria-label="Close">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="ud-modal-body">
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                This will permanently delete <strong>{displayName}</strong> and all associated viewings, activities, and data.
+              </p>
+            </div>
+            <div className="ud-modal-footer">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setShowDeleteConfirm(false)}>
+                Cancel
+              </button>
+              <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={handleDelete} disabled={isDeleting}>
                 {isDeleting ? 'Deleting…' : 'Delete Lead'}
               </button>
             </div>
@@ -248,30 +250,38 @@ export default function LeadDetailPage() {
 
       {/* Blacklist Confirmation */}
       {showBlacklistConfirm && (
-        <div className="crm-modal-overlay">
-          <div className="crm-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
-            <div className="delete-confirm-icon" style={{ background: 'rgba(239,68,68,0.1)' }}>
-              <ShieldOff size={28} color="#ef4444" />
+        <div className="ud-modal-overlay" onClick={() => { setShowBlacklistConfirm(false); setBlacklistReason(''); }}>
+          <div className="ud-modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>Blacklist Lead</h2>
+                <p>Flag {displayName} and move to Lost stage</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => { setShowBlacklistConfirm(false); setBlacklistReason(''); }} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <h2 style={{ textAlign: 'center' }}>Blacklist Lead?</h2>
-            <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
-              <strong>{displayName}</strong> will be moved to &ldquo;Lost&rdquo; stage and flagged as blacklisted.
-              Future leads with the same email will trigger a warning.
-            </p>
-            <div className="form-group" style={{ marginBottom: 16 }}>
-              <label className="form-label">Reason for blacklisting *</label>
-              <textarea
-                className="form-textarea"
-                rows={3}
-                value={blacklistReason}
-                onChange={(e) => setBlacklistReason(e.target.value)}
-                placeholder="e.g. Fraudulent identity, repeated no-shows, abusive behavior..."
-                style={{ resize: 'vertical' }}
-              />
+            <div className="ud-modal-body">
+              <p style={{ margin: '0 0 12px', fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                <strong>{displayName}</strong> will be moved to &ldquo;Lost&rdquo; stage and flagged as blacklisted. Future leads with the same email will trigger a warning.
+              </p>
+              <div className="ud-ov-field">
+                <label>Reason for blacklisting *</label>
+                <textarea
+                  className="ud-ov-input"
+                  rows={3}
+                  value={blacklistReason}
+                  onChange={(e) => setBlacklistReason(e.target.value)}
+                  placeholder="e.g. Fraudulent identity, repeated no-shows, abusive behavior…"
+                  style={{ height: 'auto', padding: '8px 10px', resize: 'vertical' }}
+                />
+              </div>
             </div>
-            <div className="modal-actions" style={{ justifyContent: 'center' }}>
-              <button className="btn-secondary" onClick={() => { setShowBlacklistConfirm(false); setBlacklistReason(''); }}>Cancel</button>
-              <button className="btn-danger" onClick={handleBlacklist} disabled={isBlacklisting || !blacklistReason.trim()}>
+            <div className="ud-modal-footer">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => { setShowBlacklistConfirm(false); setBlacklistReason(''); }}>
+                Cancel
+              </button>
+              <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={handleBlacklist} disabled={isBlacklisting || !blacklistReason.trim()}>
                 {isBlacklisting ? 'Blacklisting…' : 'Blacklist Lead'}
               </button>
             </div>
@@ -314,23 +324,40 @@ function StageSelector({ leadId, currentStage }: { leadId: string; currentStage:
 
   return (
     <>
-      <select className="filter-select" value="" onChange={(e) => handleChange(e.target.value)} disabled={isLoading}>
+      <select className="stage-select" value="" onChange={(e) => handleChange(e.target.value)} disabled={isLoading}>
         <option value="" disabled>Move to stage…</option>
         {Object.entries(STAGE_META).filter(([k]) => k !== currentStage).map(([k, v]) => (
           <option key={k} value={k}>{v.label}</option>
         ))}
       </select>
       {showLost && (
-        <div className="crm-modal-overlay">
-          <div className="crm-modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Mark as Lost</h2>
-            <div className="form-group">
-              <label>Reason</label>
-              <textarea className="form-input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why was this lead lost?" rows={3} />
+        <div className="ud-modal-overlay" onClick={() => setShowLost(false)}>
+          <div className="ud-modal-box" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>Mark as Lost</h2>
+                <p>Record the reason for marking this lead as lost</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setShowLost(false)} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowLost(false)}>Cancel</button>
-              <button className="btn-primary" onClick={handleLost}>Confirm</button>
+            <div className="ud-modal-body">
+              <div className="ud-ov-field">
+                <label>Reason</label>
+                <textarea
+                  className="ud-ov-input"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Why was this lead lost?"
+                  rows={3}
+                  style={{ height: 'auto', padding: '8px 10px', resize: 'vertical' }}
+                />
+              </div>
+            </div>
+            <div className="ud-modal-footer">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setShowLost(false)}>Cancel</button>
+              <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={handleLost}>Confirm</button>
             </div>
           </div>
         </div>
@@ -452,124 +479,183 @@ function InfoTab({ lead, leadId }: { lead: any; leadId: string }) {
   // ─── Read-only View ───
   if (!isEditing) {
     return (
-      <div>
-        <div className="info-tab-header">
+      <div className="crm-info-wrap">
+        <div className="ud-card-head">
+          <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>Lead Information</h3>
           <PermissionGuard permission="crm-leads.write">
-            <button className="btn-edit" onClick={() => setIsEditing(true)}>
-              <Edit3 size={14} /> Edit Lead
+            <button type="button" className="pms-act-btn pms-act-btn--accent-soft" onClick={() => setIsEditing(true)}>
+              Edit
             </button>
           </PermissionGuard>
         </div>
-        <div className="lead-info-grid">
-          <div className="lead-info-section">
-            <h3>Contact Information</h3>
-            <div className="info-row"><span className="info-label">Name</span><span className="info-value">{fullName || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Email</span><span className="info-value">{lead.email?.toLowerCase() || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Phone</span><span className="info-value">{displayPhone || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Address</span><span className="info-value">{lead.address || '—'}</span></div>
-          </div>
-          <div className="lead-info-section">
-            <h3>Requirements</h3>
-            <div className="info-row"><span className="info-label">Unit Type</span><span className="info-value">{unitTypes.find((t) => t.code === lead.unitTypePreference)?.name || lead.unitTypePreference || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Budget</span><span className="info-value">{lead.budgetMin || lead.budgetMax ? `${Number(lead.budgetMin || 0).toLocaleString()} – ${Number(lead.budgetMax || 0).toLocaleString()}` : '—'}</span></div>
-            <div className="info-row"><span className="info-label">Area (Sqft)</span><span className="info-value">{areaSqftText}</span></div>
-            <div className="info-row"><span className="info-label">Lease Term</span><span className="info-value">{lead.leaseTermMonths ? `${lead.leaseTermMonths} months` : '—'}</span></div>
-            <div className="info-row"><span className="info-label">Applicant Date</span><span className="info-value">{lead.applicantDate ? new Date(lead.applicantDate).toLocaleDateString() : '—'}</span></div>
-            <div className="info-row"><span className="info-label">Shop Name</span><span className="info-value">{lead.shopName || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Business Type</span><span className="info-value">{lead.businessType?.replace(/_/g, ' ') || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Door Type</span><span className="info-value">{lead.doorType?.replace(/_/g, ' ') || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Product Plan</span><span className="info-value">{PRODUCT_PLAN_LABELS[lead.productPlan] || lead.productPlan || '—'}</span></div>
-          </div>
-          <div className="lead-info-section">
-            <h3>Pipeline Details</h3>
-            <div className="info-row"><span className="info-label">Source</span><span className="info-value">{lead.source?.replace(/_/g, ' ') || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Priority</span><span className="info-value"><span className={`priority-chip ${lead.priority}`}>{lead.priority}</span></span></div>
-            <div className="info-row"><span className="info-label">Lease Number</span><span className="info-value">{lead.convertedLease?.leaseNumber || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Assigned To</span><span className="info-value">{lead.agent?.profile ? `${lead.agent.profile.firstName} ${lead.agent.profile.lastName}` : lead.agent?.email || '—'}</span></div>
-            <div className="info-row"><span className="info-label">Created</span><span className="info-value">{new Date(lead.createdAt).toLocaleString()}</span></div>
-            {lead.lostReason && <div className="info-row"><span className="info-label">Lost Reason</span><span className="info-value">{lead.lostReason}</span></div>}
-          </div>
-          {lead.notes && (
-            <div className="lead-info-section" style={{ gridColumn: '1 / -1' }}>
-              <h3>Notes</h3>
-              <p style={{ fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{lead.notes}</p>
+
+        <div className="cl-top-grid">
+          <div className="ud-card cl-card">
+            <h4>Contact Information</h4>
+            <div className="crm-kv-list">
+              <div className="info-row"><span className="info-label">Name</span><span className="info-value">{fullName || '—'}</span></div>
+              <div className="info-row"><span className="info-label">Email</span><span className="info-value">{lead.email?.toLowerCase() || '—'}</span></div>
+              <div className="info-row"><span className="info-label">Phone</span><span className="info-value">{displayPhone || '—'}</span></div>
+              <div className="info-row"><span className="info-label">Address</span><span className="info-value">{lead.address || '—'}</span></div>
             </div>
-          )}
+          </div>
+
+          <div className="ud-card cl-card">
+            <h4>Pipeline Details</h4>
+            <div className="crm-kv-list">
+              <div className="info-row"><span className="info-label">Lead Number</span><span className="info-value" style={{ fontFamily: 'monospace' }}>{lead.leadNumber || '—'}</span></div>
+              <div className="info-row">
+                <span className="info-label">Stage</span>
+                <span className="info-value">
+                  <span className="stage-badge" style={{ background: (STAGE_META[lead.stage]?.color || '#666') + '18', color: STAGE_META[lead.stage]?.color || '#666', border: `1px solid ${(STAGE_META[lead.stage]?.color || '#666')}40` }}>
+                    {STAGE_META[lead.stage]?.label || lead.stage}
+                  </span>
+                </span>
+              </div>
+              <div className="info-row"><span className="info-label">Source</span><span className="info-value" style={{ textTransform: 'capitalize' }}>{lead.source?.replace(/_/g, ' ') || '—'}</span></div>
+              <div className="info-row"><span className="info-label">Priority</span><span className="info-value"><span className={`priority-chip ${lead.priority}`}>{lead.priority}</span></span></div>
+              <div className="info-row"><span className="info-label">Lease Number</span><span className="info-value">{lead.convertedLease?.leaseNumber || '—'}</span></div>
+              <div className="info-row"><span className="info-label">Assigned To</span><span className="info-value">{lead.agent?.profile ? `${lead.agent.profile.firstName} ${lead.agent.profile.lastName}` : lead.agent?.email || '—'}</span></div>
+              <div className="info-row"><span className="info-label">Created</span><span className="info-value">{new Date(lead.createdAt).toLocaleString()}</span></div>
+              {lead.lostReason && <div className="info-row"><span className="info-label">Lost Reason</span><span className="info-value">{lead.lostReason}</span></div>}
+            </div>
+          </div>
         </div>
+
+        <div className="ud-card cl-card">
+          <h4>Requirements</h4>
+          <div className="cl-grid-3 crm-req-grid">
+            <div className="crm-req-item"><span className="crm-req-lbl">Unit Type</span><span className="crm-req-val">{unitTypes.find((t) => t.code === lead.unitTypePreference)?.name || lead.unitTypePreference || '—'}</span></div>
+            <div className="crm-req-item"><span className="crm-req-lbl">Budget</span><span className="crm-req-val">{lead.budgetMin || lead.budgetMax ? `${Number(lead.budgetMin || 0).toLocaleString()} – ${Number(lead.budgetMax || 0).toLocaleString()}` : '—'}</span></div>
+            <div className="crm-req-item"><span className="crm-req-lbl">Area (Sqft)</span><span className="crm-req-val">{areaSqftText}</span></div>
+            <div className="crm-req-item"><span className="crm-req-lbl">Lease Term</span><span className="crm-req-val">{lead.leaseTermMonths ? `${lead.leaseTermMonths} months` : '—'}</span></div>
+            <div className="crm-req-item"><span className="crm-req-lbl">Applicant Date</span><span className="crm-req-val">{lead.applicantDate ? new Date(lead.applicantDate).toLocaleDateString() : '—'}</span></div>
+            <div className="crm-req-item"><span className="crm-req-lbl">Shop Name</span><span className="crm-req-val">{lead.shopName || '—'}</span></div>
+            <div className="crm-req-item"><span className="crm-req-lbl">Business Type</span><span className="crm-req-val" style={{ textTransform: 'capitalize' }}>{lead.businessType?.replace(/_/g, ' ') || '—'}</span></div>
+            <div className="crm-req-item"><span className="crm-req-lbl">Door Type</span><span className="crm-req-val" style={{ textTransform: 'capitalize' }}>{lead.doorType?.replace(/_/g, ' ') || '—'}</span></div>
+            <div className="crm-req-item"><span className="crm-req-lbl">Product Plan</span><span className="crm-req-val">{PRODUCT_PLAN_LABELS[lead.productPlan] || lead.productPlan || '—'}</span></div>
+          </div>
+        </div>
+
+        {lead.notes && (
+          <div className="ud-card cl-card">
+            <h4>Notes</h4>
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-primary)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{lead.notes}</p>
+          </div>
+        )}
       </div>
     );
   }
 
   // ─── Edit View ───
   return (
-    <div>
-      <div className="info-tab-header">
-        <div className="edit-actions">
-          <button className="btn-secondary" onClick={handleCancel} disabled={isSaving}>Cancel</button>
-          <button className="btn-primary" onClick={handleSave} disabled={isSaving}>{isSaving ? 'Saving…' : 'Save Changes'}</button>
+    <div className="crm-info-wrap">
+      <div className="ud-card-head">
+        <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>Edit Lead</h3>
+        <div className="pms-action-bar">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={handleCancel} disabled={isSaving}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSave} disabled={isSaving}>
+            {isSaving ? 'Saving…' : 'Save'}
+          </button>
         </div>
       </div>
-      <div className="lead-edit-grid">
+
+      <div className="cl-top-grid">
         {/* Contact Information */}
-        <div className="lead-edit-section">
-          <h3><User size={14} /> Contact Information</h3>
-          <div className="form-group">
-            <label>Name</label>
-            <input className="form-input" value={form.lastName} onChange={e => set('lastName', e.target.value)} placeholder="Name" />
-          </div>
-          <div className="form-group">
-            <label>Email</label>
-            <input className="form-input" type="email" value={form.email} onChange={e => set('email', e.target.value.toLowerCase())} placeholder="email@example.com"
-              autoCapitalize="none" autoCorrect="off" spellCheck={false} style={{ textTransform: 'lowercase' }} />
-          </div>
-          <div className="form-group">
-            <label>Phone</label>
-            <input className="form-input" type="tel" value={form.phone} onChange={e => set('phone', e.target.value.replace(/\D/g, ''))} placeholder="6591234567" />
-          </div>
-          <div className="form-group">
-            <label>Address</label>
-            <input className="form-input" value={form.address} onChange={e => set('address', e.target.value)} placeholder="123 Main St" />
+        <div className="ud-card cl-card">
+          <h4>Contact Information</h4>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Name</label>
+              <input className="ud-ov-input" value={form.lastName} onChange={e => set('lastName', e.target.value)} placeholder="Full name" />
+            </div>
+            <div className="ud-ov-field">
+              <label>Email</label>
+              <input className="ud-ov-input" type="email" value={form.email} onChange={e => set('email', e.target.value.toLowerCase())} placeholder="name@email.com"
+                autoCapitalize="none" autoCorrect="off" spellCheck={false} style={{ textTransform: 'lowercase' }} />
+            </div>
+            <div className="ud-ov-field">
+              <label>Phone</label>
+              <input className="ud-ov-input" type="tel" value={form.phone} onChange={e => set('phone', e.target.value.replace(/\D/g, ''))} placeholder="09xxxxxxxxx" />
+            </div>
+            <div className="ud-ov-field">
+              <label>Address</label>
+              <input className="ud-ov-input" value={form.address} onChange={e => set('address', e.target.value)} placeholder="Street address" />
+            </div>
           </div>
         </div>
 
-        {/* Requirements */}
-        <div className="lead-edit-section">
-          <h3><FileText size={14} /> Requirements</h3>
-          <div className="form-group">
+        {/* Pipeline Details */}
+        <div className="ud-card cl-card">
+          <h4>Pipeline Details</h4>
+          <div className="ud-edit-grid">
+            <div className="ud-ov-field">
+              <label>Priority</label>
+              <select className="ud-ov-input" value={form.priority} onChange={e => set('priority', e.target.value)}>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </div>
+            <div className="ud-ov-field">
+              <label>Source</label>
+              <select className="ud-ov-input" value={form.source} onChange={e => set('source', e.target.value)}>
+                <option value="">None</option>
+                {SOURCES.map(s => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+              </select>
+            </div>
+            <div className="ud-ov-field" style={{ gridColumn: 'span 2' }}>
+              <label>Assigned To</label>
+              <select className="ud-ov-input" value={form.assignedTo} onChange={e => set('assignedTo', e.target.value)}>
+                <option value="">Auto-assign</option>
+                {users.map((u: any) => (
+                  <option key={u.id} value={u.id}>
+                    {u.profile ? `${u.profile.firstName} ${u.profile.lastName}` : u.email}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Requirements */}
+      <div className="ud-card cl-card">
+        <h4>Requirements</h4>
+        <div className="cl-grid-3">
+          <div className="ud-ov-field">
             <label>Unit Type Preference</label>
-            <select className="form-input" value={form.unitTypePreference} onChange={e => set('unitTypePreference', e.target.value)}>
+            <select className="ud-ov-input" value={form.unitTypePreference} onChange={e => set('unitTypePreference', e.target.value)}>
               <option value="">Select…</option>
               {[...unitTypes].sort((a, b) => a.name.localeCompare(b.name)).map((t) => <option key={t.id} value={t.code}>{t.name}</option>)}
             </select>
           </div>
-          <div className="edit-form-row">
-            <div className="form-group">
-              <label>Budget Min</label>
-              <input className="form-input" type="number" value={form.budgetMin} onChange={e => set('budgetMin', e.target.value)} placeholder="0" />
-            </div>
-            <div className="form-group">
-              <label>Budget Max</label>
-              <input className="form-input" type="number" value={form.budgetMax} onChange={e => set('budgetMax', e.target.value)} placeholder="0" />
-            </div>
+          <div className="ud-ov-field">
+            <label>Lease Term (Months)</label>
+            <input className="ud-ov-input" type="number" min="1" max="120" value={form.leaseTermMonths} onChange={e => set('leaseTermMonths', e.target.value)} placeholder="12" />
           </div>
-          <div className="form-group">
-            <label>Lease Term</label>
-            <input className="form-input" type="number" min="1" max="120" value={form.leaseTermMonths} onChange={e => set('leaseTermMonths', e.target.value)} placeholder="e.g. 12 months" />
+          <div className="ud-ov-field">
+            <label>Applicant Date</label>
+            <input className="ud-ov-input" type="date" value={form.applicantDate} onChange={e => set('applicantDate', e.target.value)} />
           </div>
-          <div className="edit-form-row">
-            <div className="form-group">
-              <label>Applicant Date</label>
-              <input className="form-input" type="date" value={form.applicantDate} onChange={e => set('applicantDate', e.target.value)} />
-            </div>
-            <div className="form-group">
-              <label>Shop Name</label>
-              <input className="form-input" value={form.shopName} onChange={e => set('shopName', e.target.value)} />
-            </div>
+
+          <div className="ud-ov-field">
+            <label>Budget Min</label>
+            <input className="ud-ov-input" type="number" value={form.budgetMin} onChange={e => set('budgetMin', e.target.value)} placeholder="0" />
           </div>
-          <div className="form-group">
+          <div className="ud-ov-field">
+            <label>Budget Max</label>
+            <input className="ud-ov-input" type="number" value={form.budgetMax} onChange={e => set('budgetMax', e.target.value)} placeholder="0" />
+          </div>
+          <div className="ud-ov-field">
+            <label>Shop Name</label>
+            <input className="ud-ov-input" value={form.shopName} onChange={e => set('shopName', e.target.value)} placeholder="Shop or brand name" />
+          </div>
+
+          <div className="ud-ov-field">
             <label>Business Type</label>
-            <select className="form-input" value={form.businessType} onChange={e => set('businessType', e.target.value)}>
-              <option value="">-</option>
+            <select className="ud-ov-input" value={form.businessType} onChange={e => set('businessType', e.target.value)}>
+              <option value="">Select…</option>
               <option value="fashion">Fashion</option>
               <option value="shoes">Shoes</option>
               <option value="bags">Bags</option>
@@ -589,65 +675,39 @@ function InfoTab({ lead, leadId }: { lead: any; leadId: string }) {
               <option value="services">Services</option>
             </select>
           </div>
-          <div className="form-group">
+          <div className="ud-ov-field">
             <label>Door Type</label>
-            <select className="form-input" value={form.doorType} onChange={e => set('doorType', e.target.value)}>
+            <select className="ud-ov-input" value={form.doorType} onChange={e => set('doorType', e.target.value)}>
               <option value="">Select…</option>
               <option value="glass_door">Glass Door</option>
               <option value="other">Other</option>
               <option value="roller_shutter">Roller Shutter</option>
             </select>
           </div>
-          <div className="form-group">
+          <div className="ud-ov-field">
             <label>Product Plan</label>
-            <select className="form-input" value={form.productPlan} onChange={e => set('productPlan', e.target.value)}>
+            <select className="ud-ov-input" value={form.productPlan} onChange={e => set('productPlan', e.target.value)}>
               <option value="">Select…</option>
               <option value="100_300">100-300 Sq.ft</option>
               <option value="300_500">300-500 Sq.ft</option>
               <option value="500_700">500-700 Sq.ft</option>
-              <option value="700_above">700 Sq.ft & Above</option>
+              <option value="700_above">700 Sq.ft &amp; Above</option>
             </select>
           </div>
         </div>
+      </div>
 
-        {/* Pipeline Details */}
-        <div className="lead-edit-section">
-          <h3><Target size={14} /> Pipeline Details</h3>
-          <div className="edit-form-row">
-            <div className="form-group">
-              <label>Priority</label>
-              <select className="form-input" value={form.priority} onChange={e => set('priority', e.target.value)}>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Source</label>
-              <select className="form-input" value={form.source} onChange={e => set('source', e.target.value)}>
-                <option value="">— None —</option>
-                {SOURCES.map(s => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="form-group">
-            <label>Assigned To</label>
-            <select className="form-input" value={form.assignedTo} onChange={e => set('assignedTo', e.target.value)}>
-              <option value="">— Auto-assign —</option>
-              {users.map((u: any) => (
-                <option key={u.id} value={u.id}>
-                  {u.profile ? `${u.profile.firstName} ${u.profile.lastName}` : u.email}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Notes */}
-        <div className="lead-edit-section" style={{ gridColumn: '1 / -1' }}>
-          <h3><MessageSquare size={14} /> Notes</h3>
-          <textarea className="form-input" value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Internal notes about this lead…" rows={4} style={{ width: '100%', resize: 'vertical' }} />
-        </div>
+      {/* Notes */}
+      <div className="ud-card cl-card">
+        <h4>Notes</h4>
+        <textarea
+          className="ud-ov-input"
+          value={form.notes}
+          onChange={e => set('notes', e.target.value)}
+          placeholder="Internal notes about this lead…"
+          rows={3}
+          style={{ height: 'auto', padding: '8px 10px', resize: 'vertical' }}
+        />
       </div>
     </div>
   );
@@ -691,15 +751,19 @@ function ConvertLeadModal({ leadId, leadName, propertyId, onClose }: { leadId: s
   };
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal convert-modal" onClick={e => e.stopPropagation()}>
-        <button className="crm-modal-close" onClick={onClose}><X size={16} /></button>
-        {/* Header */}
-        <div className="convert-modal-header">
-          <h2>Convert Lead to Lease</h2>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>Convert Lead to Lease</h2>
+            <p>Select a KYC-verified tenant for {leadName}</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
 
-        <div className="convert-step-content">
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="search-box-wrap">
             <Search size={14} />
             <input
@@ -749,7 +813,6 @@ function ConvertLeadModal({ leadId, leadName, propertyId, onClose }: { leadId: s
             )}
           </div>
 
-          {/* Summary */}
           {selectedTenantId && selectedTenant && (
             <div className="convert-summary">
               <div className="convert-summary-title">Conversion Summary</div>
@@ -761,18 +824,18 @@ function ConvertLeadModal({ leadId, leadName, propertyId, onClose }: { leadId: s
               </div>
             </div>
           )}
+        </div>
 
-          <div className="modal-actions">
-            <button className="btn-secondary" onClick={onClose}>Cancel</button>
-            <button
-              className="btn-convert-confirm"
-              disabled={!selectedTenantId}
-              onClick={handleConvert}
-            >
-              <CheckCircle size={14} />
-              Convert Lead
-            </button>
-          </div>
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--primary"
+            disabled={!selectedTenantId}
+            onClick={handleConvert}
+          >
+            Convert Lead
+          </button>
         </div>
       </div>
     </div>
@@ -860,12 +923,14 @@ function ViewingsTab({ leadId }: { leadId: string }) {
             )
           )}
           <PermissionGuard permission="crm-leads.write">
-            <button className="btn-primary" onClick={() => setShowSchedule(true)}><Calendar size={14} /> Schedule Viewing</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => setShowSchedule(true)}>
+              Schedule Viewing
+            </button>
           </PermissionGuard>
         </div>
       </div>
       {viewings.length === 0 ? (
-        <div className="table-empty" style={{ padding: 40 }}><Eye size={40} /><p>No viewings scheduled</p></div>
+        <div className="table-empty" style={{ padding: 40 }}><p>No viewings scheduled</p></div>
       ) : (
         viewings.map((v: LeadViewing) => (
           <div key={v.id} className={`viewing-card ${v.status === 'cancelled' ? 'vc-cancelled' : ''}`}>
@@ -881,13 +946,13 @@ function ViewingsTab({ leadId }: { leadId: string }) {
                 {v.status}
               </span>
               {v.calendarEventId && (
-                <span className="vc-gcal-badge" title="Synced to Google Calendar">📅 Synced</span>
+                <span className="vc-gcal-badge" title="Synced to Google Calendar">Synced</span>
               )}
             </div>
             <div className="vc-detail">
-              {v.unit && <span>🏢 Unit {v.unit.unitNumber}</span>}
-              <span>⏱ {v.durationMinutes} min</span>
-              {v.agent && <span>👤 {v.agent.profile ? `${v.agent.profile.firstName} ${v.agent.profile.lastName}` : v.agent.email}</span>}
+              {v.unit && <span>Unit {v.unit.unitNumber}</span>}
+              <span>{v.durationMinutes} min</span>
+              {v.agent && <span>{v.agent.profile ? `${v.agent.profile.firstName} ${v.agent.profile.lastName}` : v.agent.email}</span>}
               {v.outcome && <span className={`vc-outcome vc-outcome-${v.outcome}`}>{v.outcome.replace(/_/g, ' ')}</span>}
             </div>
             {v.agentNotes && <div className="vc-notes">{v.agentNotes}</div>}
@@ -896,22 +961,22 @@ function ViewingsTab({ leadId }: { leadId: string }) {
                 <div className="vc-actions">
                   <div className="vc-outcome-group">
                     <span className="vc-action-label">Mark as:</span>
-                    <button className="btn-sm btn-primary" onClick={() => handleComplete(v.id, 'interested')}>
-                      <CheckCircle size={12} /> Interested
+                    <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => handleComplete(v.id, 'interested')}>
+                      Interested
                     </button>
-                    <button className="btn-sm btn-secondary" onClick={() => handleComplete(v.id, 'not_interested')}>
-                      <X size={12} /> Not Interested
+                    <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => handleComplete(v.id, 'not_interested')}>
+                      Not Interested
                     </button>
-                    <button className="btn-sm btn-ghost" onClick={() => handleComplete(v.id, 'undecided')}>
-                      ? Undecided
+                    <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => handleComplete(v.id, 'undecided')}>
+                      Undecided
                     </button>
                   </div>
                   <div className="vc-manage-group">
-                    <button className="btn-sm btn-reschedule" onClick={() => setRescheduleTarget(v)} title="Reschedule">
-                      <RefreshCw size={12} /> Reschedule
+                    <button type="button" className="pms-act-btn pms-act-btn--accent-soft" onClick={() => setRescheduleTarget(v)}>
+                      Reschedule
                     </button>
-                    <button className="btn-sm btn-cancel-viewing" onClick={() => handleCancel(v)} title="Cancel viewing">
-                      <Trash2 size={12} /> Cancel
+                    <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={() => handleCancel(v)}>
+                      Cancel
                     </button>
                   </div>
                 </div>
@@ -935,28 +1000,39 @@ function ViewingsTab({ leadId }: { leadId: string }) {
 }
 
 function ScheduleViewingModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (data: Record<string, unknown>) => void }) {
-  const [scheduledAt, setScheduledAt] = useState('');
+  const [scheduledAt, setScheduledAt] = useState(() => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
   const [durationMinutes, setDurationMinutes] = useState('30');
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="viewing-modal-header">
-          <div className="viewing-modal-icon"><Calendar size={20} /></div>
-          <h2>Schedule Viewing</h2>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>Schedule Viewing</h2>
+            <p>Set a viewing date, time, and duration</p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
-        <div className="form-group">
-          <label>Date & Time *</label>
-          <input className="form-input" type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} autoFocus />
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="ud-ov-field">
+            <label>Date &amp; Time *</label>
+            <input className="ud-ov-input" type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} autoFocus />
+          </div>
+          <div className="ud-ov-field">
+            <label>Duration (Minutes)</label>
+            <input className="ud-ov-input" type="number" value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} min="15" max="240" />
+          </div>
         </div>
-        <div className="form-group">
-          <label>Duration (minutes)</label>
-          <input className="form-input" type="number" value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} min="15" max="240" />
-        </div>
-        <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={!scheduledAt} onClick={() => onSubmit({ scheduledAt: new Date(scheduledAt).toISOString(), durationMinutes: Number(durationMinutes) })}>
-            <Calendar size={14} /> Schedule
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" disabled={!scheduledAt} onClick={() => onSubmit({ scheduledAt: new Date(scheduledAt).toISOString(), durationMinutes: Number(durationMinutes) })}>
+            Schedule
           </button>
         </div>
       </div>
@@ -991,43 +1067,48 @@ function RescheduleViewingModal({ viewing, onClose, onSubmit }: {
   const hasChanges = scheduledAt !== formattedDate || Number(durationMinutes) !== viewing.durationMinutes;
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal reschedule-modal" onClick={e => e.stopPropagation()}>
-        <div className="viewing-modal-header">
-          <div className="viewing-modal-icon reschedule-icon"><RefreshCw size={20} /></div>
-          <h2>Reschedule Viewing</h2>
-        </div>
-
-        {/* Current viewing info */}
-        <div className="reschedule-current">
-          <div className="rc-label">Current Schedule</div>
-          <div className="rc-value">
-            <Calendar size={13} />
-            {currentDate.toLocaleString()}
-            <span className="rc-duration">({viewing.durationMinutes} min)</span>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>Reschedule Viewing</h2>
+            <p>Update the viewing date, time, or duration</p>
           </div>
-          {viewing.unit && <div className="rc-unit">Unit {viewing.unit.unitNumber}</div>}
-          {viewing.agent && (
-            <div className="rc-agent">
-              👤 {viewing.agent.profile ? `${viewing.agent.profile.firstName} ${viewing.agent.profile.lastName}` : viewing.agent.email}
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="reschedule-current">
+            <div className="rc-label">Current Schedule</div>
+            <div className="rc-value">
+              <Calendar size={13} />
+              {currentDate.toLocaleString()}
+              <span className="rc-duration">({viewing.durationMinutes} min)</span>
             </div>
-          )}
+            {viewing.unit && <div className="rc-unit">Unit {viewing.unit.unitNumber}</div>}
+            {viewing.agent && (
+              <div className="rc-agent">
+                {viewing.agent.profile ? `${viewing.agent.profile.firstName} ${viewing.agent.profile.lastName}` : viewing.agent.email}
+              </div>
+            )}
+          </div>
+
+          <div className="ud-ov-field">
+            <label>New Date &amp; Time *</label>
+            <input className="ud-ov-input" type="datetime-local" value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} autoFocus />
+          </div>
+          <div className="ud-ov-field">
+            <label>Duration (Minutes)</label>
+            <input className="ud-ov-input" type="number" value={durationMinutes} onChange={e => setDurationMinutes(e.target.value)} min="15" max="240" />
+          </div>
         </div>
 
-        {/* New date/time */}
-        <div className="form-group">
-          <label>New Date & Time *</label>
-          <input className="form-input" type="datetime-local" value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} autoFocus />
-        </div>
-        <div className="form-group">
-          <label>Duration (minutes)</label>
-          <input className="form-input" type="number" value={durationMinutes} onChange={e => setDurationMinutes(e.target.value)} min="15" max="240" />
-        </div>
-
-        <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={isSubmitting || !scheduledAt || !hasChanges} onClick={handleSubmit}>
-            <RefreshCw size={14} /> {isSubmitting ? 'Rescheduling…' : 'Reschedule'}
+        <div className="ud-modal-footer">
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--primary" disabled={isSubmitting || !scheduledAt || !hasChanges} onClick={handleSubmit}>
+            {isSubmitting ? 'Rescheduling…' : 'Reschedule'}
           </button>
         </div>
       </div>
@@ -1037,9 +1118,17 @@ function RescheduleViewingModal({ viewing, onClose, onSubmit }: {
 
 // ── Activity Tab ───────────────────────────────
 
+const ACTIVITY_TYPE_META: Record<string, { label: string; color: string }> = {
+  call:         { label: 'Call',         color: '#10b981' },
+  email:        { label: 'Email',        color: '#3b82f6' },
+  viewing:      { label: 'Viewing',      color: '#8b5cf6' },
+  stage_change: { label: 'Stage Change', color: '#f59e0b' },
+  note:         { label: 'Note',         color: '#94a3b8' },
+};
+
 function ActivityTab({ leadId }: { leadId: string }) {
   const { data } = useGetActivitiesQuery(leadId);
-  const [createActivity] = useCreateActivityMutation();
+  const [createActivity, { isLoading: isAdding }] = useCreateActivityMutation();
   const [actType, setActType] = useState('note');
   const [desc, setDesc] = useState('');
 
@@ -1048,57 +1137,92 @@ function ActivityTab({ leadId }: { leadId: string }) {
   const handleAdd = async () => {
     if (!desc.trim()) return;
     try {
-      await createActivity({ leadId, data: { activityType: actType, description: desc } }).unwrap();
+      await createActivity({ leadId, data: { activityType: actType, description: desc.trim() } }).unwrap();
       setDesc('');
       toast.success('Activity logged');
     } catch { toast.error('Failed'); }
   };
 
-  const typeIcon = (t: string) => {
-    switch (t) {
-      case 'call': return <PhoneCall size={12} />;
-      case 'email': return <Send size={12} />;
-      case 'viewing': return <Eye size={12} />;
-      case 'stage_change': return <Target size={12} />;
-      default: return <MessageSquare size={12} />;
-    }
-  };
-
   return (
-    <div>
-      {/* Add Activity */}
-      <div className="add-activity-form">
-        <div className="form-row">
-          <select className="form-input" value={actType} onChange={(e) => setActType(e.target.value)} style={{ maxWidth: 140 }}>
-            <option value="note">Note</option>
-            <option value="call">Call</option>
-            <option value="email">Email</option>
-          </select>
-          <textarea className="form-input" value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Log an activity…" rows={2} style={{ flex: 1 }} />
-          <PermissionGuard permission="crm-leads.write">
-            <button className="btn-primary" onClick={handleAdd} disabled={!desc.trim()} style={{ alignSelf: 'flex-end' }}>Add</button>
-          </PermissionGuard>
+    <div className="crm-info-wrap">
+      {/* Log Activity Card */}
+      <div className="ud-card cl-card">
+        <div className="ud-card-head" style={{ marginBottom: 0 }}>
+          <h4 style={{ margin: 0 }}>Log Activity</h4>
+          <div className="pms-action-bar">
+            <select
+              className="ud-ov-input crm-act-type-select"
+              value={actType}
+              onChange={(e) => setActType(e.target.value)}
+            >
+              <option value="note">Note</option>
+              <option value="call">Call</option>
+              <option value="email">Email</option>
+            </select>
+            <PermissionGuard permission="crm-leads.write">
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--primary"
+                onClick={handleAdd}
+                disabled={isAdding || !desc.trim()}
+              >
+                {isAdding ? 'Adding…' : 'Add'}
+              </button>
+            </PermissionGuard>
+          </div>
         </div>
+        <textarea
+          className="ud-ov-input"
+          value={desc}
+          onChange={(e) => setDesc(e.target.value)}
+          placeholder="Write a note, call summary, or follow-up details…"
+          rows={3}
+          style={{ height: 'auto', padding: '9px 12px', resize: 'vertical' }}
+        />
       </div>
 
-      {/* Timeline */}
-      <div className="activity-timeline">
-        {activities.map((act: LeadActivityItem) => (
-          <div key={act.id} className={`activity-item type-${act.activityType}`}>
-            <div className="act-header">
-              <span className="act-type">{typeIcon(act.activityType)} {act.activityType.replace(/_/g, ' ')}</span>
-              <span className="act-time">{new Date(act.createdAt).toLocaleString()}</span>
-            </div>
-            <div className="act-desc">{act.description}</div>
-            {act.performer && (
-              <div className="act-performer">
-                by {act.performer.profile ? `${act.performer.profile.firstName} ${act.performer.profile.lastName}` : act.performer.email}
-              </div>
-            )}
+      {/* Activity Timeline */}
+      <div className="crm-act-section">
+        <div className="crm-act-section-title">Activity History ({activities.length})</div>
+        {activities.length === 0 ? (
+          <div className="table-empty" style={{ padding: 36 }}>
+            <p>No activity recorded yet</p>
           </div>
-        ))}
-        {activities.length === 0 && (
-          <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-tertiary)' }}>No activity yet</div>
+        ) : (
+          <div className="crm-act-list">
+            {activities.map((act: LeadActivityItem) => {
+              const meta = ACTIVITY_TYPE_META[act.activityType] || {
+                label: act.activityType.replace(/_/g, ' '),
+                color: '#94a3b8',
+              };
+              return (
+                <div key={act.id} className="crm-act-item">
+                  <div className="crm-act-dot" style={{ background: meta.color }} />
+                  <div className="crm-act-card">
+                    <div className="crm-act-head">
+                      <span
+                        className="crm-act-badge"
+                        style={{
+                          background: `${meta.color}1a`,
+                          color: meta.color,
+                          borderColor: `${meta.color}40`,
+                        }}
+                      >
+                        {meta.label}
+                      </span>
+                      <span className="crm-act-time">{new Date(act.createdAt).toLocaleString()}</span>
+                    </div>
+                    <div className="crm-act-desc">{act.description}</div>
+                    {act.performer && (
+                      <div className="crm-act-performer">
+                        By {act.performer.profile ? `${act.performer.profile.firstName} ${act.performer.profile.lastName}` : act.performer.email}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

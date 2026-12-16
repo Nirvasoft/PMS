@@ -127,7 +127,7 @@ export const createActivitySchema = z.object({
 
 export const createCampaignSchema = z.object({
   body: z.object({
-    name: z.string().min(1, 'Campaign name is required'),
+    name: z.string().trim().min(1, 'Campaign name is required').max(25, 'Campaign name must be 25 characters or fewer'),
     propertyId: z.string().uuid().optional(),
     channel: z.enum(['facebook', 'google_ads', 'email', 'portal', 'other']).optional(),
     budget: z.number().min(0).optional(),
@@ -139,7 +139,7 @@ export const createCampaignSchema = z.object({
 
 export const updateCampaignSchema = z.object({
   body: z.object({
-    name: z.string().optional(),
+    name: z.string().trim().min(1, 'Campaign name is required').max(25, 'Campaign name must be 25 characters or fewer').optional(),
     propertyId: z.string().uuid().optional(),
     channel: z.string().optional(),
     budget: z.number().min(0).optional(),

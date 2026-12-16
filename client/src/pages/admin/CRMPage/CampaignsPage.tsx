@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetCampaignsQuery, useCreateCampaignMutation, useUpdateCampaignMutation,
   useDeleteCampaignMutation,
@@ -6,14 +7,9 @@ import {
 } from '../../../store/api/crmApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Plus,
   Megaphone,
-  Edit3,
   X,
-  Calendar,
-  DollarSign,
   Trash2,
-  AlertTriangle,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -24,8 +20,44 @@ import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import './CRMPage.css';
+
+const CAMPAIGN_COLUMNS: TableColumnDef[] = [
+  { key: 'name',        label: 'Campaign',    required: true },
+  { key: 'channel',     label: 'Channel' },
+  { key: 'budget',      label: 'Budget' },
+  { key: 'dates',       label: 'Dates' },
+  { key: 'totalLeads',  label: 'Leads' },
+  { key: 'conversions', label: 'Conversions', defaultHidden: true },
+  { key: 'roi',         label: 'ROI',         defaultHidden: true },
+  { key: 'status',      label: 'Status' },
+];
+
+const CAMPAIGN_COL_WIDTH: Record<string, string> = {
+  name:        'minmax(170px, 1.45fr)',
+  channel:     'minmax(104px, 0.9fr)',
+  budget:      'minmax(104px, 0.9fr)',
+  dates:       'minmax(155px, 1.35fr)',
+  totalLeads:  'minmax(74px, 0.65fr)',
+  conversions: 'minmax(104px, 0.85fr)',
+  roi:         'minmax(78px, 0.7fr)',
+  status:      'minmax(96px, 0.8fr)',
+};
+
+function formatCampaignDuration(startDate?: string | null, endDate?: string | null): string | null {
+  if (!startDate || !endDate) return null;
+  const s = new Date(startDate).getTime();
+  const e = new Date(endDate).getTime();
+  if (isNaN(s) || isNaN(e) || e < s) return null;
+  const days = Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
+  if (days >= 60) {
+    const months = Math.round(days / 30);
+    return `${months} mo`;
+  }
+  return `${days} d`;
+}
 
 const CAMPAIGN_STATUS_OPTIONS = [
   { value: 'active', label: 'Active' },
@@ -49,6 +81,7 @@ const CAMPAIGN_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 export default function CampaignsPage() {
+  const navigate = useNavigate();
   const [showCreate, setShowCreate] = useState(false);
   const [editingCampaign, setEditingCampaign] = useState<CampaignItem | null>(null);
   const [search, setSearch] = useState('');
@@ -59,6 +92,18 @@ export default function CampaignsPage() {
   const pageSize = 25;
   const debouncedSearch = useDebouncedValue(search, 300);
   const activePropertyFilter = useSelectedPropertyFilter();
+  const tableSettings = useTableSettings('crm_campaigns_list_v3', CAMPAIGN_COLUMNS);
+  const visibleColumns = useMemo(
+    () =>
+      tableSettings.visibleKeys
+        .map((k) => CAMPAIGN_COLUMNS.find((c) => c.key === k))
+        .filter((c): c is TableColumnDef => Boolean(c)),
+    [tableSettings.visibleKeys],
+  );
+  const gridTemplateColumns = useMemo(
+    () => `${visibleColumns.map((c) => CAMPAIGN_COL_WIDTH[c.key] || '1fr').join(' ')} 44px`,
+    [visibleColumns],
+  );
 
   const handleToggleSort = (field: 'name' | 'budget' | 'totalLeads' | 'roi') => {
     setSortState((prev) => cycleSortState(prev, field));
@@ -88,31 +133,27 @@ export default function CampaignsPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div
-            className="page-icon-lg"
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 12,
-              background: 'rgba(16, 185, 129, 0.15)',
-              color: 'var(--accent)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
+          <div className="page-icon-lg">
             <Megaphone size={22} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Marketing Campaigns</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+            <h1>Marketing Campaigns</h1>
+            <p>
               {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
-        <PermissionGuard permission="crm-campaigns.write">
-          <button className="btn-primary" onClick={() => setShowCreate(true)}><Plus size={14} /> New</button>
-        </PermissionGuard>
+        <div className="pms-action-bar">
+          <PermissionGuard permission="crm-campaigns.write">
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => setShowCreate(true)}>
+              New
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
+        </div>
       </div>
 
       {/* Search & Filters */}
@@ -142,50 +183,79 @@ export default function CampaignsPage() {
       <div className="campaign-table-wrap">
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="campaign-table-inner">
-            <div className="campaign-table-header">
-              <span aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}>
-                <SortHeaderButton
-                  label="Campaign"
-                  order={sortState?.field === 'name' ? sortState.order : null}
-                  onClick={() => handleToggleSort('name')}
-                />
-              </span>
-              <span>Channel</span>
-              <span aria-sort={getAriaSort(sortState?.field === 'budget' ? sortState.order : null)}>
-                <SortHeaderButton
-                  label="Budget"
-                  order={sortState?.field === 'budget' ? sortState.order : null}
-                  onClick={() => handleToggleSort('budget')}
-                  kind="number"
-                />
-              </span>
-              <span>Dates</span>
-              <span aria-sort={getAriaSort(sortState?.field === 'totalLeads' ? sortState.order : null)}>
-                <SortHeaderButton
-                  label="Leads"
-                  order={sortState?.field === 'totalLeads' ? sortState.order : null}
-                  onClick={() => handleToggleSort('totalLeads')}
-                  kind="number"
-                />
-              </span>
-              <span>Conversions</span>
-              <span aria-sort={getAriaSort(sortState?.field === 'roi' ? sortState.order : null)}>
-                <SortHeaderButton
-                  label="ROI"
-                  order={sortState?.field === 'roi' ? sortState.order : null}
-                  onClick={() => handleToggleSort('roi')}
-                  kind="number"
-                />
-              </span>
+            <div className="campaign-table-header" style={{ gridTemplateColumns }}>
+              {visibleColumns.map((col) => {
+                if (col.key === 'name') {
+                  return (
+                    <span key={col.key} aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}>
+                      <SortHeaderButton
+                        label="Campaign"
+                        order={sortState?.field === 'name' ? sortState.order : null}
+                        onClick={() => handleToggleSort('name')}
+                      />
+                    </span>
+                  );
+                }
+                if (col.key === 'budget') {
+                  return (
+                    <span key={col.key} aria-sort={getAriaSort(sortState?.field === 'budget' ? sortState.order : null)}>
+                      <SortHeaderButton
+                        label="Budget"
+                        order={sortState?.field === 'budget' ? sortState.order : null}
+                        onClick={() => handleToggleSort('budget')}
+                        kind="number"
+                      />
+                    </span>
+                  );
+                }
+                if (col.key === 'totalLeads') {
+                  return (
+                    <span key={col.key} className="camp-col-center" aria-sort={getAriaSort(sortState?.field === 'totalLeads' ? sortState.order : null)}>
+                      <SortHeaderButton
+                        label="Leads"
+                        order={sortState?.field === 'totalLeads' ? sortState.order : null}
+                        onClick={() => handleToggleSort('totalLeads')}
+                        kind="number"
+                      />
+                    </span>
+                  );
+                }
+                if (col.key === 'roi') {
+                  return (
+                    <span key={col.key} className="camp-col-center" aria-sort={getAriaSort(sortState?.field === 'roi' ? sortState.order : null)}>
+                      <SortHeaderButton
+                        label="ROI"
+                        order={sortState?.field === 'roi' ? sortState.order : null}
+                        onClick={() => handleToggleSort('roi')}
+                        kind="number"
+                      />
+                    </span>
+                  );
+                }
+                return (
+                  <span
+                    key={col.key}
+                    className={col.key === 'conversions' || col.key === 'status' ? 'camp-col-center' : undefined}
+                  >
+                    {col.label}
+                  </span>
+                );
+              })}
               <span></span>
             </div>
             {isLoading ? (
-              <TableSkeleton columns={8} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
+              <TableSkeleton columns={visibleColumns.length + 1} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : campaigns.length === 0 ? (
               <div className="table-empty"><Megaphone size={40} /><p>No campaigns found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (
               campaigns.map((c: CampaignItem) => (
-                <CampaignRow key={c.id} campaign={c} onEdit={() => setEditingCampaign(c)} />
+                <CampaignRow
+                  key={c.id}
+                  campaign={c}
+                  visibleColumns={visibleColumns}
+                  gridTemplateColumns={gridTemplateColumns}
+                  onEdit={() => setEditingCampaign(c)}
+                />
               ))
             )}
           </div>
@@ -241,7 +311,17 @@ export default function CampaignsPage() {
   );
 }
 
-function CampaignRow({ campaign, onEdit }: { campaign: CampaignItem; onEdit: () => void }) {
+function CampaignRow({
+  campaign,
+  visibleColumns,
+  gridTemplateColumns,
+  onEdit,
+}: {
+  campaign: CampaignItem;
+  visibleColumns: TableColumnDef[];
+  gridTemplateColumns: string;
+  onEdit: () => void;
+}) {
   const { data: roiData } = useGetCampaignROIQuery(campaign.id, {
     skip: typeof campaign.roi === 'number',
   });
@@ -260,36 +340,69 @@ function CampaignRow({ campaign, onEdit }: { campaign: CampaignItem; onEdit: () 
 
   return (
     <>
-      <div className="campaign-row">
-        <div>
-          <div className="camp-name">{campaign.name}</div>
-          <div className="camp-status-row">
-            <span className={`camp-status-badge status-${campaign.status}`}>{campaign.status}</span>
-          </div>
-        </div>
-        <div>
-          {campaign.channel && <span className="camp-channel">{campaign.channel.replace(/_/g, ' ')}</span>}
-        </div>
-        <div>{campaign.budget ? `$${Number(campaign.budget).toLocaleString()}` : '—'}</div>
-        <div style={{ fontSize: 12 }}>
-          {campaign.startDate ? new Date(campaign.startDate).toLocaleDateString() : '—'}
-          {campaign.endDate ? ` → ${new Date(campaign.endDate).toLocaleDateString()}` : ''}
-        </div>
-        <div style={{ fontWeight: 600 }}>{campaign.totalLeads}</div>
-        <div style={{ fontWeight: 600 }}>{campaign.totalConversions}</div>
-        <div>
-          {typeof roiValue === 'number' ? (
-            <span className={`camp-roi ${roiValue >= 0 ? 'positive' : 'negative'}`}>
-              {roiValue >= 0 ? '+' : ''}{roiValue}%
-            </span>
-          ) : '—'}
-        </div>
+      <div className="campaign-row" style={{ gridTemplateColumns }}>
+        {visibleColumns.map((col) => {
+          switch (col.key) {
+            case 'name':
+              return (
+                <div key={col.key}>
+                  <button
+                    type="button"
+                    className="camp-name user-name-link"
+                    style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
+                    onClick={onEdit}
+                  >
+                    {campaign.name}
+                  </button>
+                </div>
+              );
+            case 'channel':
+              return (
+                <div key={col.key}>
+                  {campaign.channel ? <span className="camp-channel">{campaign.channel.replace(/_/g, ' ')}</span> : '—'}
+                </div>
+              );
+            case 'budget':
+              return <div key={col.key} className="camp-num">{campaign.budget ? `$${Number(campaign.budget).toLocaleString()}` : '—'}</div>;
+            case 'dates': {
+              const duration = formatCampaignDuration(campaign.startDate, campaign.endDate);
+              return (
+                <div key={col.key} className="camp-dates">
+                  <div className="camp-dates-stack">
+                    <span>{campaign.startDate ? new Date(campaign.startDate).toLocaleDateString() : '—'}</span>
+                    <span>{campaign.endDate ? new Date(campaign.endDate).toLocaleDateString() : '—'}</span>
+                  </div>
+                  {duration && <span className="camp-dates-duration">{duration}</span>}
+                </div>
+              );
+            }
+            case 'totalLeads':
+              return <div key={col.key} className="camp-col-center camp-num" style={{ fontWeight: 600 }}>{campaign.totalLeads}</div>;
+            case 'conversions':
+              return <div key={col.key} className="camp-col-center camp-num" style={{ fontWeight: 600 }}>{campaign.totalConversions}</div>;
+            case 'roi':
+              return (
+                <div key={col.key} className="camp-col-center">
+                  {typeof roiValue === 'number' ? (
+                    <span className={`camp-roi ${roiValue >= 0 ? 'positive' : 'negative'}`}>
+                      {roiValue >= 0 ? '+' : ''}{roiValue}%
+                    </span>
+                  ) : '—'}
+                </div>
+              );
+            case 'status':
+              return (
+                <div key={col.key} className="camp-col-center">
+                  <span className={`camp-status-badge status-${campaign.status}`}>{campaign.status}</span>
+                </div>
+              );
+            default:
+              return <div key={col.key}>—</div>;
+          }
+        })}
         <PermissionGuard permission="crm-campaigns.write">
           <div className="camp-actions">
-            <button className="row-btn-edit" onClick={(e) => { e.stopPropagation(); onEdit(); }} title="Edit campaign">
-              <Edit3 size={13} />
-            </button>
-            <button className="row-btn-delete" onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(true); }} title="Delete campaign">
+            <button type="button" className="row-btn-delete" onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(true); }} title="Delete campaign">
               <Trash2 size={13} />
             </button>
           </div>
@@ -298,24 +411,31 @@ function CampaignRow({ campaign, onEdit }: { campaign: CampaignItem; onEdit: () 
 
       {/* Delete Confirmation Dialog */}
       {showDeleteConfirm && (
-        <div className="crm-modal-overlay">
-          <div className="crm-modal delete-confirm-modal" onClick={e => e.stopPropagation()}>
-            <div className="delete-confirm-header">
-              <div className="delete-confirm-icon"><AlertTriangle size={28} /></div>
-              <h2>Delete Campaign</h2>
+        <div className="ud-modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
+          <div className="ud-modal-box" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>Delete Campaign</h2>
+                <p>This action cannot be undone</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setShowDeleteConfirm(false)} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <p className="delete-confirm-msg">
-              Are you sure you want to delete <strong>{campaign.name}</strong>?
-              {campaign.totalLeads > 0 && (
-                <span className="delete-confirm-warning">
-                  This campaign has {campaign.totalLeads} associated lead{campaign.totalLeads > 1 ? 's' : ''}. They will be unlinked but not deleted.
-                </span>
-              )}
-            </p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
-              <button className="btn-danger" onClick={handleDelete} disabled={isDeleting}>
-                <Trash2 size={14} /> {isDeleting ? 'Deleting…' : 'Delete Campaign'}
+            <div className="ud-modal-body">
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                Are you sure you want to delete <strong>{campaign.name}</strong>?
+                {campaign.totalLeads > 0 && (
+                  <span className="delete-confirm-warning" style={{ display: 'block', marginTop: 8 }}>
+                    This campaign has {campaign.totalLeads} associated lead{campaign.totalLeads > 1 ? 's' : ''}. They will be unlinked but not deleted.
+                  </span>
+                )}
+              </p>
+            </div>
+            <div className="ud-modal-footer">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
+              <button type="button" className="pms-act-btn pms-act-btn--danger" onClick={handleDelete} disabled={isDeleting}>
+                {isDeleting ? 'Deleting…' : 'Delete Campaign'}
               </button>
             </div>
           </div>
@@ -393,108 +513,111 @@ function CampaignFormModal({ campaign, activePropertyId, onClose }: {
   };
 
   return (
-    <div className="crm-modal-overlay">
-      <div className="crm-modal camp-form-modal" onClick={e => e.stopPropagation()}>
-        <div className="camp-modal-header">
-          <div className="camp-modal-header-left">
-            <div className="camp-modal-icon">
-              {isEdit ? <Edit3 size={18} /> : <Megaphone size={18} />}
-            </div>
-            <div>
-              <h2>{isEdit ? 'Edit Campaign' : 'New Marketing Campaign'}</h2>
-              <p className="camp-modal-subtitle">
-                {isEdit ? 'Update campaign channel, budget, and schedule' : 'Configure campaign channel, target budget, and schedule'}
-              </p>
-            </div>
+    <div className="ud-modal-overlay" onClick={onClose}>
+      <div className="ud-modal-box" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <div>
+            <h2>{isEdit ? 'Edit Campaign' : 'New Marketing Campaign'}</h2>
+            <p>{isEdit ? 'Update campaign channel, budget, and schedule' : 'Configure campaign channel, target budget, and schedule'}</p>
           </div>
-          <button type="button" className="crm-modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
             <X size={16} />
           </button>
         </div>
 
         <form
-          className="camp-modal-body"
+          className="ud-modal-form"
           noValidate
           onSubmit={e => {
             e.preventDefault();
             handleSubmit();
           }}
         >
-          <div className="camp-field">
-            <label>Campaign Name <span className="req-star">*</span></label>
-            <input
-              className={`camp-input${hasAttemptedSubmit && !form.name.trim() ? ' input-error' : ''}`}
-              value={form.name}
-              onChange={e => set('name', e.target.value)}
-              placeholder="e.g. Summer Promo 2026"
-              autoFocus
-            />
-            {hasAttemptedSubmit && !form.name.trim() && (
-              <span className="field-error-text">Campaign name is required</span>
+          <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="ud-ov-field">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <label>Campaign Name *</label>
+                <span style={{ fontSize: '0.72rem', color: form.name.length >= 25 ? '#f59e0b' : 'var(--text-muted)' }}>
+                  {form.name.length} / 25
+                </span>
+              </div>
+              <input
+                className={`ud-ov-input${hasAttemptedSubmit && !form.name.trim() ? ' input-error' : ''}`}
+                value={form.name}
+                maxLength={25}
+                onChange={e => set('name', e.target.value)}
+                placeholder="e.g. Summer Promo 2026"
+                autoFocus
+              />
+              {hasAttemptedSubmit && !form.name.trim() && (
+                <span className="field-error-text">Campaign name is required</span>
+              )}
+            </div>
+
+            <div className="ud-edit-grid">
+              <div className="ud-ov-field">
+                <label>Channel</label>
+                <select className="ud-ov-input" value={form.channel} onChange={e => set('channel', e.target.value)}>
+                  <option value="email">Email</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="google_ads">Google Ads</option>
+                  <option value="portal">Portal</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="sms">SMS</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div className="ud-ov-field">
+                <label>Budget</label>
+                <input
+                  className="ud-ov-input"
+                  type="number"
+                  value={form.budget}
+                  onChange={e => set('budget', e.target.value)}
+                  placeholder="0.00"
+                  min="0"
+                />
+              </div>
+            </div>
+
+            <div className="ud-edit-grid">
+              <div className="ud-ov-field">
+                <label>Start Date</label>
+                <input
+                  className="ud-ov-input"
+                  type="date"
+                  value={form.startDate}
+                  onChange={e => set('startDate', e.target.value)}
+                />
+              </div>
+              <div className="ud-ov-field">
+                <label>End Date</label>
+                <input
+                  className="ud-ov-input"
+                  type="date"
+                  value={form.endDate}
+                  onChange={e => set('endDate', e.target.value)}
+                />
+              </div>
+            </div>
+
+            {isEdit && (
+              <div className="ud-ov-field">
+                <label>Status</label>
+                <select className="ud-ov-input" value={form.status} onChange={e => set('status', e.target.value)}>
+                  <option value="active">Active</option>
+                  <option value="paused">Paused</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </div>
             )}
           </div>
 
-          <div className="camp-form-grid-2">
-            <div className="camp-field">
-              <label>Channel</label>
-              <select className="camp-input" value={form.channel} onChange={e => set('channel', e.target.value)}>
-                <option value="email">Email</option>
-                <option value="facebook">Facebook</option>
-                <option value="google_ads">Google Ads</option>
-                <option value="portal">Portal</option>
-                <option value="instagram">Instagram</option>
-                <option value="sms">SMS</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-            <div className="camp-field">
-              <label><DollarSign size={13} /> Budget</label>
-              <input
-                className="camp-input"
-                type="number"
-                value={form.budget}
-                onChange={e => set('budget', e.target.value)}
-                placeholder="0.00"
-                min="0"
-              />
-            </div>
-          </div>
-
-          <div className="camp-form-grid-2">
-            <div className="camp-field">
-              <label><Calendar size={13} /> Start Date</label>
-              <input
-                className="camp-input"
-                type="date"
-                value={form.startDate}
-                onChange={e => set('startDate', e.target.value)}
-              />
-            </div>
-            <div className="camp-field">
-              <label><Calendar size={13} /> End Date</label>
-              <input
-                className="camp-input"
-                type="date"
-                value={form.endDate}
-                onChange={e => set('endDate', e.target.value)}
-              />
-            </div>
-          </div>
-
-          {isEdit && (
-            <div className="camp-field">
-              <label>Status</label>
-              <select className="camp-input" value={form.status} onChange={e => set('status', e.target.value)}>
-                <option value="active">Active</option>
-                <option value="paused">Paused</option>
-                <option value="completed">Completed</option>
-              </select>
-            </div>
-          )}
-
-          <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn-primary" disabled={isSaving}>{isSaving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Campaign'}</button>
+          <div className="ud-modal-footer">
+            <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
+            <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={isSaving}>
+              {isSaving ? 'Saving…' : isEdit ? 'Save' : 'Create'}
+            </button>
           </div>
         </form>
       </div>

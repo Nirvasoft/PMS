@@ -1,107 +1,81 @@
-/* Create Lead Page */
-.create-lead-page { padding: 24px 28px; max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
-
-.create-lead-page .cl-header { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 36px; }
-.create-lead-page .cl-header .back-btn { position: absolute; left: 0; }
-.create-lead-page .cl-header h1 { font-size: 1.4rem; font-weight: 800; margin: 0; text-align: center; letter-spacing: -0.02em; }
-.create-lead-page .cl-list-btn { display: flex; align-items: center; gap: 6px; padding: 7px 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; color: var(--text-primary); font-size: 0.8rem; cursor: pointer; }
-.create-lead-page .cl-list-btn:hover { background: rgba(255,255,255,0.08); }
-
-.cl-form { display: flex; flex-direction: column; gap: 16px; }
-
-.cl-section { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 18px 20px; }
-.cl-section h3 { font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0 0 14px; border-bottom: 1px solid rgba(255,255,255,0.04); padding-bottom: 10px; }
-
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
-.form-field { display: flex; flex-direction: column; gap: 4px; }
-.form-field label { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.form-field input, .form-field select {
-  padding: 9px 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 8px; color: var(--text-primary); font-size: 0.84rem; outline: none; transition: border-color 0.15s;
+/* Create Lead Page — V7 + PMS Standard */
+.create-lead-page {
+  padding: 24px 28px;
+  max-width: 1400px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
-.form-field input:focus, .form-field select:focus { border-color: rgba(16,185,129,0.5); }
-.form-field select option { background: var(--surface); color: var(--text-primary); }
 
-.cl-radio-options {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 14px;
-  padding: 9px 12px; min-height: 38px; box-sizing: border-box;
-  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
+.cl-body-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
-.cl-radio-option { display: flex; align-items: center; gap: 6px; font-size: 0.84rem; color: var(--text-primary); cursor: pointer; font-weight: 400; text-transform: none; letter-spacing: normal; }
-.cl-radio-option input[type="radio"] { width: 15px; height: 15px; cursor: pointer; accent-color: #10b981; flex-shrink: 0; }
 
-.create-lead-page .cl-footer { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; }
+.cl-top-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.cl-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.cl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.create-lead-page select.ud-ov-input,
+.create-lead-page input[type="date"].ud-ov-input {
+  color-scheme: dark;
+}
+.create-lead-page select.ud-ov-input option {
+  background: #111917;
+  color: #e2e8f0;
+}
+[data-theme="light"] .create-lead-page select.ud-ov-input,
+[data-theme="light"] .create-lead-page input[type="date"].ud-ov-input {
+  color-scheme: light;
+}
+[data-theme="light"] .create-lead-page select.ud-ov-input option {
+  background: #ffffff;
+  color: #0f172a;
+}
 
 /* ── Red Line Border Validation ── */
-.form-field input.cl-input-error,
-.form-field select.cl-input-error,
-.form-field textarea.cl-input-error {
+.create-lead-page .ud-ov-input.cl-input-error {
   border-color: #ef4444 !important;
   background: rgba(239, 68, 68, 0.08) !important;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
 }
-
-[data-theme="light"] .form-field input.cl-input-error,
-[data-theme="light"] .form-field select.cl-input-error,
-[data-theme="light"] .form-field textarea.cl-input-error {
+[data-theme="light"] .create-lead-page .ud-ov-input.cl-input-error {
   border-color: #ef4444 !important;
   background: #fef2f2 !important;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12) !important;
 }
-
 .cl-error-text {
   color: #ef4444;
   font-size: 0.72rem;
   font-weight: 500;
-  margin-top: 3px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  margin-top: 2px;
 }
 
-/* ── Light Mode Overrides ── */
-[data-theme="light"] .create-lead-page .cl-list-btn {
-  background: rgba(15, 23, 42, 0.04);
-  border-color: var(--border, #cbd5e1);
-  color: var(--text-primary, #0f172a);
+@media (max-width: 1024px) {
+  .cl-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-
-[data-theme="light"] .create-lead-page .cl-list-btn:hover {
-  background: rgba(15, 23, 42, 0.08);
-}
-
-[data-theme="light"] .create-lead-page .cl-section {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #cbd5e1);
-  box-shadow: var(--shadow-md, 0 6px 20px -3px rgba(15, 23, 42, 0.10), 0 3px 8px -2px rgba(15, 23, 42, 0.06));
-}
-
-[data-theme="light"] .create-lead-page .cl-section h3 {
-  border-bottom-color: var(--border-subtle, #dbe4ef);
-}
-
-[data-theme="light"] .create-lead-page .form-field input,
-[data-theme="light"] .create-lead-page .form-field select {
-  background: #ffffff;
-  border-color: var(--border, #cbd5e1);
-  color: var(--text-primary, #0f172a);
-}
-
-[data-theme="light"] .create-lead-page .form-field input:focus,
-[data-theme="light"] .create-lead-page .form-field select:focus {
-  border-color: var(--accent, #059669);
-  box-shadow: 0 0 0 3px var(--accent-glow, rgba(5, 150, 105, 0.16));
-}
-
-[data-theme="light"] .create-lead-page .form-field select option {
-  background: var(--surface, #ffffff);
-  color: var(--text-primary, #0f172a);
-}
-
-[data-theme="light"] .create-lead-page .cl-radio-options {
-  background: var(--bg-primary, #f8fafc);
-  border-color: var(--border, #cbd5e1);
+@media (max-width: 768px) {
+  .create-lead-page { padding: 16px; }
+  .cl-top-grid,
+  .cl-grid-3 { grid-template-columns: 1fr; }
 }
 
 

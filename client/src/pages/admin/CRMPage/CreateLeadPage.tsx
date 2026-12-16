@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useCreateLeadMutation } from '../../../store/api/crmApi';
 import { useGetUsersQuery } from '../../../store/api/usersApi';
 import { useGetUnitTypesQuery } from '../../../store/api/unitsApi';
-import { ArrowLeft } from 'lucide-react';
+import { Target } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { format } from 'date-fns';
@@ -88,45 +88,76 @@ export default function CreateLeadPage() {
 
   return (
     <div className="create-lead-page">
-      <div className="cl-header">
-        <button type="button" className="back-btn" onClick={() => navigate('/admin/crm/leads')}>
-          <ArrowLeft size={16} /> Leads
-        </button>
-        <h1>New Lead</h1>
+      {/* Top Action Bar — exact List⇄New alignment with LeadPipelinePage */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <Target size={22} />
+          </div>
+          <div>
+            <h1>New Lead</h1>
+            <p>Create a new lead in the pipeline</p>
+          </div>
+        </div>
+        <div className="pms-action-bar">
+          <PermissionGuard permission="crm-leads.write">
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit} disabled={isLoading}>
+              {isLoading ? 'Saving…' : 'Save'}
+            </button>
+          </PermissionGuard>
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/admin/crm/leads')}>
+            Close
+          </button>
+        </div>
       </div>
 
-      <div className="cl-form">
-        <div className="cl-section">
-          <h3>Contact Information</h3>
-          <div className="form-grid">
-            <Field
-              label="Name *"
-              value={form.lastName}
-              onChange={(v) => set('lastName', v)}
-              placeholder="Doe"
-              error={isNameMissing ? 'Name is required' : undefined}
-            />
-            <Field label="Email" value={form.email} onChange={(v) => set('email', v.toLowerCase())} type="email" placeholder="john@email.com" />
-            <Field label="Phone" value={form.phone} onChange={(v) => set('phone', v.replace(/\D/g, ''))} type="tel" placeholder="15551234" />
-            <Field label="Address" value={loi.address} onChange={(v) => setLoiField('address', v)} placeholder="123 Main St" />
+      {/* Framed Body Card */}
+      <div className="ud-body cl-body-card">
+        <div className="cl-top-grid">
+          <div className="ud-card cl-card">
+            <h4>Contact Information</h4>
+            <div className="ud-edit-grid">
+              <Field
+                label="Name *"
+                value={form.lastName}
+                onChange={(v) => set('lastName', v)}
+                placeholder="Full name"
+                error={isNameMissing ? 'Name is required' : undefined}
+              />
+              <Field label="Email" value={form.email} onChange={(v) => set('email', v.toLowerCase())} type="email" placeholder="name@email.com" />
+              <Field label="Phone" value={form.phone} onChange={(v) => set('phone', v.replace(/\D/g, ''))} type="tel" placeholder="09xxxxxxxxx" />
+              <Field label="Address" value={loi.address} onChange={(v) => setLoiField('address', v)} placeholder="Street address" />
+            </div>
+          </div>
+
+          <div className="ud-card cl-card">
+            <h4>Pipeline Details</h4>
+            <div className="ud-edit-grid">
+              <SelectField label="Source" value={form.source} onChange={(v) => set('source', v)}
+                options={[['website', 'Website'], ['walk_in', 'Walk-in'], ['referral', 'Referral'], ['agent', 'Agent'], ['portal', 'Portal']]} />
+              <SelectField label="Priority" value={form.priority} onChange={(v) => set('priority', v)}
+                options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]} />
+              <SelectField label="Assign To" span={2} value={form.assignedTo} onChange={(v) => set('assignedTo', v)}
+                options={[['', 'Unassigned'], ...users.map((u: any) => [u.id, u.email] as [string, string])]} />
+            </div>
           </div>
         </div>
 
-        <div className="cl-section">
-          <h3>Requirements</h3>
-          <div className="form-grid">
+        <div className="ud-card cl-card">
+          <h4>Requirements</h4>
+          <div className="cl-grid-3">
             <SelectField label="Unit Type Preference" value={form.unitTypePreference} onChange={(v) => set('unitTypePreference', v)}
               options={[['', 'Select…'], ...[...unitTypes].sort((a, b) => a.name.localeCompare(b.name)).map((t) => [t.code, t.name] as [string, string])]} />
-            <Field label="Lease Term (months)" value={form.leaseTermMonths} onChange={(v) => set('leaseTermMonths', v)} type="number" min={0} placeholder="12" />
+            <Field label="Lease Term (Months)" value={form.leaseTermMonths} onChange={(v) => set('leaseTermMonths', v)} type="number" min={0} placeholder="12" />
+            <Field label="Applicant Date" value={loi.applicantDate} onChange={(v) => setLoiField('applicantDate', v)} type="date" />
+
             <Field label="Budget Min" value={form.budgetMin} onChange={(v) => set('budgetMin', v)} type="number" min={0} placeholder="0" />
             <Field label="Budget Max" value={form.budgetMax} onChange={(v) => set('budgetMax', v)} type="number" min={0} placeholder="5000" />
-
-            <Field label="Applicant Date" value={loi.applicantDate} onChange={(v) => setLoiField('applicantDate', v)} type="date" />
-            <Field label="Shop Name" value={loi.shopName} onChange={(v) => setLoiField('shopName', v)} />
+            <Field label="Shop Name" value={loi.shopName} onChange={(v) => setLoiField('shopName', v)} placeholder="Shop or brand name" />
 
             <SelectField label="Business Type" value={loi.businessType} onChange={(v) => setLoiField('businessType', v)}
               options={[
-                ['', '-'],
+                ['', 'Select…'],
                 ['fashion', 'Fashion'],
                 ['shoes', 'Shoes'],
                 ['bags', 'Bags'],
@@ -151,27 +182,6 @@ export default function CreateLeadPage() {
               options={[['', 'Select…'], ['100_300', '100-300 Sq.ft'], ['300_500', '300-500 Sq.ft'], ['500_700', '500-700 Sq.ft'], ['700_above', '700 Sq.ft & Above']]} />
           </div>
         </div>
-
-        <div className="cl-section">
-          <h3>Pipeline Details</h3>
-          <div className="form-grid">
-            <SelectField label="Source" value={form.source} onChange={(v) => set('source', v)}
-              options={[['website', 'Website'], ['walk_in', 'Walk-in'], ['referral', 'Referral'], ['agent', 'Agent'], ['portal', 'Portal']]} />
-            <SelectField label="Priority" value={form.priority} onChange={(v) => set('priority', v)}
-              options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]} />
-            <SelectField label="Assign To" value={form.assignedTo} onChange={(v) => set('assignedTo', v)}
-              options={[['', '-'], ...users.map((u: any) => [u.id, u.email] as [string, string])]} />
-          </div>
-        </div>
-      </div>
-
-      <div className="cl-footer">
-        <button className="btn-secondary" onClick={() => navigate('/admin/crm/leads')}>Cancel</button>
-        <PermissionGuard permission="crm-leads.write">
-          <button className="btn-primary" onClick={handleSubmit} disabled={isLoading}>
-            {isLoading ? 'Creating…' : 'Create Lead'}
-          </button>
-        </PermissionGuard>
       </div>
     </div>
   );
@@ -182,9 +192,12 @@ function Field({ label, value, onChange, type = 'text', span, placeholder, min, 
   type?: string; span?: number; placeholder?: string; min?: number; error?: string;
 }) {
   return (
-    <div className="form-field" style={{ gridColumn: span ? `span ${span}` : undefined }}>
+    <div className="ud-ov-field" style={{ gridColumn: span ? `span ${span}` : undefined }}>
       <label>{label}</label>
-      <input type={type} value={value} min={min}
+      <input
+        type={type}
+        value={value}
+        min={min}
         onChange={(e) => {
           const v = e.target.value;
           if (min !== undefined && v !== '' && Number(v) < min) return;
@@ -195,7 +208,7 @@ function Field({ label, value, onChange, type = 'text', span, placeholder, min, 
         autoCorrect={type === 'email' ? 'off' : undefined}
         spellCheck={type === 'email' ? false : undefined}
         style={type === 'email' ? { textTransform: 'lowercase' } : undefined}
-        className={error ? 'cl-input-error' : ''}
+        className={`ud-ov-input${error ? ' cl-input-error' : ''}`}
       />
       {error && <span className="cl-error-text">{error}</span>}
     </div>
@@ -207,13 +220,13 @@ function SelectField({ label, value, onChange, options, span, disabled, error }:
   options: [string, string][]; span?: number; disabled?: boolean; error?: string;
 }) {
   return (
-    <div className="form-field" style={{ gridColumn: span ? `span ${span}` : undefined }}>
+    <div className="ud-ov-field" style={{ gridColumn: span ? `span ${span}` : undefined }}>
       <label>{label}</label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
-        className={error ? 'cl-input-error' : ''}
+        className={`ud-ov-input${error ? ' cl-input-error' : ''}`}
       >
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>

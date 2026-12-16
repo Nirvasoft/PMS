@@ -1,6 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
 import {
-  History,
   X,
   ChevronLeft,
   ChevronRight,

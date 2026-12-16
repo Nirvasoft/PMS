@@ -386,8 +386,6 @@ async function parseImportRows(
       );
     }
 
-    const unitId = unit.id;
-
     let tenantCode: string | null = null;
     if ('tenant' in colIndex) {
       const tenantCodeCell = String(cell(row, 'tenant', rowNumber) ?? '').trim();
@@ -844,7 +842,7 @@ class MeterRecordsService {
         meterType: r.meterType,
         category: r.category,
         chargeTypeName: chargeName,
-        description: buildMeterScheduleDescription(chargeName, unitNumber, startDate, canonicalMeterNo),
+        description: buildMeterScheduleDescription(chargeName, unit?.unitNumber ?? '', startDate, canonicalMeterNo),
         rate: Number(r.rate),
         startUnit: Number(r.startUnit),
         endUnit: Number(r.endUnit),

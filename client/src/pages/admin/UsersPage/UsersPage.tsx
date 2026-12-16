@@ -72,7 +72,7 @@ export default function UsersPage() {
   }, [urlSearch]);
   const pageSize = 25;
   const [userSortKey, setUserSortKey] = useState<'employeeId' | 'fullName' | 'email' | 'phone' | null>(null);
-  const [userSortOrder, setUserSortOrder] = useState<SortOrder>(null);
+  const [userSortOrder, setUserSortOrder] = useState<SortOrder | null>(null);
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | 'true' | 'false'>('');
   const [departmentFilter, setDepartmentFilter] = useState('');

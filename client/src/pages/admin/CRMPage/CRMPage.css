@@ -828,11 +828,11 @@
 .campaign-table-header,
 .campaign-row {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr 0.6fr 0.6fr 0.8fr 76px;
+  grid-template-columns: minmax(170px, 1.45fr) minmax(104px, 0.9fr) minmax(104px, 0.9fr) minmax(155px, 1.35fr) minmax(74px, 0.65fr) minmax(104px, 0.85fr) minmax(78px, 0.7fr) minmax(96px, 0.8fr) 44px;
   align-items: center;
-  padding: 0 16px;
-  gap: 12px;
-  min-width: 720px;
+  padding: 0 18px;
+  gap: 14px;
+  min-width: 920px;
   box-sizing: border-box;
 }
 .campaign-table-header {
@@ -841,17 +841,31 @@
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-  height: 36px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  height: 40px;
 }
 .campaign-row {
   font-size: 0.82rem;
   color: var(--text-primary);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   transition: background 0.12s;
-  min-height: 40px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  min-height: 52px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.camp-col-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.camp-num {
+  font-variant-numeric: tabular-nums;
+}
+.campaign-row .camp-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 .campaign-row:hover { background: rgba(255, 255, 255, 0.025); }
 .campaign-row:last-child { border-bottom: none; }
@@ -2003,4 +2017,324 @@ select.camp-input option {
   .edit-form-row { grid-template-columns: 1fr; }
   .convert-steps { flex-wrap: wrap; }
   .lead-header-actions { flex-wrap: wrap; }
+}
+
+/* ═══ CRM V7 + PMS Standard Layout & Elevation Shadows ═══ */
+.lead-detail-page {
+  padding: 24px 28px;
+  max-width: 1400px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lead-detail-page .page-header,
+.create-lead-page .page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.lead-detail-page .page-title-row,
+.create-lead-page .page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lead-detail-page .page-icon-lg,
+.create-lead-page .page-icon-lg {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.lead-detail-page .page-title-row h1,
+.create-lead-page .page-title-row h1 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin: 0;
+}
+.lead-detail-page .page-title-row p,
+.create-lead-page .page-title-row p {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin: 2px 0 0;
+}
+.lead-detail-page .stage-select {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.crm-lead-band {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.crm-lead-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.crm-lead-code {
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 0.78rem;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+.crm-detail-tabs {
+  margin: 0;
+  padding: 0 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.crm-detail-body-content {
+  padding: 18px 20px 20px;
+}
+.crm-info-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lead-detail-page .cl-top-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.lead-detail-page .cl-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.lead-detail-page .cl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+@media (max-width: 1024px) {
+  .lead-detail-page .cl-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 768px) {
+  .lead-detail-page .cl-top-grid,
+  .lead-detail-page .cl-grid-3 { grid-template-columns: 1fr; }
+}
+.crm-kv-list {
+  display: flex;
+  flex-direction: column;
+}
+.crm-req-grid {
+  gap: 14px 20px;
+}
+.crm-req-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.crm-req-lbl {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.crm-req-val {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.lead-detail-page .stage-select {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+  color-scheme: dark;
+  cursor: pointer;
+}
+.lead-detail-page .stage-select option {
+  background: #111917;
+  color: #e2e8f0;
+}
+[data-theme="light"] .lead-detail-page .stage-select {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+  color-scheme: light;
+}
+[data-theme="light"] .lead-detail-page .stage-select option {
+  background: #ffffff;
+  color: #0f172a;
+}
+.lead-detail-page select.ud-ov-input,
+.lead-detail-page input[type="date"].ud-ov-input,
+.lead-detail-page input[type="datetime-local"].ud-ov-input {
+  color-scheme: dark;
+}
+.lead-detail-page select.ud-ov-input option {
+  background: #111917;
+  color: #e2e8f0;
+}
+[data-theme="light"] .lead-detail-page select.ud-ov-input,
+[data-theme="light"] .lead-detail-page input[type="date"].ud-ov-input,
+[data-theme="light"] .lead-detail-page input[type="datetime-local"].ud-ov-input {
+  color-scheme: light;
+}
+[data-theme="light"] .lead-detail-page select.ud-ov-input option {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+/* Elevation Shadows (Dark Mode) */
+.lead-table-wrap,
+.campaign-table-wrap,
+.lead-info-card,
+.viewing-card,
+.activity-item,
+.create-lead-page .cl-section {
+  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Light Mode — CRM Standard */
+[data-theme="light"] .crm-lead-code {
+  background: #f1f5f9;
+  color: #334155;
+}
+[data-theme="light"] .crm-detail-tabs {
+  border-bottom-color: #e2e8f0;
+}
+[data-theme="light"] .lead-table-wrap,
+[data-theme="light"] .campaign-table-wrap,
+[data-theme="light"] .lead-info-card,
+[data-theme="light"] .viewing-card,
+[data-theme="light"] .activity-item,
+[data-theme="light"] .create-lead-page .cl-section {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 4px 12px -3px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+/* ── Lead Detail Activity Tab (Standard Modern Timeline) ── */
+.crm-act-type-select {
+  width: 112px !important;
+  height: 30px !important;
+  padding: 0 10px !important;
+  font-size: 0.78rem !important;
+}
+.crm-act-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.crm-act-section-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.crm-act-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 22px;
+}
+.crm-act-list::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+}
+.crm-act-item {
+  position: relative;
+}
+.crm-act-dot {
+  position: absolute;
+  left: -21px;
+  top: 15px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #0e1614;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.06);
+}
+.crm-act-card {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  padding: 12px 16px;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.crm-act-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.crm-act-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border: 1px solid;
+}
+.crm-act-time {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.crm-act-desc {
+  margin-top: 8px;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.crm-act-performer {
+  margin-top: 6px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+[data-theme="light"] .crm-act-list::before { background: #cbd5e1; }
+[data-theme="light"] .crm-act-dot { border-color: #ffffff; }
+[data-theme="light"] .crm-act-card {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 4px 12px -3px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+/* Campaign Dates (matching Lease List Period column) */
+.camp-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.camp-dates-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.camp-dates-duration {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }

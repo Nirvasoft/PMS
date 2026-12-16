@@ -30,7 +30,7 @@ export default function RolesPage() {
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
   const [search, setSearch] = useState('');
   const [roleSortKey, setRoleSortKey] = useState<'role' | 'users' | 'permissions' | null>(null);
-  const [roleSortOrder, setRoleSortOrder] = useState<SortOrder>(null);
+  const [roleSortOrder, setRoleSortOrder] = useState<SortOrder | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const tableSettings = useTableSettings('roles.list', ROLE_COLUMNS);

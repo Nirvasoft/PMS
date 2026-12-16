@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.10 - 2026-12-16
+- Added Crm: Redesign crm pages with table settings and fix ts errors
+
 ## v2.17.9 - 2026-12-16
 - Added Billing: Billing period from-to on schedule confirm and roll dates on billing run
 - Changed Billing: Align rental invoice notice recipient, subject, paragraph, date, and note
