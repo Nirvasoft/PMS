@@ -2,6 +2,7 @@ import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -170,16 +171,53 @@ export default function MeterSetupPage() {
     );
   });
 
-  // ── Pagination ───────────────────────────────────────
+  // ── Pagination & Sorting ─────────────────────────────
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  type MeterSetupSortField = 'meterNo' | 'meterType' | 'floor' | 'category' | 'chargeType' | 'rate' | 'maintenanceFee' | 'usageType';
+  const [sortState, setSortState] = useState<SortState<MeterSetupSortField> | null>(null);
+  const handleToggleSort = (field: MeterSetupSortField) => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   useEffect(() => {
     setPage(1);
   }, [searchQuery, searchPropertyId, searchFloorId, filterMeterType, filterCategory, filterChargeTypeId, pageSize]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredMeters.length / pageSize));
-  const paginatedMeters = filteredMeters.slice((page - 1) * pageSize, page * pageSize);
+  const sortedMeters = useMemo(() => {
+    if (!sortState) return filteredMeters;
+    const dir = sortState.order === 'asc' ? 1 : -1;
+    return [...filteredMeters].sort((a, b) => {
+      switch (sortState.field) {
+        case 'meterNo':
+          return (a.meterNo || '').localeCompare(b.meterNo || '', undefined, { numeric: true }) * dir;
+        case 'meterType':
+          return labelFor(METER_TYPES, a.meterType).localeCompare(labelFor(METER_TYPES, b.meterType)) * dir;
+        case 'floor': {
+          const fa = a.floor?.floorNumber ?? Number.MAX_SAFE_INTEGER;
+          const fb = b.floor?.floorNumber ?? Number.MAX_SAFE_INTEGER;
+          if (fa !== fb) return (fa - fb) * dir;
+          return (a.floor?.floorLabel || '').localeCompare(b.floor?.floorLabel || '') * dir;
+        }
+        case 'category':
+          return labelFor(CATEGORIES, a.category).localeCompare(labelFor(CATEGORIES, b.category)) * dir;
+        case 'chargeType':
+          return (a.chargeType?.name || '').localeCompare(b.chargeType?.name || '') * dir;
+        case 'rate':
+          return ((Number(a.rate) || 0) - (Number(b.rate) || 0)) * dir;
+        case 'maintenanceFee':
+          return ((Number(a.maintenanceFee) || 0) - (Number(b.maintenanceFee) || 0)) * dir;
+        case 'usageType':
+          return labelFor(USAGE_TYPES, a.usageType || '').localeCompare(labelFor(USAGE_TYPES, b.usageType || '')) * dir;
+        default:
+          return 0;
+      }
+    });
+  }, [filteredMeters, sortState]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedMeters.length / pageSize));
+  const paginatedMeters = sortedMeters.slice((page - 1) * pageSize, page * pageSize);
 
   // ── Counts & Statistics (scoped by selected Property and Floor) ──────
   const scopedMeters = meters.filter((m) => {
@@ -478,14 +516,25 @@ export default function MeterSetupPage() {
           <table className="billing-table">
           <thead>
             <tr>
-              {visibleColumns.map((col) => (
-                <th
-                  key={col.key}
-                  className={METER_SETUP_COL_META[col.key]?.align === 'right' ? 'text-right' : undefined}
-                >
-                  {col.label}
-                </th>
-              ))}
+              {visibleColumns.map((col) => {
+                const align = METER_SETUP_COL_META[col.key]?.align;
+                const sortField = col.key as MeterSetupSortField;
+                return (
+                  <th
+                    key={col.key}
+                    className={align === 'right' ? 'text-right' : undefined}
+                    aria-sort={getAriaSort(sortState?.field === sortField ? sortState.order : null)}
+                  >
+                    <SortHeaderButton
+                      label={col.label}
+                      order={sortState?.field === sortField ? sortState.order : null}
+                      onClick={() => handleToggleSort(sortField)}
+                      kind={col.key === 'rate' || col.key === 'maintenanceFee' ? 'number' : 'text'}
+                      align={align || 'left'}
+                    />
+                  </th>
+                );
+              })}
               <th className="text-center" style={{ width: 56 }}></th>
             </tr>
           </thead>

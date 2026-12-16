@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X, ListFilter, Check } from 'lucide-react';
+import { Search, X, ListFilter, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ChargeType } from '../../store/api/billingApi';
 import './ChargeTypeBrowser.css';
 
@@ -38,12 +38,13 @@ export function ChargeTypeBrowser({
   error = false,
   clearable = false,
   modalTitle = 'Browse Charge Types',
-  hintText,
   className = '',
 }: ChargeTypeBrowserProps) {
+  const PAGE_SIZE = 20;
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [page, setPage] = useState(1);
 
   const sortedChargeTypes = useMemo(() => {
     return [...chargeTypes].sort((a, b) =>
@@ -78,10 +79,25 @@ export function ChargeTypeBrowser({
     });
   }, [sortedChargeTypes, search, categoryFilter]);
 
+  const totalCount = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const safeCurrentPage = Math.min(page, totalPages);
+  const startIdx = totalCount === 0 ? 0 : (safeCurrentPage - 1) * PAGE_SIZE + 1;
+  const endIdx = Math.min(safeCurrentPage * PAGE_SIZE, totalCount);
+  const paginatedRows = useMemo(
+    () => filtered.slice((safeCurrentPage - 1) * PAGE_SIZE, safeCurrentPage * PAGE_SIZE),
+    [filtered, safeCurrentPage],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, categoryFilter]);
+
   const handleOpen = () => {
     if (disabled) return;
     setSearch('');
     setCategoryFilter('');
+    setPage(1);
     setOpen(true);
   };
 
@@ -189,7 +205,7 @@ export function ChargeTypeBrowser({
                         </td>
                       </tr>
                     ) : (
-                      filtered.map((ct) => {
+                      paginatedRows.map((ct) => {
                         const isSel = ct.id === value;
                         const taxLabel = formatTaxPercent(ct);
                         return (
@@ -228,22 +244,34 @@ export function ChargeTypeBrowser({
 
               <div className="ctb-modal-footer">
                 <span className="ctb-count-hint">
-                  Showing {filtered.length} of {sortedChargeTypes.length} charge type
-                  {sortedChargeTypes.length === 1 ? '' : 's'}
-                  {hintText ? ` · ${hintText}` : ''}
+                  {totalCount > 0 ? `${startIdx}–${endIdx} of ${totalCount}` : '0 of 0'}
                 </span>
-                {clearable && value && (
-                  <button
-                    type="button"
-                    className="ctb-clear-selection-btn"
-                    onClick={() => {
-                      onChange('');
-                      setOpen(false);
-                    }}
-                  >
-                    <X size={13} /> Clear Selection
-                  </button>
-                )}
+
+                <div className="ctb-footer-right">
+                  {totalPages > 1 && (
+                    <div className="ctb-page-btns">
+                      <button
+                        type="button"
+                        disabled={safeCurrentPage <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        title="Previous page"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span>
+                        Page {safeCurrentPage} of {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeCurrentPage >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        title="Next page"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>

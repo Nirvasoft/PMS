@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.13 - 2026-12-16
+- Added Billing,parking: Column sorting, browser pagination, and UI polish
+
 ## v2.17.12 - 2026-12-16
 - Added Billing,UI: Apply table settings and unified action bars across billing and admin pages
 

@@ -16,6 +16,7 @@ import { Link2, Trash2, Car, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import './ParkingPage.css';
 
 const ALLOC_COLUMNS: TableColumnDef[] = [
@@ -78,6 +79,10 @@ export default function AllocationManager() {
   const pageSize = 25;
   const [showCreate, setShowCreate] = useState(false);
   const [editingAlloc, setEditingAlloc] = useState<ParkingAllocation | null>(null);
+  const [sortState, setSortState] = useState<SortState<'slot' | 'zone' | 'rate'> | null>(null);
+  const handleToggleSort = (field: 'slot' | 'zone' | 'rate') => {
+    setSortState((prev) => cycleSortState(prev, field));
+  };
 
   const tableSettings = useTableSettings('parking_allocations_list_v2', ALLOC_COLUMNS);
   const visibleColumns = useMemo(
@@ -103,7 +108,7 @@ export default function AllocationManager() {
 
   const allocations = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rawAllocations.filter((a) => {
+    const list = rawAllocations.filter((a) => {
       if (statusFilter && a.status !== statusFilter) return false;
       if (!q) return true;
       const tenantName = formatAllocationTenantName(a.tenant).toLowerCase();
@@ -115,7 +120,18 @@ export default function AllocationManager() {
         (a.vehicle?.plateNumber || '').toLowerCase().includes(q)
       );
     });
-  }, [rawAllocations, search, statusFilter]);
+    if (!sortState) return list;
+    const dir = sortState.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (sortState.field === 'slot') {
+        return (a.slot.slotNumber || '').localeCompare(b.slot.slotNumber || '', undefined, { numeric: true }) * dir;
+      }
+      if (sortState.field === 'zone') {
+        return (a.slot.zone?.name || '').localeCompare(b.slot.zone?.name || '') * dir;
+      }
+      return ((Number(a.monthlyRate) || 0) - (Number(b.monthlyRate) || 0)) * dir;
+    });
+  }, [rawAllocations, search, statusFilter, sortState]);
 
   const hasFilters = !!search.trim() || !!statusFilter;
 
@@ -179,14 +195,34 @@ export default function AllocationManager() {
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="alloc-table-inner">
             <div className="alloc-table-header" style={{ gridTemplateColumns }}>
-              {visibleColumns.map((col) => (
-                <span
-                  key={col.key}
-                  className={col.key === 'status' ? 'pk-col-center' : col.key === 'rate' ? 'pk-col-right' : undefined}
-                >
-                  {col.label}
-                </span>
-              ))}
+              {visibleColumns.map((col) => {
+                if (col.key === 'slot' || col.key === 'zone' || col.key === 'rate') {
+                  const sortField = col.key;
+                  return (
+                    <span
+                      key={col.key}
+                      className={col.key === 'rate' ? 'pk-col-right' : undefined}
+                      aria-sort={getAriaSort(sortState?.field === sortField ? sortState.order : null)}
+                    >
+                      <SortHeaderButton
+                        label={col.label}
+                        order={sortState?.field === sortField ? sortState.order : null}
+                        onClick={() => handleToggleSort(sortField)}
+                        kind={col.key === 'rate' ? 'number' : 'text'}
+                        align={col.key === 'rate' ? 'right' : 'left'}
+                      />
+                    </span>
+                  );
+                }
+                return (
+                  <span
+                    key={col.key}
+                    className={col.key === 'status' ? 'pk-col-center' : undefined}
+                  >
+                    {col.label}
+                  </span>
+                );
+              })}
               <span></span>
             </div>
             {isLoading ? (
@@ -247,7 +283,7 @@ export default function AllocationManager() {
                         case 'rate':
                           return (
                             <div key={col.key} className="pk-col-right" style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                              ${Number(a.monthlyRate).toLocaleString()}
+                              {Number(a.monthlyRate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </div>
                           );
                         case 'status':

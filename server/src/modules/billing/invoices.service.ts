@@ -231,6 +231,12 @@ export class InvoicesService {
         case 'totalAmount':
           orderByClause = [{ totalAmount: dir }, { invoiceNumber: dir }];
           break;
+        case 'paidAmount':
+          orderByClause = [{ paidAmount: dir }, { invoiceNumber: dir }];
+          break;
+        case 'status':
+          orderByClause = [{ status: dir }, { invoiceNumber: dir }];
+          break;
         case 'invoiceNumber':
         default:
           orderByClause = { invoiceNumber: dir };

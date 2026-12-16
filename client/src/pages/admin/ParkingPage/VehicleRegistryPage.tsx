@@ -23,6 +23,7 @@ import {
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import './ParkingPage.css';
 
 const VEHICLE_COLUMNS: TableColumnDef[] = [
@@ -102,6 +103,10 @@ export default function VehicleRegistryPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<TenantVehicle | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TenantVehicle | null>(null);
+  const [sortState, setSortState] = useState<SortState<'plate' | 'tenant' | 'type' | 'makeModel' | 'color' | 'rfid'> | null>(null);
+  const handleToggleSort = (field: 'plate' | 'tenant' | 'type' | 'makeModel' | 'color' | 'rfid') => {
+    setSortState((prev) => cycleSortState(prev, field));
+  };
 
   const tableSettings = useTableSettings('parking_vehicles_list', VEHICLE_COLUMNS);
   const visibleColumns = useMemo(
@@ -132,8 +137,34 @@ export default function VehicleRegistryPage() {
     limit: pageSize,
   });
 
-  const vehicles = data?.data || [];
+  const rawVehicles = data?.data || [];
   const meta = data?.meta;
+
+  const vehicles = useMemo(() => {
+    if (!sortState) return rawVehicles;
+    const dir = sortState.order === 'asc' ? 1 : -1;
+    return [...rawVehicles].sort((a, b) => {
+      switch (sortState.field) {
+        case 'plate':
+          return (a.plateNumber || '').localeCompare(b.plateNumber || '', undefined, { numeric: true }) * dir;
+        case 'tenant':
+          return formatVehicleTenantName(a.tenant).localeCompare(formatVehicleTenantName(b.tenant)) * dir;
+        case 'type':
+          return (VEHICLE_TYPES[a.vehicleType] || a.vehicleType || '').localeCompare(VEHICLE_TYPES[b.vehicleType] || b.vehicleType || '') * dir;
+        case 'makeModel': {
+          const aVal = [a.make, a.model].filter(Boolean).join(' ');
+          const bVal = [b.make, b.model].filter(Boolean).join(' ');
+          return aVal.localeCompare(bVal) * dir;
+        }
+        case 'color':
+          return (a.color || '').localeCompare(b.color || '') * dir;
+        case 'rfid':
+          return (a.rfidTagNo || '').localeCompare(b.rfidTagNo || '', undefined, { numeric: true }) * dir;
+        default:
+          return 0;
+      }
+    });
+  }, [rawVehicles, sortState]);
 
   const hasFilters = !!search.trim() || !!typeFilter || !!statusFilter;
 
@@ -206,14 +237,31 @@ export default function VehicleRegistryPage() {
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="alloc-table-inner">
             <div className="alloc-table-header" style={{ gridTemplateColumns }}>
-              {visibleColumns.map((col) => (
-                <span
-                  key={col.key}
-                  className={col.key === 'status' ? 'pk-col-center' : undefined}
-                >
-                  {col.label}
-                </span>
-              ))}
+              {visibleColumns.map((col) => {
+                if (col.key === 'plate' || col.key === 'tenant' || col.key === 'type' || col.key === 'makeModel' || col.key === 'color' || col.key === 'rfid') {
+                  const sortField = col.key;
+                  return (
+                    <span
+                      key={col.key}
+                      aria-sort={getAriaSort(sortState?.field === sortField ? sortState.order : null)}
+                    >
+                      <SortHeaderButton
+                        label={col.label}
+                        order={sortState?.field === sortField ? sortState.order : null}
+                        onClick={() => handleToggleSort(sortField)}
+                      />
+                    </span>
+                  );
+                }
+                return (
+                  <span
+                    key={col.key}
+                    className={col.key === 'status' ? 'pk-col-center' : undefined}
+                  >
+                    {col.label}
+                  </span>
+                );
+              })}
               <span></span>
             </div>
             {isLoading ? (
@@ -255,7 +303,7 @@ export default function VehicleRegistryPage() {
                           );
                         case 'tenant':
                           return (
-                            <div key={col.key} style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <div key={col.key} style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.65, paddingBlock: 2 }}>
                               {tenantName}
                             </div>
                           );
@@ -267,7 +315,7 @@ export default function VehicleRegistryPage() {
                           );
                         case 'makeModel':
                           return (
-                            <div key={col.key} style={{ color: makeModel === '—' ? 'var(--text-muted)' : 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <div key={col.key} style={{ color: makeModel === '—' ? 'var(--text-muted)' : 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.65, paddingBlock: 2 }}>
                               {makeModel}
                             </div>
                           );

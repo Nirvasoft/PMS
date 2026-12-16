@@ -2,6 +2,7 @@ import { TableSkeleton, TableSkeletonRows } from '../../../components/common/Ske
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
@@ -166,6 +167,12 @@ export default function InvoiceListPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [runBillingModalOpen, setRunBillingModalOpen] = useState(false);
+  type InvoiceSortField = 'invoiceNumber' | 'invoiceDate' | 'tenant' | 'unit' | 'total' | 'paid' | 'status' | 'dueDate';
+  const [sortState, setSortState] = useState<SortState<InvoiceSortField> | null>({ field: 'invoiceDate', order: 'desc' });
+  const handleToggleSort = (field: InvoiceSortField) => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   // Fetch currency rates scoped to the active property (or company-wide when All Properties is selected)
   const { data: currencyRatesData } = useGetCurrencyRatesQuery(
@@ -293,6 +300,20 @@ export default function InvoiceListPage() {
     }
   }, [activePropertyFilter, page, pageSize, status, currencyFilter, billType, floorFilter, fromDate, toDate, search]);
 
+  const sortByParam = sortState
+    ? ({
+        invoiceNumber: 'invoiceNumber',
+        invoiceDate: 'issueDate',
+        tenant: 'tenant',
+        unit: 'unit',
+        total: 'totalAmount',
+        paid: 'paidAmount',
+        status: 'status',
+        dueDate: 'dueDate',
+      } as const)[sortState.field]
+    : 'issueDate';
+  const sortOrderParam = sortState ? sortState.order : 'desc';
+
   const { data, isFetching, refetch } = useGetInvoicesQuery({
     propertyId: activePropertyFilter || undefined,
     status: status || undefined,
@@ -302,8 +323,8 @@ export default function InvoiceListPage() {
     from: fromDate || undefined,
     to: toDate || undefined,
     search: debouncedSearch || undefined,
-    sortBy: 'issueDate',
-    sortOrder: 'desc',
+    sortBy: sortByParam,
+    sortOrder: sortOrderParam,
     includeLines: false,
     page, limit: pageSize,
   });
@@ -732,9 +753,26 @@ export default function InvoiceListPage() {
               {visibleColumns.map((col) => {
                 const colMeta = INVOICE_COL_META[col.key];
                 const alignCls = colMeta?.align === 'center' ? 'text-center' : colMeta?.align === 'right' ? 'text-right' : undefined;
+                const sortField = col.key as InvoiceSortField;
+                const sortKind = (col.key === 'total' || col.key === 'paid')
+                  ? 'number'
+                  : (col.key === 'invoiceDate' || col.key === 'dueDate')
+                    ? 'date'
+                    : 'text';
                 return (
-                  <th key={col.key} className={alignCls} style={colMeta?.width ? { width: colMeta.width } : undefined}>
-                    {col.label}
+                  <th
+                    key={col.key}
+                    className={alignCls}
+                    style={colMeta?.width ? { width: colMeta.width } : undefined}
+                    aria-sort={getAriaSort(sortState?.field === sortField ? sortState.order : null)}
+                  >
+                    <SortHeaderButton
+                      label={col.label}
+                      order={sortState?.field === sortField ? sortState.order : null}
+                      onClick={() => handleToggleSort(sortField)}
+                      kind={sortKind}
+                      align={colMeta?.align || 'left'}
+                    />
                   </th>
                 );
               })}
@@ -1094,65 +1132,102 @@ function RunBillingModal({ activeProperty, onClose, onSubmit, isLoading }: {
   };
 
   return (
-    <div className="rb-overlay">
+    <div className="rb-overlay" onClick={onClose}>
       <div className="rb-modal rb-modal-lg" onClick={e => e.stopPropagation()}>
         <div className="rb-header">
-          <div className="rb-title"><Play size={16} /> Run Billing</div>
-          <button className="btn-icon" onClick={onClose}><X size={18} /></button>
+          <div>
+            <h2 className="rb-title">Run Billing</h2>
+            <p className="rb-subtitle">
+              Generate invoices for confirmed billing schedules due on or before the selected date{propertyId ? '' : ' across all properties'}.
+            </p>
+          </div>
+          <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
         </div>
 
         <div className="rb-body">
-          <div className="rb-field" style={{ maxWidth: 260 }}>
-            <label>Bill Date</label>
-            <input
-              type="date"
-              value={asOfDate}
-              max={todayStr}
-              onChange={e => setAsOfDate(e.target.value)}
-            />
+          <div className="rb-controls-row">
+            <div className="rb-field rb-date-field">
+              <label htmlFor="rb-bill-date">Bill Date</label>
+              <input
+                id="rb-bill-date"
+                type="date"
+                value={asOfDate}
+                max={todayStr}
+                onChange={e => setAsOfDate(e.target.value)}
+              />
+            </div>
+
+            <div className="rb-summary-pills">
+              <div className={`rb-summary-pill${dueTotal > 0 ? ' is-ready' : ''}`}>
+                <span className="rb-summary-pill-label">Confirmed Due</span>
+                <strong className="rb-summary-pill-val">{schedulesLoading ? '…' : dueTotal}</strong>
+              </div>
+              {hasPending && (
+                <div className="rb-summary-pill is-pending">
+                  <span className="rb-summary-pill-label">Unconfirmed</span>
+                  <strong className="rb-summary-pill-val">{pendingTotal}</strong>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="rb-field">
-            <label>Confirmed Due Schedules ({dueTotal})</label>
+            <div className="rb-section-head">
+              <label>Confirmed Due Schedules</label>
+              {dueTotal > dueSchedules.length && (
+                <span className="rb-section-count">Showing {dueSchedules.length} of {dueTotal}</span>
+              )}
+            </div>
             <div className="rb-schedule-list">
               <div className="rb-schedule-row rb-schedule-header">
                 <span>Charge</span>
                 <span>Unit</span>
                 <span>Tenant</span>
-                <span>Next Billing Day</span>
+                <span>Next Billing</span>
                 <span className="text-right">Amount</span>
               </div>
               {schedulesLoading ? (
-                <TableSkeleton columns={5} rows={4} />
+                <TableSkeleton columns={5} rows={4} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
               ) : dueSchedules.length === 0 ? (
                 <div className="rb-schedule-empty">
-                  No confirmed schedules due on or before this date.{' '}
-                  <Link to={reviewUrl()} onClick={onClose}>Review &amp; confirm schedules</Link> first.
+                  <p>No confirmed schedules due on or before this date.</p>
+                  <Link to={reviewUrl()} className="rb-empty-link" onClick={onClose}>
+                    Review &amp; confirm schedules →
+                  </Link>
                 </div>
               ) : (
                 dueSchedules.map(s => (
                   <div key={s.id} className="rb-schedule-row">
-                    <span className="rb-schedule-charge">{s.description || s.chargeType.name}</span>
-                    <span className="rb-schedule-unit" title={s.unit?.floorLabel || undefined}>{s.unit?.unitNumber || '—'}</span>
-                    <span>{getTenantName(s)}</span>
-                    <span>{s.nextBillingDate ? format(new Date(s.nextBillingDate), 'yyyy-MM-dd') : '—'}</span>
-                    <span className="text-right">{formatCurrency(s.amount, s.currency)}</span>
+                    <span className="rb-schedule-charge" title={s.description || s.chargeType.name}>
+                      {s.description || s.chargeType.name}
+                    </span>
+                    <span className="rb-schedule-unit" title={s.unit?.floorLabel || undefined}>
+                      {s.unit?.unitNumber || '—'}
+                    </span>
+                    <span className="rb-schedule-tenant" title={getTenantName(s)}>
+                      {getTenantName(s)}
+                    </span>
+                    <span className="rb-schedule-date">
+                      {s.nextBillingDate ? format(new Date(s.nextBillingDate), 'yyyy-MM-dd') : '—'}
+                    </span>
+                    <span className="text-right rb-schedule-amount">
+                      {formatAmount(s.amount)}
+                    </span>
                   </div>
                 ))
               )}
             </div>
           </div>
 
-          {dueTotal > dueSchedules.length && (
-            <p className="rb-hint">Showing first {dueSchedules.length} of {dueTotal} confirmed schedules — all {dueTotal} will be billed.</p>
-          )}
           {hasPending && (
             <div className="rb-warning" role="alert">
               <div className="rb-warning-head">
                 <AlertTriangle size={15} />
                 <span>
                   <strong>{pendingTotal}</strong> due schedule{pendingTotal === 1 ? '' : 's'} remaining to confirm by category.
-                  If you proceed now, unconfirmed categories will be generated as separate invoice(s) once confirmed.
+                  Unconfirmed categories will be generated as separate invoice(s) once confirmed.
                 </span>
               </div>
               <div className="rb-warning-cats">
@@ -1169,29 +1244,29 @@ function RunBillingModal({ activeProperty, onClose, onSubmit, isLoading }: {
                   </Link>
                 ))}
                 <Link to={reviewUrl()} className="rb-warning-link" onClick={onClose}>
-                  Go to Review &amp; Confirm →
+                  Review &amp; Confirm →
                 </Link>
               </div>
             </div>
           )}
 
           <p className="rb-hint">
-            <Building2 size={12} />
-            Generates invoices only for Confirmed billing schedules due on or before the selected date
-            {propertyId ? '' : ', across all properties'}. Billed schedules return to Active with their next billing date.
+            Billed schedules will automatically return to Active status with their next billing date calculated.
           </p>
         </div>
 
         <div className="rb-footer">
-          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>
+            Cancel
+          </button>
           <button
-            className="btn btn-primary"
+            type="button"
+            className="pms-act-btn pms-act-btn--primary"
             onClick={handleSubmit}
             disabled={isLoading || schedulesLoading || pendingLoading || dueTotal === 0}
             title={hasPending ? 'Some Charge Categories remain unconfirmed — you will be asked to confirm separate invoicing' : undefined}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            <Play size={14} /> {isLoading ? 'Running…' : 'Run Billing'}
+            {isLoading ? 'Running…' : `Run Billing${dueTotal > 0 ? ` (${dueTotal})` : ''}`}
           </button>
         </div>
       </div>

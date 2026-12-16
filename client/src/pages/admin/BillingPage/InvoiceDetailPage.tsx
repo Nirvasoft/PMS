@@ -613,13 +613,13 @@ export default function InvoiceDetailPage() {
               <span className="label">Total Amount</span>
               <span className="amount">{fmtTenant(inv.totalAmount)}</span>
             </div>
-            <div className="invoice-total-row">
+            <div className={`invoice-total-row${Number(inv.paidAmount) > 0 ? ' is-paid' : ''}`}>
               <span className="label">Paid</span>
               <span className="amount">{fmtTenant(inv.paidAmount)}</span>
             </div>
-            <div className="invoice-total-row total-outstanding">
+            <div className={`invoice-total-row total-outstanding ${outstanding > 0 ? 'is-due' : 'is-settled'}`}>
               <span className="label">Outstanding</span>
-              <span className="amount" style={outstanding > 0 ? { color: '#ef4444' } : undefined}>
+              <span className="amount">
                 {fmtTenant(outstanding)}
               </span>
             </div>

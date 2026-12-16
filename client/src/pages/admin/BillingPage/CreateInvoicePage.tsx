@@ -35,10 +35,8 @@ interface LineItem {
   taxRate: number;
 }
 
-import { formatCurrency as formatCurrencyHelper } from '../../../utils/formatCurrency';
-
-const formatCurrency = (amount: number, currency = 'USD') =>
-  formatCurrencyHelper(amount, currency, 'code');
+const formatAmount = (amount: number) =>
+  Number(amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const formatRate = (rate: string | number) => {
   const n = Number(rate);
@@ -240,6 +238,9 @@ export default function CreateInvoicePage() {
   const [lines, setLines] = useState<LineItem[]>([
     { chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0 },
   ]);
+  const linesFooterRef = useRef<HTMLDivElement>(null);
+  const [editingPriceIdx, setEditingPriceIdx] = useState<number | null>(null);
+  const [editingPriceText, setEditingPriceText] = useState('');
 
   // Clear any line's fields if its chargeTypeId is no longer valid for the selected Department / Cost Center / Invoice Type
   useEffect(() => {
@@ -457,10 +458,15 @@ export default function CreateInvoicePage() {
     }
   }, [selectedLease, form.leaseId, form.billType, filteredChargeTypes, classifyChargeType]);
 
-  const addLine = () => setLines([
-    ...lines,
-    { chargeTypeId: '', description: '', quantity: selectedLease?.leaseTermMonths || 1, unitPrice: 0, taxRate: 0 },
-  ]);
+  const addLine = () => {
+    setLines((prev) => [
+      ...prev,
+      { chargeTypeId: '', description: '', quantity: selectedLease?.leaseTermMonths || 1, unitPrice: 0, taxRate: 0 },
+    ]);
+    requestAnimationFrame(() => {
+      linesFooterRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    });
+  };
   const removeLine = (idx: number) => setLines(lines.filter((_, i) => i !== idx));
   const updateLine = (idx: number, field: string, value: unknown) => {
     const updated = [...lines];
@@ -556,7 +562,7 @@ export default function CreateInvoicePage() {
           </div>
           <div>
             <h1>{isEditMode ? 'Edit Draft Invoice' : 'Create Invoice'}</h1>
-            <p>{isEditMode && existingDraft?.invoiceNumber ? existingDraft.invoiceNumber : 'Create a new draft invoice'}</p>
+            {isEditMode && existingDraft?.invoiceNumber && <p>{existingDraft.invoiceNumber}</p>}
           </div>
         </div>
         <div className="pms-action-bar">
@@ -589,6 +595,7 @@ export default function CreateInvoicePage() {
         </div>
       </div>
 
+      <section className="ud-body ci-frame">
       <form id="create-invoice-form" className="ci-form" onSubmit={handleSubmit} noValidate>
         {/* ── Section 1: Invoice Details ── */}
         <div className="ci-section">
@@ -666,6 +673,17 @@ export default function CreateInvoicePage() {
             </div>
 
             <div className="inv-field">
+              <label>Second Ref.</label>
+              <input
+                type="text"
+                maxLength={100}
+                placeholder="Optional reference…"
+                value={form.secondRef}
+                onChange={e => setForm({ ...form, secondRef: e.target.value })}
+              />
+            </div>
+
+            <div className="inv-field">
               <label>Invoice Date <span className="req">*</span></label>
               <input
                 type="date"
@@ -699,72 +717,69 @@ export default function CreateInvoicePage() {
               {isDueDateMissing && <span className="inv-error-text">Due date is required</span>}
             </div>
 
-            <div className="inv-field">
-              <label>Second Ref.</label>
-              <input
-                type="text"
-                maxLength={100}
-                placeholder="Optional reference…"
-                value={form.secondRef}
-                onChange={e => setForm({ ...form, secondRef: e.target.value })}
-              />
-            </div>
-          </div>
-
-          {isAccountingIntegrationActive && (
-            <div className="ci-form-grid ci-form-grid--2 ci-subrow">
-              <div className={`inv-field ${isDeptMissing ? 'inv-field-error' : ''}`}>
-                <label>Department <span className="req">*</span></label>
-                <select
-                  className={isDeptMissing ? 'inv-input-error' : ''}
-                  value={form.departmentCenterId}
-                  onChange={e => setForm({ ...form, departmentCenterId: e.target.value, costCenterId: '' })}
-                >
-                  <option value="">Select department…</option>
-                  {departmentCenters.filter((d) => d.isActive !== false).map((d) => (
-                    <option key={d.id} value={d.id}>{d.code}</option>
-                  ))}
-                </select>
-                {isDeptMissing && <span className="inv-error-text">Department is required</span>}
-              </div>
-
-              <div className={`inv-field ${isCostCenterMissing ? 'inv-field-error' : ''}`}>
-                <label>Cost Center <span className="req">*</span></label>
-                <select
-                  className={isCostCenterMissing ? 'inv-input-error' : ''}
-                  value={form.costCenterId}
-                  onChange={e => setForm({ ...form, costCenterId: e.target.value })}
-                >
-                  <option value="">Select cost center…</option>
-                  {costCenters
-                    .filter((c) => {
-                      if (c.isActive === false) return false;
-                      return !form.departmentCenterId || !c.departmentCenterId || c.departmentCenterId === form.departmentCenterId;
-                    })
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>{c.code}</option>
+            {isAccountingIntegrationActive ? (
+              <>
+                <div className={`inv-field ${isDeptMissing ? 'inv-field-error' : ''}`}>
+                  <label>Department <span className="req">*</span></label>
+                  <select
+                    className={isDeptMissing ? 'inv-input-error' : ''}
+                    value={form.departmentCenterId}
+                    onChange={e => setForm({ ...form, departmentCenterId: e.target.value, costCenterId: '' })}
+                  >
+                    <option value="">Select department…</option>
+                    {departmentCenters.filter((d) => d.isActive !== false).map((d) => (
+                      <option key={d.id} value={d.id}>{d.code}</option>
                     ))}
-                </select>
-                {isCostCenterMissing && <span className="inv-error-text">Cost Center is required</span>}
-              </div>
-            </div>
-          )}
+                  </select>
+                  {isDeptMissing && <span className="inv-error-text">Department is required</span>}
+                </div>
 
-          <div className="ci-subrow">
-            <div className="inv-field">
-              <label>Notes</label>
-              <textarea
-                rows={2}
-                placeholder="Optional notes for this invoice…"
-                value={form.notes}
-                onChange={e => setForm({ ...form, notes: e.target.value })}
-              />
-            </div>
+                <div className={`inv-field ${isCostCenterMissing ? 'inv-field-error' : ''}`}>
+                  <label>Cost Center <span className="req">*</span></label>
+                  <select
+                    className={isCostCenterMissing ? 'inv-input-error' : ''}
+                    value={form.costCenterId}
+                    onChange={e => setForm({ ...form, costCenterId: e.target.value })}
+                  >
+                    <option value="">Select cost center…</option>
+                    {costCenters
+                      .filter((c) => {
+                        if (c.isActive === false) return false;
+                        return !form.departmentCenterId || !c.departmentCenterId || c.departmentCenterId === form.departmentCenterId;
+                      })
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>{c.code}</option>
+                      ))}
+                  </select>
+                  {isCostCenterMissing && <span className="inv-error-text">Cost Center is required</span>}
+                </div>
+
+                <div className="inv-field ci-span-4">
+                  <label>Notes</label>
+                  <input
+                    type="text"
+                    placeholder="Optional notes for this invoice…"
+                    value={form.notes}
+                    onChange={e => setForm({ ...form, notes: e.target.value })}
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="inv-field ci-span-2">
+                <label>Notes</label>
+                <input
+                  type="text"
+                  placeholder="Optional notes for this invoice…"
+                  value={form.notes}
+                  onChange={e => setForm({ ...form, notes: e.target.value })}
+                />
+              </div>
+            )}
           </div>
         </div>
 
         {/* ── Section 2: Line Items & Totals ── */}
-        <div className="ci-section">
+        <div className="ci-section ci-section--lines">
           <div className="ci-section-head">
             <h3>
               Line Items
@@ -776,13 +791,15 @@ export default function CreateInvoicePage() {
             <table className="inv-lines-table ci-lines-table">
               <thead>
                 <tr>
-                  <th style={{ width: 34, textAlign: 'center' }}>#</th>
+                  <th style={{ width: 44, textAlign: 'center' }}>No.</th>
                   <th style={{ width: '21%' }}>Charge Type</th>
                   <th style={{ width: '27%' }}>Description</th>
                   <th style={{ width: '9%', textAlign: 'right' }}>
                     Qty{selectedLease?.leaseTermMonths ? ` (${selectedLease.leaseTermMonths}m)` : ''}
                   </th>
-                  <th style={{ width: '15%', textAlign: 'right' }}>Unit Price</th>
+                  <th style={{ width: '15%', textAlign: 'right' }}>
+                    Unit Price{form.tenantId && tenantCurrency ? ` (${tenantCurrency})` : ''}
+                  </th>
                   <th style={{ width: '9%', textAlign: 'right' }}>Tax %</th>
                   <th style={{ width: '14%', textAlign: 'right' }}>
                     Total{form.tenantId && tenantCurrency ? ` (${tenantCurrency})` : ''}
@@ -840,12 +857,28 @@ export default function CreateInvoicePage() {
                       </td>
                       <td>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
                           className="line-input"
-                          min={0}
-                          step={0.01}
-                          value={line.unitPrice}
-                          onChange={e => updateLine(idx, 'unitPrice', Number(e.target.value))}
+                          style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+                          value={editingPriceIdx === idx ? editingPriceText : formatAmount(line.unitPrice)}
+                          onFocus={(e) => {
+                            setEditingPriceIdx(idx);
+                            setEditingPriceText(line.unitPrice ? String(line.unitPrice) : '');
+                            e.currentTarget.select();
+                          }}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/,/g, '');
+                            if (raw === '' || /^\d*\.?\d{0,2}$/.test(raw)) {
+                              setEditingPriceText(raw);
+                              const num = Number(raw);
+                              updateLine(idx, 'unitPrice', Number.isFinite(num) && num >= 0 ? num : 0);
+                            }
+                          }}
+                          onBlur={() => {
+                            setEditingPriceIdx(null);
+                            setEditingPriceText('');
+                          }}
                         />
                       </td>
                       <td>
@@ -860,7 +893,7 @@ export default function CreateInvoicePage() {
                         />
                       </td>
                       <td>
-                        <div className="line-total">{formatCurrency(lineTotal, effectiveCurrency)}</div>
+                        <div className="line-total">{formatAmount(lineTotal)}</div>
                       </td>
                       <td className="ci-line-action">
                         {lines.length > 1 && (
@@ -876,28 +909,31 @@ export default function CreateInvoicePage() {
             </table>
           </div>
 
-          <div className="ci-lines-footer">
-            <button type="button" className="add-line-btn" onClick={addLine}>
-              <Plus size={13} /> Add Line
-            </button>
+          <div className="ci-lines-footer" ref={linesFooterRef}>
+            <div className="ci-add-line-wrap">
+              <button type="button" className="add-line-btn" onClick={addLine}>
+                <Plus size={13} /> Add Line
+              </button>
+            </div>
             <div className="ci-totals">
               <div className="ci-totals-row">
                 <span className="t-label">Subtotal</span>
-                <span className="t-value">{formatCurrency(subtotal, effectiveCurrency)}</span>
+                <span className="t-value">{formatAmount(subtotal)}</span>
               </div>
               <div className="ci-totals-row">
                 <span className="t-label">Tax</span>
-                <span className="t-value">{formatCurrency(tax, effectiveCurrency)}</span>
+                <span className="t-value">{formatAmount(tax)}</span>
               </div>
               <div className="ci-totals-row total-grand">
                 <span className="t-label">Total</span>
-                <span className="t-value">{formatCurrency(total, effectiveCurrency)}</span>
+                <span className="t-value">{formatAmount(total)}</span>
               </div>
             </div>
           </div>
         </div>
 
       </form>
+      </section>
 
       {isAccountingIntegrationActive && (
         <InvoiceRecapModal

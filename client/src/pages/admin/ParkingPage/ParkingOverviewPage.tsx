@@ -17,6 +17,7 @@ import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import './ParkingPage.css';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -48,12 +49,11 @@ function formatLabel(val?: string | null) {
   return val.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function formatMoney(amount: string | number | null | undefined, currency?: string) {
+function formatMoney(amount: string | number | null | undefined, _currency?: string) {
   if (amount == null || amount === '') return '—';
   const num = Number(amount);
   if (Number.isNaN(num)) return '—';
-  const formatted = num.toLocaleString();
-  return currency ? `${formatted} ${currency}` : `$${formatted}`;
+  return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function getFloorLabel(u: { floorLabel: string | null; floorNumber: number | null }) {
@@ -628,6 +628,10 @@ function SlotsManager({
   const pageSize = 25;
   const [editingSlot, setEditingSlot] = useState<ParkingSlot | null>(null);
   const [deletingSlot, setDeletingSlot] = useState<ParkingSlot | null>(null);
+  const [sortState, setSortState] = useState<SortState<'slotNumber' | 'zone' | 'monthlyRate'> | null>(null);
+  const handleToggleSort = (field: 'slotNumber' | 'zone' | 'monthlyRate') => {
+    setSortState((prev) => cycleSortState(prev, field));
+  };
 
   useEffect(() => {
     setPage(1);
@@ -649,13 +653,25 @@ function SlotsManager({
 
   const slots = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rawSlots;
-    return rawSlots.filter((s) =>
-      s.slotNumber.toLowerCase().includes(q) ||
-      (s.zone?.name || '').toLowerCase().includes(q) ||
-      (s.slotType || '').toLowerCase().includes(q),
-    );
-  }, [rawSlots, search]);
+    const list = !q
+      ? rawSlots
+      : rawSlots.filter((s) =>
+          s.slotNumber.toLowerCase().includes(q) ||
+          (s.zone?.name || '').toLowerCase().includes(q) ||
+          (s.slotType || '').toLowerCase().includes(q),
+        );
+    if (!sortState) return list;
+    const dir = sortState.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (sortState.field === 'slotNumber') {
+        return (a.slotNumber || '').localeCompare(b.slotNumber || '', undefined, { numeric: true }) * dir;
+      }
+      if (sortState.field === 'zone') {
+        return (a.zone?.name || '').localeCompare(b.zone?.name || '') * dir;
+      }
+      return ((Number(a.monthlyRate) || 0) - (Number(b.monthlyRate) || 0)) * dir;
+    });
+  }, [rawSlots, search, sortState]);
 
   const slotFilterFields = useMemo<FilterFieldDef[]>(() => [
     ...(scopeControls?.fields ?? []),
@@ -746,11 +762,31 @@ function SlotsManager({
           <table className="billing-table pk-table">
             <thead>
               <tr>
-                <th style={{ width: '18%' }}>Slot #</th>
-                <th style={{ width: '24%' }}>Zone</th>
+                <th style={{ width: '18%' }} aria-sort={getAriaSort(sortState?.field === 'slotNumber' ? sortState.order : null)}>
+                  <SortHeaderButton
+                    label="Slot #"
+                    order={sortState?.field === 'slotNumber' ? sortState.order : null}
+                    onClick={() => handleToggleSort('slotNumber')}
+                  />
+                </th>
+                <th style={{ width: '24%' }} aria-sort={getAriaSort(sortState?.field === 'zone' ? sortState.order : null)}>
+                  <SortHeaderButton
+                    label="Zone"
+                    order={sortState?.field === 'zone' ? sortState.order : null}
+                    onClick={() => handleToggleSort('zone')}
+                  />
+                </th>
                 <th style={{ width: '16%' }}>Type</th>
                 <th style={{ width: '16%', textAlign: 'center' }}>Status</th>
-                <th className="text-right" style={{ width: '18%' }}>Monthly Rate</th>
+                <th className="text-right" style={{ width: '18%' }} aria-sort={getAriaSort(sortState?.field === 'monthlyRate' ? sortState.order : null)}>
+                  <SortHeaderButton
+                    label="Monthly Rate"
+                    order={sortState?.field === 'monthlyRate' ? sortState.order : null}
+                    onClick={() => handleToggleSort('monthlyRate')}
+                    kind="number"
+                    align="right"
+                  />
+                </th>
                 <th style={{ width: 56, textAlign: 'right' }}></th>
               </tr>
             </thead>
@@ -866,6 +902,10 @@ function SlotsManagerAll() {
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  const [sortState, setSortState] = useState<SortState<'slotNumber' | 'zone' | 'monthlyRate'> | null>(null);
+  const handleToggleSort = (field: 'slotNumber' | 'zone' | 'monthlyRate') => {
+    setSortState((prev) => cycleSortState(prev, field));
+  };
 
   const { data, isLoading } = useGetSlotsAllQuery(
     { status: statusFilter || undefined, page, limit: pageSize },
@@ -877,13 +917,25 @@ function SlotsManagerAll() {
 
   const slots = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rawSlots;
-    return rawSlots.filter((s) =>
-      s.slotNumber.toLowerCase().includes(q) ||
-      (s.property?.name || '').toLowerCase().includes(q) ||
-      (s.zone?.name || '').toLowerCase().includes(q),
-    );
-  }, [rawSlots, search]);
+    const list = !q
+      ? rawSlots
+      : rawSlots.filter((s) =>
+          s.slotNumber.toLowerCase().includes(q) ||
+          (s.property?.name || '').toLowerCase().includes(q) ||
+          (s.zone?.name || '').toLowerCase().includes(q),
+        );
+    if (!sortState) return list;
+    const dir = sortState.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (sortState.field === 'slotNumber') {
+        return (a.slotNumber || '').localeCompare(b.slotNumber || '', undefined, { numeric: true }) * dir;
+      }
+      if (sortState.field === 'zone') {
+        return (a.zone?.name || '').localeCompare(b.zone?.name || '') * dir;
+      }
+      return ((Number(a.monthlyRate) || 0) - (Number(b.monthlyRate) || 0)) * dir;
+    });
+  }, [rawSlots, search, sortState]);
 
   const hasFilters = !!search.trim() || !!statusFilter;
 
@@ -910,11 +962,31 @@ function SlotsManagerAll() {
           <table className="billing-table pk-table">
             <thead>
               <tr>
-                <th style={{ width: '18%' }}>Slot #</th>
+                <th style={{ width: '18%' }} aria-sort={getAriaSort(sortState?.field === 'slotNumber' ? sortState.order : null)}>
+                  <SortHeaderButton
+                    label="Slot #"
+                    order={sortState?.field === 'slotNumber' ? sortState.order : null}
+                    onClick={() => handleToggleSort('slotNumber')}
+                  />
+                </th>
                 <th style={{ width: '24%' }}>Property</th>
-                <th style={{ width: '22%' }}>Zone</th>
+                <th style={{ width: '22%' }} aria-sort={getAriaSort(sortState?.field === 'zone' ? sortState.order : null)}>
+                  <SortHeaderButton
+                    label="Zone"
+                    order={sortState?.field === 'zone' ? sortState.order : null}
+                    onClick={() => handleToggleSort('zone')}
+                  />
+                </th>
                 <th style={{ width: '16%', textAlign: 'center' }}>Status</th>
-                <th className="text-right" style={{ width: '20%' }}>Monthly Rate</th>
+                <th className="text-right" style={{ width: '20%' }} aria-sort={getAriaSort(sortState?.field === 'monthlyRate' ? sortState.order : null)}>
+                  <SortHeaderButton
+                    label="Monthly Rate"
+                    order={sortState?.field === 'monthlyRate' ? sortState.order : null}
+                    onClick={() => handleToggleSort('monthlyRate')}
+                    kind="number"
+                    align="right"
+                  />
+                </th>
               </tr>
             </thead>
             <tbody>

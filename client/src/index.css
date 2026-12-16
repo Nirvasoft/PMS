@@ -17885,14 +17885,16 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
   color: var(--text-muted);
 }
 .ud-ov-input {
-  height: 34px;
+  min-height: 38px;
+  height: auto;
   width: 100%;
-  padding: 0 11px;
+  padding: 6px 11px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(143, 181, 162, 0.22);
   border-radius: 8px;
   color: var(--text-primary);
   font-size: 0.82rem;
+  line-height: 1.55;
   outline: none;
   box-sizing: border-box;
   transition: border-color 0.15s, box-shadow 0.15s;

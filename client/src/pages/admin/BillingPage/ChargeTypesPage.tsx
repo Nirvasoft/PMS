@@ -2,6 +2,7 @@ import { TableSkeleton, TableSkeletonRows } from '../../../components/common/Ske
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -179,9 +180,15 @@ export default function ChargeTypesPage() {
   const [taxFilter, setTaxFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
-  // Pagination state
+  // Pagination & Sorting state
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  type ChargeTypeSortField = 'code' | 'name' | 'category' | 'glAccount' | 'department' | 'costCenter' | 'status';
+  const [sortState, setSortState] = useState<SortState<ChargeTypeSortField> | null>(null);
+  const handleToggleSort = (field: ChargeTypeSortField) => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   const hasFilterSelections = Boolean(categoryFilter || taxFilter || statusFilter || floorFilter !== '');
 
@@ -327,10 +334,35 @@ export default function ChargeTypesPage() {
     setPage(1);
   }, [search, categoryFilter, taxFilter, statusFilter, floorFilter, pageSize, propertyId]);
 
-  const totalItems = filteredChargeTypes.length;
+  const sortedChargeTypes = useMemo(() => {
+    if (!sortState) return filteredChargeTypes;
+    const dir = sortState.order === 'asc' ? 1 : -1;
+    return [...filteredChargeTypes].sort((a, b) => {
+      switch (sortState.field) {
+        case 'code':
+          return (a.code || '').localeCompare(b.code || '', undefined, { numeric: true }) * dir;
+        case 'name':
+          return (a.name || '').localeCompare(b.name || '') * dir;
+        case 'category':
+          return (a.category || '').localeCompare(b.category || '') * dir;
+        case 'glAccount':
+          return (a.glAccountCode || '').localeCompare(b.glAccountCode || '', undefined, { numeric: true }) * dir;
+        case 'department':
+          return (a.departmentCenter?.code || '').localeCompare(b.departmentCenter?.code || '') * dir;
+        case 'costCenter':
+          return (a.costCenter?.code || '').localeCompare(b.costCenter?.code || '') * dir;
+        case 'status':
+          return ((a.isActive ? 1 : 0) - (b.isActive ? 1 : 0)) * dir;
+        default:
+          return 0;
+      }
+    });
+  }, [filteredChargeTypes, sortState]);
+
+  const totalItems = sortedChargeTypes.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
   const startIndex = (page - 1) * pageSize;
-  const paginatedChargeTypes = filteredChargeTypes.slice(startIndex, startIndex + pageSize);
+  const paginatedChargeTypes = sortedChargeTypes.slice(startIndex, startIndex + pageSize);
 
   return (
     <div className="billing-page">
@@ -400,13 +432,20 @@ export default function ChargeTypesPage() {
             <tr>
               {visibleColumns.map((col) => {
                 const colMeta = CHARGE_TYPE_COL_META[col.key];
+                const sortField = col.key as ChargeTypeSortField;
                 return (
                   <th
                     key={col.key}
                     className={colMeta?.align === 'center' ? 'text-center' : undefined}
                     style={colMeta?.width ? { width: colMeta.width } : undefined}
+                    aria-sort={getAriaSort(sortState?.field === sortField ? sortState.order : null)}
                   >
-                    {col.label}
+                    <SortHeaderButton
+                      label={col.label}
+                      order={sortState?.field === sortField ? sortState.order : null}
+                      onClick={() => handleToggleSort(sortField)}
+                      align={colMeta?.align || 'left'}
+                    />
                   </th>
                 );
               })}

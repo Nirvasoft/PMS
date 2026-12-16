@@ -2,6 +2,7 @@ import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -84,9 +85,15 @@ export default function ChargeCategoriesPage() {
   const [monthlyFilter, setMonthlyFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
 
-  // Pagination state
+  // Pagination & Sorting state
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  type CategorySortField = 'code' | 'description' | 'monthly' | 'chargeTypeCount';
+  const [sortState, setSortState] = useState<SortState<CategorySortField> | null>(null);
+  const handleToggleSort = (field: CategorySortField) => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   const handleResetFilters = () => {
     setSearch('');
@@ -163,10 +170,29 @@ export default function ChargeCategoriesPage() {
     return true;
   });
 
-  const totalItems = filteredCategories.length;
+  const sortedCategories = useMemo(() => {
+    if (!sortState) return filteredCategories;
+    const dir = sortState.order === 'asc' ? 1 : -1;
+    return [...filteredCategories].sort((a, b) => {
+      switch (sortState.field) {
+        case 'code':
+          return (a.code || '').localeCompare(b.code || '', undefined, { numeric: true }) * dir;
+        case 'description':
+          return (a.description || '').localeCompare(b.description || '') * dir;
+        case 'monthly':
+          return ((a.monthly ? 1 : 0) - (b.monthly ? 1 : 0)) * dir;
+        case 'chargeTypeCount':
+          return ((a.chargeTypeCount || 0) - (b.chargeTypeCount || 0)) * dir;
+        default:
+          return 0;
+      }
+    });
+  }, [filteredCategories, sortState]);
+
+  const totalItems = sortedCategories.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
   const startIndex = (page - 1) * pageSize;
-  const paginatedCategories = filteredCategories.slice(startIndex, startIndex + pageSize);
+  const paginatedCategories = sortedCategories.slice(startIndex, startIndex + pageSize);
 
   return (
     <div className="billing-page">
@@ -230,6 +256,7 @@ export default function ChargeCategoriesPage() {
               <tr>
                 {visibleColumns.map((col) => {
                   const colMeta = CHARGE_CATEGORY_COL_META[col.key];
+                  const sortField = col.key as CategorySortField;
                   return (
                     <th
                       key={col.key}
@@ -238,8 +265,15 @@ export default function ChargeCategoriesPage() {
                         ...(colMeta?.width ? { width: colMeta.width } : {}),
                         ...(colMeta?.minWidth ? { minWidth: colMeta.minWidth } : {}),
                       }}
+                      aria-sort={getAriaSort(sortState?.field === sortField ? sortState.order : null)}
                     >
-                      {col.label}
+                      <SortHeaderButton
+                        label={col.label}
+                        order={sortState?.field === sortField ? sortState.order : null}
+                        onClick={() => handleToggleSort(sortField)}
+                        kind={col.key === 'chargeTypeCount' ? 'number' : 'text'}
+                        align={colMeta?.align || 'left'}
+                      />
                     </th>
                   );
                 })}

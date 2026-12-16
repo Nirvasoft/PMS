@@ -35,7 +35,7 @@
 }
 
 .tb-input-group--field {
-  min-height: 38px;
+  min-height: 40px;
   font-size: 0.85rem;
 }
 
@@ -75,6 +75,8 @@
   font-weight: 500;
   text-align: left;
   color: var(--text-primary);
+  line-height: 1.65;
+  padding-block: 2px;
 }
 
 .tb-display-text.is-placeholder {
@@ -310,6 +312,7 @@
 .tb-table tbody td {
   padding: 10px 14px;
   font-size: 0.84rem;
+  line-height: 1.6;
   color: var(--text-primary);
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;

@@ -375,7 +375,9 @@
   color: var(--text-primary);
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
   transition: background 0.12s;
-  height: 40px;
+  min-height: 44px;
+  height: auto;
+  line-height: 1.6;
 }
 .slot-row:nth-child(even),
 .alloc-row:nth-child(even),
@@ -1448,6 +1450,12 @@
 }
 .parking-page .alloc-row {
   min-height: 54px;
+  height: auto;
+  line-height: 1.6;
+}
+.parking-page .alloc-row > div {
+  line-height: 1.6;
+  padding-block: 2px;
 }
 .pk-col-center {
   display: flex;

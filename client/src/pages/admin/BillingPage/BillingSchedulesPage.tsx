@@ -28,6 +28,7 @@ import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser'
 import { TenantBrowser, tenantToBrowserItem, type TenantBrowserItem } from '../../../components/common/TenantBrowser';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import { ScheduleReviewPanel } from './components/ScheduleReviewPanel';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import toast from 'react-hot-toast';
 import {
   formatFullAmount,
@@ -125,6 +126,11 @@ export default function BillingSchedulesPage() {
   const [form, setForm] = useState<ScheduleForm>(emptyForm);
   const [floorId, setFloorId] = useState('');
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+  type ScheduleSortField = 'charge' | 'tenant' | 'floorUnit' | 'qty' | 'amount' | 'cycle' | 'startDate' | 'nextBilling' | 'status' | 'invoices';
+  const [sortState, setSortState] = useState<SortState<ScheduleSortField> | null>(null);
+  const handleToggleSort = (field: ScheduleSortField) => {
+    setSortState((prev) => cycleSortState(prev, field));
+  };
 
   const { data: listCurrencyRatesData } = useGetCurrencyRatesQuery(
     selectedProperty ? { propertyId: selectedProperty } : undefined,
@@ -672,6 +678,44 @@ export default function BillingSchedulesPage() {
     ? s.tenant.companyName || ''
     : s.tenant.lastName || '';
 
+  const sortedSchedules = useMemo(() => {
+    if (!sortState) return schedules;
+    const dir = sortState.order === 'asc' ? 1 : -1;
+    return [...schedules].sort((a, b) => {
+      switch (sortState.field) {
+        case 'charge':
+          return (a.chargeType?.name || '').localeCompare(b.chargeType?.name || '') * dir;
+        case 'tenant':
+          return getTenantName(a).localeCompare(getTenantName(b)) * dir;
+        case 'floorUnit': {
+          const fa = a.unit?.floorNumber ?? Number.MAX_SAFE_INTEGER;
+          const fb = b.unit?.floorNumber ?? Number.MAX_SAFE_INTEGER;
+          if (fa !== fb) return (fa - fb) * dir;
+          return (a.unit?.unitNumber || '').localeCompare(b.unit?.unitNumber || '', undefined, { numeric: true }) * dir;
+        }
+        case 'qty': {
+          const qa = Number(resolveScheduleQty(a.chargeType, a.lease, a.quantity, a.description)) || 0;
+          const qb = Number(resolveScheduleQty(b.chargeType, b.lease, b.quantity, b.description)) || 0;
+          return (qa - qb) * dir;
+        }
+        case 'amount':
+          return ((Number(a.amount) || 0) - (Number(b.amount) || 0)) * dir;
+        case 'cycle':
+          return (a.billingCycle || '').localeCompare(b.billingCycle || '') * dir;
+        case 'startDate':
+          return (a.startDate || '').localeCompare(b.startDate || '') * dir;
+        case 'nextBilling':
+          return (a.nextBillingDate || '').localeCompare(b.nextBillingDate || '') * dir;
+        case 'status':
+          return (a.status || '').localeCompare(b.status || '') * dir;
+        case 'invoices':
+          return ((a.invoiceCount || 0) - (b.invoiceCount || 0)) * dir;
+        default:
+          return 0;
+      }
+    });
+  }, [schedules, sortState]);
+
   return (
     <div className="billing-page">
       <div className="page-header" style={{ marginBottom: 16 }}>
@@ -819,9 +863,26 @@ export default function BillingSchedulesPage() {
               {visibleColumns.map((col) => {
                 const colMeta = SCHEDULE_COL_META[col.key];
                 const alignCls = colMeta?.align === 'center' ? 'text-center' : colMeta?.align === 'right' ? 'text-right' : undefined;
+                const sortField = col.key as ScheduleSortField;
+                const sortKind = (col.key === 'qty' || col.key === 'amount' || col.key === 'invoices')
+                  ? 'number'
+                  : (col.key === 'startDate' || col.key === 'nextBilling')
+                    ? 'date'
+                    : 'text';
                 return (
-                  <th key={col.key} className={alignCls} style={colMeta?.width ? { width: colMeta.width } : undefined}>
-                    {col.label}
+                  <th
+                    key={col.key}
+                    className={alignCls}
+                    style={colMeta?.width ? { width: colMeta.width } : undefined}
+                    aria-sort={getAriaSort(sortState?.field === sortField ? sortState.order : null)}
+                  >
+                    <SortHeaderButton
+                      label={col.label}
+                      order={sortState?.field === sortField ? sortState.order : null}
+                      onClick={() => handleToggleSort(sortField)}
+                      kind={sortKind}
+                      align={colMeta?.align || 'left'}
+                    />
                   </th>
                 );
               })}
@@ -829,9 +890,9 @@ export default function BillingSchedulesPage() {
             </tr>
           </thead>
           <tbody>
-            {isFetching && schedules.length === 0 ? (
+            {isFetching && sortedSchedules.length === 0 ? (
               <TableSkeletonRows columns={visibleColumns.length + 1} rows={6} />
-            ) : schedules.length === 0 ? (
+            ) : sortedSchedules.length === 0 ? (
               <tr>
                 <td colSpan={visibleColumns.length + 1}>
                   <div className="billing-empty">
@@ -840,7 +901,7 @@ export default function BillingSchedulesPage() {
                 </td>
               </tr>
             ) : (
-              schedules.map(s => {
+              sortedSchedules.map(s => {
                 const canEditSchedule = canWriteSchedules && ['active', 'confirmed', 'paused'].includes(s.status);
                 return (
                   <tr key={s.id}>

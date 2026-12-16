@@ -421,15 +421,10 @@
 }
 
 .ctb-code-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.76rem;
-  font-weight: 700;
-  background: rgba(16, 185, 129, 0.14);
-  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
   white-space: nowrap;
 }
 
@@ -485,6 +480,48 @@
 .ctb-count-hint {
   font-size: 0.76rem;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ctb-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ctb-page-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ctb-page-btns button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  cursor: pointer;
+  padding: 0;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.ctb-page-btns button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.ctb-page-btns button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .ctb-clear-selection-btn {
