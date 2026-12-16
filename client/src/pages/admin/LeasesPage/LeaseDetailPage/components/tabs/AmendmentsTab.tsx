@@ -1,4 +1,3 @@
-import { Plus, PenLine } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useApproveAmendmentMutation, type LeaseDetail, type LeaseAmendment } from '../../../../../../store/api/leasesApi';
 import { PermissionGuard } from '../../../../../../components/guards/PermissionGuard';
@@ -15,22 +14,25 @@ export function AmendmentsTab({ leaseId, lease, onAddAmendment }: { leaseId: str
   return (
     <div className="tab-panel">
       {lease.status === 'active' && (
-        <div className="tab-toolbar">
+        <div className="ud-card-head">
+          <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>Amendments</h3>
           <PermissionGuard permission="leases.update">
-            <button className="btn-add-amendment" onClick={onAddAmendment}><Plus size={14} /> New</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={onAddAmendment}>
+              New
+            </button>
           </PermissionGuard>
         </div>
       )}
       {lease.amendments.length === 0 ? (
-        <div className="empty-state"><PenLine size={36}/><p>No amendments yet</p></div>
+        <div className="empty-state"><p>No amendments yet</p></div>
       ) : (
         lease.amendments.map((a: LeaseAmendment) => (
           <div key={a.id} className={`amendment-card ${a.status}`}>
             <div className="ac-header">
               <div className="ac-num">Amendment #{a.amendmentNumber}</div>
-              <span className={`amend-status ${a.status}`}>{a.status.replace(/_/g,' ')}</span>
+              <span className={`amend-status ${a.status}`}>{a.status.replace(/_/g, ' ')}</span>
             </div>
-            <div className="ac-type">{a.amendmentType.replace(/_/g,' ')}</div>
+            <div className="ac-type">{a.amendmentType.replace(/_/g, ' ')}</div>
             <div className="ac-desc">{a.description}</div>
             <div className="ac-meta">
               Effective: {new Date(a.effectiveDate).toLocaleDateString()}
@@ -39,7 +41,14 @@ export function AmendmentsTab({ leaseId, lease, onAddAmendment }: { leaseId: str
             </div>
             {a.status === 'pending_approval' && (
               <PermissionGuard permission="leases.approve">
-                <button className="btn-approve-amendment" onClick={() => handleApprove(a.id)}>Approve Amendment</button>
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--accent-soft"
+                  style={{ marginTop: 10 }}
+                  onClick={() => handleApprove(a.id)}
+                >
+                  Approve Amendment
+                </button>
               </PermissionGuard>
             )}
           </div>

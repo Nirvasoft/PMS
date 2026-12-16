@@ -273,6 +273,7 @@ model User {
   passwordHash       String?   @map("password_hash") @db.VarChar(255)
   isActive           Boolean   @default(true) @map("is_active")
   isLocked           Boolean   @default(false) @map("is_locked")
+  manualLock         Boolean   @default(false) @map("manual_lock")
   lockedAt           DateTime? @map("locked_at") @db.Timestamptz
   lockedReason       String?   @map("locked_reason") @db.VarChar(255)
   failedAttempts     Int       @default(0) @map("failed_attempts") @db.SmallInt
@@ -518,8 +519,9 @@ model UserIntegration {
 model UserDevice {
   id          String    @id @default(uuid()) @db.Uuid
   userId      String    @map("user_id") @db.Uuid
-  deviceName  String?   @map("device_name") @db.VarChar(255)
-  deviceType  String?   @map("device_type") @db.VarChar(50)
+  deviceName   String?   @map("device_name") @db.VarChar(255)
+  isCustomName Boolean   @default(false) @map("is_custom_name")
+  deviceType   String?   @map("device_type") @db.VarChar(50)
   os          String?   @db.VarChar(100)
   browser     String?   @db.VarChar(100)
   fingerprint String    @db.VarChar(255)
@@ -567,8 +569,9 @@ model PasswordPolicy {
   historyCount        Int      @default(5) @map("history_count") @db.SmallInt
   maxFailedAttempts   Int      @default(5) @map("max_failed_attempts") @db.SmallInt
   lockoutDurationMins Int      @default(30) @map("lockout_duration_mins") @db.SmallInt
-  sessionTimeoutMins  Int      @default(480) @map("session_timeout_mins") @db.SmallInt
-  mfaRequired         Boolean  @default(false) @map("mfa_required")
+  sessionTimeoutMins   Int      @default(480) @map("session_timeout_mins") @db.SmallInt
+  maxConcurrentDevices Int      @default(0) @map("max_concurrent_devices") @db.SmallInt
+  mfaRequired          Boolean  @default(false) @map("mfa_required")
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)

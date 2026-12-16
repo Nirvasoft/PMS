@@ -83,6 +83,7 @@ export interface KycSummary {
 
 export interface TenantDetail {
   id: string;
+  code?: string | null;
   tenantType: 'individual' | 'company' | 'corporate';
   displayName: string;
   firstName: string | null;
@@ -207,7 +208,7 @@ export const tenantsApi = createApi({
     getTenants: builder.query<PaginatedResponse<TenantListItem>, {
       search?: string; tenantType?: string; kycStatus?: string;
       isBlacklisted?: boolean; tags?: string; propertyId?: string;
-      page?: number; limit?: number;
+      page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc';
     }>({
       query: (params) => ({ url: '/tenants', params }),
       providesTags: ['Tenants'],

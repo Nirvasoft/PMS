@@ -1,7 +1,10 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
   useGetCurrencyRatesQuery, useGetCurrencyRateHistoryQuery,
@@ -11,7 +14,7 @@ import {
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 
-import { Plus, Coins, X, Trash2, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Coins, X, Trash2, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
@@ -86,8 +89,34 @@ const emptyForm = {
   remarks: '',
 };
 
+type RateColKey = 'code' | 'description' | 'symbol' | 'operator' | 'rate';
+const RATE_COLUMNS: TableColumnDef[] = [
+  { key: 'code', label: 'Code', required: true },
+  { key: 'description', label: 'Description' },
+  { key: 'symbol', label: 'Symbol' },
+  { key: 'operator', label: 'Operator' },
+  { key: 'rate', label: 'Rate' },
+];
+
+type HistoryColKey = 'changedAt' | 'code' | 'baseCurrency' | 'operator' | 'action' | 'oldRate' | 'newRate' | 'changedBy';
+const HISTORY_COLUMNS: TableColumnDef[] = [
+  { key: 'changedAt', label: 'Date & Time', required: true },
+  { key: 'code', label: 'Code' },
+  { key: 'baseCurrency', label: 'Base Currency' },
+  { key: 'operator', label: 'Operator' },
+  { key: 'action', label: 'Action' },
+  { key: 'oldRate', label: 'Old Rate' },
+  { key: 'newRate', label: 'New Rate' },
+  { key: 'changedBy', label: 'Changed By' },
+];
+
 export default function CurrencyRatesPage() {
+  const navigate = useNavigate();
   const activePropertyId = useSelectedPropertyId();
+  const rateTableSettings = useTableSettings('currencyRates.list', RATE_COLUMNS);
+  const historyTableSettings = useTableSettings('currencyRates.history', HISTORY_COLUMNS);
+  const visibleRateCols = rateTableSettings.visibleKeys as RateColKey[];
+  const visibleHistoryCols = historyTableSettings.visibleKeys as HistoryColKey[];
   // /properties/my-scope is permission-free — see useSelectedPropertyId.ts — and carries
   // each property's own currency, which Code/Base Currency below bind to.
   const { data: scopeData } = useGetMyPropertyScopeQuery();
@@ -114,17 +143,37 @@ export default function CurrencyRatesPage() {
     return baseRows[0]?.currency || '';
   }, [rates]);
 
-  // ── Search ────────────────────────────────────────────
+  // ── Search & Sort ─────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('');
+  const [ratesSort, setRatesSort] = useState<SortState<'code' | 'rate'> | null>(null);
 
-  const filteredRates = rates
-    .filter((r) => {
-      const q = searchQuery.toLowerCase().trim();
+  const handleToggleRatesSort = (field: 'code' | 'rate') => {
+    setRatesSort((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
+
+  const filteredRates = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    const list = rates.filter((r) => {
       if (!q) return true;
       return r.currency.toLowerCase().includes(q) || r.baseCurrency.toLowerCase().includes(q) || (r.remarks || '').toLowerCase().includes(q);
-    })
+    });
+    if (ratesSort) {
+      const mult = ratesSort.order === 'asc' ? 1 : -1;
+      return [...list].sort((a, b) => {
+        if (ratesSort.field === 'code') {
+          const cmp = a.currency.localeCompare(b.currency, undefined, { sensitivity: 'base' }) * mult;
+          return cmp !== 0 ? cmp : b.effectiveDate.localeCompare(a.effectiveDate);
+        }
+        const diff = (Number(a.rate) - Number(b.rate)) * mult;
+        return diff !== 0 ? diff : a.currency.localeCompare(b.currency, undefined, { sensitivity: 'base' });
+      });
+    }
     // Base currency always pinned to top, then alphabetical, then newest-first within each code.
-    .sort((a, b) => (b.isBaseCurrency ? 1 : 0) - (a.isBaseCurrency ? 1 : 0) || a.currency.localeCompare(b.currency) || b.effectiveDate.localeCompare(a.effectiveDate));
+    return [...list].sort(
+      (a, b) => (b.isBaseCurrency ? 1 : 0) - (a.isBaseCurrency ? 1 : 0) || a.currency.localeCompare(b.currency) || b.effectiveDate.localeCompare(a.effectiveDate),
+    );
+  }, [rates, searchQuery, ratesSort]);
 
   // ── Pagination ──────────────────────────────────────
   const pageSize = 25;
@@ -134,12 +183,18 @@ export default function CurrencyRatesPage() {
   const currentPage = Math.min(page, totalPages);
   const paginatedRates = filteredRates.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  // ── History Search, Filter & Pagination ─────────────
+  // ── History Search, Filter, Sort & Pagination ───────
   const [historySearch, setHistorySearch] = useState('');
   const [historyCurrencyFilter, setHistoryCurrencyFilter] = useState('');
   const [historyActionFilter, setHistoryActionFilter] = useState('');
+  const [historySort, setHistorySort] = useState<SortState<'changedAt' | 'newRate'> | null>(null);
   const historyPageSize = 25;
   const [historyPage, setHistoryPage] = useState(1);
+
+  const handleToggleHistorySort = (field: 'changedAt' | 'newRate') => {
+    setHistorySort((prev) => cycleSortState(prev, field));
+    setHistoryPage(1);
+  };
 
   const historyCurrencies = useMemo(() => {
     const set = new Set<string>();
@@ -168,7 +223,7 @@ export default function CurrencyRatesPage() {
 
   const filteredHistory = useMemo(() => {
     const q = historySearch.toLowerCase().trim();
-    return historyList.filter((h) => {
+    const list = historyList.filter((h) => {
       if (historyCurrencyFilter && h.currency !== historyCurrencyFilter) return false;
       if (historyActionFilter && h.action.toLowerCase() !== historyActionFilter) return false;
       if (!q) return true;
@@ -182,7 +237,21 @@ export default function CurrencyRatesPage() {
         (h.remarks || '').toLowerCase().includes(q)
       );
     });
-  }, [historyList, historySearch, historyCurrencyFilter, historyActionFilter]);
+    if (!historySort) return list;
+    const mult = historySort.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (historySort.field === 'changedAt') {
+        return (new Date(a.changedAt).getTime() - new Date(b.changedAt).getTime()) * mult;
+      }
+      const aRate = a.newRate != null && a.newRate !== '' ? Number(a.newRate) : null;
+      const bRate = b.newRate != null && b.newRate !== '' ? Number(b.newRate) : null;
+      if (aRate == null && bRate == null) return 0;
+      if (aRate == null) return 1;
+      if (bRate == null) return -1;
+      const diff = (aRate - bRate) * mult;
+      return diff !== 0 ? diff : new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime();
+    });
+  }, [historyList, historySearch, historyCurrencyFilter, historyActionFilter, historySort]);
 
   useEffect(() => { setHistoryPage(1); }, [historySearch, historyCurrencyFilter, historyActionFilter, historyPageSize, activePropertyId]);
   const totalHistoryPages = Math.max(1, Math.ceil(filteredHistory.length / historyPageSize));
@@ -325,30 +394,41 @@ export default function CurrencyRatesPage() {
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>
               Currency Setup
             </h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {viewMode === 'history'
-                ? (isFetchingHistory && historyList.length === 0 ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredHistory.length} total`)
-                : (isFetching && rates.length === 0 ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredRates.length} total`)}
-            </p>
+            {viewMode !== 'form' && (
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                {viewMode === 'history'
+                  ? (isFetchingHistory && historyList.length === 0 ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredHistory.length} total`)
+                  : (isFetching && rates.length === 0 ? <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} /> : `${filteredRates.length} total`)}
+              </p>
+            )}
           </div>
-          {viewMode === 'form' ? (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-secondary" onClick={backToList}>
-                Cancel
-              </button>
-              <button type="submit" form="currency-rate-form" className="btn btn-primary" disabled={creating || updating}>
-                {creating || updating ? 'Saving…' : 'Save'}
-              </button>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <PermissionGuard permission="currency-rate.create">
-                <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Plus size={14} /> New
+          <div className="page-actions pms-action-bar">
+            {viewMode === 'form' ? (
+              <>
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={backToList}>
+                  Cancel
                 </button>
-              </PermissionGuard>
-            </div>
-          )}
+                <button type="submit" form="currency-rate-form" className="pms-act-btn pms-act-btn--primary" disabled={creating || updating}>
+                  {creating || updating ? 'Saving…' : 'Save'}
+                </button>
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={backToList}>
+                  Close
+                </button>
+              </>
+            ) : (
+              <>
+                <PermissionGuard permission="currency-rate.create">
+                  <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={openCreate}>
+                    New
+                  </button>
+                </PermissionGuard>
+                <TableSettingsButton settings={viewMode === 'history' ? historyTableSettings : rateTableSettings} />
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+                  Close
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -386,50 +466,85 @@ export default function CurrencyRatesPage() {
               <table className="billing-table">
               <thead>
                 <tr>
-                  <th>Code</th>
-                  <th>Description</th>
-                  <th>Symbol</th>
-                  <th>Operator</th>
-                  <th>Rate</th>
+                  {visibleRateCols.map((col) => {
+                    if (col === 'code') {
+                      return (
+                        <th key={col} aria-sort={getAriaSort(ratesSort?.field === 'code' ? ratesSort.order : null)}>
+                          <SortHeaderButton
+                            label="Code"
+                            order={ratesSort?.field === 'code' ? ratesSort.order : null}
+                            onClick={() => handleToggleRatesSort('code')}
+                          />
+                        </th>
+                      );
+                    }
+                    if (col === 'description') return <th key={col}>Description</th>;
+                    if (col === 'symbol') return <th key={col}>Symbol</th>;
+                    if (col === 'operator') return <th key={col}>Operator</th>;
+                    return (
+                      <th key={col} aria-sort={getAriaSort(ratesSort?.field === 'rate' ? ratesSort.order : null)}>
+                        <SortHeaderButton
+                          label="Rate"
+                          order={ratesSort?.field === 'rate' ? ratesSort.order : null}
+                          onClick={() => handleToggleRatesSort('rate')}
+                          kind="number"
+                        />
+                      </th>
+                    );
+                  })}
                   <th style={{ width: 60, textAlign: 'center' }}></th>
                 </tr>
               </thead>
               <tbody>
                 {isFetching && rates.length === 0 ? (
-                  <TableSkeletonRows columns={6} />
+                  <TableSkeletonRows columns={visibleRateCols.length + 1} />
                 ) : rates.length === 0 ? (
-                  <tr><td colSpan={6} className="billing-empty">No currency rates set up yet</td></tr>
+                  <tr><td colSpan={visibleRateCols.length + 1} className="billing-empty">No currency rates set up yet</td></tr>
                 ) : filteredRates.length === 0 ? (
-                  <tr><td colSpan={6} className="billing-empty">No currency rates match your filters</td></tr>
+                  <tr><td colSpan={visibleRateCols.length + 1} className="billing-empty">No currency rates match your filters</td></tr>
                 ) : paginatedRates.map((r) => (
                   <tr key={r.id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span
-                          className="user-name-link"
-                          onClick={() => openEdit(r)}
-                          role="button"
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              openEdit(r);
-                            }
-                          }}
-                        >
-                          {r.currency}
-                        </span>
-                        {r.isBaseCurrency && <span className="cr-base-badge">Base</span>}
-                      </div>
-                    </td>
-                    <td style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{r.description || '—'}</td>
-                    <td>
-                      {r.symbol
-                        ? <span className="cr-symbol-chip">{r.symbol}</span>
-                        : <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                    </td>
-                    <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>{r.operator === 'divide' ? '/' : '*'}</td>
-                    <td><span className="cell-mono">{formatRate(r.rate)}</span></td>
+                    {visibleRateCols.map((col) => {
+                      if (col === 'code') {
+                        return (
+                          <td key={col}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span
+                                className="user-name-link"
+                                onClick={() => openEdit(r)}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    openEdit(r);
+                                  }
+                                }}
+                              >
+                                {r.currency}
+                              </span>
+                              {r.isBaseCurrency && <span className="cr-base-badge">Base</span>}
+                            </div>
+                          </td>
+                        );
+                      }
+                      if (col === 'description') {
+                        return <td key={col} style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{r.description || '—'}</td>;
+                      }
+                      if (col === 'symbol') {
+                        return (
+                          <td key={col}>
+                            {r.symbol
+                              ? <span className="cr-symbol-chip">{r.symbol}</span>
+                              : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                          </td>
+                        );
+                      }
+                      if (col === 'operator') {
+                        return <td key={col} style={{ color: 'var(--text-muted)', fontSize: 12 }}>{r.operator === 'divide' ? '/' : '*'}</td>;
+                      }
+                      return <td key={col}><span className="cell-mono">{formatRate(r.rate)}</span></td>;
+                    })}
                     <td className="text-center">
                       <PermissionGuard permission="currency-rate.delete">
                         <button
@@ -511,39 +626,82 @@ export default function CurrencyRatesPage() {
               <table className="billing-table">
                 <thead>
                   <tr>
-                    <th>Date & Time</th>
-                    <th>Code</th>
-                    <th>Base Currency</th>
-                    <th>Operator</th>
-                    <th>Action</th>
-                    <th className="text-right">Old Rate</th>
-                    <th className="text-right">New Rate</th>
-                    <th>Changed By</th>
+                    {visibleHistoryCols.map((col) => {
+                      if (col === 'changedAt') {
+                        return (
+                          <th key={col} aria-sort={getAriaSort(historySort?.field === 'changedAt' ? historySort.order : null)}>
+                            <SortHeaderButton
+                              label="Date & Time"
+                              order={historySort?.field === 'changedAt' ? historySort.order : null}
+                              onClick={() => handleToggleHistorySort('changedAt')}
+                              kind="date"
+                            />
+                          </th>
+                        );
+                      }
+                      if (col === 'code') return <th key={col}>Code</th>;
+                      if (col === 'baseCurrency') return <th key={col}>Base Currency</th>;
+                      if (col === 'operator') return <th key={col}>Operator</th>;
+                      if (col === 'action') return <th key={col}>Action</th>;
+                      if (col === 'oldRate') return <th key={col} className="text-right">Old Rate</th>;
+                      if (col === 'newRate') {
+                        return (
+                          <th
+                            key={col}
+                            className="text-right"
+                            aria-sort={getAriaSort(historySort?.field === 'newRate' ? historySort.order : null)}
+                          >
+                            <SortHeaderButton
+                              label="New Rate"
+                              order={historySort?.field === 'newRate' ? historySort.order : null}
+                              onClick={() => handleToggleHistorySort('newRate')}
+                              kind="number"
+                              align="right"
+                            />
+                          </th>
+                        );
+                      }
+                      return <th key={col}>Changed By</th>;
+                    })}
                   </tr>
                 </thead>
                 <tbody>
                   {isFetchingHistory && historyList.length === 0 ? (
-                    <TableSkeletonRows columns={8} />
+                    <TableSkeletonRows columns={visibleHistoryCols.length} />
                   ) : historyList.length === 0 ? (
-                    <tr><td colSpan={8} className="billing-empty">No currency update history yet</td></tr>
+                    <tr><td colSpan={visibleHistoryCols.length} className="billing-empty">No currency update history yet</td></tr>
                   ) : filteredHistory.length === 0 ? (
-                    <tr><td colSpan={8} className="billing-empty">No history records match your filters</td></tr>
+                    <tr><td colSpan={visibleHistoryCols.length} className="billing-empty">No history records match your filters</td></tr>
                   ) : paginatedHistory.map((h) => (
                     <tr key={h.id}>
-                      <td style={{ whiteSpace: 'nowrap', color: 'var(--text-secondary)', fontSize: 12.5 }}>
-                        {formatDateTime(h.changedAt)}
-                      </td>
-                      <td><span className="cell-primary">{h.currency}</span></td>
-                      <td style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{h.baseCurrency}</td>
-                      <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>{h.operator === 'divide' ? '/' : '*'}</td>
-                      <td>{renderActionBadge(h.action)}</td>
-                      <td className="text-right">
-                        {h.oldRate != null ? <span className="cell-mono">{formatRate(h.oldRate)}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                      </td>
-                      <td className="text-right">
-                        {h.newRate != null ? <span className="cell-mono">{formatRate(h.newRate)}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                      </td>
-                      <td style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{formatChangedBy(h)}</td>
+                      {visibleHistoryCols.map((col) => {
+                        if (col === 'changedAt') {
+                          return (
+                            <td key={col} style={{ whiteSpace: 'nowrap', color: 'var(--text-secondary)', fontSize: 12.5 }}>
+                              {formatDateTime(h.changedAt)}
+                            </td>
+                          );
+                        }
+                        if (col === 'code') return <td key={col}><span className="cell-primary">{h.currency}</span></td>;
+                        if (col === 'baseCurrency') return <td key={col} style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{h.baseCurrency}</td>;
+                        if (col === 'operator') return <td key={col} style={{ color: 'var(--text-muted)', fontSize: 12 }}>{h.operator === 'divide' ? '/' : '*'}</td>;
+                        if (col === 'action') return <td key={col}>{renderActionBadge(h.action)}</td>;
+                        if (col === 'oldRate') {
+                          return (
+                            <td key={col} className="text-right">
+                              {h.oldRate != null ? <span className="cell-mono">{formatRate(h.oldRate)}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                            </td>
+                          );
+                        }
+                        if (col === 'newRate') {
+                          return (
+                            <td key={col} className="text-right">
+                              {h.newRate != null ? <span className="cell-mono">{formatRate(h.newRate)}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                            </td>
+                          );
+                        }
+                        return <td key={col} style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{formatChangedBy(h)}</td>;
+                      })}
                     </tr>
                   ))}
                 </tbody>

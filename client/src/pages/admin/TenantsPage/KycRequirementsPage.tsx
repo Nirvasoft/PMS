@@ -1,4 +1,4 @@
-import { useState, useMemo, type ReactNode } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
@@ -14,8 +14,6 @@ import {
   Shield,
   Trash2,
   FileCheck,
-  Users2,
-  Building2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -340,10 +338,10 @@ export default function KycRequirementsPage({
 
       {/* Requirements grouped by type */}
       {individualReqs.length > 0 && (
-        <ReqSection title="Individual Tenants" icon={<Users2 size={15} />} items={individualReqs} onDelete={handleDelete} />
+        <ReqSection title="Individual Tenants" items={individualReqs} onDelete={handleDelete} />
       )}
       {companyReqs.length > 0 && (
-        <ReqSection title="Company Tenants" icon={<Building2 size={15} />} items={companyReqs} onDelete={handleDelete} />
+        <ReqSection title="Company Tenants" items={companyReqs} onDelete={handleDelete} />
       )}
 
       {!isLoading && filteredRequirements.length === 0 && (
@@ -366,15 +364,14 @@ export default function KycRequirementsPage({
   );
 }
 
-function ReqSection({ title, icon, items, onDelete }: {
+function ReqSection({ title, items, onDelete }: {
   title: string;
-  icon: ReactNode;
   items: KycRequirement[];
   onDelete: (id: string, name: string) => void;
 }) {
   return (
     <div className="kyc-req-section">
-      <h3 className="req-section-title">{icon} {title}</h3>
+      <h3 className="req-section-title">{title}</h3>
       <div className="req-table">
         <TableScrollWrapper>
         <div className="req-table-header">

@@ -1,7 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  useGetTenantQuery, useUpdateTenantMutation, useBlacklistTenantMutation,
+  useGetTenantQuery, useUpdateTenantMutation, useBlacklistTenantMutation, useDeleteTenantMutation,
   useWhitelistTenantMutation, useGetBlacklistHistoryQuery,
   useGetEmergencyContactsQuery, useAddEmergencyContactMutation,
   useUpdateEmergencyContactMutation, useDeleteEmergencyContactMutation,
@@ -14,7 +14,6 @@ import {
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import {
-  List,
   User,
   Building2,
   Shield,
@@ -60,13 +59,32 @@ export default function TenantDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('profile');
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const saveProfileRef = useRef<(() => Promise<void>) | null>(null);
 
   const { data, isLoading } = useGetTenantQuery(id!);
   const [uploadAvatar] = useUploadAvatarMutation();
+  const [deleteTenant, { isLoading: deleting }] = useDeleteTenantMutation();
+  const confirmDialog = useConfirm();
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const canEditAvatar = usePermission('tenants.update');
 
   const tenant = data?.data;
+
+  const handleClose = () => navigate('/admin/tenants');
+
+  const handleDeleteTenant = async () => {
+    if (!tenant || !id) return;
+    if (!(await confirmDialog(`Delete tenant "${tenant.displayName}"? This cannot be undone.`, { danger: true, confirmText: 'Delete' }))) return;
+    try {
+      await deleteTenant(id).unwrap();
+      toast.success('Tenant deleted');
+      navigate('/admin/tenants');
+    } catch {
+      toast.error('Cannot delete — tenant may have active leases');
+    }
+  };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -89,20 +107,77 @@ export default function TenantDetailPage() {
   );
 
   const kycColor = KYC_COLORS[tenant.kycStatus] || '#95a5a6';
+  const isCompanyTenant = tenant.tenantType === 'company' || tenant.tenantType === 'corporate';
+  const heroName = (isCompanyTenant ? tenant.companyName : tenant.lastName) || tenant.displayName;
+  const heroCode = tenant.code || (!isCompanyTenant ? tenant.firstName : null);
+  const heroInitials = heroName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase())
+    .join('') || '?';
 
   return (
     <div className="tenant-detail-page">
+      {/* Top Action Bar — aligns Close button to exact same X/Y position as Tenants List */}
+      <div className="page-header td-top-bar">
+        {/* V7-style action bar: Edit/Save · Blacklist/Whitelist · Delete · Close */}
+        <div className="pms-action-bar td-action-bar">
+          {editingProfile ? (
+            <>
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--outline"
+                onClick={() => setEditingProfile(false)}
+                disabled={savingProfile}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--primary"
+                onClick={() => saveProfileRef.current?.()}
+                disabled={savingProfile}
+              >
+                {savingProfile ? 'Saving…' : 'Save'}
+              </button>
+            </>
+          ) : (
+            <>
+              <PermissionGuard permission="tenants.delete">
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--danger"
+                  onClick={handleDeleteTenant}
+                  disabled={deleting}
+                >
+                  {deleting ? 'Deleting…' : 'Delete'}
+                </button>
+              </PermissionGuard>
+              {tenant.isBlacklisted
+                ? <WhitelistButton tenantId={id!} />
+                : <BlacklistButton tenantId={id!} />
+              }
+              <PermissionGuard permission="tenants.update">
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--accent-soft"
+                  onClick={() => { setTab('profile'); setEditingProfile(true); }}
+                >
+                  Edit
+                </button>
+              </PermissionGuard>
+            </>
+          )}
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={handleClose}>
+            Close
+          </button>
+        </div>
+      </div>
+
+      <section className="td-band">
       {/* Header */}
       <div className="td-header">
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{ alignSelf: 'flex-end', display: 'flex', alignItems: 'center', gap: 6 }}
-          onClick={() => navigate('/admin/tenants')}
-        >
-          <List size={14} /> List
-        </button>
-
         <div className="td-hero">
           <div
             className="td-avatar-wrapper"
@@ -110,8 +185,8 @@ export default function TenantDetailPage() {
             title={canEditAvatar ? undefined : 'Permission required'}
             style={canEditAvatar ? undefined : { cursor: 'not-allowed' }}
           >
-            <div className="td-avatar" style={{ background: tenant.isBlacklisted ? 'rgba(231,76,60,0.15)' : 'rgba(108,92,231,0.15)' }}>
-              {tenant.avatarUrl ? <img src={tenant.avatarUrl} alt="" /> : tenant.displayName.charAt(0).toUpperCase()}
+            <div className={`td-avatar${tenant.isBlacklisted ? ' is-blacklisted' : ''}`}>
+              {tenant.avatarUrl ? <img src={tenant.avatarUrl} alt="" /> : heroInitials}
             </div>
             {canEditAvatar && (
               <div className="td-avatar-overlay">
@@ -123,14 +198,12 @@ export default function TenantDetailPage() {
             )}
           </div>
           <div className="td-info">
-            <h1 className="td-name">
-              {tenant.firstName}{' '}
-              {tenant.lastName && <span className="td-name-pill">{tenant.lastName}</span>}
-            </h1>
+            <h1 className="td-name" title={heroName}>{heroName}</h1>
             <div className="td-meta">
-              <span className={`type-badge ${tenant.tenantType}`}>
-                {tenant.tenantType === 'individual' ? <User size={11} /> : <Building2 size={11} />}
-                {tenant.tenantType}
+              {heroCode && <span className="td-code" title="Tenant Code">{heroCode}</span>}
+              <span className={`type-badge ${isCompanyTenant ? 'company' : 'individual'}`}>
+                {isCompanyTenant ? <Building2 size={11} /> : <User size={11} />}
+                {isCompanyTenant ? 'company' : 'individual'}
               </span>
               <span className="kyc-badge" style={{ color: kycColor, background: kycColor + '18', borderColor: kycColor + '40' }}>
                 {tenant.kycStatus.replace(/_/g, ' ')}
@@ -151,28 +224,24 @@ export default function TenantDetailPage() {
                 );
               })()}
             </div>
-            <div className="td-contacts">
-              {tenant.email  && <span><Mail size={12} />{tenant.email}</span>}
-              {tenant.mobile && <span><Phone size={12} />{tenant.mobile}</span>}
-            </div>
+            {tenant.email && (
+              <div className="td-contacts">
+                <span><Mail size={12} />{tenant.email}</span>
+              </div>
+            )}
           </div>
-        </div>
-
-        <div className="td-header-right">
-          {tenant.isBlacklisted
-            ? <WhitelistButton tenantId={id!} />
-            : <BlacklistButton tenantId={id!} />
-          }
         </div>
       </div>
 
       {/* KYC progress strip */}
       <KycProgressStrip summary={tenant.kycSummary} />
+      </section>
 
+      <section className="td-body">
       {/* Tabs */}
       <div className="td-tabs">
         {(['profile', 'kyc', 'leases', 'documents', 'notes'] as Tab[]).map((t) => (
-          <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+          <button key={t} className={tab === t ? 'active' : ''} onClick={() => { setTab(t); if (t !== 'profile') setEditingProfile(false); }}>
             {t === 'profile' ? <User size={13} /> : t === 'kyc' ? <Shield size={13} /> : t === 'leases' ? <FileText size={13} /> : t === 'documents' ? <FolderOpen size={13} /> : <Edit2 size={13} />}
             {t.charAt(0).toUpperCase() + t.slice(1)}
             {t === 'notes' && tenant._count.tenantNotes > 0 && (
@@ -184,12 +253,22 @@ export default function TenantDetailPage() {
 
       {/* Tab content */}
       <div className="td-content">
-        {tab === 'profile' && <ProfileTab tenant={tenant} tenantId={id!} />}
+        {tab === 'profile' && (
+          <ProfileTab
+            tenant={tenant}
+            tenantId={id!}
+            editing={editingProfile}
+            onEditingChange={setEditingProfile}
+            onSavingChange={setSavingProfile}
+            saveRef={saveProfileRef}
+          />
+        )}
         {tab === 'kyc'     && <KycTab tenantId={id!} />}
         {tab === 'leases'  && <LeasesTab tenantId={id!} />}
         {tab === 'documents' && <DocumentsTab tenantId={id!} />}
         {tab === 'notes'   && <NotesTab tenantId={id!} />}
       </div>
+      </section>
     </div>
   );
 }
@@ -212,44 +291,89 @@ function BlacklistButton({ tenantId }: { tenantId: string }) {
   const [reason, setReason] = useState('');
   const [scope, setScope] = useState<'company' | 'property'>('company');
   const [notes, setNotes] = useState('');
+  const [attempted, setAttempted] = useState(false);
   const [blacklist, { isLoading }] = useBlacklistTenantMutation();
 
+  const closeModal = () => {
+    setOpen(false);
+    setAttempted(false);
+  };
+
   const handleSubmit = async () => {
-    if (!reason.trim()) { toast.error('Reason is required'); return; }
+    setAttempted(true);
+    if (!reason.trim()) return;
     try {
-      await blacklist({ id: tenantId, reason, scope, notes: notes || undefined }).unwrap();
+      await blacklist({ id: tenantId, reason: reason.trim(), scope, notes: notes.trim() || undefined }).unwrap();
       toast.success('Tenant blacklisted');
-      setOpen(false); setReason(''); setNotes('');
-    } catch { toast.error('Failed'); }
+      setOpen(false); setReason(''); setNotes(''); setAttempted(false);
+    } catch { toast.error('Failed to blacklist tenant'); }
   };
 
   return (
     <>
       <PermissionGuard permission="tenants.blacklist">
-        <button className="btn-danger-ghost" onClick={() => setOpen(true)}><ShieldOff size={14} /> Blacklist</button>
+        <button type="button" className="pms-act-btn pms-act-btn--warning" onClick={() => setOpen(true)}>Blacklist</button>
       </PermissionGuard>
       {open && (
-        <div className="modal-overlay">
-          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header"><h3>Blacklist Tenant</h3><button onClick={() => setOpen(false)}><X size={18} /></button></div>
-            <div className="modal-body">
-              <label>Reason *</label>
-              <textarea rows={3} placeholder="Reason for blacklisting…" value={reason} onChange={(e) => setReason(e.target.value)} />
-              <label style={{ marginTop: 10 }}>Scope</label>
-              <div className="scope-toggle">
-                <button className={scope === 'company' ? 'active' : ''} onClick={() => setScope('company')}>
-                  <Building2 size={12} /> Company-wide
-                </button>
-                <button className={scope === 'property' ? 'active' : ''} onClick={() => setScope('property')}>
-                  <Shield size={12} /> Property only
-                </button>
+        <div className="modal-overlay td-modal-overlay" onClick={closeModal}>
+          <div className="td-modal-box" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="td-bl-title">
+            <div className="td-modal-header">
+              <div className="td-modal-title-group">
+                <div className="td-modal-icon is-danger"><ShieldOff size={18} /></div>
+                <div>
+                  <h3 id="td-bl-title">Blacklist Tenant</h3>
+                  <p>Restrict this tenant from future leases and bookings</p>
+                </div>
               </div>
-              <label style={{ marginTop: 10 }}>Internal Notes</label>
-              <textarea rows={2} placeholder="Additional notes (optional)…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <button type="button" className="td-modal-close" onClick={closeModal} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <div className="modal-footer">
-              <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
-              <button className="btn-danger" onClick={handleSubmit} disabled={isLoading}>{isLoading ? '…' : 'Confirm Blacklist'}</button>
+            <div className="td-modal-body">
+              <div className="td-modal-field">
+                <label>Reason <span className="req-star">*</span></label>
+                <textarea
+                  rows={3}
+                  className={attempted && !reason.trim() ? 'input-error' : ''}
+                  placeholder="Enter reason for blacklisting…"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  autoFocus
+                />
+                {attempted && !reason.trim() && (
+                  <span className="td-modal-error">Reason is required</span>
+                )}
+              </div>
+
+              <div className="td-modal-field">
+                <label>Scope</label>
+                <div className="scope-toggle">
+                  <button type="button" className={scope === 'company' ? 'active' : ''} onClick={() => setScope('company')}>
+                    Company-wide
+                  </button>
+                  <button type="button" className={scope === 'property' ? 'active' : ''} onClick={() => setScope('property')}>
+                    Property only
+                  </button>
+                </div>
+              </div>
+
+              <div className="td-modal-field">
+                <label>Internal Notes <span className="opt-tag">(optional)</span></label>
+                <textarea
+                  rows={2}
+                  placeholder="Additional notes for internal reference…"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="td-modal-footer">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeModal} disabled={isLoading}>
+                Cancel
+              </button>
+              <button type="button" className="pms-act-btn td-btn-danger-solid" onClick={handleSubmit} disabled={isLoading}>
+                {isLoading ? 'Processing…' : 'Confirm Blacklist'}
+              </button>
             </div>
           </div>
         </div>
@@ -261,33 +385,67 @@ function BlacklistButton({ tenantId }: { tenantId: string }) {
 function WhitelistButton({ tenantId }: { tenantId: string }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const [attempted, setAttempted] = useState(false);
   const [whitelist, { isLoading }] = useWhitelistTenantMutation();
 
+  const closeModal = () => {
+    setOpen(false);
+    setAttempted(false);
+  };
+
   const handleSubmit = async () => {
-    if (!reason.trim()) { toast.error('Reason is required'); return; }
+    setAttempted(true);
+    if (!reason.trim()) return;
     try {
-      await whitelist({ id: tenantId, reason }).unwrap();
+      await whitelist({ id: tenantId, reason: reason.trim() }).unwrap();
       toast.success('Tenant whitelisted');
-      setOpen(false); setReason('');
-    } catch { toast.error('Failed'); }
+      setOpen(false); setReason(''); setAttempted(false);
+    } catch { toast.error('Failed to whitelist tenant'); }
   };
 
   return (
     <>
       <PermissionGuard permission="tenants.blacklist">
-        <button className="btn-success-ghost" onClick={() => setOpen(true)}><Shield size={14} /> Whitelist</button>
+        <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => setOpen(true)}>Whitelist</button>
       </PermissionGuard>
       {open && (
-        <div className="modal-overlay">
-          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header"><h3>Remove from Blacklist</h3><button onClick={() => setOpen(false)}><X size={18} /></button></div>
-            <div className="modal-body">
-              <label>Reason *</label>
-              <textarea rows={4} placeholder="Reason for removal…" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <div className="modal-overlay td-modal-overlay" onClick={closeModal}>
+          <div className="td-modal-box" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="td-wl-title">
+            <div className="td-modal-header">
+              <div className="td-modal-title-group">
+                <div className="td-modal-icon is-success"><Shield size={18} /></div>
+                <div>
+                  <h3 id="td-wl-title">Remove from Blacklist</h3>
+                  <p>Restore this tenant to active standing</p>
+                </div>
+              </div>
+              <button type="button" className="td-modal-close" onClick={closeModal} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <div className="modal-footer">
-              <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
-              <button className="btn-primary" onClick={handleSubmit} disabled={isLoading}>{isLoading ? '…' : 'Confirm'}</button>
+            <div className="td-modal-body">
+              <div className="td-modal-field">
+                <label>Reason <span className="req-star">*</span></label>
+                <textarea
+                  rows={3}
+                  className={attempted && !reason.trim() ? 'input-error' : ''}
+                  placeholder="Enter reason for removing from blacklist…"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  autoFocus
+                />
+                {attempted && !reason.trim() && (
+                  <span className="td-modal-error">Reason is required</span>
+                )}
+              </div>
+            </div>
+            <div className="td-modal-footer">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeModal} disabled={isLoading}>
+                Cancel
+              </button>
+              <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit} disabled={isLoading}>
+                {isLoading ? 'Processing…' : 'Confirm Whitelist'}
+              </button>
             </div>
           </div>
         </div>
@@ -297,19 +455,37 @@ function WhitelistButton({ tenantId }: { tenantId: string }) {
 }
 
 // ── Profile Tab ───────────────────────────────
-function ProfileTab({ tenant, tenantId }: { tenant: any; tenantId: string }) {
+function ProfileTab({
+  tenant,
+  tenantId,
+  editing,
+  onEditingChange,
+  onSavingChange,
+  saveRef,
+}: {
+  tenant: any;
+  tenantId: string;
+  editing: boolean;
+  onEditingChange: (v: boolean) => void;
+  onSavingChange: (v: boolean) => void;
+  saveRef: React.MutableRefObject<(() => Promise<void>) | null>;
+}) {
   const { data: historyData } = useGetBlacklistHistoryQuery(tenantId);
   const history = historyData?.data || [];
-  const [editing, setEditing] = useState(false);
   const [updateTenant, { isLoading: saving }] = useUpdateTenantMutation();
   const activePropertyId = useSelectedPropertyId();
   const { data: currencyRatesData } = useGetCurrencyRatesQuery({ propertyId: activePropertyId });
   const currencyOptions = currencyRatesData?.data || [];
-  const [form, setForm] = useState<Record<string, string>>({}); // populated on edit start
+  const [form, setForm] = useState<Record<string, string>>({}); // populated when entering edit mode
   const [tagInput, setTagInput] = useState('');
   const [tags, setTags] = useState<string[]>([]);
 
-  const startEdit = () => {
+  useEffect(() => {
+    onSavingChange(saving);
+  }, [saving, onSavingChange]);
+
+  useEffect(() => {
+    if (!editing) return;
     const f: Record<string, string> = {};
     if (tenant.tenantType === 'individual') {
       f.firstName = tenant.firstName || ''; f.lastName = tenant.lastName || '';
@@ -331,8 +507,7 @@ function ProfileTab({ tenant, tenantId }: { tenant: any; tenantId: string }) {
     f.currency = tenant.currency || '';
     setForm(f);
     setTags([...(tenant.tags || [])]);
-    setEditing(true);
-  };
+  }, [editing, tenant]);
 
   const set = (k: string, v: string) => setForm((prev) => ({ ...prev, [k]: v }));
 
@@ -348,7 +523,7 @@ function ProfileTab({ tenant, tenantId }: { tenant: any; tenantId: string }) {
     try {
       await updateTenant({ id: tenantId, data: payload }).unwrap();
       toast.success('Profile updated');
-      setEditing(false);
+      onEditingChange(false);
     } catch (e: any) {
       const err = e?.data?.errors?.[0];
       if (err?.code === 'DUPLICATE_TENANT') {
@@ -359,128 +534,131 @@ function ProfileTab({ tenant, tenantId }: { tenant: any; tenantId: string }) {
     }
   };
 
+  saveRef.current = handleSave;
+
   // ── Editing mode ──
   if (editing) {
     return (
-      <div className="profile-tab">
-        <div className="info-card">
-          <div className="card-header-row">
+      <div className="profile-tab profile-tab--editing">
+        <div className="edit-col">
+          <div className="info-card">
             <h4>{tenant.tenantType === 'individual' ? 'Personal Info' : 'Company Info'}</h4>
-            <div className="edit-actions">
-              <button className="btn-ghost-sm" onClick={() => setEditing(false)}>Cancel</button>
-              <button className="btn-primary-sm" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+
+            <div className="edit-grid">
+              {tenant.tenantType === 'individual' ? (
+                <>
+                  <EditField
+                    label="Code"
+                    value={form.firstName}
+                    onChange={(v) => set('firstName', v)}
+                  />
+                  <EditField
+                    label="Name"
+                    value={form.lastName}
+                    onChange={(v) => set('lastName', v)}
+                  />
+                  <EditField label="Father's Name" value={form.fatherName} onChange={(v) => set('fatherName', v)} />
+                  <EditField label="Father's NRC" value={form.fatherNrc} onChange={(v) => set('fatherNrc', v)} />
+                  <EditField label="Date of Birth" value={form.dateOfBirth} onChange={(v) => set('dateOfBirth', v)} type="date" />
+                  <EditSelect label="Gender" value={form.gender} onChange={(v) => set('gender', v)}
+                    options={[['','—'],['male','Male'],['female','Female'],['other','Other'],['prefer_not_to_say','Prefer not to say']]} />
+                  <EditSelect label="Marital Status" value={form.maritalStatus} onChange={(v) => set('maritalStatus', v)}
+                    options={[['','—'],['single','Single'],['married','Married']]} />
+                  <EditField label="Nationality" value={form.nationality} onChange={(v) => set('nationality', v)} />
+                  <EditSelect label="ID Type" value={form.idType} onChange={(v) => set('idType', v)}
+                    options={[['','—'],['nric','NRC'],['passport','Passport'],['fin','FIN'],['driving_license','Driving License']]} />
+                  <EditField label="ID Number" value={form.idNumber} onChange={(v) => set('idNumber', v)} />
+                  <EditField label="ID Expiry" value={form.idExpiryDate} onChange={(v) => set('idExpiryDate', v)} type="date" />
+                </>
+              ) : (
+                <>
+                  <EditField
+                    label="Company Name"
+                    value={form.companyName}
+                    onChange={(v) => set('companyName', v)}
+                    span={2}
+                  />
+                  <EditField
+                    label="Reg. No."
+                    value={form.companyRegNo}
+                    onChange={(v) => set('companyRegNo', v)}
+                  />
+                  <EditSelect label="Company Type" value={form.companyType} onChange={(v) => set('companyType', v)}
+                    options={[['','—'],['private_limited','Private Limited'],['partnership','Partnership'],['sole_prop','Sole Proprietor'],['public','Public Listed']]} />
+                  <EditField label="GST No." value={form.gstRegNo} onChange={(v) => set('gstRegNo', v)} />
+                  <div />
+                  <EditField label="Contact Person" value={form.contactPersonName} onChange={(v) => set('contactPersonName', v)} />
+                  <EditField label="Role" value={form.contactPersonRole} onChange={(v) => set('contactPersonRole', v)} />
+                  <EditField label="Contact Phone" value={form.contactPersonPhone} onChange={(v) => set('contactPersonPhone', v)} />
+                  <EditField label="Contact Email" value={form.contactPersonEmail} onChange={(v) => set('contactPersonEmail', v)} type="email" />
+                </>
+              )}
             </div>
           </div>
 
-          <div className="edit-grid">
-            {tenant.tenantType === 'individual' ? (
-              <>
-                <EditField
-                  label="Code"
-                  value={form.firstName}
-                  onChange={(v) => set('firstName', v)}
-                />
-                <EditField
-                  label="Name"
-                  value={form.lastName}
-                  onChange={(v) => set('lastName', v)}
-                />
-                <EditField label="Father's Name" value={form.fatherName} onChange={(v) => set('fatherName', v)} />
-                <EditField label="Father's NRC" value={form.fatherNrc} onChange={(v) => set('fatherNrc', v)} />
-                <EditField label="Date of Birth" value={form.dateOfBirth} onChange={(v) => set('dateOfBirth', v)} type="date" />
-                <EditSelect label="Gender" value={form.gender} onChange={(v) => set('gender', v)}
-                  options={[['','—'],['male','Male'],['female','Female'],['other','Other'],['prefer_not_to_say','Prefer not to say']]} />
-                <EditSelect label="Marital Status" value={form.maritalStatus} onChange={(v) => set('maritalStatus', v)}
-                  options={[['','—'],['single','Single'],['married','Married']]} />
-                <EditField label="Nationality" value={form.nationality} onChange={(v) => set('nationality', v)} />
-                <EditSelect label="ID Type" value={form.idType} onChange={(v) => set('idType', v)}
-                  options={[['','—'],['nric','NRC'],['passport','Passport'],['fin','FIN'],['driving_license','Driving License']]} />
-                <EditField label="ID Number" value={form.idNumber} onChange={(v) => set('idNumber', v)} />
-                <EditField label="ID Expiry" value={form.idExpiryDate} onChange={(v) => set('idExpiryDate', v)} type="date" />
-              </>
-            ) : (
-              <>
-                <EditField
-                  label="Company Name"
-                  value={form.companyName}
-                  onChange={(v) => set('companyName', v)}
-                  span={2}
-                />
-                <EditField
-                  label="Reg. No."
-                  value={form.companyRegNo}
-                  onChange={(v) => set('companyRegNo', v)}
-                />
-                <EditSelect label="Company Type" value={form.companyType} onChange={(v) => set('companyType', v)}
-                  options={[['','—'],['private_limited','Private Limited'],['partnership','Partnership'],['sole_prop','Sole Proprietor'],['public','Public Listed']]} />
-                <EditField label="GST No." value={form.gstRegNo} onChange={(v) => set('gstRegNo', v)} />
-                <div />
-                <EditField label="Contact Person" value={form.contactPersonName} onChange={(v) => set('contactPersonName', v)} />
-                <EditField label="Role" value={form.contactPersonRole} onChange={(v) => set('contactPersonRole', v)} />
-                <EditField label="Contact Phone" value={form.contactPersonPhone} onChange={(v) => set('contactPersonPhone', v)} />
-                <EditField label="Contact Email" value={form.contactPersonEmail} onChange={(v) => set('contactPersonEmail', v)} type="email" />
-              </>
-            )}
+          {/* Notes */}
+          <div className="info-card">
+            <h4>Internal Notes</h4>
+            <textarea className="edit-notes" rows={3} placeholder="Internal notes…" value={form.notes} onChange={(e) => set('notes', e.target.value)} />
           </div>
         </div>
 
-        {/* Contact */}
-        <div className="info-card">
-          <h4>Contact Details</h4>
-          <div className="edit-grid">
-            <EditField label="Email" value={form.email} onChange={(v) => set('email', v)} type="email" />
-            <EditField label="Phone" value={form.phone} onChange={(v) => set('phone', v)} />
-            <EditField label="Mobile" value={form.mobile} onChange={(v) => set('mobile', v)} />
-            <EditSelect label="Source" value={form.source} onChange={(v) => set('source', v)}
-              options={[['','—'],['walk_in','Walk-in'],['referral','Referral'],['online','Online'],['agent','Agent']]} />
-            <EditSelect label="Currency" value={form.currency} onChange={(v) => set('currency', v)}
-              disabled={!!tenant.currency}
-              title={tenant.currency ? 'Currency is locked once saved and cannot be changed' : ''}
-              options={[['','— Select —'], ...currencyOptions.map((c) => [c.currency, c.currency] as [string, string])]} />
+        <div className="edit-col">
+          {/* Contact */}
+          <div className="info-card">
+            <h4>Contact Details</h4>
+            <div className="edit-grid">
+              <EditField label="Email" value={form.email} onChange={(v) => set('email', v)} type="email" />
+              <EditField label="Phone" value={form.phone} onChange={(v) => set('phone', v)} />
+              <EditField label="Mobile" value={form.mobile} onChange={(v) => set('mobile', v)} />
+              <EditSelect label="Source" value={form.source} onChange={(v) => set('source', v)}
+                options={[['','—'],['walk_in','Walk-in'],['referral','Referral'],['online','Online'],['agent','Agent']]} />
+              <EditSelect label="Currency" value={form.currency} onChange={(v) => set('currency', v)}
+                disabled={!!tenant.currency}
+                title={tenant.currency ? 'Currency is locked once saved and cannot be changed' : ''}
+                options={[['','— Select —'], ...currencyOptions.map((c) => [c.currency, c.currency] as [string, string])]} />
+            </div>
+          </div>
+
+          {/* Address */}
+          <div className="info-card">
+            <h4>Address</h4>
+            <div className="edit-grid">
+              <EditField label="Address Line 1" value={form.addressLine1} onChange={(v) => set('addressLine1', v)} span={2} />
+              <EditField label="Address Line 2" value={form.addressLine2} onChange={(v) => set('addressLine2', v)} span={2} />
+              <EditField label="City" value={form.city} onChange={(v) => set('city', v)} />
+              <EditField label="State" value={form.state} onChange={(v) => set('state', v)} />
+              <EditField label="Postal Code" value={form.postalCode} onChange={(v) => set('postalCode', v)} />
+              <EditField label="Country" value={form.country} onChange={(v) => set('country', v.toUpperCase())} maxLen={2} />
+            </div>
+          </div>
+
+          {/* Tags */}
+          <div className="info-card">
+            <h4>Tags</h4>
+            <div className="edit-tags">
+              {tags.map((t) => (
+                <span key={t} className="edit-tag">{t.replace(/_/g, ' ')}<button type="button" onClick={() => setTags(tags.filter((x) => x !== t))}>×</button></span>
+              ))}
+              <input
+                className="tag-input-inline"
+                placeholder="Add tag & press Enter…"
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value.toLowerCase().replace(/\s+/g, '_'))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && tagInput && !tags.includes(tagInput)) {
+                    e.preventDefault();
+                    setTags([...tags, tagInput]); setTagInput('');
+                  }
+                }}
+              />
+            </div>
           </div>
         </div>
 
-        {/* Address */}
-        <div className="info-card">
-          <h4>Address</h4>
-          <div className="edit-grid">
-            <EditField label="Address Line 1" value={form.addressLine1} onChange={(v) => set('addressLine1', v)} span={2} />
-            <EditField label="Address Line 2" value={form.addressLine2} onChange={(v) => set('addressLine2', v)} span={2} />
-            <EditField label="City" value={form.city} onChange={(v) => set('city', v)} />
-            <EditField label="State" value={form.state} onChange={(v) => set('state', v)} />
-            <EditField label="Postal Code" value={form.postalCode} onChange={(v) => set('postalCode', v)} />
-            <EditField label="Country" value={form.country} onChange={(v) => set('country', v.toUpperCase())} maxLen={2} />
-          </div>
+        <div className="edit-full">
+          <EmergencyContactsSection tenantId={tenantId} />
         </div>
-
-        {/* Tags */}
-        <div className="info-card">
-          <h4>Tags</h4>
-          <div className="edit-tags">
-            {tags.map((t) => (
-              <span key={t} className="edit-tag">{t.replace(/_/g, ' ')}<button onClick={() => setTags(tags.filter((x) => x !== t))}>×</button></span>
-            ))}
-            <input
-              className="tag-input-inline"
-              placeholder="Add tag…"
-              value={tagInput}
-              onChange={(e) => setTagInput(e.target.value.toLowerCase().replace(/\s+/g, '_'))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && tagInput && !tags.includes(tagInput)) {
-                  setTags([...tags, tagInput]); setTagInput('');
-                }
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Notes */}
-        <div className="info-card">
-          <h4>Internal Notes</h4>
-          <textarea className="edit-notes" rows={3} placeholder="Internal notes…" value={form.notes} onChange={(e) => set('notes', e.target.value)} />
-        </div>
-
-        <EmergencyContactsSection tenantId={tenantId} />
       </div>
     );
   }
@@ -490,12 +668,7 @@ function ProfileTab({ tenant, tenantId }: { tenant: any; tenantId: string }) {
     <div className="profile-tab">
       {/* Identity */}
       <div className="info-card">
-        <div className="card-header-row">
-          <h4>{tenant.tenantType === 'individual' ? 'Personal Info' : 'Company Info'}</h4>
-          <PermissionGuard permission="tenants.update">
-            <button className="btn-edit-profile" onClick={startEdit}><Edit2 size={13} /> Edit Profile</button>
-          </PermissionGuard>
-        </div>
+        <h4>{tenant.tenantType === 'individual' ? 'Personal Info' : 'Company Info'}</h4>
         <div className="info-rows">
           {tenant.tenantType === 'individual' ? (
             <>

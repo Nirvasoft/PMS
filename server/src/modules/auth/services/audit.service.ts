@@ -21,6 +21,8 @@ export enum AuthEventType {
   SSO_LOGIN = 'sso_login',
   IP_BLOCKED = 'ip_blocked',
   TOKEN_REUSE = 'token_reuse',
+  SESSION_LOCKED = 'session_locked',
+  SESSION_UNLOCKED = 'session_unlocked',
   PERMISSION_OVERRIDE_EXPIRED = 'permission_override_expired',
 }
 
@@ -61,6 +63,7 @@ export class AuditService {
     companyId?: string;
     eventType?: string;
     status?: string;
+    search?: string;
     from?: Date;
     to?: Date;
     page: number;
@@ -72,6 +75,17 @@ export class AuditService {
     if (params.companyId) where.companyId = params.companyId;
     if (params.eventType) where.eventType = params.eventType;
     if (params.status) where.status = params.status;
+    if (params.search) {
+      where.OR = [
+        { eventType: { contains: params.search, mode: 'insensitive' } },
+        { ipAddress: { contains: params.search, mode: 'insensitive' } },
+        { userAgent: { contains: params.search, mode: 'insensitive' } },
+        { email: { contains: params.search, mode: 'insensitive' } },
+        { user: { email: { contains: params.search, mode: 'insensitive' } } },
+        { user: { profile: { firstName: { contains: params.search, mode: 'insensitive' } } } },
+        { user: { profile: { lastName: { contains: params.search, mode: 'insensitive' } } } },
+      ];
+    }
     if (params.from || params.to) {
       where.createdAt = {
         ...(params.from && { gte: params.from }),
@@ -79,15 +93,39 @@ export class AuditService {
       };
     }
 
-    const [data, total] = await Promise.all([
+    const [rows, total] = await Promise.all([
       prisma.authAuditLog.findMany({
         where,
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              profile: { select: { firstName: true, lastName: true } },
+            },
+          },
+        },
         orderBy: { createdAt: 'desc' },
         skip: (params.page - 1) * params.limit,
         take: params.limit,
       }),
       prisma.authAuditLog.count({ where }),
     ]);
+
+    const data = rows.map((row) => {
+      const fullName = row.user?.profile
+        ? `${row.user.profile.firstName} ${row.user.profile.lastName}`.trim()
+        : '';
+      const resolvedEmail = row.user?.email || row.email || null;
+      return {
+        ...row,
+        user: row.user
+          ? { id: row.user.id, email: row.user.email, fullName: fullName || row.user.email }
+          : resolvedEmail
+            ? { id: null, email: resolvedEmail, fullName: resolvedEmail }
+            : null,
+      };
+    });
 
     return {
       data,

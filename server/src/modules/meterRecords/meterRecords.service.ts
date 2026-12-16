@@ -245,8 +245,49 @@ function resolveChargeTypeCode(meterTypeLabel: string, categoryLabel: string): '
   return `${meterTypeLabel} ${categoryLabel}`.toLowerCase().includes('water') ? 'WATER' : 'ELECTRICITY';
 }
 
+
+async function resolveChargeTypeId(companyId: string, code: string): Promise<string | null> {
+  const companySpecific = await prisma.chargeType.findFirst({ where: { code, companyId } });
+  if (companySpecific) return companySpecific.id;
+  const system = await prisma.chargeType.findFirst({ where: { code, companyId: null } });
+  return system?.id ?? null;
+}
+
+interface FloorControlOptions {
+  floorNumber?: number;
+  floorScope?: number[] | null;
+}
+
+function formatFloorLabel(
+  floorNumber: number | null | undefined,
+  floorLabel: string | null | undefined,
+  floorSetupMap?: Map<number, string>,
+): string {
+  if (floorLabel && String(floorLabel).trim()) return String(floorLabel).trim();
+  if (floorNumber != null) {
+    const setupLabel = floorSetupMap?.get(floorNumber);
+    if (setupLabel) return setupLabel;
+    return `Floor ${floorNumber}`;
+  }
+  return '';
+}
+
+function sanitizeFilenameSegment(text: string): string {
+  return text.trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 /** Parses & validates an uploaded .xlsx into create-ready rows, shared by preview and import. */
-async function parseImportRows(propertyId: string, companyId: string, fileBuffer: Buffer): Promise<Omit<Prisma.MeterRecordListCreateManyInput, 'companyId' | 'propertyId'>[]> {
+async function parseImportRows(
+  propertyId: string,
+  companyId: string,
+  fileBuffer: Buffer,
+  floorOptions: FloorControlOptions = {},
+): Promise<Omit<Prisma.MeterRecordListCreateManyInput, 'companyId' | 'propertyId'>[]> {
+  const { floorNumber: selectedFloorNumber, floorScope } = floorOptions;
+  if (floorScope && selectedFloorNumber !== undefined && !floorScope.includes(selectedFloorNumber)) {
+    throw new AppError(403, 'FLOOR_ACCESS_DENIED', 'You do not have access to the selected floor');
+  }
+
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(fileBuffer as unknown as ExcelJS.Buffer);
   const sheet = workbook.worksheets[0];
@@ -262,33 +303,33 @@ async function parseImportRows(propertyId: string, companyId: string, fileBuffer
     throw AppError.badRequest(`Missing column(s): ${missing.join(', ')}`, 'INVALID_FILE');
   }
 
-  const units = await prisma.unit.findMany({ where: { propertyId }, select: { id: true, unitNumber: true } });
-  const unitByCode = new Map(units.map((u) => [u.unitNumber.trim().toLowerCase(), u.id]));
-
-  // Validated against real Tenant Codes from the Tenant List.
-  // For individual tenants, Tenant Code is stored in `firstName` (with `code` as fallback/legacy),
-  // matching Export Template & Meter Records Report; for company tenants, `code` is primary.
-  // Also tolerate leading-zero differences (e.g. Excel stripping "01246" -> "1246").
-  const tenants = await prisma.tenant.findMany({
-    where: { companyId, deletedAt: null },
-    select: { tenantType: true, code: true, firstName: true },
-  });
+  const [units, floorSetups, tenants] = await Promise.all([
+    prisma.unit.findMany({
+      where: { propertyId, deletedAt: null },
+      select: { id: true, unitNumber: true, floorNumber: true, floorLabel: true },
+    }),
+    prisma.floorSetup.findMany({
+      where: { propertyId, companyId },
+      select: { floorNumber: true, floorLabel: true },
+    }),
+    prisma.tenant.findMany({
+      where: { companyId, deletedAt: null },
+      select: { tenantType: true, code: true, firstName: true },
+    }),
+  ]);
+  const floorSetupMap = new Map(floorSetups.map((f) => [f.floorNumber, f.floorLabel.trim()]));
+  const unitByCode = new Map(units.map((u) => [u.unitNumber.trim().toLowerCase(), u]));
   const knownCodes = new Map<string, string>();
   const strippedNumericCodes = new Map<string, string | null>();
   const registerCode = (rawKey: string, canonical: string, overwrite = false) => {
     const k = rawKey.trim().toLowerCase();
     if (!k) return;
-    if (overwrite || !knownCodes.has(k)) {
-      knownCodes.set(k, canonical);
-    }
+    if (overwrite || !knownCodes.has(k)) knownCodes.set(k, canonical);
     if (/^\d+$/.test(k)) {
       const stripped = k.replace(/^0+/, '') || '0';
       const existing = strippedNumericCodes.get(stripped);
-      if (existing === undefined) {
-        strippedNumericCodes.set(stripped, canonical);
-      } else if (existing !== null && existing.toLowerCase() !== canonical.toLowerCase()) {
-        strippedNumericCodes.set(stripped, null); // ambiguous
-      }
+      if (existing === undefined) strippedNumericCodes.set(stripped, canonical);
+      else if (existing !== null && existing.toLowerCase() !== canonical.toLowerCase()) strippedNumericCodes.set(stripped, null);
     }
   };
   for (const t of tenants) {
@@ -310,6 +351,8 @@ async function parseImportRows(propertyId: string, companyId: string, fileBuffer
     return null;
   };
 
+  const selectedFloorLabel =
+    selectedFloorNumber !== undefined ? formatFloorLabel(selectedFloorNumber, null, floorSetupMap) : '';
   const cell = (row: ExcelJS.Row, name: string, rowNumber: number) =>
     unwrapCellValue(row.getCell(colIndex[name]).value, name, rowNumber);
   const rows: Omit<Prisma.MeterRecordListCreateManyInput, 'companyId' | 'propertyId'>[] = [];
@@ -320,10 +363,30 @@ async function parseImportRows(propertyId: string, companyId: string, fileBuffer
     if (!meterNo) return; // skip blank rows
 
     const unitCode = String(cell(row, 'p unit', rowNumber) ?? '').trim();
-    const unitId = unitByCode.get(unitCode.toLowerCase());
+    const unit = unitByCode.get(unitCode.toLowerCase());
+    const unitId = unit?.id;
     if (!unitId) {
       throw AppError.badRequest(`Row ${rowNumber}: unit "${unitCode}" not found in this property`, 'INVALID_FILE');
     }
+
+    const unitFloorLabel = formatFloorLabel(unit.floorNumber, unit.floorLabel, floorSetupMap) || 'Unassigned floor';
+    if (floorScope && floorScope.length > 0) {
+      if (unit.floorNumber === null || !floorScope.includes(unit.floorNumber)) {
+        throw new AppError(
+          403,
+          'FLOOR_ACCESS_DENIED',
+          `Row ${rowNumber}: unit "${unitCode}" (${unitFloorLabel}) is outside your allowed floor access`,
+        );
+      }
+    }
+    if (selectedFloorNumber !== undefined && unit.floorNumber !== selectedFloorNumber) {
+      throw AppError.badRequest(
+        `Row ${rowNumber}: unit "${unitCode}" (${unitFloorLabel}) does not belong to selected floor "${selectedFloorLabel}"`,
+        'FLOOR_MISMATCH',
+      );
+    }
+
+    const unitId = unit.id;
 
     let tenantCode: string | null = null;
     if ('tenant' in colIndex) {
@@ -385,13 +448,82 @@ async function parseImportRows(propertyId: string, companyId: string, fileBuffer
 
 class MeterRecordsService {
   /**
+   * Lists the floors of a property available to the current user (filtered by Role floor scope).
+   */
+  async getAvailableFloors(
+    propertyId: string,
+    companyId: string,
+    floorScope?: number[] | null,
+  ): Promise<{ floors: Array<{ floorNumber: number; floorLabel: string }>; restricted: boolean }> {
+    const [floorSetups, unitFloors] = await Promise.all([
+      prisma.floorSetup.findMany({
+        where: {
+          propertyId,
+          companyId,
+          ...(floorScope && floorScope.length > 0 ? { floorNumber: { in: floorScope } } : {}),
+        },
+        select: { floorNumber: true, floorLabel: true },
+        orderBy: { floorNumber: 'asc' },
+      }),
+      prisma.unit.findMany({
+        where: {
+          propertyId,
+          deletedAt: null,
+          floorNumber: floorScope && floorScope.length > 0 ? { in: floorScope } : { not: null },
+        },
+        distinct: ['floorNumber'],
+        select: { floorNumber: true, floorLabel: true },
+        orderBy: { floorNumber: 'asc' },
+      }),
+    ]);
+
+    const floorMap = new Map<number, string>();
+    for (const f of floorSetups) {
+      floorMap.set(f.floorNumber, f.floorLabel.trim() || `Floor ${f.floorNumber}`);
+    }
+    for (const u of unitFloors) {
+      if (u.floorNumber != null && !floorMap.has(u.floorNumber)) {
+        floorMap.set(u.floorNumber, (u.floorLabel || '').trim() || `Floor ${u.floorNumber}`);
+      }
+    }
+
+    const floors = Array.from(floorMap.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([floorNumber, floorLabel]) => ({ floorNumber, floorLabel }));
+
+    return {
+      floors,
+      restricted: Boolean(floorScope && floorScope.length > 0),
+    };
+  }
+
+  /**
    * Generates a fill-in-the-blanks billing sheet for the given cycle: one row per active
    * Meter Setup entry, with Property/Tenant/Meter No/P Unit/Meter Type/Category/Rate pre-filled
    * from Meter Setup (and the unit/tenant it's assigned to), Start/End Unit defaulted to 0,
    * Start/End Date left blank, and Bill Date stamped with the chosen cycle date — ready for
    * the user to fill in readings and dates, then re-import via importExcel().
+   * Supports optional Floor filtering (`floorNumber`) and Role floor scoping (`floorScope`).
    */
-  async exportTemplate(propertyId: string, companyId: string, billDate: string, occupiedOnly = false): Promise<{ buffer: Buffer; filename: string }> {
+  async exportTemplate(
+    propertyId: string,
+    companyId: string,
+    billDate: string,
+    occupiedOnly = false,
+    floorOptions: FloorControlOptions = {},
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const { floorNumber: selectedFloorNumber, floorScope } = floorOptions;
+    if (floorScope && selectedFloorNumber !== undefined && !floorScope.includes(selectedFloorNumber)) {
+      throw new AppError(403, 'FLOOR_ACCESS_DENIED', 'You do not have access to the selected floor');
+    }
+    const effectiveFloors: number[] | null =
+      selectedFloorNumber !== undefined
+        ? [selectedFloorNumber]
+        : floorScope && floorScope.length > 0
+          ? floorScope
+          : null;
+    const effectiveFloorSet = effectiveFloors ? new Set(effectiveFloors) : null;
+
     const property = await prisma.property.findFirst({
       where: { id: propertyId, companyId },
       select: { code: true, name: true },
@@ -400,12 +532,11 @@ class MeterRecordsService {
 
     const targetBillDate = isoToUtcDate(billDate);
 
-    // Batch-load all required data in 4 queries (instead of N+1 queries per meter)
-    // and exclude Lighting Meters (meterType = 'lighting') because they are already
-    // auto-billed monthly via Lease Lighting Meter schedules.
-    const [meterSetups, allUtilityMeters, activeLeases, allPrevRecords] = await Promise.all([
+    // Batch-load required data in parallel and exclude lighting meters, which are auto-billed via lease schedules.
+    const [meterSetups, allUtilityMeters, activeLeases, allPrevRecords, floorSetups] = await Promise.all([
       prisma.meterSetup.findMany({
         where: { propertyId, companyId, isActive: true, meterType: { not: 'lighting' } },
+        include: { floor: { select: { floorNumber: true, floorLabel: true } } },
         orderBy: { meterNo: 'asc' },
       }),
       prisma.utilityMeter.findMany({
@@ -419,7 +550,7 @@ class MeterRecordsService {
           unitId: true,
           meterSerialNo: true,
           lastReading: true,
-          unit: { select: { unitNumber: true } },
+          unit: { select: { unitNumber: true, floorNumber: true, floorLabel: true } },
         },
       }),
       prisma.lease.findMany({
@@ -435,9 +566,15 @@ class MeterRecordsService {
         orderBy: [{ endDate: 'desc' }, { billDate: 'desc' }, { createdAt: 'desc' }],
         select: { meterNo: true, unitId: true, endUnit: true, billDate: true },
       }),
+      prisma.floorSetup.findMany({
+        where: { propertyId, companyId },
+        select: { floorNumber: true, floorLabel: true },
+      }),
     ]);
 
-    // Map meterSerialNo (exact + prefix before '::') -> assigned UtilityMeters
+    const floorSetupMap = new Map(floorSetups.map((f) => [f.floorNumber, f.floorLabel.trim()]));
+
+
     type UtilityEntry = (typeof allUtilityMeters)[number];
     const utilityByKey = new Map<string, UtilityEntry[]>();
     const addUtilityKey = (key: string, entry: UtilityEntry) => {
@@ -503,6 +640,18 @@ class MeterRecordsService {
 
       const rowsToEmit: Array<UtilityEntry | null> = matchedUtilityMeters.length > 0 ? matchedUtilityMeters : [null];
       for (const utilityMeter of rowsToEmit) {
+        // Apply Floor filter / Role floor scope:
+        // - Assigned meter: controlled by its assigned unit's floorNumber
+        // - Unassigned meter (All Rooms): controlled by meterSetup.floor.floorNumber
+        if (effectiveFloorSet) {
+          const rowFloorNumber = utilityMeter
+            ? (utilityMeter.unit?.floorNumber ?? null)
+            : (m.floor?.floorNumber ?? null);
+          if (rowFloorNumber === null || !effectiveFloorSet.has(rowFloorNumber)) {
+            continue;
+          }
+        }
+
         let unitCode = '';
         let tenant = '';
         let hasActiveLease = false;
@@ -557,7 +706,7 @@ class MeterRecordsService {
     // rows the user adds manually for extra meters stay validated.
     // Column layout (1-indexed): A=Property B=Tenant C=P Unit D=Meter Type E=Meter No
     //   F=Category G=Rate H=Start Unit I=End Unit J=Total Unit K=Start Date L=End Date M=Bill Date
-    const lastRow = Math.max(sheet.rowCount, meterSetups.length + 1) + 200;
+    const lastRow = Math.max(sheet.rowCount, 2) + 200;
     for (let row = 2; row <= lastRow; row++) {
       const dateRule: ExcelJS.DataValidation = {
         type: 'date', operator: 'between', allowBlank: true,
@@ -576,20 +725,29 @@ class MeterRecordsService {
     }
 
     const arrayBuffer = await workbook.xlsx.writeBuffer();
+    const floorPart =
+      selectedFloorNumber !== undefined
+        ? `-${sanitizeFilenameSegment(formatFloorLabel(selectedFloorNumber, null, floorSetupMap)) || `Floor-${selectedFloorNumber}`}`
+        : '';
     return {
       buffer: Buffer.from(arrayBuffer),
-      filename: `meter-records-${property.code || property.name || propertyId}-${billDate}.xlsx`,
+      filename: `meter-records-${property.code || property.name || propertyId}${floorPart}-${billDate}.xlsx`,
     };
   }
 
   /**
    * Parses an uploaded .xlsx without writing anything, so the client can show the rows as a
-   * preview before the user confirms the import. Resolves each row's current tenant and
+   * preview before the user confirms the import. Resolves each row's current tenant, floor, and
    * whether it's billable, mirroring exactly what importExcel() would do.
    */
-  async previewExcel(propertyId: string, companyId: string, fileBuffer: Buffer) {
-    const rows = await parseImportRows(propertyId, companyId, fileBuffer);
-    const [findMeterSetup, existingMeterSchedules, propertyUnits, activeLeases] = await Promise.all([
+  async previewExcel(
+    propertyId: string,
+    companyId: string,
+    fileBuffer: Buffer,
+    floorOptions: FloorControlOptions = {},
+  ) {
+    const rows = await parseImportRows(propertyId, companyId, fileBuffer, floorOptions);
+    const [findMeterSetup, existingMeterSchedules, propertyUnits, floorSetups, activeLeases] = await Promise.all([
       buildMeterSetupLookup(propertyId, companyId),
       prisma.billingSchedule.findMany({
         where: {
@@ -603,7 +761,11 @@ class MeterRecordsService {
       }),
       prisma.unit.findMany({
         where: { propertyId },
-        select: { id: true, unitNumber: true },
+        select: { id: true, unitNumber: true, floorNumber: true, floorLabel: true },
+      }),
+      prisma.floorSetup.findMany({
+        where: { propertyId, companyId },
+        select: { floorNumber: true, floorLabel: true },
       }),
       prisma.lease.findMany({
         where: { propertyId, companyId, status: 'active', deletedAt: null },
@@ -616,7 +778,8 @@ class MeterRecordsService {
       }),
     ]);
 
-    const unitNumberById = new Map(propertyUnits.map((u) => [u.id, u.unitNumber]));
+    const floorSetupMap = new Map(floorSetups.map((f) => [f.floorNumber, f.floorLabel.trim()]));
+    const unitById = new Map(propertyUnits.map((u) => [u.id, u]));
     const activeLeaseByUnit = new Map<string, (typeof activeLeases)[number]>();
     for (const l of activeLeases) {
       if (!activeLeaseByUnit.has(l.unitId)) {
@@ -645,7 +808,7 @@ class MeterRecordsService {
     };
 
     return rows.map((r) => {
-      const unitNumber = unitNumberById.get(r.unitId as string) ?? '';
+      const unit = unitById.get(r.unitId as string);
       const lease = activeLeaseByUnit.get(r.unitId as string);
       const meterSetup = findMeterSetup(r.meterNo);
       const canonicalMeterNo = (meterSetup?.meterNo || String(r.meterNo ?? '')).trim();
@@ -675,7 +838,9 @@ class MeterRecordsService {
 
       return {
         meterNo: r.meterNo,
-        unitCode: unitNumber,
+        unitCode: unit?.unitNumber ?? '',
+        floorNumber: unit?.floorNumber ?? null,
+        floor: formatFloorLabel(unit?.floorNumber, unit?.floorLabel, floorSetupMap),
         meterType: r.meterType,
         category: r.category,
         chargeTypeName: chargeName,
@@ -709,6 +874,7 @@ class MeterRecordsService {
     companyId: string,
     userId: string,
     fileBuffer: Buffer,
+    floorOptions: FloorControlOptions = {},
   ): Promise<{
     imported: number;
     updated: number;
@@ -723,7 +889,7 @@ class MeterRecordsService {
     const property = await prisma.property.findFirst({ where: { id: propertyId, companyId } });
     if (!property) throw AppError.notFound('Property');
 
-    const parsedRows = await parseImportRows(propertyId, companyId, fileBuffer);
+    const parsedRows = await parseImportRows(propertyId, companyId, fileBuffer, floorOptions);
 
     const [
       findMeterSetup,
@@ -1255,12 +1421,14 @@ class MeterRecordsService {
     };
   }
 
-  async getReportFilters(companyId: string, propertyId?: string) {
+  async getReportFilters(companyId: string, propertyId?: string, floorScope?: number[] | null) {
     const formatFloor = (u: { floorNumber: number | null; floorLabel: string | null }) => {
       if (u.floorLabel && String(u.floorLabel).trim()) return String(u.floorLabel).trim();
       if (u.floorNumber != null) return `Floor ${u.floorNumber}`;
       return '';
     };
+
+    const floorWhere = floorScope && floorScope.length > 0 ? { floorNumber: { in: floorScope } } : {};
 
     const [unitRows, tenantRows, recordMeta] = await Promise.all([
       prisma.unit.findMany({
@@ -1268,6 +1436,7 @@ class MeterRecordsService {
           companyId,
           deletedAt: null,
           ...(propertyId ? { propertyId } : {}),
+          ...floorWhere,
         },
         select: {
           unitNumber: true,
@@ -1290,6 +1459,7 @@ class MeterRecordsService {
         where: {
           companyId,
           ...(propertyId ? { propertyId } : {}),
+          ...(floorScope && floorScope.length > 0 ? { unit: { floorNumber: { in: floorScope } } } : {}),
         },
         select: {
           meterType: true,
@@ -1370,6 +1540,7 @@ class MeterRecordsService {
       meterNo?: string;
       sortBy?: string;
       sortOrder?: 'asc' | 'desc';
+      floorScope?: number[] | null;
     },
   ) {
     const where: Prisma.MeterRecordListWhereInput = { companyId };
@@ -1396,8 +1567,11 @@ class MeterRecordsService {
     if (params.meterNo) {
       where.meterNo = { contains: params.meterNo.trim(), mode: 'insensitive' };
     }
-    if (params.unitNumber) {
-      where.unit = { unitNumber: { equals: params.unitNumber.trim(), mode: 'insensitive' } };
+    if (params.unitNumber || (params.floorScope && params.floorScope.length > 0)) {
+      where.unit = {
+        ...(params.unitNumber ? { unitNumber: { equals: params.unitNumber.trim(), mode: 'insensitive' } } : {}),
+        ...(params.floorScope && params.floorScope.length > 0 ? { floorNumber: { in: params.floorScope } } : {}),
+      };
     }
 
     const rows = await prisma.meterRecordList.findMany({

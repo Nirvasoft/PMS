@@ -28,6 +28,7 @@ leasesRouter.get('/', asyncHandler(async (req, res) => {
   const rawFloor = req.query.floorNumber as string | undefined;
   const parsedFloor = rawFloor !== undefined && rawFloor.trim() !== '' ? Number(rawFloor) : undefined;
   const floorNumber = parsedFloor !== undefined && Number.isInteger(parsedFloor) ? parsedFloor : undefined;
+  const rawOrder = req.query.order as string | undefined;
 
   const result = await leasesService.findAll(req.user!.companyId, {
     search:             req.query.search as string,
@@ -39,6 +40,8 @@ leasesRouter.get('/', asyncHandler(async (req, res) => {
     expiringWithinDays: req.query.expiringWithinDays ? parseInt(req.query.expiringWithinDays as string) : undefined,
     page:               parseInt(req.query.page as string) || 1,
     limit:              Math.min(parseInt(req.query.limit as string) || 20, 5000),
+    sort:               req.query.sort as string | undefined,
+    order:              rawOrder === 'desc' ? 'desc' : rawOrder === 'asc' ? 'asc' : undefined,
   });
   res.json({ success: true, ...result });
 }));

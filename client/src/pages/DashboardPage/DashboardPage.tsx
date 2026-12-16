@@ -386,7 +386,7 @@ export default function DashboardLayout() {
                 </NavLink>
               </PermissionGuard>
               <PermissionGuard hideWhenDenied permission="properties.read">
-                <NavLink to="/admin/properties" end className="nav-item" title="Properties">
+                <NavLink to="/admin/properties" className="nav-item" title="Properties">
                   <Home size={18} />
                   <span>Properties</span>
                 </NavLink>
@@ -932,14 +932,6 @@ export default function DashboardLayout() {
                 <Bell size={18} />
                 <span>All Notifications</span>
               </NavLink>
-              <FeatureGate flag="notificationsAdminEnabled">
-                <PermissionGuard hideWhenDenied permission="notifications.logs">
-                  <NavLink to="/admin/notifications" className="nav-item" title="Logs & Templates">
-                    <FileText size={18} />
-                    <span>Logs & Templates</span>
-                  </NavLink>
-                </PermissionGuard>
-              </FeatureGate>
             </NavSection>
           </PermissionGuard>
 

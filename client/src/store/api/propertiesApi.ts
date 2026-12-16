@@ -127,6 +127,8 @@ export interface PropertyQueryParams {
   regionId?: string;
   page?: number;
   limit?: number;
+  sort?: string;
+  order?: 'asc' | 'desc';
 }
 
 export interface FloorSetup {

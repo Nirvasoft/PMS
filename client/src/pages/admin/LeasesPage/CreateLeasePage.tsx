@@ -156,20 +156,45 @@ export default function CreateLeasePage() {
     });
   }, [form.predefinedType, previousLeaseEndDate, form.billingCycle]);
 
-  // Auto-bind Shop Name from Lead Pipeline if lead was imported/converted
+  // Auto-prefill Property, Tenant, Dates, Shop Name & Notes from Lead Pipeline
+  const prefilledLeadRef = useRef<string>('');
   useEffect(() => {
     if (!leadData?.data) return;
-    const l = leadData.data;
-    const shop = l.shopName || l.companyName || '';
-    if (shop) {
-      setForm((f) => ({
-        ...f,
-        rentalAgreement: {
-          ...f.rentalAgreement,
-          shopName: f.rentalAgreement.shopName || shop,
-        },
-      }));
+    const l = leadData.data as any;
+    if (prefilledLeadRef.current === l.id) return;
+    prefilledLeadRef.current = l.id;
+
+    const shop = l.loiDetails?.shopName || l.companyName || '';
+    const moveInIso = l.moveInDate ? String(l.moveInDate).slice(0, 10) : '';
+    let computedEndIso = '';
+    if (moveInIso && l.leaseTermMonths && Number(l.leaseTermMonths) > 0) {
+      const m = moveInIso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) {
+        const y = Number(m[1]);
+        const mo = Number(m[2]) - 1 + Number(l.leaseTermMonths);
+        const d = Number(m[3]);
+        const targetY = y + Math.floor(mo / 12);
+        const targetM = mo % 12;
+        const maxD = new Date(Date.UTC(targetY, targetM + 1, 0)).getUTCDate();
+        computedEndIso = new Date(Date.UTC(targetY, targetM, Math.min(d, maxD) - 1)).toISOString().slice(0, 10);
+      }
     }
+
+    setForm((f) => ({
+      ...f,
+      propertyId: f.propertyId || l.property?.id || '',
+      propertyCode: f.propertyCode || l.property?.code || l.property?.name || '',
+      tenantId: f.tenantId || l.convertedTenant?.id || '',
+      startDate: moveInIso || f.startDate,
+      endDate: computedEndIso || f.endDate,
+      notes: f.notes || l.notes || '',
+      rentalAgreement: {
+        ...f.rentalAgreement,
+        shopName: f.rentalAgreement.shopName || shop,
+        contractStartDate: moveInIso || f.rentalAgreement.contractStartDate,
+        contractEndDate: computedEndIso || f.rentalAgreement.contractEndDate,
+      },
+    }));
   }, [leadData]);
 
   // Auto-bind Landlord Company Data to Renter
@@ -347,6 +372,11 @@ export default function CreateLeasePage() {
       <div className="cl-header">
         <button className="back-btn" onClick={() => navigate('/admin/leases')}><ArrowLeft size={16} /> Leases</button>
         <h1>New Lease</h1>
+        {leadData?.data && (
+          <span className="status-badge active" style={{ marginLeft: 'auto' }}>
+            Lead: {leadData.data.leadNumber || [leadData.data.firstName, leadData.data.lastName].filter(Boolean).join(' ') || leadData.data.companyName}
+          </span>
+        )}
       </div>
 
       {/* Steps */}

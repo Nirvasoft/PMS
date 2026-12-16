@@ -1,5 +1,29 @@
 # Changelog
 
+## v2.17.8 - 2026-12-15
+- Added UI: Apply unified action bars and TableSettings across admin pages
+
+## v2.17.7 - 2026-12-15
+- Added Security,UI: Session lock screen, table settings, and user/tenant detail redesign
+
+## v2.17.6 - 2026-12-15
+- Added UI,auth: Sortable table headers and live password policy
+
+## v2.17.5 - 2026-12-10
+- Added Security: Admin MFA management, manual lock, and device rename
+
+## v2.17.4 - 2026-12-10
+- Added Security: Idle session guard and failed login alerts
+
+## v2.17.3 - 2026-12-10
+- Added Security: Company-wide device and audit scoping
+
+## v2.17.2 - 2026-12-10
+- Added Notifications,security: Redesign notification prefs and live device logout
+
+## v2.17.1 - 2026-12-10
+- Added Security: Enforce live ip policy and refine realtime alerts
+
 ## v2.17.0 - 2026-12-12
 - Added Horizontal Menu Hub Pages with Sidebar Icons
 - Added Charges Rate Bulk Update Tab

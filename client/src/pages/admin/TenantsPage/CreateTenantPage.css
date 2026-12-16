@@ -1,9 +1,30 @@
 /* Create Tenant Page */
-.create-tenant-page { padding: 24px 28px; max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.create-tenant-page {
+  padding: 24px 28px;
+  max-width: 1400px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 
-.ct-header { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 36px; }
-.ct-header .back-btn { position: absolute; left: 0; }
-.ct-header h1 { font-size: 1.4rem; font-weight: 800; margin: 0; text-align: center; letter-spacing: -0.02em; }
+.ct-header {
+  position: sticky;
+  top: var(--pms-sticky-top, 0px);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  padding: 0;
+  background: var(--bg-primary, #0b1612);
+}
+.ct-header h1 { font-size: 1.5rem; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
+[data-theme="light"] .ct-header { background: var(--bg-primary, #f8fafc); }
 .back-btn { display: flex; align-items: center; gap: 6px; padding: 7px 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; color: var(--text-muted); font-size: 0.8rem; cursor: pointer; }
 .back-btn:hover { background: rgba(255,255,255,0.08); }
 
@@ -46,7 +67,18 @@
 
 .ct-form { display: flex; flex-direction: column; gap: 16px; }
 
-.ct-section { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 18px 20px; }
+.ct-section {
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(143, 181, 162, 0.14);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+[data-theme="light"] .ct-section {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.10), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
+}
 .ct-section h3 { font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0 0 14px; border-bottom: 1px solid rgba(255,255,255,0.04); padding-bottom: 10px; }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

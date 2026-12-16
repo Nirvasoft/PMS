@@ -7,6 +7,7 @@ import {
 import { Plus, Target, ShieldOff, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
@@ -50,9 +51,15 @@ export default function LeadPipelinePage() {
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
+  const [sortState, setSortState] = useState<SortState<'leadNumber' | 'leaseNumber' | 'name' | 'createdAt'> | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const debouncedSearch = useDebouncedValue(search, 300);
+
+  const handleToggleSort = (field: 'leadNumber' | 'leaseNumber' | 'name' | 'createdAt') => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   useEffect(() => {
     setPage(1);
@@ -67,6 +74,7 @@ export default function LeadPipelinePage() {
       priority: priorityFilter || undefined,
       page,
       limit: pageSize,
+      ...(sortState ? { sort: sortState.field, order: sortState.order } : {}),
     },
     { skip: !selectedPropertyId },
   );
@@ -135,10 +143,35 @@ export default function LeadPipelinePage() {
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="lead-table-inner">
             <div className="lead-table-header">
-              <span>Lead Number</span>
-              <span>Lease Number</span>
-              <span>Name</span>
-              <span>Date</span>
+              <span aria-sort={getAriaSort(sortState?.field === 'leadNumber' ? sortState.order : null)}>
+                <SortHeaderButton
+                  label="Lead Number"
+                  order={sortState?.field === 'leadNumber' ? sortState.order : null}
+                  onClick={() => handleToggleSort('leadNumber')}
+                />
+              </span>
+              <span aria-sort={getAriaSort(sortState?.field === 'leaseNumber' ? sortState.order : null)}>
+                <SortHeaderButton
+                  label="Lease Number"
+                  order={sortState?.field === 'leaseNumber' ? sortState.order : null}
+                  onClick={() => handleToggleSort('leaseNumber')}
+                />
+              </span>
+              <span aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}>
+                <SortHeaderButton
+                  label="Name"
+                  order={sortState?.field === 'name' ? sortState.order : null}
+                  onClick={() => handleToggleSort('name')}
+                />
+              </span>
+              <span aria-sort={getAriaSort(sortState?.field === 'createdAt' ? sortState.order : null)}>
+                <SortHeaderButton
+                  label="Date"
+                  order={sortState?.field === 'createdAt' ? sortState.order : null}
+                  onClick={() => handleToggleSort('createdAt')}
+                  kind="date"
+                />
+              </span>
               <span>Stage</span>
               <span>Priority</span>
             </div>

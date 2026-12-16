@@ -79,7 +79,7 @@ export class TenantsService {
     isBlacklisted?: boolean; tags?: string[]; propertyId?: string;
     page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc';
   }) {
-    const { search, tenantType, kycStatus, isBlacklisted, tags, propertyId, page = 1, limit = 20 } = query;
+    const { search, tenantType, kycStatus, isBlacklisted, tags, propertyId, page = 1, limit = 20, sort, order } = query;
     const where: Record<string, unknown> = { companyId, deletedAt: null };
 
     if (tenantType) where.tenantType = tenantType === 'company' ? { in: ['company', 'corporate'] } : tenantType;
@@ -127,18 +127,81 @@ export class TenantsService {
     // Scope the "active leases" count to the selected property when one is active
     const activeLeasesWhere = { status: 'active', ...(propertyId ? { propertyId } : {}) };
 
+    const fullSelect = {
+      id: true, code: true, tenantType: true, firstName: true, lastName: true,
+      companyName: true, email: true, mobile: true, kycStatus: true,
+      isBlacklisted: true, avatarUrl: true, tags: true, source: true,
+      idNumber: true, fatherName: true, notes: true, currency: true,
+      createdAt: true,
+      property: { select: { name: true } },
+      _count: { select: { leases: { where: activeLeasesWhere } } },
+    };
+
+    const dir: 'asc' | 'desc' = order === 'desc' ? 'desc' : 'asc';
+    if (sort === 'code' || sort === 'tenant' || sort === 'lease') {
+      const sortRows = await prisma.tenant.findMany({
+        where,
+        select: {
+          id: true,
+          tenantType: true,
+          firstName: true,
+          lastName: true,
+          companyName: true,
+          ...(sort === 'lease' ? { _count: { select: { leases: { where: activeLeasesWhere } } } } : {}),
+        },
+      });
+      const total = sortRows.length;
+      const mult = dir === 'asc' ? 1 : -1;
+      const compareNullable = (a: string | null | undefined, b: string | null | undefined) => {
+        const av = (a ?? '').trim();
+        const bv = (b ?? '').trim();
+        if (!av && !bv) return 0;
+        if (!av) return 1;
+        if (!bv) return -1;
+        return av.localeCompare(bv, undefined, { sensitivity: 'base', numeric: true }) * mult;
+      };
+      const isComp = (t: { tenantType: string }) => t.tenantType === 'company' || t.tenantType === 'corporate';
+      const displayedName = (t: { tenantType: string; lastName: string | null; companyName: string | null }) =>
+        isComp(t) ? t.companyName : t.lastName;
+      const displayedCode = (t: { tenantType: string; firstName: string | null }) =>
+        isComp(t) ? null : t.firstName;
+
+      sortRows.sort((a, b) => {
+        if (sort === 'code') {
+          const cmp = compareNullable(displayedCode(a), displayedCode(b));
+          return cmp !== 0 ? cmp : compareNullable(displayedName(a), displayedName(b));
+        }
+        if (sort === 'tenant') {
+          const cmp = compareNullable(displayedName(a), displayedName(b));
+          return cmp !== 0 ? cmp : compareNullable(displayedCode(a), displayedCode(b));
+        }
+        const aLeases = ((a as any)._count?.leases as number | undefined) ?? 0;
+        const bLeases = ((b as any)._count?.leases as number | undefined) ?? 0;
+        if (aLeases !== bLeases) return (aLeases - bLeases) * mult;
+        return (displayedName(a) ?? '').localeCompare(displayedName(b) ?? '', undefined, { sensitivity: 'base' });
+      });
+
+      const pageIds = sortRows.slice((page - 1) * limit, page * limit).map((r) => r.id);
+      if (pageIds.length === 0) {
+        return { data: [], meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+      }
+      const rawRows = await prisma.tenant.findMany({
+        where: { id: { in: pageIds } },
+        select: fullSelect,
+      });
+      const byId = new Map(rawRows.map((r) => [r.id, r]));
+      const ordered = pageIds.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => Boolean(r));
+      const data = ordered.map((t) => {
+        const { _count, property, ...rest } = t;
+        return { ...rest, displayName: displayName(t as any), activeLeases: _count?.leases || 0, propertyName: property?.name ?? null };
+      });
+      return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+    }
+
     const [rawData, total] = await Promise.all([
       prisma.tenant.findMany({
         where,
-        select: {
-          id: true, code: true, tenantType: true, firstName: true, lastName: true,
-          companyName: true, email: true, mobile: true, kycStatus: true,
-          isBlacklisted: true, avatarUrl: true, tags: true, source: true,
-          idNumber: true, fatherName: true, notes: true, currency: true,
-          createdAt: true,
-          property: { select: { name: true } },
-          _count: { select: { leases: { where: activeLeasesWhere } } },
-        },
+        select: fullSelect,
         orderBy: [{ firstName: 'asc' }, { companyName: 'asc' }],
         skip: (page - 1) * limit,
         take: limit,

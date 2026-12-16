@@ -34,6 +34,7 @@ tenantsRouter.post('/merge', asyncHandler(async (req, res) => {
 
 /** GET /tenants */
 tenantsRouter.get('/', asyncHandler(async (req, res) => {
+  const rawOrder = req.query.order as string | undefined;
   const result = await tenantsService.findAll(req.user!.companyId, {
     search:       req.query.search as string,
     tenantType:   req.query.tenantType as string,
@@ -43,6 +44,8 @@ tenantsRouter.get('/', asyncHandler(async (req, res) => {
     propertyId:   req.query.propertyId as string | undefined,
     page:         parseInt(req.query.page as string) || 1,
     limit:        Math.min(parseInt(req.query.limit as string) || 20, 5000),
+    sort:         req.query.sort as string | undefined,
+    order:        rawOrder === 'desc' ? 'desc' : rawOrder === 'asc' ? 'asc' : undefined,
   });
   res.json({ success: true, ...result });
 }));

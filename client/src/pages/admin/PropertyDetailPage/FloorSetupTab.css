@@ -4,14 +4,19 @@
 
 .floor-skyline-stage {
   position: relative;
-  border-radius: 20px;
-  padding: 44px 24px 24px;
+  border-radius: 12px;
+  padding: 20px 22px;
   background:
-    radial-gradient(ellipse 60% 100% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
-    var(--surface);
-  border: 1px solid var(--border-subtle);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+    radial-gradient(ellipse 60% 100% at 50% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%),
+    rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(143, 181, 162, 0.16);
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.42), 0 2px 6px -1px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   overflow: hidden;
+}
+[data-theme="light"] .floor-skyline-stage {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  box-shadow: 0 4px 14px -3px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
 /* ── Two-column split layout ─────────────── */

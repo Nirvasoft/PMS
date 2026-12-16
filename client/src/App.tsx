@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { store, useAppDispatch } from './store';
 import { ProtectedRoute, PublicRoute, RequirePermission } from './components/RouteGuards';
 import MobileDeviceGuard from './components/MobileDeviceGuard';
+import IdleSessionGuard from './components/IdleSessionGuard';
 import { DialogProvider } from './components/DialogProvider';
 import { LanguageProvider } from './i18n/LanguageProvider';
 import { useRefreshTokensMutation } from './store/api/authApi';
@@ -184,7 +185,6 @@ const NotificationsPage = lazy(() => import('./pages/NotificationsPage/Notificat
 const NotificationPreferencesPage = lazy(() => import('./pages/NotificationsPage/NotificationPreferencesPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage/ProfilePage'));
 const PositionsPage = lazy(() => import('./pages/admin/PositionsPage/PositionsPage'));
-const NotificationAdminPage = lazy(() => import('./pages/admin/NotificationAdminPage/NotificationAdminPage'));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage/VerifyEmailPage'));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage/DocumentsPage'));
 const SharedDocumentPage = lazy(() => import('./pages/SharedDocumentPage/SharedDocumentPage'));
@@ -289,6 +289,7 @@ function AuthBootstrap({ children }: { children: React.ReactNode }) {
             },
             accessToken: result.data.accessToken,
             expiresIn: result.data.expiresIn,
+            sessionLocked: Boolean(result.data.sessionLocked),
           }));
           return;
         }
@@ -500,7 +501,6 @@ function AppRoutes() {
           <Route path="/admin/visitors" element={<Navigate to="/admin/security/dashboard" replace />} />
           <Route path="/admin/workflows" element={<WorkflowsPage />} />
           <Route path="/admin/workflows/instances/:id" element={<WorkflowInstancePage />} />
-          <Route path="/admin/notifications" element={<NotificationAdminPage />} />
           <Route path="/tasks" element={<MyTasksPage />} />
           <Route path="/settings/security" element={<SecuritySettingsPage />} />
           <Route path="/settings/notifications" element={<NotificationPreferencesPage />} />
@@ -663,6 +663,7 @@ export default function App() {
             <BrowserRouter>
               <MobileDeviceGuard>
                 <AuthBootstrap>
+                  <IdleSessionGuard />
                   <AppRoutes />
                 </AuthBootstrap>
               </MobileDeviceGuard>
@@ -680,34 +681,38 @@ export default function App() {
                   },
                 }}
               >
-                {(t) => (
-                  <ToastBar toast={t}>
-                    {({ icon, message }) => (
-                      <>
-                        {icon}
-                        {message}
-                        {t.type !== 'loading' && (
-                          <button
-                            onClick={() => toast.dismiss(t.id)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              background: 'transparent',
-                              border: 'none',
-                              cursor: 'pointer',
-                              color: 'var(--text-secondary)',
-                              padding: 4,
-                              marginLeft: 4,
-                            }}
-                          >
-                            <X size={14} />
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </ToastBar>
-                )}
+                {(t) =>
+                  t.type === 'custom' ? (
+                    <>{typeof t.message === 'function' ? t.message(t) : t.message}</>
+                  ) : (
+                    <ToastBar toast={t}>
+                      {({ icon, message }) => (
+                        <>
+                          {icon}
+                          {message}
+                          {t.type !== 'loading' && (
+                            <button
+                              onClick={() => toast.dismiss(t.id)}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: 'var(--text-secondary)',
+                                padding: 4,
+                                marginLeft: 4,
+                              }}
+                            >
+                              <X size={14} />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </ToastBar>
+                  )
+                }
               </Toaster>
             </BrowserRouter>
           </DialogProvider>

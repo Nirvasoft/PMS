@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Gauge, Upload, Download, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
+  useGetMeterRecordFloorsQuery,
   usePreviewMeterRecordsMutation,
   useImportMeterRecordsMutation,
   type MeterRecordPreviewRow,
@@ -16,22 +17,49 @@ import './BillingPage.css';
 export default function MeterRecordsPage() {
   const propertyId = useSelectedPropertyId();
 
+  const { data: floorsRes } = useGetMeterRecordFloorsQuery(propertyId, { skip: !propertyId });
+  const floorOptions = floorsRes?.data?.floors ?? [];
+  const isFloorRestricted = Boolean(floorsRes?.data?.restricted);
+  const isSingleLockedFloor = isFloorRestricted && floorOptions.length === 1;
+
   const [previewRecords, { isLoading: previewing }] = usePreviewMeterRecordsMutation();
   const [importRecords, { isLoading: importing }] = useImportMeterRecordsMutation();
   const [exporting, setExporting] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [billingDate, setBillingDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [selectedFloor, setSelectedFloor] = useState('');
   const [previewRows, setPreviewRows] = useState<MeterRecordPreviewRow[] | null>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const accessToken = useAppSelector((s) => s.auth.accessToken);
 
-  // Reset staged import preview whenever the sidebar's Active Property changes.
+  // Reset staged import preview & selected floor whenever the sidebar's Active Property changes.
   useEffect(() => {
+    setSelectedFloor('');
     setPreviewRows(null);
     setPendingFile(null);
     setShowExportModal(false);
   }, [propertyId]);
+
+  // Keep selectedFloor aligned with the property's available floors (and auto-select if restricted to 1 floor).
+  useEffect(() => {
+    if (isSingleLockedFloor) {
+      setSelectedFloor(String(floorOptions[0].floorNumber));
+      return;
+    }
+    if (selectedFloor && !floorOptions.some((f) => String(f.floorNumber) === selectedFloor)) {
+      setSelectedFloor('');
+    }
+  }, [floorOptions, isSingleLockedFloor, selectedFloor]);
+
+  const parsedFloorNumber = selectedFloor !== '' ? Number(selectedFloor) : undefined;
+  const selectedFloorLabel = floorOptions.find((f) => String(f.floorNumber) === selectedFloor)?.floorLabel ?? '';
+
+  const handleFloorChange = (value: string) => {
+    setSelectedFloor(value);
+    setPreviewRows(null);
+    setPendingFile(null);
+  };
 
   const doExport = async (occupiedOnly: boolean) => {
     setShowExportModal(false);
@@ -39,9 +67,17 @@ export default function MeterRecordsPage() {
     if (!billingDate) { toast.error('Pick a billing date first'); return; }
     setExporting(true);
     try {
-      const url = `/api/v1/properties/${propertyId}/meter-records/export?billDate=${billingDate}&occupiedOnly=${occupiedOnly}`;
+      const floorQuery = parsedFloorNumber !== undefined ? `&floorNumber=${parsedFloorNumber}` : '';
+      const url = `/api/v1/properties/${propertyId}/meter-records/export?billDate=${billingDate}&occupiedOnly=${occupiedOnly}${floorQuery}`;
       const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!res.ok) throw new Error('Export failed');
+      if (!res.ok) {
+        let errMsg = 'Failed to export meter records';
+        try {
+          const errBody = await res.json();
+          errMsg = errBody?.errors?.[0]?.message || errMsg;
+        } catch { /* ignore */ }
+        throw new Error(errMsg);
+      }
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -51,8 +87,8 @@ export default function MeterRecordsPage() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(objectUrl);
-    } catch {
-      toast.error('Failed to export meter records');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to export meter records');
     } finally {
       setExporting(false);
     }
@@ -77,7 +113,7 @@ export default function MeterRecordsPage() {
     const formData = new FormData();
     formData.append('file', file);
     try {
-      const result = await previewRecords({ propertyId, formData }).unwrap();
+      const result = await previewRecords({ propertyId, formData, floorNumber: parsedFloorNumber }).unwrap();
       setPreviewRows(result.data);
       setPendingFile(file);
     } catch (err: any) {
@@ -95,7 +131,7 @@ export default function MeterRecordsPage() {
     const formData = new FormData();
     formData.append('file', pendingFile);
     try {
-      const result = await importRecords({ propertyId, formData }).unwrap();
+      const result = await importRecords({ propertyId, formData, floorNumber: parsedFloorNumber }).unwrap();
       const {
         imported,
         updated = 0,
@@ -154,6 +190,36 @@ export default function MeterRecordsPage() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <input ref={fileInputRef} type="file" accept=".xlsx" onChange={handleFileChange} style={{ display: 'none' }} />
+            {floorOptions.length > 0 && (
+              <select
+                title={isSingleLockedFloor ? 'Restricted to your assigned floor' : 'Filter Export & Import by Floor'}
+                aria-label="Floor"
+                value={selectedFloor}
+                disabled={!propertyId || isSingleLockedFloor}
+                onChange={(e) => handleFloorChange(e.target.value)}
+                style={{
+                  height: 36,
+                  padding: '0 10px',
+                  borderRadius: 10,
+                  border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
+                  background: 'var(--card-bg, rgba(255,255,255,0.04))',
+                  color: 'var(--text-primary)',
+                  fontSize: 13,
+                  minWidth: 140,
+                }}
+              >
+                {!isSingleLockedFloor && (
+                  <option value="">
+                    {isFloorRestricted ? `All Allowed Floors (${floorOptions.length})` : 'All Floors'}
+                  </option>
+                )}
+                {floorOptions.map((f) => (
+                  <option key={f.floorNumber} value={String(f.floorNumber)}>
+                    {f.floorLabel}
+                  </option>
+                ))}
+              </select>
+            )}
             <input
               type="date"
               title="Bill Date"
@@ -203,8 +269,42 @@ export default function MeterRecordsPage() {
               <button type="button" className="modal-close" onClick={() => setShowExportModal(false)}><X size={18} /></button>
             </div>
             <div className="modal-body">
+              {floorOptions.length > 0 && (
+                <div className="inv-field" style={{ marginBottom: 14 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, display: 'block', color: 'var(--text-secondary)' }}>
+                    Floor
+                  </label>
+                  <select
+                    value={selectedFloor}
+                    disabled={isSingleLockedFloor}
+                    onChange={(e) => handleFloorChange(e.target.value)}
+                    style={{
+                      width: '100%',
+                      height: 38,
+                      padding: '0 10px',
+                      borderRadius: 10,
+                      border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
+                      background: 'var(--card-bg, rgba(255,255,255,0.04))',
+                      color: 'var(--text-primary)',
+                      fontSize: 13,
+                    }}
+                  >
+                    {!isSingleLockedFloor && (
+                      <option value="">
+                        {isFloorRestricted ? `All Allowed Floors (${floorOptions.length})` : 'All Floors'}
+                      </option>
+                    )}
+                    {floorOptions.map((f) => (
+                      <option key={f.floorNumber} value={String(f.floorNumber)}>
+                        {f.floorLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <p style={{ margin: '0 0 16px', color: 'var(--text-secondary)', fontSize: 14 }}>
-                Which rooms would you like to include in the exported sheet?
+                Which rooms would you like to include in the exported sheet
+                {selectedFloorLabel ? ` (${selectedFloorLabel})` : ''}?
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <button
@@ -244,6 +344,7 @@ export default function MeterRecordsPage() {
           >
             <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>
               Preview — {previewRows.length} row{previewRows.length === 1 ? '' : 's'} from "{pendingFile?.name}"
+              {selectedFloorLabel ? ` · ${selectedFloorLabel}` : ''}
             </h3>
             <div style={{ display: 'flex', gap: 8 }}>
               <button type="button" className="btn btn-secondary" onClick={handleCancelPreview} disabled={importing}>
@@ -296,6 +397,7 @@ export default function MeterRecordsPage() {
                   <tr>
                     <th style={{ whiteSpace: 'nowrap' }}>Tenant</th>
                     <th style={{ whiteSpace: 'nowrap' }}>P Unit</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Floor</th>
                     <th style={{ whiteSpace: 'nowrap' }}>Meter Type</th>
                     <th style={{ whiteSpace: 'nowrap' }}>Meter No</th>
                     <th style={{ whiteSpace: 'nowrap' }}>Category</th>
@@ -317,6 +419,7 @@ export default function MeterRecordsPage() {
                     >
                       <td>{r.tenant || '—'}</td>
                       <td>{r.unitCode}</td>
+                      <td>{r.floor || '—'}</td>
                       <td>{r.meterType}</td>
                       <td>
                         <span className="cell-mono">{r.meterNo}</span>

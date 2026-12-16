@@ -1,0 +1,91 @@
+.idle-modal-overlay {
+  z-index: 10000;
+}
+
+.idle-modal-card {
+  max-width: 420px;
+  width: 92%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.idle-modal-body {
+  padding: 28px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.idle-modal-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+[data-theme="light"] .idle-modal-icon {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.idle-modal-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.idle-modal-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  max-width: 340px;
+}
+
+.idle-modal-countdown {
+  margin: 6px 0 8px;
+  padding: 8px 22px;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--accent, #10b981);
+}
+
+[data-theme="light"] .idle-modal-countdown {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #059669;
+}
+
+.idle-modal-actions {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+[data-theme="light"] .idle-modal-actions {
+  border-top-color: #e2e8f0;
+}
+
+.idle-logout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

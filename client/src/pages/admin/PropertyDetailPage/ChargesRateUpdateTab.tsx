@@ -1,14 +1,10 @@
 import { useState, useMemo, useEffect } from 'react';
 import {
-  SlidersHorizontal,
   History,
   X,
-  Eye,
-  Check,
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
-  RefreshCw,
   Info,
   ArrowRight,
 } from 'lucide-react';
@@ -416,38 +412,31 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
 
   return (
     <div className="tab-section cru-page">
-      <div className="section-header">
-        <h3 className="cru-section-title">
+      <div className="ud-card-head">
+        <div className="ud-card-head-left">
+          <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>
+            {viewMode === 'history' ? 'Charges Rate Update History' : 'Charges Rate Update'}
+          </h3>
+          {viewMode === 'history' && <span className="ud-count-pill">{historyList.length}</span>}
+        </div>
+        <div className="pms-action-bar">
           {viewMode === 'history' ? (
-            <>
-              <History size={16} /> Charges Rate Update History
-            </>
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => setViewMode('form')}
+            >
+              Rate Update
+            </button>
           ) : (
-            <>
-              <SlidersHorizontal size={16} /> Charges Rate Update
-            </>
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => setViewMode('history')}
+            >
+              History ({historyList.length})
+            </button>
           )}
-        </h3>
-        <div className="cru-view-switcher" role="tablist" aria-label="Charges Rate Update Views">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'form'}
-            className={`cru-switch-tab ${viewMode === 'form' ? 'active' : ''}`}
-            onClick={() => setViewMode('form')}
-          >
-            <SlidersHorizontal size={13} /> Rate Update
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'history'}
-            className={`cru-switch-tab ${viewMode === 'history' ? 'active' : ''}`}
-            onClick={() => setViewMode('history')}
-          >
-            <History size={13} /> History
-            <span className="cru-switch-count">{historyList.length}</span>
-          </button>
         </div>
       </div>
 
@@ -564,26 +553,26 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                   onChange={(e) => setRemarks(e.target.value)}
                 />
               </div>
-              <div className="cru-action-btns">
-                <button type="button" className="btn-ghost cru-btn" onClick={handleResetForm}>
-                  <RefreshCw size={13} /> Reset
+              <div className="cru-action-btns pms-action-bar">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={handleResetForm}>
+                  Reset
                 </button>
                 <button
                   type="button"
-                  className="btn-secondary cru-btn"
+                  className="pms-act-btn pms-act-btn--accent-soft"
                   disabled={previewing}
                   onClick={runPreview}
                 >
-                  <Eye size={13} /> {previewing ? 'Previewing…' : 'Preview'}
+                  {previewing ? 'Previewing…' : 'Preview'}
                 </button>
                 <PermissionGuard permission={['properties.update', 'unit.update']}>
                   <button
                     type="button"
-                    className="btn btn-primary cru-btn"
+                    className="pms-act-btn pms-act-btn--primary"
                     disabled={!canUpdate || previewing || applying}
                     onClick={handleOpenConfirm}
                   >
-                    <Check size={13} /> {applying ? 'Updating…' : 'Update Charges'}
+                    {applying ? 'Updating…' : 'Update Charges'}
                   </button>
                 </PermissionGuard>
               </div>
@@ -905,22 +894,24 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
 
       {/* ── Simplified Confirm Modal (Compact Summary + Simple Checkbox) ── */}
       {confirmOpen && previewData && (
-        <div className="modal-overlay" onClick={() => !applying && setConfirmOpen(false)}>
-          <div className="modal-box cru-confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="cru-modal-title">
-                <SlidersHorizontal size={15} /> Confirm Charges Rate Update
-              </h3>
+        <div className="ud-modal-overlay" onClick={() => !applying && setConfirmOpen(false)}>
+          <div className="ud-modal-box" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="cru-confirm-title">
+            <div className="ud-modal-head">
+              <div>
+                <h2 id="cru-confirm-title">Confirm Charges Rate Update</h2>
+                <p>Review the scope and impact before applying this update</p>
+              </div>
               <button
                 type="button"
+                className="ud-modal-close"
                 disabled={applying}
                 onClick={() => setConfirmOpen(false)}
                 aria-label="Close"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
-            <div className="modal-body">
+            <div className="ud-modal-body">
               <div className="cru-confirm-list">
                 <div className="cru-confirm-row">
                   <span>Charge Type</span>
@@ -973,10 +964,10 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
                 </p>
               )}
             </div>
-            <div className="modal-footer">
+            <div className="ud-modal-footer">
               <button
                 type="button"
-                className="btn-ghost"
+                className="pms-act-btn pms-act-btn--outline"
                 disabled={applying}
                 onClick={() => setConfirmOpen(false)}
               >
@@ -984,7 +975,7 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
               </button>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="pms-act-btn pms-act-btn--primary"
                 disabled={applying}
                 onClick={handleConfirmApply}
               >

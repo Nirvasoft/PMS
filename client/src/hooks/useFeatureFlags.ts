@@ -17,7 +17,6 @@ export const FEATURE_FLAGS = {
   parkingEnabled:            { label: 'Parking Management',      desc: 'Enable parking zones, slots, allocations and visitor passes',           module: 'parking',             permissionPrefixes: ['parking-'] },
   workflowEnabled:           { label: 'Workflow Engine',         desc: 'Enable approval workflows, task inbox, and visual designer',            module: 'workflow',            permissionPrefixes: ['workflows-'] },
   documentVaultEnabled:      { label: 'Document Vault',          desc: 'Enable centralized document storage and management',                    module: 'documents',           permissionPrefixes: ['documents.'] },
-  notificationsAdminEnabled: { label: 'Notification Admin',      desc: 'Enable notification logs, templates, and admin tools',                  module: 'notifications_admin', permissionPrefixes: ['notifications.'] },
   leasingEnabled:            { label: 'Lease Management',        desc: 'Enable lease creation, tracking, and renewal workflows',                module: 'leases',              permissionPrefixes: ['leases.'] },
   mallModuleEnabled:         { label: 'Shopping Mall Module',    desc: 'Enable shop directory, GTO, CAM, events, and footfall',                 module: 'mall',                permissionPrefixes: ['mall-'] },
   condoModuleEnabled:        { label: 'Condo Module',            desc: 'Enable smart meters, funds, meetings/AGM, and by-laws',                 module: 'condo',               permissionPrefixes: ['condo-'] },

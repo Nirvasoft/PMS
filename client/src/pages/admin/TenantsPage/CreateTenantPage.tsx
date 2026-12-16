@@ -4,7 +4,7 @@ import { useCreateTenantMutation } from '../../../store/api/tenantsApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useGetSequencesQuery } from '../../../store/api/sequenceApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { ArrowLeft, User, Building2 } from 'lucide-react';
+import { User, Building2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import './CreateTenantPage.css';
@@ -134,11 +134,28 @@ export default function CreateTenantPage() {
 
   return (
     <div className="create-tenant-page">
-      <div className="ct-header">
-        <button className="back-btn" onClick={() => navigate('/admin/tenants')}>
-          <ArrowLeft size={16} /> Tenants
-        </button>
+      <div className="page-header ct-header">
         <h1>New Tenant</h1>
+        {/* V7-style action bar: Save · Close */}
+        <div className="pms-action-bar ct-action-bar">
+          <PermissionGuard permission="tenants.create">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={handleSubmit}
+              disabled={isLoading}
+            >
+              {isLoading ? 'Saving…' : 'Save'}
+            </button>
+          </PermissionGuard>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/admin/tenants')}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
       {/* Type toggle */}
@@ -291,20 +308,6 @@ export default function CreateTenantPage() {
             rows={3}
           />
         </div>
-      </div>
-
-      {/* Submit */}
-      <div className="ct-footer">
-        <button className="btn-ghost" onClick={() => navigate('/admin/tenants')}>Cancel</button>
-        <PermissionGuard permission="tenants.create">
-          <button
-            className="btn-primary"
-            onClick={handleSubmit}
-            disabled={isLoading}
-          >
-            {isLoading ? 'Creating…' : 'Create Tenant'}
-          </button>
-        </PermissionGuard>
       </div>
     </div>
   );

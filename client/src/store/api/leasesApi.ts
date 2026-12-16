@@ -242,7 +242,8 @@ export const leasesApi = createApi({
 
     getLeases: builder.query<PaginatedResponse<LeaseListItem>, {
       search?: string; propertyId?: string; unitId?: string; tenantId?: string;
-      status?: string; floorNumber?: number; expiringWithinDays?: number; page?: number; limit?: number;
+      status?: string; floorNumber?: number; expiringWithinDays?: number;
+      page?: number; limit?: number; sort?: string; order?: 'asc' | 'desc';
     }>({
       query: (params) => ({ url: '/leases', params }),
       providesTags: ['Leases'],

@@ -1,6 +1,8 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, getAriaSort, type SortOrder } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef, type TableSettingsApi } from '../../../components/common/TableSettings';
 import { useState, useEffect, useMemo } from 'react';
 import {
   useGetUsersQuery,
@@ -16,10 +18,31 @@ import {
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useConfirm } from '../../../components/DialogProvider';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAppSelector } from '../../../store';
 import toast from 'react-hot-toast';
-import { Plus, Undo2, Users, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown, X, Copy, Check } from 'lucide-react';
+import { Undo2, Users, ChevronLeft, ChevronRight, X, Copy, Check } from 'lucide-react';
 import { BulkImportTab } from './BulkImportTab';
+
+type UserColKey = 'user' | 'email' | 'phone' | 'status' | 'lastLogin' | 'employeeId' | 'roles';
+const USER_COLUMNS: TableColumnDef[] = [
+  { key: 'user', label: 'User', required: true },
+  { key: 'email', label: 'Email' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'status', label: 'Status' },
+  { key: 'lastLogin', label: 'Last Login' },
+  { key: 'employeeId', label: 'Employee ID', defaultHidden: true },
+  { key: 'roles', label: 'Roles', defaultHidden: true },
+];
+
+type InviteColKey = 'email' | 'role' | 'status' | 'expires' | 'invitedBy';
+const INVITE_COLUMNS: TableColumnDef[] = [
+  { key: 'email', label: 'Email', required: true },
+  { key: 'role', label: 'Role' },
+  { key: 'status', label: 'Status' },
+  { key: 'expires', label: 'Expires' },
+  { key: 'invitedBy', label: 'Invited By' },
+];
 
 function flattenDepartments(nodes: DepartmentNode[], depth = 0): { value: string; label: string }[] {
   const out: { value: string; label: string }[] = [];
@@ -33,6 +56,8 @@ function flattenDepartments(nodes: DepartmentNode[], depth = 0): { value: string
 }
 
 export default function UsersPage() {
+  const navigate = useNavigate();
+  const isSuperAdmin = useAppSelector((s) => s.auth.user?.roles?.includes('Super Admin') ?? false);
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
   const [tab, setTab] = useState<'users' | 'invitations' | 'import'>('users');
@@ -46,7 +71,8 @@ export default function UsersPage() {
     }
   }, [urlSearch]);
   const pageSize = 25;
-  const [userSortOrder, setUserSortOrder] = useState<'asc' | 'desc' | null>(null);
+  const [userSortKey, setUserSortKey] = useState<'employeeId' | 'fullName' | 'email' | 'phone' | null>(null);
+  const [userSortOrder, setUserSortOrder] = useState<SortOrder>(null);
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | 'true' | 'false'>('');
   const [departmentFilter, setDepartmentFilter] = useState('');
@@ -54,8 +80,16 @@ export default function UsersPage() {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [lastInvite, setLastInvite] = useState<{ url: string; email: string } | null>(null);
 
-  const handleToggleUserSort = () => {
-    setUserSortOrder((prev) => (prev === null ? 'asc' : prev === 'asc' ? 'desc' : null));
+  const handleToggleUserSort = (key: 'employeeId' | 'fullName' | 'email' | 'phone') => {
+    if (userSortKey !== key) {
+      setUserSortKey(key);
+      setUserSortOrder('asc');
+    } else if (userSortOrder === 'asc') {
+      setUserSortOrder('desc');
+    } else {
+      setUserSortKey(null);
+      setUserSortOrder(null);
+    }
     setPage(1);
   };
 
@@ -66,7 +100,7 @@ export default function UsersPage() {
     ...(roleFilter ? { roleId: roleFilter } : {}),
     ...(statusFilter ? { isActive: statusFilter } : {}),
     ...(departmentFilter ? { departmentId: departmentFilter } : {}),
-    ...(userSortOrder ? { sort: 'fullName', order: userSortOrder } : {}),
+    ...(userSortKey && userSortOrder ? { sort: userSortKey, order: userSortOrder } : {}),
   };
 
   const { data, isLoading } = useGetUsersQuery(queryParams);
@@ -76,7 +110,10 @@ export default function UsersPage() {
     skip: tab !== 'invitations',
   });
   const users = data?.data ?? [];
-  const roleOptions = rolesListData?.data ?? [];
+  const roleOptions = useMemo(() => {
+    const all = rolesListData?.data ?? [];
+    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin');
+  }, [rolesListData?.data, isSuperAdmin]);
   const divisionOptions = useMemo(
     () => flattenDepartments(deptTreeData?.data ?? []),
     [deptTreeData?.data],
@@ -101,6 +138,9 @@ export default function UsersPage() {
   ], [roleOptions, divisionOptions]);
   const meta = data?.meta;
   const invitationsCount = invitesData?.data?.length;
+  const userTableSettings = useTableSettings('users.list', USER_COLUMNS);
+  const inviteTableSettings = useTableSettings('users.invitations', INVITE_COLUMNS);
+  const visibleUserCols = userTableSettings.visibleKeys as UserColKey[];
 
   return (
     <div className="page-content">
@@ -138,22 +178,30 @@ export default function UsersPage() {
               </p>
             </div>
           </div>
-          <PermissionGuard permission="users.create">
+          <div className="page-actions pms-action-bar">
+            {tab !== 'import' && (
+              <PermissionGuard permission="users.create">
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--primary"
+                  onClick={() => (tab === 'invitations' ? setShowInviteModal(true) : setShowCreate(true))}
+                  id={tab === 'invitations' ? 'invite-user-btn' : 'create-user-btn'}
+                >
+                  New
+                </button>
+              </PermissionGuard>
+            )}
+            {tab === 'users' && <TableSettingsButton settings={userTableSettings} />}
+            {tab === 'invitations' && <TableSettingsButton settings={inviteTableSettings} />}
             <button
-              className="btn btn-primary"
-              onClick={() => (tab === 'invitations' ? setShowInviteModal(true) : setShowCreate(true))}
-              id={tab === 'invitations' ? 'invite-user-btn' : 'create-user-btn'}
-              tabIndex={tab === 'import' ? -1 : undefined}
-              aria-hidden={tab === 'import' || undefined}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                visibility: tab === 'import' ? 'hidden' : 'visible',
-                pointerEvents: tab === 'import' ? 'none' : undefined,
-              }}
-            ><Plus size={14} /> New</button>
-          </PermissionGuard>
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/dashboard')}
+              title="Close and return to Dashboard"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
 
@@ -173,6 +221,7 @@ export default function UsersPage() {
         <InvitationsTab
           lastInvite={lastInvite}
           onDismissLastInvite={() => setLastInvite(null)}
+          tableSettings={inviteTableSettings}
         />
       )}
       {tab === 'import' && <BulkImportTab onViewUsers={() => { setSearch(''); setPage(1); setTab('users'); }} />}
@@ -209,71 +258,116 @@ export default function UsersPage() {
 
         {/* Users Table */}
         {isLoading ? (
-          <TableSkeleton columns={4} rows={5} />
+          <TableSkeleton columns={Math.max(visibleUserCols.length, 1)} rows={5} />
         ) : (
           <div className="users-table-wrap billing-table-wrap">
             <TableScrollWrapper>
               <table className="audit-table billing-table users-table" id="users-table">
                 <thead>
                   <tr>
-                    <th
-                      style={{ minWidth: 180 }}
-                      aria-sort={userSortOrder === 'asc' ? 'ascending' : userSortOrder === 'desc' ? 'descending' : 'none'}
-                    >
-                      <button
-                        type="button"
-                        className={`th-sort-btn${userSortOrder ? ' is-sorted' : ''}`}
-                        onClick={handleToggleUserSort}
-                        title={
-                          userSortOrder === 'asc'
-                            ? 'Sorted A–Z (click for Z–A)'
-                            : userSortOrder === 'desc'
-                              ? 'Sorted Z–A (click to reset)'
-                              : 'Sort by user name (A–Z)'
-                        }
-                      >
-                        <span>User</span>
-                        {userSortOrder === 'asc' ? (
-                          <ArrowUp size={13} className="th-sort-icon" aria-hidden="true" />
-                        ) : userSortOrder === 'desc' ? (
-                          <ArrowDown size={13} className="th-sort-icon" aria-hidden="true" />
-                        ) : (
-                          <ArrowUpDown size={13} className="th-sort-icon is-idle" aria-hidden="true" />
-                        )}
-                      </button>
-                    </th>
-                    <th style={{ minWidth: 220 }}>Roles</th>
-                    <th style={{ width: 120 }}>Status</th>
-                    <th style={{ width: 140 }}>Last Login</th>
+                    {visibleUserCols.map((col) => {
+                      if (col === 'employeeId') {
+                        const ord = userSortKey === 'employeeId' ? userSortOrder : null;
+                        return (
+                          <th key={col} style={{ width: 130 }} aria-sort={getAriaSort(ord)}>
+                            <SortHeaderButton label="Employee ID" order={ord} onClick={() => handleToggleUserSort('employeeId')} />
+                          </th>
+                        );
+                      }
+                      if (col === 'user') {
+                        const ord = userSortKey === 'fullName' ? userSortOrder : null;
+                        return (
+                          <th key={col} style={{ minWidth: 180 }} aria-sort={getAriaSort(ord)}>
+                            <SortHeaderButton label="User" order={ord} onClick={() => handleToggleUserSort('fullName')} />
+                          </th>
+                        );
+                      }
+                      if (col === 'email') {
+                        const ord = userSortKey === 'email' ? userSortOrder : null;
+                        return (
+                          <th key={col} style={{ minWidth: 200 }} aria-sort={getAriaSort(ord)}>
+                            <SortHeaderButton label="Email" order={ord} onClick={() => handleToggleUserSort('email')} />
+                          </th>
+                        );
+                      }
+                      if (col === 'phone') {
+                        const ord = userSortKey === 'phone' ? userSortOrder : null;
+                        return (
+                          <th key={col} style={{ width: 140 }} aria-sort={getAriaSort(ord)}>
+                            <SortHeaderButton label="Phone" order={ord} onClick={() => handleToggleUserSort('phone')} />
+                          </th>
+                        );
+                      }
+                      if (col === 'roles') return <th key={col} style={{ minWidth: 200 }}>Roles</th>;
+                      if (col === 'status') return <th key={col} style={{ width: 110 }}>Status</th>;
+                      return <th key={col} style={{ width: 130 }}>Last Login</th>;
+                    })}
                   </tr>
                 </thead>
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id}>
-                      <td data-label="User">
-                        <Link to={`/admin/users/${user.id}`} className="user-cell-name user-name-link">
-                          {user.fullName}
-                        </Link>
-                      </td>
-                      <td data-label="Roles">
-                        <div className="role-chips">
-                          {user.roles.map((r) => (
-                            <span key={r.id} className="role-chip">{r.name}</span>
-                          ))}
-                        </div>
-                      </td>
-                      <td data-label="Status">
-                        <span className={`status-badge ${user.isActive ? 'active' : 'inactive'}`}>
-                          {user.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td data-label="Last Login" className="text-muted text-small">
-                        {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString() : 'Never'}
-                      </td>
+                      {visibleUserCols.map((col) => {
+                        if (col === 'employeeId') {
+                          return (
+                            <td key={col} data-label="Employee ID">
+                              {user.employeeId ? <span className="ud-code">{user.employeeId}</span> : <span className="text-muted">—</span>}
+                            </td>
+                          );
+                        }
+                        if (col === 'user') {
+                          return (
+                            <td key={col} data-label="User">
+                              <Link to={`/admin/users/${user.id}`} className="user-cell-name user-name-link">
+                                {user.fullName}
+                              </Link>
+                            </td>
+                          );
+                        }
+                        if (col === 'email') {
+                          return (
+                            <td key={col} data-label="Email" className="text-muted text-small">
+                              {user.email || '—'}
+                            </td>
+                          );
+                        }
+                        if (col === 'phone') {
+                          return (
+                            <td key={col} data-label="Phone" className="text-muted text-small">
+                              {user.phone || user.mobile || '—'}
+                            </td>
+                          );
+                        }
+                        if (col === 'roles') {
+                          return (
+                            <td key={col} data-label="Roles">
+                              <div className="role-chips">
+                                {user.roles.map((r) => (
+                                  <span key={r.id} className="role-chip">{r.name}</span>
+                                ))}
+                              </div>
+                            </td>
+                          );
+                        }
+                        if (col === 'status') {
+                          return (
+                            <td key={col} data-label="Status">
+                              <span className={`status-badge ${user.isActive ? 'active' : 'inactive'}`}>
+                                {user.isActive ? 'Active' : 'Inactive'}
+                              </span>
+                            </td>
+                          );
+                        }
+                        return (
+                          <td key={col} data-label="Last Login" className="text-muted text-small">
+                            {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString() : 'Never'}
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
                   {users.length === 0 && (
-                    <tr><td colSpan={4} style={{ textAlign: 'center', padding: '40px' }} className="text-muted">No users found</td></tr>
+                    <tr><td colSpan={Math.max(visibleUserCols.length, 1)} style={{ textAlign: 'center', padding: '40px' }} className="text-muted">No users found</td></tr>
                   )}
                 </tbody>
               </table>
@@ -330,8 +424,13 @@ export default function UsersPage() {
 }
 
 function CreateUserModal({ onClose }: { onClose: () => void }) {
+  const isSuperAdmin = useAppSelector((s) => s.auth.user?.roles?.includes('Super Admin') ?? false);
   const [createUser, { isLoading }] = useCreateUserMutation();
   const { data: rolesData } = useGetRolesQuery();
+  const assignableRoles = useMemo(() => {
+    const all = rolesData?.data ?? [];
+    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin');
+  }, [rolesData?.data, isSuperAdmin]);
   const { data: positionsData } = useGetPositionsQuery();
   const positions = positionsData?.data || [];
   const [form, setForm] = useState({
@@ -464,7 +563,7 @@ function CreateUserModal({ onClose }: { onClose: () => void }) {
             <select className="input-full" value={form.roleIds[0] || ''}
               onChange={(e) => setForm({ ...form, roleIds: e.target.value ? [e.target.value] : [] })}>
               <option value="">— Select Role —</option>
-              {rolesData?.data?.map((r) => (
+              {assignableRoles.map((r) => (
                 <option key={r.id} value={r.id}>{r.name}</option>
               ))}
             </select>
@@ -491,9 +590,13 @@ function InviteUserModal({
   onClose: () => void;
   onInvited: (inviteUrl: string, email: string) => void;
 }) {
+  const isSuperAdmin = useAppSelector((s) => s.auth.user?.roles?.includes('Super Admin') ?? false);
   const { data: rolesData } = useGetRolesQuery({});
   const [sendInvite, { isLoading: sending }] = useSendInvitationMutation();
-  const roles = rolesData?.data || [];
+  const roles = useMemo(() => {
+    const all = rolesData?.data || [];
+    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin');
+  }, [rolesData?.data, isSuperAdmin]);
 
   const [form, setForm] = useState({ email: '', roleId: '', message: '' });
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -591,10 +694,13 @@ function InviteUserModal({
 function InvitationsTab({
   lastInvite,
   onDismissLastInvite,
+  tableSettings,
 }: {
   lastInvite: { url: string; email: string } | null;
   onDismissLastInvite: () => void;
+  tableSettings: TableSettingsApi;
 }) {
+  const visibleCols = tableSettings.visibleKeys as InviteColKey[];
   const confirmDialog = useConfirm();
   const { data, isLoading } = useGetInvitationsQuery();
   const [revokeInvite] = useRevokeInvitationMutation();
@@ -602,9 +708,15 @@ function InvitationsTab({
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | 'pending' | 'accepted' | 'expired'>('');
+  const [emailSortOrder, setEmailSortOrder] = useState<SortOrder | null>(null);
   const [copied, setCopied] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 25;
+
+  const handleToggleEmailSort = () => {
+    setEmailSortOrder((prev) => (prev === null ? 'asc' : prev === 'asc' ? 'desc' : null));
+    setPage(1);
+  };
 
   const inviteFilterFields = useMemo<FilterFieldDef[]>(() => [
     {
@@ -626,7 +738,7 @@ function InvitationsTab({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return invitations.filter((inv) => {
+    const list = invitations.filter((inv) => {
       if (statusFilter && getStatusKey(inv) !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -635,7 +747,12 @@ function InvitationsTab({
         (inv.inviter?.email || '').toLowerCase().includes(q)
       );
     });
-  }, [invitations, search, statusFilter]);
+    if (!emailSortOrder) return list;
+    const mult = emailSortOrder === 'asc' ? 1 : -1;
+    return [...list].sort(
+      (a, b) => (a.email || '').localeCompare(b.email || '', undefined, { sensitivity: 'base' }) * mult,
+    );
+  }, [invitations, search, statusFilter, emailSortOrder]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -724,29 +841,41 @@ function InvitationsTab({
 
       {/* Standard Invitations Table */}
       {isLoading ? (
-        <TableSkeleton columns={6} rows={5} />
+        <TableSkeleton columns={visibleCols.length + 1} rows={5} />
       ) : (
         <div className="users-table-wrap billing-table-wrap">
           <TableScrollWrapper>
             <table className="audit-table billing-table users-table">
               <thead>
                 <tr>
-                  <th style={{ minWidth: 220 }}>Email</th>
-                  <th style={{ minWidth: 140 }}>Role</th>
-                  <th style={{ width: 120 }}>Status</th>
-                  <th style={{ width: 130 }}>Expires</th>
-                  <th style={{ minWidth: 200 }}>Invited By</th>
+                  {visibleCols.map((col) => {
+                    if (col === 'email') {
+                      return (
+                        <th key={col} style={{ minWidth: 220 }} aria-sort={getAriaSort(emailSortOrder)}>
+                          <SortHeaderButton
+                            label="Email"
+                            order={emailSortOrder}
+                            onClick={handleToggleEmailSort}
+                          />
+                        </th>
+                      );
+                    }
+                    if (col === 'role') return <th key={col} style={{ minWidth: 140 }}>Role</th>;
+                    if (col === 'status') return <th key={col} style={{ width: 120 }}>Status</th>;
+                    if (col === 'expires') return <th key={col} style={{ width: 130 }}>Expires</th>;
+                    return <th key={col} style={{ minWidth: 200 }}>Invited By</th>;
+                  })}
                   <th className="text-center" style={{ width: 64 }}></th>
                 </tr>
               </thead>
               <tbody>
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
+                    <td colSpan={visibleCols.length + 1}>
                       <div style={{ textAlign: 'center', padding: '36px 16px', color: 'var(--text-muted)', fontSize: 13 }}>
                         {hasFilters
                           ? 'No invitations match your filters.'
-                          : 'No invitations yet. Click "+ New" to invite a user.'}
+                          : 'No invitations yet. Click "New" to invite a user.'}
                       </div>
                     </td>
                   </tr>
@@ -755,19 +884,33 @@ function InvitationsTab({
                     const statusKey = getStatusKey(inv);
                     return (
                       <tr key={inv.id}>
-                        <td style={{ fontWeight: 500 }}>{inv.email}</td>
-                        <td>{inv.role?.name ? <span className="role-chip">{inv.role.name}</span> : <span className="text-muted">—</span>}</td>
-                        <td>
-                          {statusKey === 'accepted' ? (
-                            <span className="status-badge active">Accepted</span>
-                          ) : statusKey === 'expired' ? (
-                            <span className="status-badge inactive">Expired</span>
-                          ) : (
-                            <span className="status-badge pending">Pending</span>
-                          )}
-                        </td>
-                        <td className="text-small">{new Date(inv.expiresAt).toLocaleDateString()}</td>
-                        <td className="text-small text-muted">{inv.inviter?.email || '—'}</td>
+                        {visibleCols.map((col) => {
+                          if (col === 'email') return <td key={col} style={{ fontWeight: 500 }}>{inv.email}</td>;
+                          if (col === 'role') {
+                            return (
+                              <td key={col}>
+                                {inv.role?.name ? <span className="role-chip">{inv.role.name}</span> : <span className="text-muted">—</span>}
+                              </td>
+                            );
+                          }
+                          if (col === 'status') {
+                            return (
+                              <td key={col}>
+                                {statusKey === 'accepted' ? (
+                                  <span className="status-badge active">Accepted</span>
+                                ) : statusKey === 'expired' ? (
+                                  <span className="status-badge inactive">Expired</span>
+                                ) : (
+                                  <span className="status-badge pending">Pending</span>
+                                )}
+                              </td>
+                            );
+                          }
+                          if (col === 'expires') {
+                            return <td key={col} className="text-small">{new Date(inv.expiresAt).toLocaleDateString()}</td>;
+                          }
+                          return <td key={col} className="text-small text-muted">{inv.inviter?.email || '—'}</td>;
+                        })}
                         <td className="text-center">
                           {!inv.acceptedAt && (
                             <button

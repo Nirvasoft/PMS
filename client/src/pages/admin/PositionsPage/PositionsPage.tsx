@@ -1,19 +1,31 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useGetPositionsQuery, useCreatePositionMutation, useDeletePositionMutation, useGetDepartmentTreeQuery } from '../../../store/api/usersApi';
-import { Plus, Briefcase, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Briefcase, Trash2, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 
+type PosColKey = 'name' | 'level' | 'division' | 'approval';
+const POSITION_COLUMNS: TableColumnDef[] = [
+  { key: 'name', label: 'Position Name', required: true },
+  { key: 'level', label: 'Level' },
+  { key: 'division', label: 'Division' },
+  { key: 'approval', label: 'Approval' },
+];
+
 export default function PositionsPage() {
+  const navigate = useNavigate();
   const confirmDialog = useConfirm();
   const { data, isLoading } = useGetPositionsQuery();
   const { data: deptData } = useGetDepartmentTreeQuery();
-  const [createPosition] = useCreatePositionMutation();
+  const [createPosition, { isLoading: creating }] = useCreatePositionMutation();
   const [deletePosition] = useDeletePositionMutation();
   const positions = data?.data || [];
   const departments = deptData?.data || [];
@@ -26,8 +38,16 @@ export default function PositionsPage() {
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [approvalFilter, setApprovalFilter] = useState('');
   const [levelFilter, setLevelFilter] = useState('');
+  const [sortState, setSortState] = useState<SortState<'name' | 'approval'> | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  const tableSettings = useTableSettings('positions.list', POSITION_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as PosColKey[];
+
+  const handleToggleSort = (field: 'name' | 'approval') => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   const nameError = hasAttemptedSubmit && !form.name.trim() ? 'Position name is required' : '';
 
@@ -145,7 +165,32 @@ export default function PositionsPage() {
     );
   });
 
-  const totalPages = Math.max(1, Math.ceil(filteredPositions.length / pageSize));
+  const sortedPositions = useMemo(() => {
+    if (!sortState) return filteredPositions;
+    const mult = sortState.order === 'asc' ? 1 : -1;
+    const getApprovalRank = (pos: (typeof filteredPositions)[number]) => {
+      const canApprove = Boolean((pos as any).canApprove);
+      if (!canApprove) return -1;
+      const limit = (pos as any).approvalLimit;
+      if (limit != null && String(limit).trim() !== '' && Number(limit) > 0) {
+        return Number(limit);
+      }
+      return Number.POSITIVE_INFINITY;
+    };
+    return [...filteredPositions].sort((a, b) => {
+      if (sortState.field === 'name') {
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) * mult;
+      }
+      const rankA = getApprovalRank(a);
+      const rankB = getApprovalRank(b);
+      if (rankA !== rankB) {
+        return (rankA < rankB ? -1 : 1) * mult;
+      }
+      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    });
+  }, [filteredPositions, sortState]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedPositions.length / pageSize));
   useEffect(() => {
     setPage(1);
   }, [search, departmentFilter, approvalFilter, levelFilter, pageSize]);
@@ -154,7 +199,7 @@ export default function PositionsPage() {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
-  const pagedPositions = filteredPositions.slice((page - 1) * pageSize, page * pageSize);
+  const pagedPositions = sortedPositions.slice((page - 1) * pageSize, page * pageSize);
 
   if (isLoading) return <div className="page-content"><TableSkeleton columns={5} rows={5} /></div>;
 
@@ -186,10 +231,24 @@ export default function PositionsPage() {
               </p>
             </div>
           </div>
-          <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="page-actions pms-action-bar">
             <PermissionGuard permission="positions.create">
-              <button className="btn btn-primary" onClick={openForm} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--primary"
+                onClick={openForm}
+              >
+                New
+              </button>
             </PermissionGuard>
+            <TableSettingsButton settings={tableSettings} />
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/dashboard')}
+            >
+              Close
+            </button>
           </div>
         </div>
       </div>
@@ -219,56 +278,88 @@ export default function PositionsPage() {
       </div>
 
       {showForm && (
-        <div className="modal-overlay">
-          <div className="modal-card">
-            <div className="modal-header">
-              <h2>New Position</h2>
-              <button className="btn-icon" onClick={closeForm}>✕</button>
+        <div className="ud-modal-overlay" onClick={closeForm}>
+          <div className="ud-modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="pos-create-title">
+            <div className="ud-modal-head">
+              <div>
+                <h2 id="pos-create-title">New Position</h2>
+                <p>Define a job position, level, and approval authority</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={closeForm} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <form onSubmit={handleCreate} className="modal-body" noValidate>
-              <div className="form-group">
-                <label>Position Name *</label>
-                <input
-                  className={`input-full${nameError ? ' input-error' : ''}`}
-                  value={form.name}
-                  placeholder="e.g. Senior Manager"
-                  onChange={e => setForm({ ...form, name: e.target.value })}
-                />
-                {nameError && <span className="field-error-text">{nameError}</span>}
-              </div>
-              <div className="form-group">
-                <label>Level</label>
-                <input type="number" className="input-full no-spinner" min={1} max={20} value={form.level}
-                  onChange={e => setForm({ ...form, level: +e.target.value })} />
-              </div>
-              <div className="form-group">
-                <label>Division (optional)</label>
-                <select className="input-full" value={form.departmentId}
-                  onChange={e => setForm({ ...form, departmentId: e.target.value })}>
-                  <option value="">— All Divisions —</option>
-                  {flatDepts.map(d => (
-                    <option key={d.id} value={d.id}>{'  '.repeat(d.depth) + d.name}</option>
-                  ))}
-                </select>
-              </div>
-              {form.canApprove && (
-                <div className="form-group">
-                  <label>Approval Limit</label>
-                  <input type="number" className="input-full no-spinner" min={0} step="0.01" placeholder="No limit"
-                    value={form.approvalLimit}
-                    onChange={e => setForm({ ...form, approvalLimit: e.target.value })} />
+            <form onSubmit={handleCreate} className="ud-modal-form" noValidate>
+              <div className="ud-modal-body">
+                <div className="ud-ov-field">
+                  <label>Position Name *</label>
+                  <input
+                    className={`ud-ov-input${nameError ? ' input-error' : ''}`}
+                    value={form.name}
+                    placeholder="e.g. Senior Manager"
+                    onChange={e => setForm({ ...form, name: e.target.value })}
+                    autoFocus
+                  />
+                  {nameError && <span className="field-error-text">{nameError}</span>}
                 </div>
-              )}
-              <div className="form-group" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <button type="button" className={`toggle-switch ${form.canApprove ? 'on' : ''}`}
-                  onClick={() => setForm({ ...form, canApprove: !form.canApprove })}>
-                  <span className="toggle-knob" />
-                </button>
-                <label style={{ margin: 0 }}>Can Approve</label>
+                <div className="ud-ov-row">
+                  <div className="ud-ov-field">
+                    <label>Level</label>
+                    <input
+                      type="number"
+                      className="ud-ov-input no-spinner"
+                      min={1}
+                      max={20}
+                      value={form.level}
+                      onChange={e => setForm({ ...form, level: +e.target.value })}
+                    />
+                  </div>
+                  <div className="ud-ov-field">
+                    <label>Division (optional)</label>
+                    <select
+                      className="ud-ov-input"
+                      value={form.departmentId}
+                      onChange={e => setForm({ ...form, departmentId: e.target.value })}
+                    >
+                      <option value="">— All Divisions —</option>
+                      {flatDepts.map(d => (
+                        <option key={d.id} value={d.id}>{'  '.repeat(d.depth) + d.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingTop: 2 }}>
+                  <button
+                    type="button"
+                    className={`toggle-switch ${form.canApprove ? 'on' : ''}`}
+                    onClick={() => setForm({ ...form, canApprove: !form.canApprove })}
+                  >
+                    <span className="toggle-knob" />
+                  </button>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>Can Approve</span>
+                </div>
+                {form.canApprove && (
+                  <div className="ud-ov-field">
+                    <label>Approval Limit</label>
+                    <input
+                      type="number"
+                      className="ud-ov-input no-spinner"
+                      min={0}
+                      step="0.01"
+                      placeholder="No limit"
+                      value={form.approvalLimit}
+                      onChange={e => setForm({ ...form, approvalLimit: e.target.value })}
+                    />
+                  </div>
+                )}
               </div>
-              <div className="modal-actions">
-                <button type="button" className="btn" onClick={closeForm}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Create</button>
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeForm} disabled={creating}>
+                  Cancel
+                </button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={creating}>
+                  {creating ? 'Creating…' : 'Create'}
+                </button>
               </div>
             </form>
           </div>
@@ -286,40 +377,80 @@ export default function PositionsPage() {
             <table className="audit-table billing-table positions-table" id="positions-table">
               <thead>
                 <tr>
-                  <th style={{ minWidth: 200 }}>Position Name</th>
-                  <th style={{ width: 120 }}>Level</th>
-                  <th style={{ minWidth: 180 }}>Division</th>
-                  <th style={{ width: 160 }}>Approval</th>
+                  {visibleCols.map((col) => {
+                    if (col === 'name') {
+                      return (
+                        <th
+                          key={col}
+                          style={{ minWidth: 200 }}
+                          aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}
+                        >
+                          <SortHeaderButton
+                            label="Position Name"
+                            order={sortState?.field === 'name' ? sortState.order : null}
+                            onClick={() => handleToggleSort('name')}
+                          />
+                        </th>
+                      );
+                    }
+                    if (col === 'level') return <th key={col} style={{ width: 120 }}>Level</th>;
+                    if (col === 'division') return <th key={col} style={{ minWidth: 180 }}>Division</th>;
+                    return (
+                      <th
+                        key={col}
+                        style={{ width: 160 }}
+                        aria-sort={getAriaSort(sortState?.field === 'approval' ? sortState.order : null)}
+                      >
+                        <SortHeaderButton
+                          label="Approval"
+                          order={sortState?.field === 'approval' ? sortState.order : null}
+                          onClick={() => handleToggleSort('approval')}
+                          kind="number"
+                        />
+                      </th>
+                    );
+                  })}
                   <th style={{ width: 70, textAlign: 'center' }}></th>
                 </tr>
               </thead>
               <tbody>
                 {filteredPositions.length === 0 ? (
                   <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: '36px 16px', color: 'var(--text-muted)' }}>
+                    <td colSpan={visibleCols.length + 1} style={{ textAlign: 'center', padding: '36px 16px', color: 'var(--text-muted)' }}>
                       No positions match your search
                     </td>
                   </tr>
                 ) : (
                   pagedPositions.map(p => (
                     <tr key={p.id}>
-                      <td><strong>{p.name}</strong></td>
-                      <td><span className="role-chip">Level {p.level}</span></td>
-                      <td className="text-muted">{p.departmentId ? flatDepts.find(d => d.id === p.departmentId)?.name || '—' : 'All'}</td>
-                      <td>
-                        {(p as any).canApprove ? (
-                          <span className="status-badge active">
-                            ✓ {(p as any).approvalLimit
-                              ? `≤ ${Number((p as any).approvalLimit).toLocaleString()}`
-                              : 'Unlimited'}
-                          </span>
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
-                      </td>
+                      {visibleCols.map((col) => {
+                        if (col === 'name') return <td key={col}><strong>{p.name}</strong></td>;
+                        if (col === 'level') return <td key={col}><span className="role-chip">Level {p.level}</span></td>;
+                        if (col === 'division') {
+                          return (
+                            <td key={col} className="text-muted">
+                              {p.departmentId ? flatDepts.find(d => d.id === p.departmentId)?.name || '—' : 'All'}
+                            </td>
+                          );
+                        }
+                        return (
+                          <td key={col}>
+                            {(p as any).canApprove ? (
+                              <span className="status-badge active">
+                                ✓ {(p as any).approvalLimit
+                                  ? `≤ ${Number((p as any).approvalLimit).toLocaleString()}`
+                                  : 'Unlimited'}
+                              </span>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
+                        );
+                      })}
                       <td style={{ textAlign: 'center' }}>
                         <PermissionGuard permission="positions.delete">
                           <button
+                            type="button"
                             className="btn-icon"
                             title="Delete"
                             style={{ color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}

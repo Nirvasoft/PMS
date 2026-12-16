@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 import { tokenService } from '../modules/auth/services/token.service';
+import { ipPolicyService } from '../modules/auth/services/ip-policy.service';
 import { AppError } from '../common/errors';
 import type { JwtPayload } from '../modules/auth/interfaces/auth.interfaces';
 
@@ -33,6 +34,7 @@ const PUBLIC_ROUTES = [
   'POST /api/v1/auth/mfa/verify',
   'POST /api/v1/auth/refresh',
   'POST /api/v1/auth/password/reset-request',
+  'GET /api/v1/auth/password/reset-policy',
   'POST /api/v1/auth/password/reset',
   'GET /api/v1/health',
   'POST /api/v1/invitations/accept',
@@ -44,11 +46,19 @@ const PUBLIC_ROUTES = [
   'GET /api/v1/auth/sso/providers',
 ];
 
+/** Authenticated routes still reachable while the session is screen-locked */
+const SESSION_LOCK_EXEMPT_ROUTES = [
+  'GET /api/v1/auth/session/status',
+  'POST /api/v1/auth/session/lock',
+  'POST /api/v1/auth/session/unlock',
+  'POST /api/v1/auth/logout',
+];
+
 /**
  * JWT Authentication middleware.
  * Skips public routes, validates access tokens, checks blacklist.
  */
-export function authMiddleware(req: Request, _res: Response, next: NextFunction): void {
+export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
   const routeKey = `${req.method} ${req.path}`;
   if (PUBLIC_ROUTES.includes(routeKey)) {
     return next();
@@ -67,11 +77,25 @@ export function authMiddleware(req: Request, _res: Response, next: NextFunction)
   }
 
   const payload = tokenService.verifyAccessToken(token);
+  const clientIp = req.requestContext?.ipAddress || '0.0.0.0';
 
-  // Check blacklist (async but we handle it)
-  tokenService.isAccessTokenBlacklisted(payload.jti).then((blacklisted) => {
-    if (blacklisted) {
+  // Check access token blacklist, revoked device sessions, and active IP access policy (async)
+  Promise.all([
+    tokenService.isAccessTokenBlacklisted(payload.jti),
+    tokenService.isSessionRevoked(payload.sessionId),
+    ipPolicyService.checkIp(payload.companyId, payload.sub, clientIp),
+    tokenService.isSessionLocked(payload.sessionId),
+  ]).then(([blacklisted, sessionRevoked, ipAllowed, sessionLocked]) => {
+    if (blacklisted || sessionRevoked) {
       return next(AppError.tokenInvalid());
+    }
+    if (!ipAllowed) {
+      res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+      void tokenService.revokeSessionByFamily(payload.sub, payload.sessionId, 'ip_blocked').catch(() => {});
+      return next(AppError.ipBlocked());
+    }
+    if (sessionLocked && !SESSION_LOCK_EXEMPT_ROUTES.includes(routeKey)) {
+      return next(new AppError(423, 'SESSION_LOCKED', 'Your session is locked. Enter your password to continue.'));
     }
     req.user = payload;
     next();

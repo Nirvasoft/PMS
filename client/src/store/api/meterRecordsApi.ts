@@ -18,9 +18,21 @@ export interface ImportMeterRecordsResult {
   unbilledWarnings?: string[];
 }
 
+export interface MeterRecordFloorOption {
+  floorNumber: number;
+  floorLabel: string;
+}
+
+export interface MeterRecordFloorsResponse {
+  floors: MeterRecordFloorOption[];
+  restricted: boolean;
+}
+
 export interface MeterRecordPreviewRow {
   meterNo: string;
   unitCode: string;
+  floor?: string;
+  floorNumber?: number | null;
   meterType: string;
   category: string;
   rate: number;
@@ -97,17 +109,22 @@ export const meterRecordsApi = createApi({
   baseQuery: baseQueryWithReauth,
   tagTypes: ['MeterRecord'],
   endpoints: (builder) => ({
-    previewMeterRecords: builder.mutation<ApiResponse<MeterRecordPreviewRow[]>, { propertyId: string; formData: FormData }>({
-      query: ({ propertyId, formData }) => ({
+    getMeterRecordFloors: builder.query<ApiResponse<MeterRecordFloorsResponse>, string>({
+      query: (propertyId) => `/properties/${propertyId}/meter-records/floors`,
+    }),
+    previewMeterRecords: builder.mutation<ApiResponse<MeterRecordPreviewRow[]>, { propertyId: string; formData: FormData; floorNumber?: number }>({
+      query: ({ propertyId, formData, floorNumber }) => ({
         url: `/properties/${propertyId}/meter-records/preview`,
         method: 'POST',
+        params: floorNumber !== undefined ? { floorNumber } : undefined,
         body: formData,
       }),
     }),
-    importMeterRecords: builder.mutation<ApiResponse<ImportMeterRecordsResult>, { propertyId: string; formData: FormData }>({
-      query: ({ propertyId, formData }) => ({
+    importMeterRecords: builder.mutation<ApiResponse<ImportMeterRecordsResult>, { propertyId: string; formData: FormData; floorNumber?: number }>({
+      query: ({ propertyId, formData, floorNumber }) => ({
         url: `/properties/${propertyId}/meter-records/import`,
         method: 'POST',
+        params: floorNumber !== undefined ? { floorNumber } : undefined,
         body: formData,
       }),
       invalidatesTags: ['MeterRecord'],
@@ -140,6 +157,7 @@ export const meterRecordsApi = createApi({
 });
 
 export const {
+  useGetMeterRecordFloorsQuery,
   usePreviewMeterRecordsMutation,
   useImportMeterRecordsMutation,
   useGetMeterRecordReportFiltersQuery,

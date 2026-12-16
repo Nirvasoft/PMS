@@ -22,6 +22,7 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import './CRMPage.css';
@@ -53,10 +54,16 @@ export default function CampaignsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
+  const [sortState, setSortState] = useState<SortState<'name' | 'budget' | 'totalLeads' | 'roi'> | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const debouncedSearch = useDebouncedValue(search, 300);
   const activePropertyFilter = useSelectedPropertyFilter();
+
+  const handleToggleSort = (field: 'name' | 'budget' | 'totalLeads' | 'roi') => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   // Reset pagination whenever filters or the sidebar's Active Property change.
   useEffect(() => {
@@ -69,6 +76,7 @@ export default function CampaignsPage() {
     status: statusFilter || undefined,
     channel: channelFilter || undefined,
     page, limit: pageSize,
+    ...(sortState ? { sort: sortState.field, order: sortState.order } : {}),
   });
 
   const campaigns = data?.data || [];
@@ -135,8 +143,41 @@ export default function CampaignsPage() {
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="campaign-table-inner">
             <div className="campaign-table-header">
-              <span>Campaign</span><span>Channel</span><span>Budget</span>
-              <span>Dates</span><span>Leads</span><span>Conversions</span><span>ROI</span><span></span>
+              <span aria-sort={getAriaSort(sortState?.field === 'name' ? sortState.order : null)}>
+                <SortHeaderButton
+                  label="Campaign"
+                  order={sortState?.field === 'name' ? sortState.order : null}
+                  onClick={() => handleToggleSort('name')}
+                />
+              </span>
+              <span>Channel</span>
+              <span aria-sort={getAriaSort(sortState?.field === 'budget' ? sortState.order : null)}>
+                <SortHeaderButton
+                  label="Budget"
+                  order={sortState?.field === 'budget' ? sortState.order : null}
+                  onClick={() => handleToggleSort('budget')}
+                  kind="number"
+                />
+              </span>
+              <span>Dates</span>
+              <span aria-sort={getAriaSort(sortState?.field === 'totalLeads' ? sortState.order : null)}>
+                <SortHeaderButton
+                  label="Leads"
+                  order={sortState?.field === 'totalLeads' ? sortState.order : null}
+                  onClick={() => handleToggleSort('totalLeads')}
+                  kind="number"
+                />
+              </span>
+              <span>Conversions</span>
+              <span aria-sort={getAriaSort(sortState?.field === 'roi' ? sortState.order : null)}>
+                <SortHeaderButton
+                  label="ROI"
+                  order={sortState?.field === 'roi' ? sortState.order : null}
+                  onClick={() => handleToggleSort('roi')}
+                  kind="number"
+                />
+              </span>
+              <span></span>
             </div>
             {isLoading ? (
               <TableSkeleton columns={8} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
@@ -201,10 +242,12 @@ export default function CampaignsPage() {
 }
 
 function CampaignRow({ campaign, onEdit }: { campaign: CampaignItem; onEdit: () => void }) {
-  const { data: roiData } = useGetCampaignROIQuery(campaign.id);
+  const { data: roiData } = useGetCampaignROIQuery(campaign.id, {
+    skip: typeof campaign.roi === 'number',
+  });
   const [deleteCampaign, { isLoading: isDeleting }] = useDeleteCampaignMutation();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const roi = roiData?.data;
+  const roiValue = typeof campaign.roi === 'number' ? campaign.roi : roiData?.data?.roi;
 
   const handleDelete = async () => {
     try {
@@ -235,9 +278,9 @@ function CampaignRow({ campaign, onEdit }: { campaign: CampaignItem; onEdit: () 
         <div style={{ fontWeight: 600 }}>{campaign.totalLeads}</div>
         <div style={{ fontWeight: 600 }}>{campaign.totalConversions}</div>
         <div>
-          {roi ? (
-            <span className={`camp-roi ${roi.roi >= 0 ? 'positive' : 'negative'}`}>
-              {roi.roi >= 0 ? '+' : ''}{roi.roi}%
+          {typeof roiValue === 'number' ? (
+            <span className={`camp-roi ${roiValue >= 0 ? 'positive' : 'negative'}`}>
+              {roiValue >= 0 ? '+' : ''}{roiValue}%
             </span>
           ) : '—'}
         </div>

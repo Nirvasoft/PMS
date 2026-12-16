@@ -24,6 +24,7 @@ export const calendarRouter  = Router();
 
 /** GET /leads */
 leadsRouter.get('/', asyncHandler(async (req, res) => {
+  const rawOrder = req.query.order as string | undefined;
   const result = await leadsService.findAll(req.user!.companyId, {
     propertyId: req.query.propertyId as string,
     stage:      req.query.stage as string,
@@ -33,6 +34,8 @@ leadsRouter.get('/', asyncHandler(async (req, res) => {
     search:     req.query.search as string,
     page:       parseInt(req.query.page as string) || 1,
     limit:      Math.min(parseInt(req.query.limit as string) || 20, 100),
+    sort:       req.query.sort as string | undefined,
+    order:      rawOrder === 'desc' ? 'desc' : rawOrder === 'asc' ? 'asc' : undefined,
   });
   res.json({ success: true, ...result });
 }));
@@ -166,6 +169,7 @@ leadsRouter.post('/:id/viewings/:vid/complete', validateRequest(completeViewingS
 
 /** GET /marketing-campaigns */
 campaignsRouter.get('/', asyncHandler(async (req, res) => {
+  const rawOrder = req.query.order as string | undefined;
   const result = await campaignsService.findAll(req.user!.companyId, {
     propertyId: req.query.propertyId as string,
     search:     req.query.search as string,
@@ -173,6 +177,8 @@ campaignsRouter.get('/', asyncHandler(async (req, res) => {
     channel:    req.query.channel as string,
     page:       parseInt(req.query.page as string) || 1,
     limit:      Math.min(parseInt(req.query.limit as string) || 20, 100),
+    sort:       req.query.sort as string | undefined,
+    order:      rawOrder === 'desc' ? 'desc' : rawOrder === 'asc' ? 'asc' : undefined,
   });
   res.json({ success: true, ...result });
 }));

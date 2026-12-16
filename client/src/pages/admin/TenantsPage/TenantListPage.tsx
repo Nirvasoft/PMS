@@ -6,7 +6,6 @@ import {
   type TenantListItem,
 } from '../../../store/api/tenantsApi';
 import {
-  Plus,
   Users,
   Building2,
   User,
@@ -23,6 +22,8 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import KycRequirementsPage from './KycRequirementsPage';
@@ -43,6 +44,24 @@ const KYC_LABELS: Record<string, string> = {
   verified:  'Verified',
   rejected:  'Rejected',
   expired:   'Expired',
+};
+
+type TenantColKey = 'code' | 'tenant' | 'type' | 'kyc' | 'lease';
+
+const TENANT_COLUMNS: TableColumnDef[] = [
+  { key: 'code', label: 'Code' },
+  { key: 'tenant', label: 'Tenant', required: true },
+  { key: 'type', label: 'Type' },
+  { key: 'kyc', label: 'KYC Status' },
+  { key: 'lease', label: 'Lease' },
+];
+
+const TENANT_COL_WIDTHS: Record<TenantColKey, string> = {
+  code: 'minmax(110px, 1.1fr)',
+  tenant: 'minmax(160px, 2fr)',
+  type: 'minmax(100px, 1fr)',
+  kyc: 'minmax(110px, 1fr)',
+  lease: 'minmax(64px, 0.6fr)',
 };
 
 const TENANT_FILTER_FIELDS: FilterFieldDef[] = [
@@ -93,8 +112,20 @@ export default function TenantListPage() {
   const [tenantType, setTenantType]   = useState('');
   const [kycStatus, setKycStatus]     = useState('');
   const [showBlacklisted, setShowBlacklisted] = useState<boolean | undefined>(undefined);
+  const [sortState, setSortState]     = useState<SortState<'code' | 'tenant' | 'lease'> | null>(null);
   const [page, setPage]               = useState(1);
   const pageSize = 25;
+
+  const handleToggleSort = (field: 'code' | 'tenant' | 'lease') => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
+
+  useEffect(() => {
+    if (tenantType === 'company' && sortState?.field === 'code') {
+      setSortState(null);
+    }
+  }, [tenantType, sortState?.field]);
 
   // Reset to page 1 whenever filters, active property, or page size change
   useEffect(() => { setPage(1); }, [propertyId, pageSize, search, tenantType, kycStatus, showBlacklisted]);
@@ -107,6 +138,7 @@ export default function TenantListPage() {
     propertyId: propertyId || undefined,
     page,
     limit: pageSize,
+    ...(sortState ? { sort: sortState.field, order: sortState.order } : {}),
   });
 
   const [deleteTenant] = useDeleteTenantMutation();
@@ -144,6 +176,20 @@ export default function TenantListPage() {
 
   const isCompanyTab = tenantType === 'company';
 
+  // Table Settings (per-user column visibility & order)
+  const tableSettings = useTableSettings('tenants.list', TENANT_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys.filter(
+    (k) => !(isCompanyTab && k === 'code'),
+  ) as TenantColKey[];
+  const gridTemplateColumns = [
+    ...visibleCols.map((k) =>
+      k === 'tenant' && isCompanyTab ? 'minmax(270px, 3.1fr)' : TENANT_COL_WIDTHS[k],
+    ),
+    '44px',
+  ].join(' ');
+  const primaryCol: TenantColKey | null =
+    visibleCols.find((k) => k === 'code' || k === 'tenant') ?? null;
+
   return (
     <div className="tenant-list-page">
       {/* Header */}
@@ -155,11 +201,11 @@ export default function TenantListPage() {
             <p>{meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}</p>
           </div>
         </div>
-        <div className="page-actions">
+        <div className="page-actions pms-action-bar">
           {activeTab === 'tenants' && (
             <PermissionGuard permission="tenants.create">
-              <button className="btn-primary" onClick={() => navigate('/admin/tenants/new')}>
-                <Plus size={14} /> New
+              <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => navigate('/admin/tenants/new')}>
+                New
               </button>
             </PermissionGuard>
           )}
@@ -167,13 +213,22 @@ export default function TenantListPage() {
             <PermissionGuard permission="tenants.kyc">
               <button
                 type="button"
-                className="btn-primary"
+                className="pms-act-btn pms-act-btn--primary"
                 onClick={() => setShowKycForm((prev) => !prev)}
               >
-                <Plus size={14} /> New
+                New
               </button>
             </PermissionGuard>
           )}
+          {activeTab === 'tenants' && <TableSettingsButton settings={tableSettings} />}
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+            title="Close and return to Dashboard"
+          >
+            Close
+          </button>
         </div>
       </div>
 
@@ -301,17 +356,28 @@ export default function TenantListPage() {
       <div className="tenant-table-wrap">
         <TableScrollWrapper className="tenant-table-scroll">
           <div className="tenant-table-inner">
-            <div className="tenant-table-header">
-              {isCompanyTab
-                ? <span style={{ gridColumn: 'span 2' }}>Company</span>
-                : <><span>Code</span><span>Tenant</span></>
-              }
-              <span>Type</span>
-              <span>KYC Status</span><span>Lease</span><span></span>
+            <div className="tenant-table-header" style={{ gridTemplateColumns }}>
+              {visibleCols.map((col) => {
+                if (col === 'type') return <span key={col}>Type</span>;
+                if (col === 'kyc') return <span key={col}>KYC Status</span>;
+                const order = sortState?.field === col ? sortState.order : null;
+                const label = col === 'code' ? 'Code' : col === 'lease' ? 'Lease' : isCompanyTab ? 'Company' : 'Tenant';
+                return (
+                  <span key={col} aria-sort={getAriaSort(order)}>
+                    <SortHeaderButton
+                      label={label}
+                      order={order}
+                      onClick={() => handleToggleSort(col)}
+                      kind={col === 'lease' ? 'number' : 'text'}
+                    />
+                  </span>
+                );
+              })}
+              <span></span>
             </div>
 
             {isLoading ? (
-              <TableSkeleton columns={5} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
+              <TableSkeleton columns={Math.max(visibleCols.length, 1)} rows={6} showHeader={false} style={{ border: 'none', borderRadius: 0 }} />
             ) : tenants.length === 0 ? (
               <div className="table-empty"><Users size={40} /><p>No tenants found{hasFilters ? ' — try clearing filters' : ''}</p></div>
             ) : (
@@ -320,6 +386,9 @@ export default function TenantListPage() {
                   key={tenant.id}
                   tenant={tenant}
                   isCompanyTab={isCompanyTab}
+                  columns={visibleCols}
+                  primaryCol={primaryCol}
+                  gridTemplateColumns={gridTemplateColumns}
                   onDelete={(e) => handleDelete(tenant, e)}
                 />
               ))
@@ -363,76 +432,76 @@ export default function TenantListPage() {
 }
 
 // ── Tenant Row ────────────────────────────────
-function TenantRow({ tenant, isCompanyTab, onDelete }: {
+function TenantRow({ tenant, isCompanyTab, columns, primaryCol, gridTemplateColumns, onDelete }: {
   tenant: TenantListItem;
   isCompanyTab: boolean;
+  columns: TenantColKey[];
+  primaryCol: TenantColKey | null;
+  gridTemplateColumns: string;
   onDelete: (e: React.MouseEvent) => void;
 }) {
   const kycColor  = KYC_COLORS[tenant.kycStatus] || '#95a5a6';
   const isCompany = tenant.tenantType === 'company' || tenant.tenantType === 'corporate';
 
+  // Identity cell (Code / Tenant). The first visible identity column links to the
+  // detail page and carries the Blacklisted badge, so hiding Code never loses them.
+  const renderIdentity = (col: 'code' | 'tenant') => {
+    const value = col === 'code'
+      ? (isCompany ? '—' : tenant.firstName || '—')
+      : (isCompanyTab || isCompany ? tenant.displayName : (tenant.lastName || '—'));
+    const isDash = value === '—';
+    const isPrimary = primaryCol === col;
+    const className = col === 'code' || isPrimary ? 'tenant-display-name' : 'tenant-name-value';
+    return (
+      <div key={col} className={`${className}${isDash ? ' cell-dash' : ''}`} title={!isDash ? value : undefined}>
+        {isPrimary && !isDash ? (
+          <Link to={`/admin/tenants/${tenant.id}`} className="user-name-link tenant-code-text">{value}</Link>
+        ) : (
+          <span className={col === 'code' ? 'tenant-code-text' : undefined}>{value}</span>
+        )}
+        {isPrimary && tenant.isBlacklisted && <span className="bl-badge"><ShieldOff size={10} /> Blacklisted</span>}
+      </div>
+    );
+  };
+
+  const renderCell = (col: TenantColKey) => {
+    switch (col) {
+      case 'code':
+      case 'tenant':
+        return renderIdentity(col);
+      case 'type':
+        return (
+          <div key={col}>
+            <span className={`type-badge ${tenant.tenantType === 'corporate' ? 'company' : tenant.tenantType}`}>
+              {isCompany ? <Building2 size={10} /> : <User size={10} />}
+              {isCompany ? 'company' : 'individual'}
+            </span>
+          </div>
+        );
+      case 'kyc':
+        return (
+          <div key={col}>
+            <span className="kyc-badge" style={{ color: kycColor, background: kycColor + '18', borderColor: kycColor + '40', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              {tenant.kycStatus === 'verified'
+                ? <ShieldCheck size={11} />
+                : tenant.kycStatus === 'rejected' || tenant.kycStatus === 'expired'
+                  ? <ShieldOff size={11} />
+                  : <Shield size={11} />
+              }
+              {KYC_LABELS[tenant.kycStatus] || tenant.kycStatus}
+            </span>
+          </div>
+        );
+      case 'lease':
+        return <div key={col} className="tenant-active-leases">{tenant.activeLeases}</div>;
+      default:
+        return null;
+    }
+  };
+
   return (
-    <div className={`tenant-row ${tenant.isBlacklisted ? 'blacklisted' : ''}`}>
-
-      {/* Code — or full Company cell when company tab */}
-      {(() => {
-        const codeVal = isCompanyTab ? tenant.displayName : (isCompany ? '—' : tenant.firstName || '—');
-        const isDash  = codeVal === '—';
-        return (
-          <div
-            className={`tenant-display-name${isDash ? ' cell-dash' : ''}`}
-            style={isCompanyTab ? { gridColumn: 'span 2' } : {}}
-            title={!isDash ? codeVal : undefined}
-          >
-            {isDash ? (
-              <span className="tenant-code-text">{codeVal}</span>
-            ) : (
-              <Link to={`/admin/tenants/${tenant.id}`} className="user-name-link tenant-code-text">
-                {codeVal}
-              </Link>
-            )}
-            {tenant.isBlacklisted && <span className="bl-badge"><ShieldOff size={10} /> Blacklisted</span>}
-          </div>
-        );
-      })()}
-
-      {/* Name — hidden on company tab; shows company displayName for company tenants */}
-      {!isCompanyTab && (() => {
-        const nameVal = isCompany ? tenant.displayName : (tenant.lastName || '—');
-        const isDash  = nameVal === '—';
-        return (
-          <div
-            className={`tenant-name-value${isDash ? ' cell-dash' : ''}`}
-            title={!isDash ? nameVal : undefined}
-          >
-            {nameVal}
-          </div>
-        );
-      })()}
-
-      {/* Type */}
-      <div>
-        <span className={`type-badge ${tenant.tenantType === 'corporate' ? 'company' : tenant.tenantType}`}>
-          {isCompany ? <Building2 size={10} /> : <User size={10} />}
-          {isCompany ? 'company' : 'individual'}
-        </span>
-      </div>
-
-      {/* KYC */}
-      <div>
-        <span className="kyc-badge" style={{ color: kycColor, background: kycColor + '18', borderColor: kycColor + '40', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          {tenant.kycStatus === 'verified'
-            ? <ShieldCheck size={11} />
-            : tenant.kycStatus === 'rejected' || tenant.kycStatus === 'expired'
-              ? <ShieldOff size={11} />
-              : <Shield size={11} />
-          }
-          {KYC_LABELS[tenant.kycStatus] || tenant.kycStatus}
-        </span>
-      </div>
-
-      {/* Active Leases */}
-      <div className="tenant-active-leases">{tenant.activeLeases}</div>
+    <div className={`tenant-row ${tenant.isBlacklisted ? 'blacklisted' : ''}`} style={{ gridTemplateColumns }}>
+      {columns.map(renderCell)}
 
       {/* Actions */}
       <div className="row-actions" onClick={(e) => e.stopPropagation()}>

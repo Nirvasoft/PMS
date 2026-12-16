@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Plus, Tag, History, List, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { History, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
@@ -339,34 +339,37 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
 
   return (
     <div className="tab-section">
-      <div className="section-header">
-        <h3>
-          {viewMode === 'history' ? (
-            <><History size={16} /> Rental Rate Update History</>
-          ) : (
-            <><Tag size={16} /> Rental Rate Setup</>
-          )}
-        </h3>
-        <div className="rrs-header-actions">
+      <div className="ud-card-head" style={{ marginBottom: 14 }}>
+        <div className="ud-card-head-left">
+          <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700 }}>
+            {viewMode === 'history' ? 'Rental Rate Update History' : 'Rental Rate Setup'}
+          </h3>
+          <span className="ud-count-pill">
+            {viewMode === 'history' ? filteredHistory.length : filteredRates.length}
+          </span>
+        </div>
+        <div className="pms-action-bar">
           {viewMode === 'history' ? (
             <button
               type="button"
-              className="btn-ghost rrs-history-btn"
+              className="pms-act-btn pms-act-btn--outline"
               onClick={backToList}
             >
-              <List size={14} /> List
+              List
             </button>
           ) : (
             <button
               type="button"
-              className="btn-ghost rrs-history-btn"
+              className="pms-act-btn pms-act-btn--outline"
               onClick={openHistory}
             >
-              <History size={14} /> History
+              History
             </button>
           )}
           <PermissionGuard permission={['properties.update', 'unit.update']}>
-            <button type="button" className="btn btn-primary" onClick={openCreate} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={openCreate}>
+              New
+            </button>
           </PermissionGuard>
         </div>
       </div>
@@ -399,7 +402,6 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
             <TableSkeleton columns={6} rows={4} />
           ) : filteredRates.length === 0 ? (
             <div className="empty-section">
-              <Tag size={32} />
               <p>{rates.length === 0 ? 'No rental rates configured for this property yet' : 'No rental rates match your filter'}</p>
             </div>
           ) : (
@@ -619,20 +621,29 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
 
       {/* Create / Edit Modal */}
       {showForm && (
-        <div className="modal-overlay">
-          <div className="modal-box rrs-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Tag size={16} style={{ color: 'var(--accent)' }} />
-                {editing ? 'Edit Rental Rate' : 'New Rental Rate'}
-              </h3>
-              <button type="button" onClick={closeForm} aria-label="Close"><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={closeForm}>
+          <div
+            className="ud-modal-box"
+            style={{ maxWidth: 560 }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rrs-modal-title"
+          >
+            <div className="ud-modal-head">
+              <div>
+                <h2 id="rrs-modal-title">{editing ? 'Edit Rental Rate' : 'New Rental Rate'}</h2>
+                <p>Define rental rate rules by floor, unit type, and calculation method</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={closeForm} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
-            <form onSubmit={handleSubmit} noValidate>
-              <div className="modal-body">
-                <div className="rrs-form-grid">
+            <form onSubmit={handleSubmit} className="ud-modal-form" noValidate>
+              <div className="ud-modal-body">
+                <div className="ud-ov-row">
                   {/* Rate Code */}
-                  <div className="rrs-field">
+                  <div className="ud-ov-field">
                     <label>Rate Code *</label>
                     <input
                       placeholder="e.g. R001"
@@ -643,7 +654,8 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                         if (editing) return;
                         setForm({ ...form, rateCode: e.target.value });
                       }}
-                      className={hasAttemptedSubmit && !form.rateCode.trim() ? 'input-error' : ''}
+                      className={`ud-ov-input${hasAttemptedSubmit && !form.rateCode.trim() ? ' input-error' : ''}`}
+                      autoFocus={!editing}
                     />
                     {hasAttemptedSubmit && !form.rateCode.trim() && (
                       <span className="rrs-field-error">Rate Code is required</span>
@@ -651,12 +663,12 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                   </div>
 
                   {/* Floor */}
-                  <div className="rrs-field">
+                  <div className="ud-ov-field">
                     <label>Floor *</label>
                     <select
                       value={form.floorNumber}
                       onChange={(e) => setForm({ ...form, floorNumber: e.target.value })}
-                      className={hasAttemptedSubmit && !form.floorNumber ? 'input-error' : ''}
+                      className={`ud-ov-input${hasAttemptedSubmit && !form.floorNumber ? ' input-error' : ''}`}
                     >
                       <option value="">Select floor…</option>
                       {floorOptions.map((f) => (
@@ -669,14 +681,16 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                       <span className="rrs-field-error">Floor is required</span>
                     )}
                   </div>
+                </div>
 
+                <div className="ud-ov-row">
                   {/* Unit Type */}
-                  <div className="rrs-field">
+                  <div className="ud-ov-field">
                     <label>Unit Type *</label>
                     <select
                       value={form.unitType}
                       onChange={(e) => setForm({ ...form, unitType: e.target.value })}
-                      className={hasAttemptedSubmit && !form.unitType ? 'input-error' : ''}
+                      className={`ud-ov-input${hasAttemptedSubmit && !form.unitType ? ' input-error' : ''}`}
                     >
                       <option value="">Select unit type…</option>
                       {unitTypes.length > 0
@@ -701,9 +715,10 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                   </div>
 
                   {/* Unit-Level */}
-                  <div className="rrs-field">
+                  <div className="ud-ov-field">
                     <label>Unit-Level</label>
                     <select
+                      className="ud-ov-input"
                       value={form.unitLevel}
                       onChange={(e) => setForm({ ...form, unitLevel: e.target.value })}
                     >
@@ -713,11 +728,14 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                       ))}
                     </select>
                   </div>
+                </div>
 
+                <div className="ud-ov-row">
                   {/* Calculation */}
-                  <div className="rrs-field">
+                  <div className="ud-ov-field">
                     <label>Calculation *</label>
                     <select
+                      className="ud-ov-input"
                       value={form.cMethod}
                       onChange={(e) => setForm({ ...form, cMethod: e.target.value })}
                     >
@@ -728,7 +746,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                   </div>
 
                   {/* Rate */}
-                  <div className="rrs-field">
+                  <div className="ud-ov-field">
                     <label>Rate {property.currency ? `(${property.currency}) ` : ''}*</label>
                     <input
                       type="text"
@@ -737,7 +755,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                       value={form.rate}
                       onChange={(e) => setForm({ ...form, rate: formatRateTyping(e.target.value) })}
                       onBlur={handleRateBlur}
-                      className={`rrs-rate-input${hasAttemptedSubmit && isRateInvalid ? ' input-error' : ''}`}
+                      className={`ud-ov-input rrs-rate-input${hasAttemptedSubmit && isRateInvalid ? ' input-error' : ''}`}
                     />
                     {hasAttemptedSubmit && isRateInvalid && (
                       <span className="rrs-field-error">Valid rate is required</span>
@@ -750,9 +768,12 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
                 </div>
               </div>
 
-              <div className="modal-footer">
-                <button type="submit" className="btn-primary" disabled={saving}>
-                  {saving ? 'Saving…' : editing ? 'Save Changes' : 'Create Rate'}
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeForm} disabled={saving}>
+                  Cancel
+                </button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={saving}>
+                  {saving ? 'Saving…' : editing ? 'Save' : 'Create'}
                 </button>
               </div>
             </form>

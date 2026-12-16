@@ -108,7 +108,7 @@ async function bootstrap() {
     origin: config.frontendUrl,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Property-Id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Property-Id', 'X-Device-Fingerprint'],
   }));
   app.use(express.json({ limit: '10mb' }));
   app.use(cookieParser());

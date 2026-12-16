@@ -1,5 +1,6 @@
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetCompanyQuery, useUpdateCompanyMutation, useUpdateCompanySettingsMutation,
   useUploadLogoMutation,
@@ -51,7 +52,11 @@ import {
 type Tab = 'general' | 'branches' | 'regions' | 'business-units' | 'features';
 
 export default function CompanyPage() {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<Tab>('general');
+  const [editingGeneral, setEditingGeneral] = useState(false);
+  const [savingGeneral, setSavingGeneral] = useState(false);
+  const saveGeneralRef = useRef<(() => Promise<void>) | null>(null);
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'general', label: 'General', icon: <Building2 size={15} /> },
@@ -64,24 +69,67 @@ export default function CompanyPage() {
   return (
     <div className="page-content">
       <div className="page-header">
-        <div className="page-title-row" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div
-            className="page-icon-lg"
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 12,
-              background: 'rgba(16, 185, 129, 0.15)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--accent)',
-              flexShrink: 0,
-            }}
-          >
-            <Building2 size={22} style={{ fill: 'rgba(16, 185, 129, 0.22)' }} />
+        <div className="page-header-row" style={{ alignItems: 'center' }}>
+          <div className="page-title-row" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div
+              className="page-icon-lg"
+              style={{
+                width: 46,
+                height: 46,
+                borderRadius: 12,
+                background: 'rgba(16, 185, 129, 0.15)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--accent)',
+                flexShrink: 0,
+              }}
+            >
+              <Building2 size={22} style={{ fill: 'rgba(16, 185, 129, 0.22)' }} />
+            </div>
+            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Organization Settings</h1>
           </div>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Organization Settings</h1>
+          <div className="page-actions pms-action-bar">
+            {activeTab === 'general' && (
+              editingGeneral ? (
+                <>
+                  <button
+                    type="button"
+                    className="pms-act-btn pms-act-btn--outline"
+                    onClick={() => setEditingGeneral(false)}
+                    disabled={savingGeneral}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="pms-act-btn pms-act-btn--primary"
+                    onClick={() => saveGeneralRef.current?.()}
+                    disabled={savingGeneral}
+                  >
+                    {savingGeneral ? 'Saving…' : 'Save'}
+                  </button>
+                </>
+              ) : (
+                <PermissionGuard permission="company.manage">
+                  <button
+                    type="button"
+                    className="pms-act-btn pms-act-btn--accent-soft"
+                    onClick={() => setEditingGeneral(true)}
+                  >
+                    Edit
+                  </button>
+                </PermissionGuard>
+              )
+            )}
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/dashboard')}
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
 
@@ -90,7 +138,7 @@ export default function CompanyPage() {
           <button
             key={t.key}
             className={`tab ${activeTab === t.key ? 'active' : ''}`}
-            onClick={() => setActiveTab(t.key)}
+            onClick={() => { setActiveTab(t.key); if (t.key !== 'general') setEditingGeneral(false); }}
           >
             {t.icon} {t.label}
           </button>
@@ -98,7 +146,14 @@ export default function CompanyPage() {
       </div>
 
       <div className="tab-content">
-        {activeTab === 'general' && <GeneralTab />}
+        {activeTab === 'general' && (
+          <GeneralTab
+            editing={editingGeneral}
+            onEditingChange={setEditingGeneral}
+            onSavingChange={setSavingGeneral}
+            saveRef={saveGeneralRef}
+          />
+        )}
         {activeTab === 'branches' && <BranchesTab />}
         {activeTab === 'regions' && <RegionsTab />}
         {activeTab === 'business-units' && <BusinessUnitsTab />}
@@ -110,20 +165,33 @@ export default function CompanyPage() {
 
 /* ─── General Tab ──────────────────────────────── */
 
-function GeneralTab() {
+function GeneralTab({
+  editing,
+  onEditingChange,
+  onSavingChange,
+  saveRef,
+}: {
+  editing: boolean;
+  onEditingChange: (v: boolean) => void;
+  onSavingChange: (v: boolean) => void;
+  saveRef: React.MutableRefObject<(() => Promise<void>) | null>;
+}) {
   const { data, isLoading } = useGetCompanyQuery();
   const [updateCompany, { isLoading: saving }] = useUpdateCompanyMutation();
   const [uploadLogo, { isLoading: uploading }] = useUploadLogoMutation();
   const fileRef = useRef<HTMLInputElement>(null);
   const company = data?.data;
 
-  const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
   const canManage = usePermission('company.manage');
 
-  const startEdit = () => {
-    if (!company) return;
+  useEffect(() => {
+    onSavingChange(saving);
+  }, [saving, onSavingChange]);
+
+  useEffect(() => {
+    if (!editing || !company) return;
     setForm({
       name: company.name || '',
       legalName: company.legalName || '',
@@ -141,8 +209,7 @@ function GeneralTab() {
       taxId: company.taxId || '',
     });
     setHasAttemptedSave(false);
-    setEditing(true);
-  };
+  }, [editing, company]);
 
   const handleSave = async () => {
     setHasAttemptedSave(true);
@@ -151,11 +218,13 @@ function GeneralTab() {
       await updateCompany({ ...form, name: form.name.trim() }).unwrap();
       toast.success('Company details updated');
       setHasAttemptedSave(false);
-      setEditing(false);
+      onEditingChange(false);
     } catch {
       toast.error('Failed to update');
     }
   };
+
+  saveRef.current = handleSave;
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -177,18 +246,6 @@ function GeneralTab() {
       <div className="org-detail-card">
         <div className="org-detail-header">
           <h3>Company Information</h3>
-          {!editing ? (
-            <PermissionGuard permission="company.manage">
-              <button className="btn-icon" title="Edit" onClick={startEdit}><Pencil size={15} /></button>
-            </PermissionGuard>
-          ) : (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn btn-sm" onClick={() => { setHasAttemptedSave(false); setEditing(false); }}>Cancel</button>
-              <button className="btn btn-sm btn-primary" onClick={handleSave} disabled={saving}>
-                {saving ? 'Saving...' : 'Save'}
-              </button>
-            </div>
-          )}
         </div>
 
         {!editing ? (

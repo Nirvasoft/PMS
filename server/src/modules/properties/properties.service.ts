@@ -53,7 +53,7 @@ export class PropertiesService {
     page?: number; limit?: number; sort?: string; order?: string;
     propertyIds?: string[];
   }) {
-    const { search, branchId, propertyType, status, regionId, propertyIds, page = 1, limit = 20 } = query;
+    const { search, branchId, propertyType, status, regionId, propertyIds, page = 1, limit = 20, sort, order } = query;
     const where: Record<string, unknown> = { companyId, deletedAt: null };
 
     // Property-level access scoping
@@ -74,18 +74,61 @@ export class PropertiesService {
       ];
     }
 
+    const dir: 'asc' | 'desc' = order === 'desc' ? 'desc' : 'asc';
+    const includeClause = {
+      branch: { select: { id: true, name: true } },
+      businessUnit: { select: { id: true, name: true } },
+      regionProperties: { include: { region: { select: { id: true, name: true } } } },
+      manager: { select: { id: true, email: true, profile: { select: { firstName: true, lastName: true } } } },
+      photos: { where: { isCover: true }, take: 1 },
+      _count: { select: { facilities: true, contacts: true, units: { where: { deletedAt: null } } } },
+    };
+
+    if (sort === 'units') {
+      const allMatching = await prisma.property.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          _count: { select: { units: { where: { deletedAt: null } } } },
+        },
+      });
+      const total = allMatching.length;
+      const mult = dir === 'asc' ? 1 : -1;
+      allMatching.sort((a, b) => {
+        const diff = (a._count.units - b._count.units) * mult;
+        return diff !== 0 ? diff : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      });
+      const pageIds = allMatching.slice((page - 1) * limit, page * limit).map((r) => r.id);
+      if (pageIds.length === 0) {
+        return { data: [], meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+      }
+      const rows = await prisma.property.findMany({
+        where: { id: { in: pageIds } },
+        include: includeClause,
+      });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const ordered = pageIds.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => Boolean(r));
+      return {
+        data: ordered.map((p) => this.formatProperty(p)),
+        meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      };
+    }
+
+    let orderBy: any = { name: 'asc' };
+    if (sort === 'name') {
+      orderBy = { name: dir };
+    } else if (sort === 'propertyType') {
+      orderBy = [{ propertyType: dir }, { name: 'asc' }];
+    } else if (sort === 'city') {
+      orderBy = [{ city: { sort: dir, nulls: 'last' } }, { name: 'asc' }];
+    }
+
     const [data, total] = await Promise.all([
       prisma.property.findMany({
         where,
-        include: {
-          branch: { select: { id: true, name: true } },
-          businessUnit: { select: { id: true, name: true } },
-          regionProperties: { include: { region: { select: { id: true, name: true } } } },
-          manager: { select: { id: true, email: true, profile: { select: { firstName: true, lastName: true } } } },
-          photos: { where: { isCover: true }, take: 1 },
-          _count: { select: { facilities: true, contacts: true, units: { where: { deletedAt: null } } } },
-        },
-        orderBy: { name: 'asc' },
+        include: includeClause,
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
       }),
