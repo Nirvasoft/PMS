@@ -1,16 +1,12 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CardGridSkeleton } from '../../../components/common/SkeletonLoaders';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import {
   useGetKycRequirementsQuery,
   useCreateKycRequirementMutation,
   useDeleteKycRequirementMutation,
-  type KycRequirement,
 } from '../../../store/api/tenantsApi';
 import {
-  Plus,
-  List,
   Shield,
   Trash2,
   FileCheck,
@@ -20,6 +16,7 @@ import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, type SortState } from '../../../components/common/SortHeaderButton';
 import './KycRequirementsPage.css';
 
 type TenantTypeOption = 'individual' | 'company';
@@ -106,6 +103,11 @@ export default function KycRequirementsPage({
   const [typeFilter, setTypeFilter] = useState<'' | TenantTypeOption>('');
   const [docTypeFilter, setDocTypeFilter] = useState('');
   const [requiredFilter, setRequiredFilter] = useState<RequiredFilter>('');
+  const [sortState, setSortState] = useState<SortState<'name' | 'tenantType' | 'docType' | 'required' | 'validity'> | null>(null);
+
+  const handleToggleSort = (field: 'name' | 'tenantType' | 'docType' | 'required' | 'validity') => {
+    setSortState((prev) => cycleSortState(prev, field));
+  };
 
   const { data, isLoading } = useGetKycRequirementsQuery();
   const [create, { isLoading: creating }] = useCreateKycRequirementMutation();
@@ -133,29 +135,34 @@ export default function KycRequirementsPage({
     setRequiredFilter('');
   };
 
-  const { filteredRequirements, individualReqs, companyReqs } = useMemo(() => {
+  const filteredRequirements = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const filtered = requirements
-      .filter((r) => {
-        if (typeFilter && r.tenantType !== typeFilter) return false;
-        if (docTypeFilter && r.docType !== docTypeFilter) return false;
-        if (requiredFilter === 'required' && !r.isRequired) return false;
-        if (requiredFilter === 'optional' && r.isRequired) return false;
-        if (q) {
-          return [r.name, r.description, r.docType, formatDocType(r.docType)].some((v) =>
-            v?.toLowerCase().includes(q),
-          );
-        }
-        return true;
-      })
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const filtered = requirements.filter((r) => {
+      if (typeFilter && r.tenantType !== typeFilter) return false;
+      if (docTypeFilter && r.docType !== docTypeFilter) return false;
+      if (requiredFilter === 'required' && !r.isRequired) return false;
+      if (requiredFilter === 'optional' && r.isRequired) return false;
+      if (q) {
+        return [r.name, r.description, r.docType, formatDocType(r.docType), r.tenantType].some((v) =>
+          v?.toLowerCase().includes(q),
+        );
+      }
+      return true;
+    });
 
-    return {
-      filteredRequirements: filtered,
-      individualReqs: filtered.filter((r) => r.tenantType === 'individual'),
-      companyReqs: filtered.filter((r) => r.tenantType === 'company'),
-    };
-  }, [requirements, search, typeFilter, docTypeFilter, requiredFilter]);
+    return [...filtered].sort((a, b) => {
+      if (!sortState) {
+        if (a.tenantType !== b.tenantType) return a.tenantType.localeCompare(b.tenantType);
+        return a.sortOrder - b.sortOrder;
+      }
+      const dir = sortState.order === 'asc' ? 1 : -1;
+      if (sortState.field === 'name') return a.name.localeCompare(b.name) * dir;
+      if (sortState.field === 'tenantType') return a.tenantType.localeCompare(b.tenantType) * dir;
+      if (sortState.field === 'docType') return formatDocType(a.docType).localeCompare(formatDocType(b.docType)) * dir;
+      if (sortState.field === 'required') return ((a.isRequired ? 1 : 0) - (b.isRequired ? 1 : 0)) * dir;
+      return ((a.validityDays ?? 0) - (b.validityDays ?? 0)) * dir;
+    });
+  }, [requirements, search, typeFilter, docTypeFilter, requiredFilter, sortState]);
 
   const handleCreate = async () => {
     setAttempted(true);
@@ -208,21 +215,23 @@ export default function KycRequirementsPage({
               </p>
             </div>
           </div>
-          <div className="kyc-req-header-actions">
-            <button
-              type="button"
-              className="kyc-btn-secondary"
-              onClick={() => navigate('/admin/tenants')}
-            >
-              <List size={14} /> List
-            </button>
+          <div className="pms-action-bar">
             <PermissionGuard permission="tenants.kyc">
               <button
                 type="button"
-                className="kyc-btn-primary"
+                className="pms-act-btn pms-act-btn--primary"
                 onClick={() => { setShowForm(!showForm); setAttempted(false); }}
-              ><Plus size={14} /> New</button>
+              >
+                New
+              </button>
             </PermissionGuard>
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/admin/tenants')}
+            >
+              Close
+            </button>
           </div>
         </div>
       )}
@@ -334,75 +343,104 @@ export default function KycRequirementsPage({
         </div>
       )}
 
-      {isLoading && <CardGridSkeleton count={6} />}
-
-      {/* Requirements grouped by type */}
-      {individualReqs.length > 0 && (
-        <ReqSection title="Individual Tenants" items={individualReqs} onDelete={handleDelete} />
-      )}
-      {companyReqs.length > 0 && (
-        <ReqSection title="Company Tenants" items={companyReqs} onDelete={handleDelete} />
-      )}
-
-      {!isLoading && filteredRequirements.length === 0 && (
-        <div className="empty-state">
-          <FileCheck size={40} />
-          {hasSearchOrFilters ? (
-            <>
-              <h3>No Matching Requirements</h3>
-              <p>No KYC requirements found — try clearing search or filters.</p>
-            </>
-          ) : (
-            <>
-              <h3>No KYC Requirements</h3>
-              <p>Add requirements to define which documents tenants need to submit for verification.</p>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ReqSection({ title, items, onDelete }: {
-  title: string;
-  items: KycRequirement[];
-  onDelete: (id: string, name: string) => void;
-}) {
-  return (
-    <div className="kyc-req-section">
-      <h3 className="req-section-title">{title}</h3>
-      <div className="req-table">
-        <TableScrollWrapper>
-        <div className="req-table-header">
-          <span>#</span>
-          <span>Document</span>
-          <span>Type</span>
-          <span>Required</span>
-          <span>Validity</span>
-          <span></span>
-        </div>
-        {items.map((r, i) => (
-          <div key={r.id} className="req-row">
-            <span className="req-sort">{i + 1}</span>
-            <div className="req-name-cell">
-              <div className="req-name">{r.name}</div>
-              {r.description && <div className="req-desc">{r.description}</div>}
+      {/* Unified Table (Tenants List Standard) */}
+      <div className="kyc-table-wrap">
+        <TableScrollWrapper className="kyc-table-scroll">
+          <div className="kyc-table-inner">
+            <div className="kyc-table-header">
+              <span>#</span>
+              <span>
+                <SortHeaderButton
+                  label="Document"
+                  order={sortState?.field === 'name' ? sortState.order : null}
+                  onClick={() => handleToggleSort('name')}
+                />
+              </span>
+              <span>
+                <SortHeaderButton
+                  label="Tenant Type"
+                  order={sortState?.field === 'tenantType' ? sortState.order : null}
+                  onClick={() => handleToggleSort('tenantType')}
+                />
+              </span>
+              <span>
+                <SortHeaderButton
+                  label="Document Type"
+                  order={sortState?.field === 'docType' ? sortState.order : null}
+                  onClick={() => handleToggleSort('docType')}
+                />
+              </span>
+              <span>
+                <SortHeaderButton
+                  label="Status"
+                  order={sortState?.field === 'required' ? sortState.order : null}
+                  onClick={() => handleToggleSort('required')}
+                />
+              </span>
+              <span>
+                <SortHeaderButton
+                  label="Validity"
+                  order={sortState?.field === 'validity' ? sortState.order : null}
+                  onClick={() => handleToggleSort('validity')}
+                  kind="number"
+                />
+              </span>
+              <span></span>
             </div>
-            <span className="req-doctype">{formatDocType(r.docType)}</span>
-            <span>
-              {r.isRequired
-                ? <span className="required-chip">Required</span>
-                : <span className="optional-chip">Optional</span>}
-            </span>
-            <span className="req-validity">{r.validityDays ? `${r.validityDays} days` : '—'}</span>
-            <PermissionGuard permission="tenants.kyc">
-              <button type="button" className="req-delete" onClick={() => onDelete(r.id, r.name)}>
-                <Trash2 size={13} />
-              </button>
-            </PermissionGuard>
+
+            {isLoading ? (
+              <div className="kyc-table-loading">Loading requirements…</div>
+            ) : filteredRequirements.length === 0 ? (
+              <div className="empty-state">
+                <FileCheck size={36} />
+                {hasSearchOrFilters ? (
+                  <>
+                    <h3>No Matching Requirements</h3>
+                    <p>No KYC requirements found — try clearing search or filters.</p>
+                  </>
+                ) : (
+                  <>
+                    <h3>No KYC Requirements</h3>
+                    <p>Add requirements to define which documents tenants need to submit for verification.</p>
+                  </>
+                )}
+              </div>
+            ) : (
+              filteredRequirements.map((r, i) => (
+                <div key={r.id} className="kyc-table-row">
+                  <span className="req-sort">{i + 1}</span>
+                  <div className="req-name-cell">
+                    <span className="req-name">{r.name}</span>
+                    {r.description && <span className="req-desc">{r.description}</span>}
+                  </div>
+                  <div>
+                    <span className={`type-chip ${r.tenantType === 'company' ? 'company' : 'individual'}`}>
+                      {r.tenantType === 'company' ? 'Company' : 'Individual'}
+                    </span>
+                  </div>
+                  <span className="req-doctype">{formatDocType(r.docType)}</span>
+                  <div>
+                    {r.isRequired
+                      ? <span className="required-chip">Required</span>
+                      : <span className="optional-chip">Optional</span>}
+                  </div>
+                  <span className="req-validity">{r.validityDays ? `${r.validityDays} days` : '—'}</span>
+                  <div className="kyc-row-actions">
+                    <PermissionGuard permission="tenants.kyc">
+                      <button
+                        type="button"
+                        className="req-delete"
+                        title="Delete"
+                        onClick={() => handleDelete(r.id, r.name)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </PermissionGuard>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
-        ))}
         </TableScrollWrapper>
       </div>
     </div>

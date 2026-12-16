@@ -1,6 +1,7 @@
 import { TableSkeleton, TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
@@ -44,6 +45,28 @@ import {
 } from '../../../utils/formatCurrency';
 
 const STATUS_OPTIONS = ['', 'draft', 'issued', 'sent', 'partially_paid', 'paid', 'overdue', 'void', 'disputed'];
+
+const INVOICE_COLUMNS: TableColumnDef[] = [
+  { key: 'invoiceNumber', label: 'Invoice #',    required: true },
+  { key: 'invoiceDate',   label: 'Invoice Date' },
+  { key: 'tenant',        label: 'Tenant' },
+  { key: 'unit',          label: 'Unit' },
+  { key: 'total',         label: 'Total' },
+  { key: 'paid',          label: 'Paid' },
+  { key: 'status',        label: 'Status' },
+  { key: 'dueDate',       label: 'Due Date' },
+];
+
+const INVOICE_COL_META: Record<string, { width: number; align?: 'center' | 'right' }> = {
+  invoiceNumber: { width: 145 },
+  invoiceDate:   { width: 115 },
+  tenant:        { width: 165 },
+  unit:          { width: 120 },
+  total:         { width: 115, align: 'right' },
+  paid:          { width: 115, align: 'right' },
+  status:        { width: 120, align: 'center' },
+  dueDate:       { width: 115 },
+};
 const formatCurrency = (amount: string | number, currency = 'USD') =>
   formatCurrencyHelper(amount, currency, 'code');
 const formatAmount = (amount: string | number) =>
@@ -106,6 +129,14 @@ function loadSavedInvoiceListState(currentPropertyFilter: string): Partial<Saved
 export default function InvoiceListPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const tableSettings = useTableSettings('billing_invoices_list', INVOICE_COLUMNS);
+  const visibleColumns = useMemo(
+    () =>
+      tableSettings.visibleKeys
+        .map((k) => INVOICE_COLUMNS.find((c) => c.key === k))
+        .filter((c): c is TableColumnDef => Boolean(c)),
+    [tableSettings.visibleKeys],
+  );
   const urlSearch = searchParams.get('search') || '';
   const urlStatus = searchParams.get('status') || '';
   const activePropertyFilter = useSelectedPropertyFilter();
@@ -585,47 +616,54 @@ export default function InvoiceListPage() {
   return (
     <div className="billing-page">
       {/* Header */}
-      <div className="page-header" style={{ marginBottom: 16 }}>
+      <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <Receipt size={22} />
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Invoices</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+          <div>
+            <h1>Invoices</h1>
+            <p>
               {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
+        </div>
+        <div className="pms-action-bar">
           <PermissionGuard permission="billing-invoices.write">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {isV6Active && (
-                <button
-                  className="btn btn-secondary"
-                  onClick={handleSendAllToV6Erp}
-                  disabled={pushingToV6}
-                  title="Send all issued invoices to V6 ERP"
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)' }}
-                >
-                  <UploadCloud size={14} />
-                  {pushingToV6 ? 'Sending…' : 'Send to V6 ERP'}
-                </button>
-              )}
+            {isV6Active && (
               <button
-                className="btn btn-secondary"
-                onClick={() => setRunBillingModalOpen(true)}
-                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                type="button"
+                className="pms-act-btn pms-act-btn--accent-soft"
+                onClick={handleSendAllToV6Erp}
+                disabled={pushingToV6}
+                title="Send all issued invoices to V6 ERP"
               >
-                <Play size={14} /> Run Billing
+                {pushingToV6 ? 'Sending…' : 'Send to V6 ERP'}
               </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => navigate('/admin/billing/invoices/new')}
-                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <Plus size={14} /> New
-              </button>
-            </div>
+            )}
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--accent-soft"
+              onClick={() => setRunBillingModalOpen(true)}
+            >
+              Run Billing
+            </button>
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={() => navigate('/admin/billing/invoices/new')}
+            >
+              New
+            </button>
           </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
@@ -691,22 +729,23 @@ export default function InvoiceListPage() {
                   }
                 />
               </th>
-              <th style={{ width: 140 }}>Invoice #</th>
-              <th style={{ width: 110 }}>Invoice Date</th>
-              <th style={{ width: 160 }}>Tenant</th>
-              <th style={{ width: 120 }}>Unit</th>
-              <th className="text-right" style={{ width: 110 }}>Total</th>
-              <th className="text-right" style={{ width: 110 }}>Paid</th>
-              <th style={{ width: 120 }}>Status</th>
-              <th style={{ width: 110 }}>Due Date</th>
+              {visibleColumns.map((col) => {
+                const colMeta = INVOICE_COL_META[col.key];
+                const alignCls = colMeta?.align === 'center' ? 'text-center' : colMeta?.align === 'right' ? 'text-right' : undefined;
+                return (
+                  <th key={col.key} className={alignCls} style={colMeta?.width ? { width: colMeta.width } : undefined}>
+                    {col.label}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
             {isFetching && invoices.length === 0 ? (
-              <TableSkeletonRows columns={9} />
+              <TableSkeletonRows columns={visibleColumns.length + 1} />
             ) : invoices.length === 0 ? (
               <tr>
-                <td colSpan={9}>
+                <td colSpan={visibleColumns.length + 1}>
                   <div className="billing-empty">
                     No invoices found.
                   </div>
@@ -741,48 +780,78 @@ export default function InvoiceListPage() {
                         title={isSelectable ? `Select ${inv.status} invoice` : 'Only draft or issued invoices can be selected'}
                       />
                     </td>
-                    <td>
-                      <div>
-                        <Link to={`/admin/billing/invoices/${inv.id}`} className="user-name-link">
-                          {inv.invoiceNumber}
-                        </Link>
-                      </div>
-                      {inv.invoiceType !== 'invoice' && (
-                        <span className={`inv-type inv-type--${inv.invoiceType}`}>{inv.invoiceType.replace('_', ' ')}</span>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                        {inv.invoiceDate ? format(new Date(inv.invoiceDate), 'yyyy-MM-dd') : '—'}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="cell-primary">{getTenantName(inv)}</div>
-                    </td>
-                    <td>
-                      <div className="cell-primary">{inv.unit?.unitNumber || '—'}</div>
-                    </td>
-                    <td className="text-right">
-                      <span className="cell-amount" title={formatAmount(displayTotal)}>
-                        {formatCompactAmount(displayTotal)}
-                      </span>
-                    </td>
-                    <td className="text-right">
-                      <span
-                        className={`cell-amount ${paidNum > 0 ? (paidNum >= totalNum ? 'paid' : '') : 'zero'}`}
-                        title={formatAmount(displayPaid)}
-                      >
-                        {formatCompactAmount(displayPaid)}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`inv-status inv-status--${inv.status}`}>{inv.status.replace('_', ' ')}</span>
-                    </td>
-                    <td>
-                      <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                        {inv.dueDate ? format(new Date(inv.dueDate), 'yyyy-MM-dd') : '—'}
-                      </div>
-                    </td>
+                    {visibleColumns.map((col) => {
+                      switch (col.key) {
+                        case 'invoiceNumber':
+                          return (
+                            <td key={col.key}>
+                              <div>
+                                <Link to={`/admin/billing/invoices/${inv.id}`} className="user-name-link">
+                                  {inv.invoiceNumber}
+                                </Link>
+                              </div>
+                              {inv.invoiceType !== 'invoice' && (
+                                <span className={`inv-type inv-type--${inv.invoiceType}`}>{inv.invoiceType.replace('_', ' ')}</span>
+                              )}
+                            </td>
+                          );
+                        case 'invoiceDate':
+                          return (
+                            <td key={col.key}>
+                              <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                                {inv.invoiceDate ? format(new Date(inv.invoiceDate), 'yyyy-MM-dd') : '—'}
+                              </div>
+                            </td>
+                          );
+                        case 'tenant':
+                          return (
+                            <td key={col.key}>
+                              <div className="cell-primary">{getTenantName(inv)}</div>
+                            </td>
+                          );
+                        case 'unit':
+                          return (
+                            <td key={col.key}>
+                              <div className="cell-primary">{inv.unit?.unitNumber || '—'}</div>
+                            </td>
+                          );
+                        case 'total':
+                          return (
+                            <td key={col.key} className="text-right">
+                              <span className="cell-amount" title={formatAmount(displayTotal)}>
+                                {formatCompactAmount(displayTotal)}
+                              </span>
+                            </td>
+                          );
+                        case 'paid':
+                          return (
+                            <td key={col.key} className="text-right">
+                              <span
+                                className={`cell-amount ${paidNum > 0 ? (paidNum >= totalNum ? 'paid' : '') : 'zero'}`}
+                                title={formatAmount(displayPaid)}
+                              >
+                                {formatCompactAmount(displayPaid)}
+                              </span>
+                            </td>
+                          );
+                        case 'status':
+                          return (
+                            <td key={col.key} className="text-center">
+                              <span className={`inv-status inv-status--${inv.status}`}>{inv.status.replace('_', ' ')}</span>
+                            </td>
+                          );
+                        case 'dueDate':
+                          return (
+                            <td key={col.key}>
+                              <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                                {inv.dueDate ? format(new Date(inv.dueDate), 'yyyy-MM-dd') : '—'}
+                              </div>
+                            </td>
+                          );
+                        default:
+                          return <td key={col.key}>—</td>;
+                      }
+                    })}
                   </tr>
                 );
               })

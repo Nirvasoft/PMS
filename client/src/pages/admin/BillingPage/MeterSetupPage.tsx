@@ -1,7 +1,9 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetMeterSetupsQuery, useCreateMeterSetupMutation, useUpdateMeterSetupMutation, useDeleteMeterSetupMutation,
   useGetChargeTypesQuery, useGetCurrencyRatesQuery,
@@ -9,13 +11,29 @@ import {
 } from '../../../store/api/billingApi';
 import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
-import { Plus, Gauge, X, Trash2, Zap, Layers, Droplets, Lightbulb, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Gauge, X, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import toast from 'react-hot-toast';
 import './BillingPage.css';
+
+const METER_SETUP_COLUMNS: TableColumnDef[] = [
+  { key: 'meterNo',        label: 'Meter No',                      required: true },
+  { key: 'meterType',      label: 'Meter Type' },
+  { key: 'floor',          label: 'Floor Label' },
+  { key: 'category',       label: 'Category' },
+  { key: 'chargeType',     label: 'Charge Type' },
+  { key: 'rate',           label: 'Rate' },
+  { key: 'maintenanceFee', label: 'Maintenance Fee / Total Watt' },
+  { key: 'usageType',      label: 'Usage Type' },
+];
+
+const METER_SETUP_COL_META: Record<string, { align?: 'right' }> = {
+  rate:           { align: 'right' },
+  maintenanceFee: { align: 'right' },
+};
 
 export const METER_TYPES = [
   { value: 'mepe', label: 'MEPE Meter' },
@@ -48,7 +66,16 @@ const labelFor = (opts: readonly { value: string; label: string }[], value: stri
   opts.find((o) => o.value === value)?.label || value;
 
 export default function MeterSetupPage() {
+  const navigate = useNavigate();
   const searchPropertyId = useSelectedPropertyFilter();
+  const tableSettings = useTableSettings('billing_meter_setup_list', METER_SETUP_COLUMNS);
+  const visibleColumns = useMemo(
+    () =>
+      tableSettings.visibleKeys
+        .map((k) => METER_SETUP_COLUMNS.find((c) => c.key === k))
+        .filter((c): c is TableColumnDef => Boolean(c)),
+    [tableSettings.visibleKeys],
+  );
   const { data: metersData, isFetching } = useGetMeterSetupsQuery();
   const { data: propertiesData } = useGetPropertiesQuery({ limit: 100 });
   // /properties requires properties.read, which a billing-only role may lack — use the
@@ -337,12 +364,12 @@ export default function MeterSetupPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <Gauge size={22} />
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Meter Setup</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+          <div>
+            <h1>Meter Setup</h1>
+            <p>
               {isFetching && meters.length === 0 ? (
                 <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />
               ) : (
@@ -350,9 +377,17 @@ export default function MeterSetupPage() {
               )}
             </p>
           </div>
+        </div>
+        <div className="pms-action-bar">
           <PermissionGuard permission="meter.create">
-            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={openCreate}>
+              New
+            </button>
           </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
         </div>
       </div>
 
@@ -395,7 +430,7 @@ export default function MeterSetupPage() {
               className={`meter-type-chip meter-type-chip--mepe${filterMeterType === 'mepe' ? ' active' : ''}`}
               onClick={() => { setFilterMeterType(filterMeterType === 'mepe' ? '' : 'mepe'); setPage(1); }}
             >
-              <Zap size={13} /> {mepeCount} MEPE
+              {mepeCount} MEPE
             </button>
           )}
           {(subMeterCount > 0 || filterMeterType === 'sub_meter') && (
@@ -404,7 +439,7 @@ export default function MeterSetupPage() {
               className={`meter-type-chip meter-type-chip--sub${filterMeterType === 'sub_meter' ? ' active' : ''}`}
               onClick={() => { setFilterMeterType(filterMeterType === 'sub_meter' ? '' : 'sub_meter'); setPage(1); }}
             >
-              <Layers size={13} /> {subMeterCount} Sub Meter
+              {subMeterCount} Sub Meter
             </button>
           )}
           {(ctMeterCount > 0 || filterMeterType === 'ct_meter') && (
@@ -413,7 +448,7 @@ export default function MeterSetupPage() {
               className={`meter-type-chip meter-type-chip--ct${filterMeterType === 'ct_meter' ? ' active' : ''}`}
               onClick={() => { setFilterMeterType(filterMeterType === 'ct_meter' ? '' : 'ct_meter'); setPage(1); }}
             >
-              <Gauge size={13} /> {ctMeterCount} CT
+              {ctMeterCount} CT
             </button>
           )}
           {(waterMeterCount > 0 || filterMeterType === 'water_meter') && (
@@ -422,7 +457,7 @@ export default function MeterSetupPage() {
               className={`meter-type-chip meter-type-chip--water${filterMeterType === 'water_meter' ? ' active' : ''}`}
               onClick={() => { setFilterMeterType(filterMeterType === 'water_meter' ? '' : 'water_meter'); setPage(1); }}
             >
-              <Droplets size={13} /> {waterMeterCount} Water
+              {waterMeterCount} Water
             </button>
           )}
           {(lightingCount > 0 || filterMeterType === 'lighting') && (
@@ -431,7 +466,7 @@ export default function MeterSetupPage() {
               className={`meter-type-chip meter-type-chip--lighting${filterMeterType === 'lighting' ? ' active' : ''}`}
               onClick={() => { setFilterMeterType(filterMeterType === 'lighting' ? '' : 'lighting'); setPage(1); }}
             >
-              <Lightbulb size={13} /> {lightingCount} Lighting
+              {lightingCount} Lighting
             </button>
           )}
         </div>
@@ -443,68 +478,82 @@ export default function MeterSetupPage() {
           <table className="billing-table">
           <thead>
             <tr>
-              <th>Meter No</th>
-              <th>Meter Type</th>
-              <th>Floor Label</th>
-              <th>Category</th>
-              <th>Charge Type</th>
-              <th className="text-right">Rate</th>
-              <th className="text-right">Maintenance Fee / Total Watt</th>
-              <th>Usage Type</th>
-              <th className="text-center"></th>
+              {visibleColumns.map((col) => (
+                <th
+                  key={col.key}
+                  className={METER_SETUP_COL_META[col.key]?.align === 'right' ? 'text-right' : undefined}
+                >
+                  {col.label}
+                </th>
+              ))}
+              <th className="text-center" style={{ width: 56 }}></th>
             </tr>
           </thead>
           <tbody>
             {isFetching && meters.length === 0 ? (
-              <TableSkeletonRows columns={9} />
+              <TableSkeletonRows columns={visibleColumns.length + 1} />
             ) : meters.length === 0 ? (
-              <tr><td colSpan={9} className="billing-empty">No meters set up yet</td></tr>
+              <tr><td colSpan={visibleColumns.length + 1} className="billing-empty">No meters set up yet</td></tr>
             ) : filteredMeters.length === 0 ? (
-              <tr><td colSpan={9} className="billing-empty">No meters match your search</td></tr>
+              <tr><td colSpan={visibleColumns.length + 1} className="billing-empty">No meters match your search</td></tr>
             ) : paginatedMeters.map((m) => (
               <tr key={m.id}>
-                <td>
-                  {canEditMeter ? (
-                    <span
-                      className={m.meterNo ? 'user-name-link cell-mono' : 'user-name-link'}
-                      onClick={() => openEdit(m)}
-                      role="button"
-                      tabIndex={0}
-                      title="Edit meter"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openEdit(m);
-                        }
-                      }}
-                    >
-                      {m.meterNo || '—'}
-                    </span>
-                  ) : (
-                    m.meterNo ? <span className="cell-mono">{m.meterNo}</span> : '—'
-                  )}
-                </td>
-                <td>{labelFor(METER_TYPES, m.meterType)}</td>
-                <td>{m.floor?.floorLabel ?? '—'}</td>
-                <td>{labelFor(CATEGORIES, m.category)}</td>
-                <td>{m.chargeType?.name ?? '—'}</td>
-                <td className="text-right">{m.rate != null && m.rate !== '' ? Number(m.rate).toFixed(2) : '—'}</td>
-                <td className="text-right">
-                  {m.maintenanceFee != null && m.maintenanceFee !== ''
-                    ? m.meterType === 'lighting'
-                      ? `${Number(m.maintenanceFee).toLocaleString(undefined, { maximumFractionDigits: 2 })} W`
-                      : `${Number(m.maintenanceFee).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${baseCurrencyByProperty.get(m.propertyId) ? ` ${baseCurrencyByProperty.get(m.propertyId)}` : ''}`
-                    : '—'}
-                </td>
-                <td>{m.usageType ? labelFor(USAGE_TYPES, m.usageType) : '—'}</td>
+                {visibleColumns.map((col) => {
+                  switch (col.key) {
+                    case 'meterNo':
+                      return (
+                        <td key={col.key}>
+                          {canEditMeter ? (
+                            <span
+                              className={m.meterNo ? 'user-name-link cell-mono' : 'user-name-link'}
+                              onClick={() => openEdit(m)}
+                              role="button"
+                              tabIndex={0}
+                              title="Edit meter"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  openEdit(m);
+                                }
+                              }}
+                            >
+                              {m.meterNo || '—'}
+                            </span>
+                          ) : (
+                            m.meterNo ? <span className="cell-mono">{m.meterNo}</span> : '—'
+                          )}
+                        </td>
+                      );
+                    case 'meterType':
+                      return <td key={col.key}>{labelFor(METER_TYPES, m.meterType)}</td>;
+                    case 'floor':
+                      return <td key={col.key}>{m.floor?.floorLabel ?? '—'}</td>;
+                    case 'category':
+                      return <td key={col.key}>{labelFor(CATEGORIES, m.category)}</td>;
+                    case 'chargeType':
+                      return <td key={col.key}>{m.chargeType?.name ?? '—'}</td>;
+                    case 'rate':
+                      return <td key={col.key} className="text-right">{m.rate != null && m.rate !== '' ? Number(m.rate).toFixed(2) : '—'}</td>;
+                    case 'maintenanceFee':
+                      return (
+                        <td key={col.key} className="text-right">
+                          {m.maintenanceFee != null && m.maintenanceFee !== ''
+                            ? m.meterType === 'lighting'
+                              ? `${Number(m.maintenanceFee).toLocaleString(undefined, { maximumFractionDigits: 2 })} W`
+                              : `${Number(m.maintenanceFee).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${baseCurrencyByProperty.get(m.propertyId) ? ` ${baseCurrencyByProperty.get(m.propertyId)}` : ''}`
+                            : '—'}
+                        </td>
+                      );
+                    case 'usageType':
+                      return <td key={col.key}>{m.usageType ? labelFor(USAGE_TYPES, m.usageType) : '—'}</td>;
+                    default:
+                      return <td key={col.key}>—</td>;
+                  }
+                })}
                 <td className="text-center">
                   <PermissionGuard permission="meter.delete">
-                    <button className="btn-icon" title="Delete" onClick={() => handleDelete(m)}
-                      style={{ color: 'var(--text-muted)' }}
-                      onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#f87171'; (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.1)'; }}
-                      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-muted)'; (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
-                    >
-                      <Trash2 size={14} />
+                    <button type="button" className="action-btn danger" title="Delete" onClick={() => handleDelete(m)}>
+                      <Trash2 size={13} />
                     </button>
                   </PermissionGuard>
                 </td>
@@ -546,14 +595,17 @@ export default function MeterSetupPage() {
 
       {/* Create / Edit Form Modal */}
       {showForm && (
-        <div className="modal-overlay">
-          <div className="modal-content meter-form-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2><Gauge size={18} /> {editing ? 'Edit Meter' : 'New Meter'}</h2>
-              <button type="button" className="modal-close" onClick={closeForm}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={closeForm}>
+          <div className="ud-modal-box billing-modal-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>{editing ? 'Edit Meter' : 'New Meter'}</h2>
+                <p>{editing ? 'Update meter configuration and rate details' : 'Configure a new utility meter'}</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={closeForm} aria-label="Close"><X size={16} /></button>
             </div>
             <form onSubmit={handleSubmit} noValidate>
-              <div className="modal-body">
+              <div className="ud-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
                 <div className="inv-form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
                   <div className="inv-field">
                     <label>Floor</label>
@@ -695,10 +747,10 @@ export default function MeterSetupPage() {
                   </div>
                 </div>
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={closeForm}>Cancel</button>
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeForm}>Cancel</button>
                 <PermissionGuard permission={editing ? 'meter.update' : 'meter.create'}>
-                  <button type="submit" className="btn btn-primary" disabled={creating || updating}>
+                  <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={creating || updating}>
                     {creating || updating ? 'Saving…' : editing ? 'Save Changes' : 'Create Meter'}
                   </button>
                 </PermissionGuard>

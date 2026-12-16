@@ -351,7 +351,8 @@
   transition: background 0.12s;
   height: 40px;
 }
-.lead-row:hover { background: rgba(255, 255, 255, 0.025); }
+.lead-row:nth-child(even) { background: rgba(255, 255, 255, 0.028); }
+.lead-row:hover { background: rgba(16, 185, 129, 0.07); }
 .lead-row:last-child { border-bottom: none; }
 .lead-row .lc-name {
   font-weight: 600;
@@ -405,9 +406,13 @@
 [data-theme="light"] .campaign-row {
   border-bottom: 1px solid var(--border-subtle) !important;
 }
+[data-theme="light"] .lead-row:nth-child(even),
+[data-theme="light"] .campaign-row:nth-child(even) {
+  background: #f8fafc;
+}
 [data-theme="light"] .lead-row:hover,
 [data-theme="light"] .campaign-row:hover {
-  background: #E8EEF5 !important;
+  background: rgba(5, 150, 105, 0.06) !important;
 }
 
 /* ── Lead Detail Page ───────────────────────── */
@@ -867,7 +872,8 @@
   align-items: center;
   justify-content: flex-end;
 }
-.campaign-row:hover { background: rgba(255, 255, 255, 0.025); }
+.campaign-row:nth-child(even) { background: rgba(255, 255, 255, 0.028); }
+.campaign-row:hover { background: rgba(16, 185, 129, 0.07); }
 .campaign-row:last-child { border-bottom: none; }
 
 .campaign-row .camp-name {
@@ -2023,10 +2029,18 @@ select.camp-input option {
 .lead-detail-page {
   padding: 24px 28px;
   max-width: 1400px;
+  min-height: calc(100vh - 64px);
+  box-sizing: border-box;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.app-layout--horizontal .lead-detail-page {
+  min-height: calc(100vh - 116px);
+}
+.lead-detail-page > .ud-body {
+  flex: 1;
 }
 .lead-detail-page .page-header,
 .create-lead-page .page-header {
@@ -2122,6 +2136,27 @@ select.camp-input option {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  background: #15221d;
+  border: 1px solid rgba(143, 181, 162, 0.24);
+  border-radius: 12px;
+  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.lead-detail-page .viewing-card,
+.lead-detail-page .crm-act-card {
+  background: #15221d;
+  border: 1px solid rgba(143, 181, 162, 0.24);
+  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+[data-theme="light"] .lead-detail-page .crm-detail-tabs {
+  background: rgba(255, 255, 255, 0.55);
+  border-bottom-color: #cbd5e1;
+}
+[data-theme="light"] .lead-detail-page .cl-card,
+[data-theme="light"] .lead-detail-page .viewing-card,
+[data-theme="light"] .lead-detail-page .crm-act-card {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
 }
 @media (max-width: 1024px) {
   .lead-detail-page .cl-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -1,19 +1,35 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
-import { useState, useEffect } from 'react';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetChargeCategoriesQuery, useCreateChargeCategoryMutation,
   useUpdateChargeCategoryMutation, useDeleteChargeCategoryMutation,
   type ChargeCategory,
 } from '../../../store/api/billingApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { Plus, Tag, X, Pencil, Trash2, Check, Lock, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Tag, X, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAlertDialog, useConfirm } from '../../../components/DialogProvider';
-import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 import './BillingPage.css';
+
+const CHARGE_CATEGORY_COLUMNS: TableColumnDef[] = [
+  { key: 'code',            label: 'Code',         required: true },
+  { key: 'description',     label: 'Description' },
+  { key: 'monthly',         label: 'Monthly' },
+  { key: 'chargeTypeCount', label: 'Charge Types' },
+];
+
+const CHARGE_CATEGORY_COL_META: Record<string, { width?: number; minWidth?: number; align?: 'center' }> = {
+  code:            { width: 150 },
+  description:     { minWidth: 220 },
+  monthly:         { width: 110, align: 'center' },
+  chargeTypeCount: { width: 125, align: 'center' },
+};
 
 const CHARGE_CATEGORY_FILTER_FIELDS: FilterFieldDef[] = [
   {
@@ -35,7 +51,17 @@ const CHARGE_CATEGORY_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 export default function ChargeCategoriesPage() {
+  const navigate = useNavigate();
   const propertyId = useSelectedPropertyId();
+  const canUpdate = usePermission('charge-category.update');
+  const tableSettings = useTableSettings('billing_charge_categories_list', CHARGE_CATEGORY_COLUMNS);
+  const visibleColumns = useMemo(
+    () =>
+      tableSettings.visibleKeys
+        .map((k) => CHARGE_CATEGORY_COLUMNS.find((c) => c.key === k))
+        .filter((c): c is TableColumnDef => Boolean(c)),
+    [tableSettings.visibleKeys],
+  );
   const { data: categoriesData, isFetching } = useGetChargeCategoriesQuery(
     propertyId ? { propertyId } : undefined
   );
@@ -147,18 +173,24 @@ export default function ChargeCategoriesPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <Tag size={22} />
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Charge Categories</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${filteredCategories.length} total`}
-            </p>
+          <div>
+            <h1>Charge Categories</h1>
+            <p>{`${filteredCategories.length} total`}</p>
           </div>
+        </div>
+        <div className="pms-action-bar">
           <PermissionGuard permission="charge-category.create">
-            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={openCreate}>
+              New
+            </button>
           </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
         </div>
       </div>
 
@@ -196,73 +228,100 @@ export default function ChargeCategoriesPage() {
           <table className="billing-table">
             <thead>
               <tr>
-                <th style={{ width: 140 }}>Code</th>
-                <th style={{ minWidth: 220 }}>Description</th>
-                <th className="text-center" style={{ width: 100 }}>Monthly</th>
-                <th className="text-center" style={{ width: 120 }}>Charge Types</th>
-                <th className="text-center" style={{ width: 100 }}></th>
+                {visibleColumns.map((col) => {
+                  const colMeta = CHARGE_CATEGORY_COL_META[col.key];
+                  return (
+                    <th
+                      key={col.key}
+                      className={colMeta?.align === 'center' ? 'text-center' : undefined}
+                      style={{
+                        ...(colMeta?.width ? { width: colMeta.width } : {}),
+                        ...(colMeta?.minWidth ? { minWidth: colMeta.minWidth } : {}),
+                      }}
+                    >
+                      {col.label}
+                    </th>
+                  );
+                })}
+                <th className="text-center" style={{ width: 56 }}></th>
               </tr>
             </thead>
             <tbody>
               {isFetching && categories.length === 0 ? (
-                <TableSkeletonRows columns={5} />
+                <TableSkeletonRows columns={visibleColumns.length + 1} />
               ) : categories.length === 0 ? (
-                <tr><td colSpan={5} className="billing-empty">No charge categories found</td></tr>
+                <tr><td colSpan={visibleColumns.length + 1} className="billing-empty">No charge categories found</td></tr>
               ) : filteredCategories.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="billing-empty" style={{ padding: '36px 16px', textAlign: 'center' }}>
+                  <td colSpan={visibleColumns.length + 1} className="billing-empty" style={{ padding: '36px 16px', textAlign: 'center' }}>
                     <div style={{ marginBottom: 12, fontSize: 14, color: 'var(--text-secondary)' }}>
                       No charge categories match your search or filter criteria.
                     </div>
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className="pms-act-btn pms-act-btn--outline"
                       onClick={handleResetFilters}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '6px 14px' }}
                     >
-                      <RotateCcw size={13} /> Reset Filters
+                      Reset Filters
                     </button>
                   </td>
                 </tr>
               ) : (
                 paginatedCategories.map(cc => (
                   <tr key={cc.id}>
-                    <td><span className="cell-mono">{cc.code}</span></td>
-                    <td><div className="cell-primary">{cc.description || <span style={{ color: 'var(--text-tertiary)' }}>—</span>}</div></td>
+                    {visibleColumns.map((col) => {
+                      switch (col.key) {
+                        case 'code':
+                          return (
+                            <td key={col.key}>
+                              {canUpdate ? (
+                                <button
+                                  type="button"
+                                  className="user-name-link"
+                                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontWeight: 600 }}
+                                  onClick={() => openEdit(cc)}
+                                >
+                                  {cc.code}
+                                </button>
+                              ) : (
+                                <span className="cell-mono">{cc.code}</span>
+                              )}
+                            </td>
+                          );
+                        case 'description':
+                          return (
+                            <td key={col.key}>
+                              <div className="cell-primary">{cc.description || <span style={{ color: 'var(--text-tertiary)' }}>—</span>}</div>
+                            </td>
+                          );
+                        case 'monthly':
+                          return (
+                            <td key={col.key} className="text-center">
+                              <span style={{ fontSize: 13, color: cc.monthly ? 'var(--text-primary)' : 'var(--text-tertiary)', fontWeight: cc.monthly ? 600 : 400 }}>
+                                {cc.monthly ? 'Yes' : '—'}
+                              </span>
+                            </td>
+                          );
+                        case 'chargeTypeCount':
+                          return (
+                            <td key={col.key} className="text-center">
+                              <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>{cc.chargeTypeCount}</span>
+                            </td>
+                          );
+                        default:
+                          return <td key={col.key}>—</td>;
+                      }
+                    })}
                     <td className="text-center">
-                      {cc.monthly ? (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 6, background: 'rgba(16,185,129,0.12)', color: '#34d399' }}>
-                          <Check size={13} />
-                        </span>
-                      ) : (
-                        <span style={{ color: 'var(--text-tertiary)', fontSize: 13 }}>—</span>
-                      )}
-                    </td>
-                    <td className="text-center">
-                      <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>{cc.chargeTypeCount}</span>
-                    </td>
-                    <td className="text-center">
-                      <PermissionGuard permission="charge-category.update">
-                        <button className="btn-icon" title="Edit" onClick={() => openEdit(cc)}>
-                          <Pencil size={14} />
-                        </button>
-                      </PermissionGuard>
-                      {cc.isSystem ? (
-                        <span
-                          className="btn-icon"
-                          title="System charge categories cannot be deleted"
-                          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-tertiary)', cursor: 'not-allowed' }}
-                        >
-                          <Lock size={14} />
-                        </span>
-                      ) : (
+                      {!cc.isSystem && (
                         <PermissionGuard permission="charge-category.delete">
-                          <button className="btn-icon" title="Delete" onClick={() => handleDelete(cc)}
-                            style={{ color: 'var(--text-muted)' }}
-                            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#f87171'; (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.1)'; }}
-                            onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-muted)'; (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+                          <button
+                            type="button"
+                            className="action-btn danger"
+                            title="Delete"
+                            onClick={() => handleDelete(cc)}
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={13} />
                           </button>
                         </PermissionGuard>
                       )}
@@ -306,65 +365,67 @@ export default function ChargeCategoriesPage() {
 
       {/* Create / Edit Form Modal */}
       {showForm && (
-        <div className="modal-overlay">
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2><Tag size={18} /> {editing ? 'Edit Charge Category' : 'New Charge Category'}</h2>
-              <button className="modal-close" onClick={closeForm}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={closeForm}>
+          <div className="ud-modal-box" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>{editing ? 'Edit Charge Category' : 'New Charge Category'}</h2>
+                <p>{editing ? 'Update charge category details' : 'Create a billing charge category'}</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={closeForm} aria-label="Close"><X size={16} /></button>
             </div>
             <form onSubmit={handleSubmit} noValidate>
-              <div className="modal-body">
-                <div className="inv-form-grid" style={{ gridTemplateColumns: 'repeat(1, 1fr)' }}>
-                  <div className="inv-field">
-                    <label>Code <span className="req">*</span></label>
-                    <input
-                      className={isCodeMissing ? 'inv-input-error' : ''}
-                      placeholder="e.g. utility"
-                      value={form.code}
-                      disabled={Boolean(editing?.isSystem)}
-                      style={editing?.isSystem ? { opacity: 0.65, cursor: 'not-allowed' } : undefined}
-                      onChange={e => setForm({ ...form, code: e.target.value })}
-                    />
-                    {isCodeMissing && <span className="inv-error-text">Code is required</span>}
-                  </div>
-                  <div className="inv-field">
-                    <label>Description</label>
-                    <input placeholder="e.g. Utility-related charges" value={form.description}
-                      onChange={e => setForm({ ...form, description: e.target.value })} />
-                  </div>
+              <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div className="ud-ov-field">
+                  <label>Code <span className="req">*</span></label>
+                  <input
+                    className={`ud-ov-input${isCodeMissing ? ' input-error' : ''}`}
+                    placeholder="e.g. utility"
+                    value={form.code}
+                    disabled={Boolean(editing?.isSystem)}
+                    style={editing?.isSystem ? { opacity: 0.65, cursor: 'not-allowed' } : undefined}
+                    onChange={e => setForm({ ...form, code: e.target.value })}
+                  />
+                  {isCodeMissing && <span className="inv-error-text">Code is required</span>}
                 </div>
-
-                <div style={{ marginTop: 16 }}>
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      fontSize: 13,
-                      color: 'var(--text-secondary)',
-                      cursor: isMonthlyLocked ? 'not-allowed' : 'pointer',
-                      opacity: isMonthlyLocked ? 0.65 : 1,
+                <div className="ud-ov-field">
+                  <label>Description</label>
+                  <input
+                    className="ud-ov-input"
+                    placeholder="e.g. Utility-related charges"
+                    value={form.description}
+                    onChange={e => setForm({ ...form, description: e.target.value })}
+                  />
+                </div>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 13,
+                    color: 'var(--text-secondary)',
+                    cursor: isMonthlyLocked ? 'not-allowed' : 'pointer',
+                    opacity: isMonthlyLocked ? 0.65 : 1,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={form.monthly}
+                    disabled={isMonthlyLocked}
+                    onChange={e => {
+                      if (isMonthlyLocked) return;
+                      setForm({ ...form, monthly: e.target.checked });
                     }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={form.monthly}
-                      disabled={isMonthlyLocked}
-                      onChange={e => {
-                        if (isMonthlyLocked) return;
-                        setForm({ ...form, monthly: e.target.checked });
-                      }}
-                      style={{ accentColor: 'var(--primary)', cursor: isMonthlyLocked ? 'not-allowed' : 'pointer' }}
-                    />
-                    Monthly
-                  </label>
-                </div>
+                    style={{ accentColor: 'var(--accent)', cursor: isMonthlyLocked ? 'not-allowed' : 'pointer' }}
+                  />
+                  Monthly
+                </label>
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={closeForm}>Cancel</button>
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeForm}>Cancel</button>
                 <PermissionGuard permission={editing ? 'charge-category.update' : 'charge-category.create'}>
-                  <button type="submit" className="btn btn-primary" disabled={creating || updating}>
-                    {creating || updating ? 'Saving…' : editing ? 'Save Changes' : 'Create Charge Category'}
+                  <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={creating || updating}>
+                    {creating || updating ? 'Saving…' : editing ? 'Save Changes' : 'Create Category'}
                   </button>
                 </PermissionGuard>
               </div>

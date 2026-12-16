@@ -1,5 +1,5 @@
 import { PageSkeleton } from '../../../components/common/SkeletonLoaders';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
@@ -9,7 +9,7 @@ import {
   INVOICE_BILL_TYPE_LABELS,
 } from '../../../store/api/billingApi';
 import { useGetGlAccountsQuery } from '../../../store/api/glApi';
-import { ChevronLeft, ChevronDown, FileText, Receipt, Ban, CreditCard, Send, Plus, Trash2, X, Banknote, History, ShieldAlert, Timer, UploadCloud, Table2, CheckCircle2, Pencil } from 'lucide-react';
+import { Receipt, Ban, CreditCard, Plus, Trash2, X, Banknote, History, ShieldAlert, Timer } from 'lucide-react';
 import { InvoiceRecapModal } from './components/InvoiceRecapModal';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { format, differenceInDays } from 'date-fns';
@@ -103,26 +103,6 @@ export default function InvoiceDetailPage() {
 
   const [showVoidModal, setShowVoidModal] = useState(false);
   const [voidReason, setVoidReason] = useState('');
-  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
-  const actionsMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!actionsMenuOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
-        setActionsMenuOpen(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActionsMenuOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [actionsMenuOpen]);
 
   const handleVoid = () => {
     setVoidReason('');
@@ -306,7 +286,6 @@ export default function InvoiceDetailPage() {
   const canCreditNote = ['issued', 'sent', 'partially_paid', 'paid', 'overdue'].includes(effectiveStatus) && inv.invoiceType === 'invoice';
   const canVoid = ['draft', 'issued', 'sent'].includes(effectiveStatus);
   const showV6Action = isV6Active && !isDraft;
-  const hasDropdownActions = showV6Action || canCreditNote || canVoid;
   const billTypeLabel = (inv.billType && INVOICE_BILL_TYPE_LABELS[inv.billType]) || null;
   const isDueWarn = effectiveStatus === 'overdue' || (outstanding > 0 && !['draft', 'void', 'paid'].includes(effectiveStatus) && new Date(inv.dueDate) < new Date());
   const billingPeriodText = inv.periodFrom && inv.periodTo
@@ -318,150 +297,118 @@ export default function InvoiceDetailPage() {
   return (
     <div className="billing-page">
       <div className="invoice-detail-container">
-      {/* Header */}
-      <div className="invoice-detail-top">
-        <button
-          type="button"
-          className="inv-back-link"
-          onClick={() => navigate('/admin/billing/invoices')}
-        >
-          <ChevronLeft size={15} /> Invoices
-        </button>
+      {/* Header — standard PMS Detail Bar matching Leases */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <Receipt size={22} />
+          </div>
+          <div>
+            <h1>Invoice Detail</h1>
+          </div>
+        </div>
 
-        <div className="invoice-detail-header">
-          <div className="inv-number">
-            <span className="inv-number-icon" aria-hidden="true">
-              <Receipt size={20} />
-            </span>
-            <span className="inv-number-text">{inv.invoiceNumber}</span>
+        <div className="pms-action-bar">
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--accent-soft"
+            onClick={handleViewPdf}
+          >
+            Preview
+          </button>
+          {isAccountingIntegrationActive && (
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--accent-soft"
+              onClick={() => setShowRecapModal(true)}
+            >
+              Recap
+            </button>
+          )}
+          <PermissionGuard permission="billing-invoices.write">
+            {canEditDraft && (
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--accent-soft"
+                onClick={() => navigate(`/admin/billing/invoices/${inv.id}/edit`)}
+              >
+                Edit Draft
+              </button>
+            )}
+            {canIssue && (
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--primary"
+                onClick={handleIssue}
+                disabled={issuing}
+              >
+                {issuing ? 'Issuing…' : 'Issue Invoice'}
+              </button>
+            )}
+            {canSend && (
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--primary"
+                onClick={handleSend}
+                disabled={sending}
+              >
+                {sending ? 'Sending…' : 'Send'}
+              </button>
+            )}
+            {showV6Action && (
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--accent-soft"
+                disabled={isV6BtnDisabled}
+                title={effectiveStatus !== 'issued' ? `Already ${effectiveStatus}` : 'Send this invoice to V6 ERP'}
+                onClick={handleSendToV6}
+              >
+                {pushingToV6 ? 'Sending…' : 'Send to V6 ERP'}
+              </button>
+            )}
+            {canCreditNote && (
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--accent-soft"
+                onClick={() => setShowCreditModal(true)}
+              >
+                Credit Note
+              </button>
+            )}
+            {canVoid && (
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--danger"
+                disabled={voiding}
+                onClick={handleVoid}
+              >
+                {voiding ? 'Voiding…' : 'Void'}
+              </button>
+            )}
+          </PermissionGuard>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/admin/billing/invoices')}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+
+      {/* Unified Full-Height Standard Frame: Hero + Metadata + Line Items + Payments */}
+      <section className="ud-body inv-detail-frame">
+        <div className="inv-unified-header">
+          <div className="inv-hero-row">
+            <span className="inv-hero-num">{inv.invoiceNumber}</span>
             <span className={`inv-status inv-status--${effectiveStatus}`}>{effectiveStatus.replace('_', ' ')}</span>
             {inv.invoiceType !== 'invoice' && (
               <span className={`inv-type inv-type--${inv.invoiceType}`}>{inv.invoiceType.replace('_', ' ')}</span>
             )}
           </div>
 
-          <div className="inv-actions">
-            <button
-              type="button"
-              className={`btn ${canSend || canIssue ? 'btn-secondary' : 'btn-primary'}`}
-              onClick={handleViewPdf}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <FileText size={14} /> Preview
-            </button>
-            {isAccountingIntegrationActive && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setShowRecapModal(true)}
-                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <Table2 size={14} /> Recap
-              </button>
-            )}
-            <PermissionGuard permission="billing-invoices.write">
-              {canEditDraft && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => navigate(`/admin/billing/invoices/${inv.id}/edit`)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Pencil size={14} /> Edit Draft
-                </button>
-              )}
-              {canIssue && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleIssue}
-                  disabled={issuing}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <CheckCircle2 size={14} /> {issuing ? 'Issuing…' : 'Issue Invoice'}
-                </button>
-              )}
-              {canSend && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleSend}
-                  disabled={sending}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Send size={14} /> {sending ? 'Sending…' : 'Send'}
-                </button>
-              )}
-              {hasDropdownActions && (
-                <div className="inv-actions-menu" ref={actionsMenuRef}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    aria-haspopup="menu"
-                    aria-expanded={actionsMenuOpen}
-                    onClick={() => setActionsMenuOpen(prev => !prev)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                  >
-                    Actions <ChevronDown size={14} />
-                  </button>
-                  {actionsMenuOpen && (
-                    <div className="inv-actions-dropdown" role="menu">
-                      {showV6Action && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="inv-dropdown-item inv-dropdown-item--accent"
-                          disabled={isV6BtnDisabled}
-                          title={effectiveStatus !== 'issued' ? `Already ${effectiveStatus}` : 'Send this invoice to V6 ERP'}
-                          onClick={() => {
-                            setActionsMenuOpen(false);
-                            handleSendToV6();
-                          }}
-                        >
-                          <UploadCloud size={14} /> {pushingToV6 ? 'Sending…' : 'Send to V6 ERP'}
-                        </button>
-                      )}
-                      {canCreditNote && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="inv-dropdown-item inv-dropdown-item--info"
-                          onClick={() => {
-                            setActionsMenuOpen(false);
-                            setShowCreditModal(true);
-                          }}
-                        >
-                          <CreditCard size={14} /> Credit Note
-                        </button>
-                      )}
-                      {(showV6Action || canCreditNote) && canVoid && (
-                        <div className="inv-dropdown-sep" role="separator" />
-                      )}
-                      {canVoid && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="inv-dropdown-item inv-dropdown-item--danger"
-                          disabled={voiding}
-                          onClick={() => {
-                            setActionsMenuOpen(false);
-                            handleVoid();
-                          }}
-                        >
-                          <Ban size={14} /> {voiding ? 'Voiding…' : 'Void Invoice'}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </PermissionGuard>
-          </div>
-        </div>
-      </div>
-
-      {/* Clean 4-Column Single Metadata Card */}
-      <div className="invoice-meta-card">
+          {/* Clean 4-Column Single Metadata Card */}
+          <div className="invoice-meta-card">
         <div className="imc-cell">
           <div className="imc-label">Tenant</div>
           <div className="imc-value">{tenantName || '—'}</div>
@@ -523,6 +470,9 @@ export default function InvoiceDetailPage() {
           </div>
         </div>
       </div>
+        </div>
+
+        <div className="inv-unified-body">
 
       {/* Penalty Info */}
       {(hasPenalty || inv.status === 'overdue') && (
@@ -802,6 +752,8 @@ export default function InvoiceDetailPage() {
           </div>
         </div>
       )}
+        </div>
+      </section>
       </div>
 
       {/* ═══ Credit Note Modal ═══ */}
@@ -834,29 +786,31 @@ export default function InvoiceDetailPage() {
       )}
       {/* ═══ Void Modal ═══ */}
       {showVoidModal && (
-        <div className="modal-overlay" onClick={() => !voiding && setShowVoidModal(false)}>
-          <div className="modal-content" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 style={{ color: '#ef4444' }}><Ban size={18} /> Void Invoice</h2>
-              <button type="button" className="modal-close" onClick={() => setShowVoidModal(false)}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={() => !voiding && setShowVoidModal(false)}>
+          <div className="ud-modal-box" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2 style={{ color: '#ef4444' }}>Void Invoice</h2>
+                <p>Permanently void {inv.invoiceNumber}</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setShowVoidModal(false)} aria-label="Close"><X size={16} /></button>
             </div>
             <form onSubmit={handleConfirmVoid}>
-              <div className="modal-body">
-                <div style={{ marginBottom: 16, padding: 12, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, fontSize: 12, color: '#ef4444', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+              <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ padding: 12, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, fontSize: 12, color: '#ef4444', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                   <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                   <span>You are about to void <strong>{inv.invoiceNumber}</strong> (Total: {fmtTenant(inv.totalAmount)}). This action cannot be undone.</span>
                 </div>
-                <div className="inv-field">
+                <div className="ud-ov-field">
                   <label>Void Reason <span className="req">*</span></label>
-                  <textarea required autoFocus rows={3} placeholder="Reason for voiding this invoice..."
+                  <textarea className="ud-ov-input" required autoFocus rows={3} placeholder="Reason for voiding this invoice..."
                     value={voidReason} onChange={e => setVoidReason(e.target.value)} />
                 </div>
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowVoidModal(false)} disabled={voiding}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={voiding || !voidReason.trim()}
-                  style={{ background: '#ef4444', borderColor: '#ef4444', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Ban size={14} /> {voiding ? 'Voiding…' : 'Confirm Void'}
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setShowVoidModal(false)} disabled={voiding}>Cancel</button>
+                <button type="submit" className="pms-act-btn pms-act-btn--danger" disabled={voiding || !voidReason.trim()}>
+                  {voiding ? 'Voiding…' : 'Confirm Void'}
                 </button>
               </div>
             </form>
@@ -865,21 +819,20 @@ export default function InvoiceDetailPage() {
       )}
 
       {showCreditModal && (
-        <div className="modal-overlay">
-          <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2><CreditCard size={18} /> Create Credit Note</h2>
-              <button className="modal-close" onClick={() => setShowCreditModal(false)}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={() => setShowCreditModal(false)}>
+          <div className="ud-modal-box billing-modal-lg" onClick={e => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>Create Credit Note</h2>
+                <p>Issue credit note against {inv.invoiceNumber} — Total: {fmtTenant(inv.totalAmount)}</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setShowCreditModal(false)} aria-label="Close"><X size={16} /></button>
             </div>
             <form onSubmit={handleCreateCreditNote}>
-              <div className="modal-body">
-                <div style={{ marginBottom: 16, padding: 12, background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.15)', borderRadius: 10, fontSize: 12, color: '#34d399' }}>
-                  Creating credit note against <strong>{inv.invoiceNumber}</strong> — Total: {fmtTenant(inv.totalAmount)}
-                </div>
-
-                <div className="inv-field" style={{ marginBottom: 16 }}>
+              <div className="ud-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+                <div className="ud-ov-field" style={{ marginBottom: 16 }}>
                   <label>Credit Reason <span className="req">*</span></label>
-                  <textarea required rows={2} placeholder="Reason for issuing this credit note…"
+                  <textarea className="ud-ov-input" required rows={2} placeholder="Reason for issuing this credit note…"
                     value={creditReason} onChange={e => setCreditReason(e.target.value)} />
                 </div>
 
@@ -950,10 +903,9 @@ export default function InvoiceDetailPage() {
                   Credit Total: {fmtTenant(creditTotal)}
                 </div>
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowCreditModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={creatingCN}
-                  style={{ background: 'linear-gradient(135deg, #10b981, #06b6d4)' }}>
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setShowCreditModal(false)}>Cancel</button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={creatingCN}>
                   {creatingCN ? 'Creating…' : 'Issue Credit Note'}
                 </button>
               </div>

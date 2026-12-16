@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.12 - 2026-12-16
+- Added Billing,UI: Apply table settings and unified action bars across billing and admin pages
+
 ## v2.17.11 - 2026-12-16
 - Added Parking,security: Parking table settings and live device limit enforcement
 

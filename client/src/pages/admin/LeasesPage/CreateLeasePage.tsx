@@ -10,7 +10,7 @@ import { useGetUnitChargesQuery, useUpdateUnitChargeMutation, useUpdateUnitMutat
 import { useGetCompanyQuery } from '../../../store/api/organizationApi';
 import { useGetTenantQuery } from '../../../store/api/tenantsApi';
 import { useGetMyPropertyScopeQuery, useGetPropertyQuery } from '../../../store/api/propertiesApi';
-import { ArrowLeft, ArrowRight, Check, Building2, FileText, DollarSign, List, FileSignature } from 'lucide-react';
+import { Check, Building2, FileText, DollarSign, List, FileSignature, ClipboardList } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import './CreateLeasePage.css';
@@ -369,54 +369,73 @@ export default function CreateLeasePage() {
 
   return (
     <div className="create-lease-page">
-      <div className="cl-header">
-        <button className="back-btn" onClick={() => navigate('/admin/leases')}><ArrowLeft size={16} /> Leases</button>
-        <h1>New Lease</h1>
-        {leadData?.data && (
-          <span className="status-badge active" style={{ marginLeft: 'auto' }}>
-            Lead: {leadData.data.leadNumber || [leadData.data.firstName, leadData.data.lastName].filter(Boolean).join(' ') || leadData.data.companyName}
-          </span>
-        )}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <ClipboardList size={22} />
+          </div>
+          <div>
+            <h1>New Lease</h1>
+            {leadData?.data && (
+              <p>
+                Lead: {leadData.data.leadNumber || [leadData.data.firstName, leadData.data.lastName].filter(Boolean).join(' ') || leadData.data.companyName}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="pms-action-bar">
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/admin/leases')}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
-      {/* Steps */}
-      <div className="cl-steps">
-        {STEPS.map((s) => (
-          <>
-            <div key={s.n} className={`cl-step ${step === s.n ? 'active' : step > s.n ? 'done' : ''}`}>
-              <div className="step-dot">{step > s.n ? <Check size={13} /> : s.icon}</div>
-              <span className="step-label">{s.label}</span>
+      <div className="ud-body cl-frame">
+        <div className="cl-wizard-shell">
+          {/* Steps */}
+          <div className="cl-steps">
+            {STEPS.map((s) => (
+              <>
+                <div key={s.n} className={`cl-step ${step === s.n ? 'active' : step > s.n ? 'done' : ''}`}>
+                  <div className="step-dot">{step > s.n ? <Check size={13} /> : s.icon}</div>
+                  <span className="step-label">{s.label}</span>
+                </div>
+                {s.n < 6 && <div className="step-line" />}
+              </>
+            ))}
+          </div>
+
+          {/* Step content */}
+          <div className="cl-body">
+            {step === 1 && <UnitTenantStep form={form} set={set} templates={templates} />}
+            {step === 2 && <DatesBillingStep form={form} set={set} previousLeaseEndDate={previousLeaseEndDate} />}
+            {step === 3 && <FinancialsStep form={form} set={set} />}
+            {step === 4 && <RentalAgreementStep form={form} set={set} />}
+            {step === 5 && <ClausesStep form={form} set={set} libraryClauseList={clauses} />}
+            {step === 6 && <ReviewSubmitStep form={form} />}
+          </div>
+
+          {/* Footer */}
+          <div className="cl-footer">
+            {step > 1 && <button className="btn-ghost" onClick={() => setStep((s) => (s - 1) as Step)}>Back</button>}
+            <div className="footer-right">
+              {step < 6 ? (
+                <button className="btn-primary" disabled={!canProceed()} onClick={() => setStep((s) => (s + 1) as Step)}>
+                  Next
+                </button>
+              ) : (
+                <PermissionGuard permission="leases.create">
+                  <button className="btn-primary" onClick={handleSubmit} disabled={isLoading}>
+                    {isLoading ? 'Creating…' : 'Create Lease'}
+                  </button>
+                </PermissionGuard>
+              )}
             </div>
-            {s.n < 6 && <div className="step-line" />}
-          </>
-        ))}
-      </div>
-
-      {/* Step content */}
-      <div className="cl-body">
-        {step === 1 && <UnitTenantStep form={form} set={set} templates={templates} />}
-        {step === 2 && <DatesBillingStep form={form} set={set} previousLeaseEndDate={previousLeaseEndDate} />}
-        {step === 3 && <FinancialsStep form={form} set={set} />}
-        {step === 4 && <RentalAgreementStep form={form} set={set} />}
-        {step === 5 && <ClausesStep form={form} set={set} libraryClauseList={clauses} />}
-        {step === 6 && <ReviewSubmitStep form={form} />}
-      </div>
-
-      {/* Footer */}
-      <div className="cl-footer">
-        {step > 1 && <button className="btn-ghost" onClick={() => setStep((s) => (s - 1) as Step)}>Back</button>}
-        <div className="footer-right">
-          {step < 6 ? (
-            <button className="btn-primary" disabled={!canProceed()} onClick={() => setStep((s) => (s + 1) as Step)}>
-              Next <ArrowRight size={14} />
-            </button>
-          ) : (
-            <PermissionGuard permission="leases.create">
-              <button className="btn-primary" onClick={handleSubmit} disabled={isLoading}>
-                {isLoading ? 'Creating…' : 'Create Lease'}
-              </button>
-            </PermissionGuard>
-          )}
+          </div>
         </div>
       </div>
     </div>

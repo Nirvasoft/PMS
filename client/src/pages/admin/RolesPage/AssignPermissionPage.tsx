@@ -387,9 +387,9 @@ export default function AssignPermissionPage() {
         </div>
       </div>
 
-      {/* Framed Role Header Band */}
-      <section className="ud-band">
-        <div className="ap-role-band">
+      {/* Unified Role Header + Permissions Body Card */}
+      <section className="ud-body ud-unified ap-unified">
+        <div className="ap-role-band ud-unified-hero">
           <div className="ap-role-main">
             <div className="ud-title-row" style={{ marginBottom: selectedRoleData?.description ? 2 : 0 }}>
               <h2 className="ud-name">{selectedRoleData?.name ?? '—'}</h2>
@@ -417,11 +417,9 @@ export default function AssignPermissionPage() {
             </div>
           )}
         </div>
-      </section>
 
-      {/* Framed Permissions Body Card */}
-      <section className="ud-body ap-body">
-      <form id="assign-perm-form" onSubmit={handleSubmit} className="detail-form ap-form">
+        <div className="ap-unified-body">
+        <form id="assign-perm-form" onSubmit={handleSubmit} className="detail-form ap-form">
 
         {roleId && (() => {
           // Build the tab list: Active Property first, then blocks — except in "group" sort
@@ -901,7 +899,8 @@ export default function AssignPermissionPage() {
             No active property selected — check at least one property before saving.
           </p>
         )}
-      </form>
+        </form>
+        </div>
       </section>
 
 

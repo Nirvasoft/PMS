@@ -522,9 +522,21 @@ export default function DashboardLayout() {
                 </NavLink>
               </PermissionGuard>
               <PermissionGuard hideWhenDenied permission="billing-settings.read">
-                <NavLink to="/admin/billing/settings" className="nav-item" title="Settings">
+                <NavLink
+                  to="/admin/billing/settings"
+                  className={({ isActive }) =>
+                    `nav-item${
+                      isActive ||
+                      location.pathname.startsWith('/admin/billing/penalty-configs') ||
+                      location.pathname.startsWith('/admin/billing/tax-configs')
+                        ? ' active'
+                        : ''
+                    }`
+                  }
+                  title="Billing Settings"
+                >
                   <Settings size={18} />
-                  <span>Settings</span>
+                  <span>Billing Settings</span>
                 </NavLink>
               </PermissionGuard>
             </NavSection>

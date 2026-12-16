@@ -8,41 +8,73 @@
   height: auto;
 }
 
+/* Framed Hero + Summary Band & Body — matching Lease Detail & New Lease frame contrast */
+.property-detail .ud-band,
+.property-detail .ud-body {
+  background: #0d1613;
+  border: 1px solid rgba(143, 181, 162, 0.18);
+  box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.property-detail .ud-band {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pd-unified-header {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 16px;
+  border-bottom: 1px solid rgba(143, 181, 162, 0.14);
+}
 .pd-stats-strip {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px 24px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(143, 181, 162, 0.14);
 }
 .pd-stat-item {
   display: flex;
   flex-direction: column;
   padding-right: 20px;
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  border-right: 1px solid rgba(143, 181, 162, 0.14);
 }
 .pd-stat-item:last-child { border-right: none; padding-right: 0; }
 .pd-detail-content {
   padding: 18px 20px 20px !important;
 }
-[data-theme="light"] .pd-stats-strip { border-top-color: #e2e8f0; }
-[data-theme="light"] .pd-stat-item { border-right-color: #e2e8f0; }
 
-/* Consistent card/box elevation shadows inside Property Detail */
+/* Elevated Inner Content Cards (Dark Mode) */
 .property-detail .info-card,
 .property-detail .facility-card,
 .property-detail .contact-card,
-.property-detail .photo-card {
-  border-color: rgba(143, 181, 162, 0.16);
-  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.42), 0 2px 6px -1px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+.property-detail .photo-card,
+.property-detail .pd-hist-card {
+  background: #15221d;
+  border: 1px solid rgba(143, 181, 162, 0.24);
+  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
+
+/* Light Mode — Outer Frame & Elevated Cards */
+[data-theme="light"] .property-detail .ud-band,
+[data-theme="light"] .property-detail .ud-body {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+[data-theme="light"] .pd-unified-header { border-bottom-color: #cbd5e1; }
+[data-theme="light"] .pd-stats-strip { border-top-color: #cbd5e1; }
+[data-theme="light"] .pd-stat-item { border-right-color: #cbd5e1; }
 [data-theme="light"] .property-detail .info-card,
 [data-theme="light"] .property-detail .facility-card,
 [data-theme="light"] .property-detail .contact-card,
-[data-theme="light"] .property-detail .photo-card {
-  border-color: #e2e8f0;
-  box-shadow: 0 4px 14px -3px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+[data-theme="light"] .property-detail .photo-card,
+[data-theme="light"] .property-detail .pd-hist-card {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
 /* ── Key Contacts Modern UI ── */

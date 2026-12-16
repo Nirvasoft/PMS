@@ -361,8 +361,15 @@
 }
 
 .tenant-row:last-child { border-bottom: none; }
-.tenant-row:hover { background: rgba(255,255,255,0.025); }
-.tenant-row.blacklisted { background: rgba(231,76,60,0.03); }
+.tenant-row:nth-child(even) { background: rgba(255, 255, 255, 0.028); }
+.tenant-row:hover { background: rgba(16, 185, 129, 0.07); }
+.tenant-row.blacklisted { background: rgba(231, 76, 60, 0.05); }
+.tenant-row.blacklisted:hover { background: rgba(231, 76, 60, 0.09); }
+
+[data-theme="light"] .tenant-row:nth-child(even) { background: #f8fafc; }
+[data-theme="light"] .tenant-row:hover { background: rgba(5, 150, 105, 0.06); }
+[data-theme="light"] .tenant-row.blacklisted { background: rgba(220, 38, 38, 0.04); }
+[data-theme="light"] .tenant-row.blacklisted:hover { background: rgba(220, 38, 38, 0.08); }
 
 .tenant-name-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
 

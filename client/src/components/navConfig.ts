@@ -337,7 +337,18 @@ export const NAV_GROUPS: NavTopGroup[] = [
           { to: '/admin/billing/charge-categories', label: 'Charge Categories', description: 'Groups of charge types', icon: Tag, permission: 'charge-category.read' },
           { to: '/admin/billing/charge-types', label: 'Charge Types', description: 'Rent, service and utility charges', icon: DollarSign, permission: 'billing-charge-types.read' },
           { to: '/admin/billing/meter-setup', label: 'Meter Setup', description: 'Meters and tariffs', icon: SquareKanban, permission: 'meter.read' },
-          { to: '/admin/billing/settings', label: 'Billing Settings', description: 'Billing defaults and rules', icon: Settings, permission: 'billing-settings.read' },
+          {
+            to: '/admin/billing/settings',
+            label: 'Billing Settings',
+            description: 'Billing defaults and rules',
+            icon: Settings,
+            permission: 'billing-settings.read',
+            isActiveOverride: (p) =>
+              p === '/admin/billing/settings' ||
+              p.startsWith('/admin/billing/settings/') ||
+              p.startsWith('/admin/billing/penalty-configs') ||
+              p.startsWith('/admin/billing/tax-configs'),
+          },
         ],
       },
       {

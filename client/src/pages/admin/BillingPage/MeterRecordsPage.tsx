@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Gauge, Upload, Download, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Gauge, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   useGetMeterRecordFloorsQuery,
@@ -15,6 +16,7 @@ import { formatFullAmount } from '../../../utils/formatCurrency';
 import './BillingPage.css';
 
 export default function MeterRecordsPage() {
+  const navigate = useNavigate();
   const propertyId = useSelectedPropertyId();
 
   const { data: floorsRes } = useGetMeterRecordFloorsQuery(propertyId, { skip: !propertyId });
@@ -182,112 +184,100 @@ export default function MeterRecordsPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <Gauge size={22} />
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Meter Records</h1>
+          <div>
+            <h1>Meter Records</h1>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <input ref={fileInputRef} type="file" accept=".xlsx" onChange={handleFileChange} style={{ display: 'none' }} />
-            {floorOptions.length > 0 && (
-              <select
-                title={isSingleLockedFloor ? 'Restricted to your assigned floor' : 'Filter Export & Import by Floor'}
-                aria-label="Floor"
-                value={selectedFloor}
-                disabled={!propertyId || isSingleLockedFloor}
-                onChange={(e) => handleFloorChange(e.target.value)}
-                style={{
-                  height: 36,
-                  padding: '0 10px',
-                  borderRadius: 10,
-                  border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
-                  background: 'var(--card-bg, rgba(255,255,255,0.04))',
-                  color: 'var(--text-primary)',
-                  fontSize: 13,
-                  minWidth: 140,
-                }}
-              >
-                {!isSingleLockedFloor && (
-                  <option value="">
-                    {isFloorRestricted ? `All Allowed Floors (${floorOptions.length})` : 'All Floors'}
-                  </option>
-                )}
-                {floorOptions.map((f) => (
-                  <option key={f.floorNumber} value={String(f.floorNumber)}>
-                    {f.floorLabel}
-                  </option>
-                ))}
-              </select>
-            )}
+        </div>
+        <div className="pms-action-bar">
+          <input ref={fileInputRef} type="file" accept=".xlsx" onChange={handleFileChange} style={{ display: 'none' }} />
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--accent-soft"
+            onClick={handleExportClick}
+            disabled={exporting || !propertyId}
+          >
+            {exporting ? 'Exporting…' : 'Export'}
+          </button>
+          <PermissionGuard permission="meter.create">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={handleImportClick}
+              disabled={previewing || importing || !propertyId}
+            >
+              {previewing ? 'Reading…' : 'Import'}
+            </button>
+          </PermissionGuard>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+
+      {/* Filter Toolbar: Floor & Bill Date */}
+      <div className="billing-filters">
+        <div className="billing-filters-left" style={{ gap: 10 }}>
+          {floorOptions.length > 0 && (
+            <select
+              className="ud-ov-input"
+              title={isSingleLockedFloor ? 'Restricted to your assigned floor' : 'Filter Export & Import by Floor'}
+              aria-label="Floor"
+              value={selectedFloor}
+              disabled={!propertyId || isSingleLockedFloor}
+              onChange={(e) => handleFloorChange(e.target.value)}
+              style={{ width: 'auto', minWidth: 160, height: 34 }}
+            >
+              {!isSingleLockedFloor && (
+                <option value="">
+                  {isFloorRestricted ? `All Allowed Floors (${floorOptions.length})` : 'All Floors'}
+                </option>
+              )}
+              {floorOptions.map((f) => (
+                <option key={f.floorNumber} value={String(f.floorNumber)}>
+                  {f.floorLabel}
+                </option>
+              ))}
+            </select>
+          )}
+          <label className="sched-bill-date-inline" title="Bill Date">
+            <span className="sched-bill-date-label">Bill Date</span>
             <input
               type="date"
-              title="Bill Date"
               aria-label="Bill Date"
               value={billingDate}
               onChange={(e) => setBillingDate(e.target.value)}
-              style={{
-                height: 36,
-                padding: '0 10px',
-                borderRadius: 10,
-                border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
-                background: 'var(--card-bg, rgba(255,255,255,0.04))',
-                color: 'var(--text-primary)',
-                fontSize: 13,
-              }}
             />
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={handleExportClick}
-              disabled={exporting || !propertyId}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            >
-              <Upload size={14} /> {exporting ? 'Exporting…' : 'Export'}
-            </button>
-            <PermissionGuard permission="meter.create">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleImportClick}
-                disabled={previewing || importing || !propertyId}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <Download size={14} /> {previewing ? 'Reading…' : 'Import'}
-              </button>
-            </PermissionGuard>
-          </div>
+          </label>
         </div>
       </div>
 
       {/* Export-options modal */}
       {showExportModal && (
-        <div className="modal-overlay" onClick={() => setShowExportModal(false)}>
-          <div className="modal-content" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2><Gauge size={18} /> Export Meter Records</h2>
-              <button type="button" className="modal-close" onClick={() => setShowExportModal(false)}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={() => setShowExportModal(false)}>
+          <div className="ud-modal-box" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>Export Meter Records</h2>
+                <p>Select rooms to include in the exported Excel sheet</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setShowExportModal(false)} aria-label="Close"><X size={16} /></button>
             </div>
-            <div className="modal-body">
+            <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {floorOptions.length > 0 && (
-                <div className="inv-field" style={{ marginBottom: 14 }}>
-                  <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, display: 'block', color: 'var(--text-secondary)' }}>
-                    Floor
-                  </label>
+                <div className="ud-ov-field">
+                  <label>Floor</label>
                   <select
+                    className="ud-ov-input"
                     value={selectedFloor}
                     disabled={isSingleLockedFloor}
                     onChange={(e) => handleFloorChange(e.target.value)}
-                    style={{
-                      width: '100%',
-                      height: 38,
-                      padding: '0 10px',
-                      borderRadius: 10,
-                      border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
-                      background: 'var(--card-bg, rgba(255,255,255,0.04))',
-                      color: 'var(--text-primary)',
-                      fontSize: 13,
-                    }}
                   >
                     {!isSingleLockedFloor && (
                       <option value="">
@@ -302,28 +292,18 @@ export default function MeterRecordsPage() {
                   </select>
                 </div>
               )}
-              <p style={{ margin: '0 0 16px', color: 'var(--text-secondary)', fontSize: 14 }}>
+              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
                 Which rooms would you like to include in the exported sheet
                 {selectedFloorLabel ? ` (${selectedFloorLabel})` : ''}?
               </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ width: '100%', justifyContent: 'center' }}
-                  onClick={() => doExport(true)}
-                >
-                  Occupied Rooms Only
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ width: '100%', justifyContent: 'center' }}
-                  onClick={() => doExport(false)}
-                >
-                  All Rooms
-                </button>
-              </div>
+            </div>
+            <div className="ud-modal-footer">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => doExport(false)}>
+                All Rooms
+              </button>
+              <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => doExport(true)}>
+                Occupied Rooms Only
+              </button>
             </div>
           </div>
         </div>
@@ -347,11 +327,11 @@ export default function MeterRecordsPage() {
               {selectedFloorLabel ? ` · ${selectedFloorLabel}` : ''}
             </h3>
             <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-secondary" onClick={handleCancelPreview} disabled={importing}>
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={handleCancelPreview} disabled={importing}>
                 Cancel
               </button>
               <PermissionGuard permission="meter.create">
-                <button type="button" className="btn btn-primary" onClick={handleConfirmImport} disabled={importing}>
+                <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleConfirmImport} disabled={importing}>
                   {importing ? 'Importing…' : 'Confirm Import'}
                 </button>
               </PermissionGuard>

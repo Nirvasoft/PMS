@@ -1,7 +1,9 @@
 import { TableSkeleton, TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetChargeTypesQuery, useCreateChargeTypeMutation, useUpdateChargeTypeMutation,
   useGetChargeCategoriesQuery,
@@ -16,18 +18,59 @@ import {
 import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
-import { Plus, DollarSign, X, Tag, Check, Pencil, Lock, Search, RotateCcw, ChevronLeft, ChevronRight, BookOpen } from 'lucide-react';
+import { DollarSign, X, Check, Search, ChevronLeft, ChevronRight, BookOpen } from 'lucide-react';
 import { useAlertDialog } from '../../../components/DialogProvider';
-import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 import './BillingPage.css';
 
+const CHARGE_TYPE_BASE_COLUMNS: TableColumnDef[] = [
+  { key: 'code',     label: 'Code',     required: true },
+  { key: 'name',     label: 'Name' },
+  { key: 'category', label: 'Category' },
+  { key: 'status',   label: 'Status' },
+];
+
+const CHARGE_TYPE_ACC_COLUMNS: TableColumnDef[] = [
+  { key: 'code',       label: 'Code',        required: true },
+  { key: 'name',       label: 'Name' },
+  { key: 'category',   label: 'Category' },
+  { key: 'glAccount',  label: 'GL Account' },
+  { key: 'department', label: 'Department' },
+  { key: 'costCenter', label: 'Cost Center' },
+  { key: 'status',     label: 'Status' },
+];
+
+const CHARGE_TYPE_COL_META: Record<string, { width?: number; align?: 'center' }> = {
+  code:       { width: 130 },
+  name:       { width: 180 },
+  category:   { width: 130 },
+  glAccount:  { width: 120 },
+  department: { width: 115 },
+  costCenter: { width: 115 },
+  status:     { width: 100, align: 'center' },
+};
+
 export default function ChargeTypesPage() {
+  const navigate = useNavigate();
   const propertyId = useSelectedPropertyId();
+  const canWrite = usePermission('billing-charge-types.write');
   const [floorFilter, setFloorFilter] = useState('');
   const activeFloorNumber = floorFilter !== '' ? Number(floorFilter) : undefined;
   const { isAccountingIntegrationActive } = useV6IntegrationStatus(propertyId || undefined);
+  const activeColumnDefs = isAccountingIntegrationActive ? CHARGE_TYPE_ACC_COLUMNS : CHARGE_TYPE_BASE_COLUMNS;
+  const tableSettings = useTableSettings(
+    isAccountingIntegrationActive ? 'billing_charge_types_acc_list' : 'billing_charge_types_list',
+    activeColumnDefs,
+  );
+  const visibleColumns = useMemo(
+    () =>
+      tableSettings.visibleKeys
+        .map((k) => activeColumnDefs.find((c) => c.key === k))
+        .filter((c): c is TableColumnDef => Boolean(c)),
+    [tableSettings.visibleKeys, activeColumnDefs],
+  );
   const { data: chargeTypesData, isFetching } = useGetChargeTypesQuery(
     propertyId || activeFloorNumber !== undefined
       ? { ...(propertyId ? { propertyId } : {}), ...(activeFloorNumber !== undefined ? { floorNumber: activeFloorNumber } : {}) }
@@ -294,18 +337,24 @@ export default function ChargeTypesPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <DollarSign size={22} />
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Charge Types</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${filteredChargeTypes.length} total`}
-            </p>
+          <div>
+            <h1>Charge Types</h1>
+            <p>{`${filteredChargeTypes.length} total`}</p>
           </div>
+        </div>
+        <div className="pms-action-bar">
           <PermissionGuard permission="billing-charge-types.write">
-            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={openCreate}>
+              New
+            </button>
           </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
         </div>
       </div>
 
@@ -349,38 +398,37 @@ export default function ChargeTypesPage() {
           <table className="billing-table">
           <thead>
             <tr>
-              <th style={{ width: 120 }}>Code</th>
-              <th style={{ width: 170 }}>Name</th>
-              <th style={{ width: 125 }}>Category</th>
-              {isAccountingIntegrationActive && (
-                <>
-                  <th style={{ width: 120 }}>GL Account</th>
-                  <th style={{ width: 115 }}>Department</th>
-                  <th style={{ width: 115 }}>Cost Center</th>
-                </>
-              )}
-              <th style={{ width: 100 }}>Status</th>
-              <th className="text-center" style={{ width: 65 }}></th>
+              {visibleColumns.map((col) => {
+                const colMeta = CHARGE_TYPE_COL_META[col.key];
+                return (
+                  <th
+                    key={col.key}
+                    className={colMeta?.align === 'center' ? 'text-center' : undefined}
+                    style={colMeta?.width ? { width: colMeta.width } : undefined}
+                  >
+                    {col.label}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
             {isFetching && chargeTypes.length === 0 ? (
-              <TableSkeletonRows columns={isAccountingIntegrationActive ? 8 : 5} />
+              <TableSkeletonRows columns={visibleColumns.length} />
             ) : chargeTypes.length === 0 && !hasFilterSelections && !search.trim() ? (
-              <tr><td colSpan={isAccountingIntegrationActive ? 8 : 5} className="billing-empty">No charge types found</td></tr>
+              <tr><td colSpan={visibleColumns.length} className="billing-empty">No charge types found</td></tr>
             ) : filteredChargeTypes.length === 0 ? (
               <tr>
-                <td colSpan={isAccountingIntegrationActive ? 8 : 5} className="billing-empty" style={{ padding: '36px 16px', textAlign: 'center' }}>
+                <td colSpan={visibleColumns.length} className="billing-empty" style={{ padding: '36px 16px', textAlign: 'center' }}>
                   <div style={{ marginBottom: 12, fontSize: 14, color: 'var(--text-secondary)' }}>
                     No charge types match your search or filter criteria.
                   </div>
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="pms-act-btn pms-act-btn--outline"
                     onClick={handleResetFilters}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '6px 14px' }}
                   >
-                    <RotateCcw size={13} /> Reset Filters
+                    Reset Filters
                   </button>
                 </td>
               </tr>
@@ -389,48 +437,75 @@ export default function ChargeTypesPage() {
               const ccCode = ct.costCenter?.code;
               return (
                 <tr key={ct.id}>
-                  <td><span className="cell-mono">{ct.code}</span></td>
-                  <td><div className="cell-primary">{ct.name}</div></td>
-                  <td>
-                    <span className={`charge-type-badge ${ct.category}`}>{ct.category}</span>
-                  </td>
-                  {isAccountingIntegrationActive && (
-                    <>
-                      <td>
-                        <span style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>
-                          {ct.glAccountCode || '—'}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="cell-mono" style={{ fontSize: 13, color: deptCode ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
-                          {deptCode || '—'}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="cell-mono" style={{ fontSize: 13, color: ccCode ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
-                          {ccCode || '—'}
-                        </span>
-                      </td>
-                    </>
-                  )}
-                  <td>
-                    {ct.isActive
-                      ? <span className="sched-status sched-status--active">Active</span>
-                      : <span className="sched-status sched-status--cancelled">Inactive</span>}
-                  </td>
-                  <td className="text-center">
-                    {ct.isSystem ? (
-                      <span title="System charge types can't be edited" style={{ display: 'inline-flex', color: 'var(--text-tertiary)' }}>
-                        <Lock size={14} />
-                      </span>
-                    ) : (
-                      <PermissionGuard permission="billing-charge-types.write">
-                        <button className="btn-icon" title="Edit" onClick={() => openEdit(ct)}>
-                          <Pencil size={14} />
-                        </button>
-                      </PermissionGuard>
-                    )}
-                  </td>
+                  {visibleColumns.map((col) => {
+                    switch (col.key) {
+                      case 'code':
+                        return (
+                          <td key={col.key}>
+                            {!ct.isSystem && canWrite ? (
+                              <button
+                                type="button"
+                                className="user-name-link"
+                                style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontWeight: 600 }}
+                                onClick={() => openEdit(ct)}
+                              >
+                                {ct.code}
+                              </button>
+                            ) : (
+                              <span className="cell-mono">{ct.code}</span>
+                            )}
+                          </td>
+                        );
+                      case 'name':
+                        return (
+                          <td key={col.key}>
+                            <div className="cell-primary">{ct.name}</div>
+                          </td>
+                        );
+                      case 'category':
+                        return (
+                          <td key={col.key}>
+                            <span style={{ fontSize: 13, color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
+                              {ct.category}
+                            </span>
+                          </td>
+                        );
+                      case 'glAccount':
+                        return (
+                          <td key={col.key}>
+                            <span style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>
+                              {ct.glAccountCode || '—'}
+                            </span>
+                          </td>
+                        );
+                      case 'department':
+                        return (
+                          <td key={col.key}>
+                            <span className="cell-mono" style={{ fontSize: 13, color: deptCode ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
+                              {deptCode || '—'}
+                            </span>
+                          </td>
+                        );
+                      case 'costCenter':
+                        return (
+                          <td key={col.key}>
+                            <span className="cell-mono" style={{ fontSize: 13, color: ccCode ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
+                              {ccCode || '—'}
+                            </span>
+                          </td>
+                        );
+                      case 'status':
+                        return (
+                          <td key={col.key} className="text-center">
+                            {ct.isActive
+                              ? <span className="sched-status sched-status--active">Active</span>
+                              : <span className="sched-status sched-status--cancelled">Inactive</span>}
+                          </td>
+                        );
+                      default:
+                        return <td key={col.key}>—</td>;
+                    }
+                  })}
                 </tr>
               );
             })}
@@ -470,19 +545,22 @@ export default function ChargeTypesPage() {
 
       {/* Create / Edit Form Modal */}
       {showForm && (
-        <div className="modal-overlay">
-          <div className="modal-content meter-form-modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2><Tag size={18} /> {editing ? 'Edit Charge Type' : 'New Charge Type'}</h2>
-              <button type="button" className="modal-close" onClick={closeForm}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={closeForm}>
+          <div className="ud-modal-box billing-modal-md" onClick={e => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>{editing ? 'Edit Charge Type' : 'New Charge Type'}</h2>
+                <p>{editing ? 'Update billing charge type configuration' : 'Create a new billing charge type'}</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={closeForm} aria-label="Close"><X size={16} /></button>
             </div>
             <form onSubmit={handleSubmit} noValidate>
-              <div className="modal-body">
-                <div className="inv-form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
-                  <div className="inv-field">
+              <div className="ud-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 }}>
+                  <div className="ud-ov-field">
                     <label>Code <span className="req">*</span></label>
                     <input
-                      className={isCodeMissing ? 'inv-input-error' : ''}
+                      className={`ud-ov-input${isCodeMissing ? ' input-error' : ''}`}
                       placeholder="e.g. ELECTRICITY"
                       value={form.code}
                       onChange={e => setForm({ ...form, code: e.target.value })}
@@ -490,20 +568,20 @@ export default function ChargeTypesPage() {
                     />
                     {isCodeMissing && <span className="inv-error-text">Code is required</span>}
                   </div>
-                  <div className="inv-field">
+                  <div className="ud-ov-field">
                     <label>Name <span className="req">*</span></label>
                     <input
-                      className={isNameMissing ? 'inv-input-error' : ''}
+                      className={`ud-ov-input${isNameMissing ? ' input-error' : ''}`}
                       placeholder="e.g. Electricity"
                       value={form.name}
                       onChange={e => setForm({ ...form, name: e.target.value })}
                     />
                     {isNameMissing && <span className="inv-error-text">Name is required</span>}
                   </div>
-                  <div className="inv-field">
+                  <div className="ud-ov-field" style={!isAccountingIntegrationActive ? { gridColumn: '1 / -1' } : undefined}>
                     <label>Category <span className="req">*</span></label>
                     <select
-                      className={isCategoryMissing ? 'inv-input-error' : ''}
+                      className={`ud-ov-input${isCategoryMissing ? ' input-error' : ''}`}
                       value={form.category}
                       onChange={e => setForm({ ...form, category: e.target.value })}
                     >
@@ -514,11 +592,11 @@ export default function ChargeTypesPage() {
                   </div>
                   {isAccountingIntegrationActive && (
                     <>
-                      <div className={`inv-field ${isGlAccountMissing ? 'inv-field-error' : ''}`}>
+                      <div className={`ud-ov-field${isGlAccountMissing ? ' inv-field-error' : ''}`}>
                         <label>GL Account Code <span className="req">*</span></label>
                         <div className="coa-input-group">
                           <input
-                            className={`coa-bound-input ${isGlAccountMissing ? 'inv-input-error' : ''}`}
+                            className={`ud-ov-input coa-bound-input${isGlAccountMissing ? ' input-error' : ''}`}
                             placeholder="Select from Chart of Accounts…"
                             value={form.glAccountCode}
                             readOnly
@@ -569,10 +647,10 @@ export default function ChargeTypesPage() {
                         )}
                         {isGlAccountMissing && <span className="inv-error-text">GL Account Code is required</span>}
                       </div>
-                      <div className={`inv-field ${isDeptMissing ? 'inv-field-error' : ''}`}>
+                      <div className={`ud-ov-field${isDeptMissing ? ' inv-field-error' : ''}`}>
                         <label>Department <span className="req">*</span></label>
                         <select
-                          className={isDeptMissing ? 'inv-input-error' : ''}
+                          className={`ud-ov-input${isDeptMissing ? ' input-error' : ''}`}
                           value={form.departmentCenterId}
                           onChange={(e) =>
                             setForm({
@@ -593,10 +671,10 @@ export default function ChargeTypesPage() {
                         </select>
                         {isDeptMissing && <span className="inv-error-text">Department is required</span>}
                       </div>
-                      <div className={`inv-field ${isCostCenterMissing ? 'inv-field-error' : ''}`}>
+                      <div className={`ud-ov-field${isCostCenterMissing ? ' inv-field-error' : ''}`}>
                         <label>Cost Center <span className="req">*</span></label>
                         <select
-                          className={isCostCenterMissing ? 'inv-input-error' : ''}
+                          className={`ud-ov-input${isCostCenterMissing ? ' input-error' : ''}`}
                           value={form.costCenterId}
                           onChange={(e) =>
                             setForm({
@@ -621,25 +699,34 @@ export default function ChargeTypesPage() {
                       </div>
                     </>
                   )}
-                  <div className="inv-field" style={{ justifyContent: form.isTaxable ? 'flex-end' : 'flex-start' }}>
-                    {form.isTaxable && <label style={{ visibility: 'hidden' }} aria-hidden="true">Taxable</label>}
-                    <label className="ct-taxable-toggle">
+                </div>
+
+                {/* Taxable Section */}
+                <div className="ct-tax-card">
+                  <div className="ct-tax-head">
+                    <div className="ct-tax-info">
+                      <span className="ct-tax-title">Taxable</span>
+                      <span className="ct-tax-sub">Apply a default tax rate to this charge type</span>
+                    </div>
+                    <label className="ct-switch" aria-label="Taxable">
                       <input
                         type="checkbox"
                         checked={form.isTaxable}
                         onChange={e => setForm({ ...form, isTaxable: e.target.checked })}
                       />
-                      <span>Taxable</span>
+                      <span className="ct-switch-track" />
                     </label>
                   </div>
                   {form.isTaxable && (
-                    <div className="inv-field">
-                      <label>Default Tax Rate</label>
+                    <div className="ud-ov-field ct-tax-rate">
+                      <label>Default Tax Rate (0 – 1, e.g. 0.05 for 5%)</label>
                       <input
                         type="number"
+                        className="ud-ov-input"
                         min={0}
                         max={1}
                         step={0.001}
+                        placeholder="e.g. 0.05"
                         value={form.taxRate}
                         onChange={e => setForm({ ...form, taxRate: Number(e.target.value) })}
                       />
@@ -647,9 +734,9 @@ export default function ChargeTypesPage() {
                   )}
                 </div>
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={closeForm}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={creating || updating}>
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeForm}>Cancel</button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={creating || updating}>
                   {creating || updating ? 'Saving…' : editing ? 'Save Changes' : 'Create Charge Type'}
                 </button>
               </div>

@@ -10,7 +10,6 @@ import { useGetLeadsQuery } from '../../../store/api/crmApi';
 import ComboBox, { type ComboBoxOption } from '../../../components/ComboBox';
 import {
   AlertTriangle,
-  ChevronRight,
   ClipboardList,
   X,
 } from 'lucide-react';
@@ -103,7 +102,6 @@ export default function LeaseDetailPage() {
           <div className="page-icon-lg"><ClipboardList size={22} /></div>
           <div>
             <h1>Lease Detail</h1>
-            <p>{lease.leaseNumber}</p>
           </div>
         </div>
         <div className="pms-action-bar">
@@ -173,62 +171,57 @@ export default function LeaseDetailPage() {
         </div>
       </div>
 
-      {/* Framed Hero + Parties + Key Metrics Band */}
-      <div className="ud-band ld-band">
-        <div className="ld-hero">
-          <div className="ld-hero-left">
-            <div className="lease-num-lg">{lease.leaseNumber}</div>
-            <span className="status-pill-lg" style={{ color, background: color + '1a', borderColor: color + '40' }}>
-              {lease.status.replace(/_/g, ' ')}
-            </span>
-            {lease.daysUntilExpiry <= 30 && isActive && (
-              <span className="exp-badge"><AlertTriangle size={12} /> Expires in {lease.daysUntilExpiry}d</span>
-            )}
+      {/* Unified Full-Height Standard Frame: Hero + Summary + Tabs + Content */}
+      <div className="ud-body ld-unified">
+        <div className="ld-unified-header">
+          <div className="ld-hero">
+            <div className="ld-hero-left">
+              <div className="lease-num-lg">{lease.leaseNumber}</div>
+              <span className="status-pill-lg" style={{ color, background: color + '1a', borderColor: color + '40' }}>
+                {lease.status.replace(/_/g, ' ')}
+              </span>
+              {lease.daysUntilExpiry <= 30 && isActive && (
+                <span className="exp-badge"><AlertTriangle size={12} /> Expires in {lease.daysUntilExpiry}d</span>
+              )}
+            </div>
+          </div>
+
+          <div className="ld-summary-grid">
+            <Metric
+              label="Tenant"
+              value={lease.tenant.displayName}
+              sub={lease.tenant.email || undefined}
+            />
+            <Metric
+              label="Unit"
+              value={lease.unit.unitNumber}
+              sub={lease.unit.unitType ? lease.unit.unitType.replace(/_/g, ' ') : undefined}
+            />
+            <Metric
+              label="Rent"
+              value={`${lease.currency} ${formatCompactAmount(lease.rentAmount)}`}
+              title={`${lease.currency} ${formatFullAmount(lease.rentAmount)}`}
+              sub={lease.billingCycle}
+            />
+            <Metric
+              label="Deposit"
+              value={`${lease.currency} ${formatCompactAmount(lease.securityDeposit)}`}
+              title={`${lease.currency} ${formatFullAmount(lease.securityDeposit)}`}
+              sub={lease.depositPaid ? 'Paid' : 'Unpaid'}
+            />
+            <Metric
+              label="Lease Period"
+              value={`${new Date(lease.startDate).toLocaleDateString()} – ${new Date(lease.endDate).toLocaleDateString()}`}
+              sub={`${lease.leaseTermMonths}mo term`}
+            />
+            <Metric
+              label="E-Sign"
+              value={lease.esignStatus.replace(/_/g, ' ')}
+              sub="status"
+            />
           </div>
         </div>
 
-        {/* Parties strip */}
-        <div className="parties-strip">
-          <div className="party-card">
-            <div className="party-label">Tenant</div>
-            <div className="party-name">{lease.tenant.displayName}</div>
-            {lease.tenant.email && <div className="party-sub">{lease.tenant.email}</div>}
-          </div>
-          <ChevronRight size={16} className="party-arrow" />
-          <div className="party-card">
-            <div className="party-label">Unit</div>
-            <div className="party-name">{lease.unit.unitNumber}</div>
-            {lease.unit.unitType && <div className="party-sub">{lease.unit.unitType.replace(/_/g, ' ')}</div>}
-          </div>
-          <ChevronRight size={16} className="party-arrow" />
-          <div className="party-card">
-            <div className="party-label">Property</div>
-            <div className="party-name">{lease.property.name}</div>
-          </div>
-        </div>
-
-        {/* Key metrics bar */}
-        <div className="ld-metrics">
-          <Metric
-            label="Rent"
-            value={`${lease.currency} ${formatCompactAmount(lease.rentAmount)}`}
-            title={`${lease.currency} ${formatFullAmount(lease.rentAmount)}`}
-            sub={lease.billingCycle}
-          />
-          <Metric
-            label="Deposit"
-            value={`${lease.currency} ${formatCompactAmount(lease.securityDeposit)}`}
-            title={`${lease.currency} ${formatFullAmount(lease.securityDeposit)}`}
-            sub={lease.depositPaid ? 'Paid' : 'Unpaid'}
-          />
-          <Metric label="Start"  value={new Date(lease.startDate).toLocaleDateString()} />
-          <Metric label="End"    value={new Date(lease.endDate).toLocaleDateString()} sub={`${lease.leaseTermMonths}mo term`} />
-          <Metric label="E-Sign" value={lease.esignStatus.replace(/_/g, ' ')} sub="status" />
-        </div>
-      </div>
-
-      {/* Framed Body Card with Standard Tabs */}
-      <div className="ud-body">
         <div className="ld-tabs">
           {(['overview', 'terms', 'amendments', 'esign', 'documents', 'history'] as Tab[]).map((t) => (
             <button key={t} type="button" className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>

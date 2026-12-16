@@ -1,8 +1,9 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useGetTaxConfigsQuery, useCreateTaxConfigMutation, useGetChargeTypesQuery } from '../../../store/api/billingApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { Plus, Calculator, X, Tag, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calculator, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { format } from 'date-fns';
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -10,6 +11,7 @@ import { TableScrollWrapper } from './components/TableScrollWrapper';
 import './BillingPage.css';
 
 export default function TaxConfigPage() {
+  const navigate = useNavigate();
   const selectedPropertyId = useSelectedPropertyId();
   const { data: taxData, isFetching } = useGetTaxConfigsQuery();
   const { data: chargeTypesData } = useGetChargeTypesQuery(
@@ -76,24 +78,34 @@ export default function TaxConfigPage() {
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
   const startIndex = (page - 1) * pageSize;
   const paginatedTaxes = taxes.slice(startIndex, startIndex + pageSize);
+  const activeChargeTypes = chargeTypes.filter(ct => ct.isActive);
 
   return (
     <div className="billing-page">
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <Calculator size={22} />
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Tax Configuration</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${taxes.length} total`}
-            </p>
+          <div>
+            <h1>Tax Configuration</h1>
+            <p>{`${taxes.length} total`}</p>
           </div>
+        </div>
+        <div className="pms-action-bar">
           <PermissionGuard permission="billing-settings.write">
-            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={openCreate}>
+              New
+            </button>
           </PermissionGuard>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/admin/billing/settings')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
@@ -108,7 +120,7 @@ export default function TaxConfigPage() {
               <th>Applies To</th>
               <th>Effective From</th>
               <th>Effective To</th>
-              <th>Status</th>
+              <th className="text-center">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -116,7 +128,6 @@ export default function TaxConfigPage() {
               <TableSkeletonRows columns={6} />
             ) : taxes.length === 0 ? (
               <tr><td colSpan={6} className="billing-empty">
-                <Calculator size={20} style={{ marginBottom: 8, opacity: 0.5 }} /><br />
                 No tax configurations yet. Create one to apply taxes to invoices.
               </td></tr>
             ) : paginatedTaxes.map((tax: any) => (
@@ -125,32 +136,32 @@ export default function TaxConfigPage() {
                   <div className="cell-primary">{tax.taxName}</div>
                 </td>
                 <td className="text-right">
-                  <span style={{ fontSize: 18, fontWeight: 700, color: '#fbbf24' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                     {(Number(tax.taxRate) * 100).toFixed(1)}%
                   </span>
                 </td>
                 <td>
                   {(!tax.appliesTo || tax.appliesTo.length === 0) ? (
-                    <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>All taxable charges</span>
+                    <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>All taxable charges</span>
                   ) : (
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                       {tax.appliesTo.map((code: string) => (
-                        <span key={code} className="charge-type-badge misc" style={{ fontSize: 9 }}>{code}</span>
+                        <span key={code} className="bsc-card-count-pill">{code}</span>
                       ))}
                     </div>
                   )}
                 </td>
                 <td>
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
                     {format(new Date(tax.effectiveFrom), 'MMM d, yyyy')}
                   </span>
                 </td>
                 <td>
-                  <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
                     {tax.effectiveTo ? format(new Date(tax.effectiveTo), 'MMM d, yyyy') : '—'}
                   </span>
                 </td>
-                <td>
+                <td className="text-center">
                   {tax.isActive !== false
                     ? <span className="sched-status sched-status--active">Active</span>
                     : <span className="sched-status sched-status--cancelled">Expired</span>}
@@ -192,95 +203,110 @@ export default function TaxConfigPage() {
 
       {/* Create Form Modal */}
       {showForm && (
-        <div className="modal-overlay">
-          <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2><Calculator size={18} /> New Tax Configuration</h2>
-              <button className="modal-close" onClick={() => setShowForm(false)}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={() => setShowForm(false)}>
+          <div className="ud-modal-box billing-modal-md" onClick={e => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2>New Tax Configuration</h2>
+                <p>Configure a tax rate and select applicable charge types</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setShowForm(false)} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
             <form onSubmit={handleSubmit} noValidate>
-              <div className="modal-body">
-                <div className="inv-form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
-                  <div className="inv-field">
+              <div className="ud-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 }}>
+                  <div className="ud-ov-field">
                     <label>Tax Name <span className="req">*</span></label>
                     <input
+                      className={`ud-ov-input${hasAttemptedSubmit && isNameInvalid ? ' input-error' : ''}`}
                       placeholder="e.g. GST, VAT, SST"
                       value={form.taxName}
                       onChange={e => setForm({ ...form, taxName: e.target.value })}
-                      className={hasAttemptedSubmit && isNameInvalid ? 'inv-input-error' : ''}
                     />
                     {hasAttemptedSubmit && isNameInvalid && (
                       <span className="inv-error-text">Tax name is required</span>
                     )}
                   </div>
-                  <div className="inv-field">
-                    <label>Tax Rate (decimal) <span className="req">*</span></label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input
-                        type="number"
-                        min={0}
-                        max={1}
-                        step={0.001}
-                        value={form.taxRate}
-                        onChange={e => setForm({ ...form, taxRate: e.target.value })}
-                        className={hasAttemptedSubmit && isRateInvalid ? 'inv-input-error' : ''}
-                        style={{ flex: 1 }}
-                      />
-                      <span style={{ fontSize: 16, fontWeight: 700, color: '#fbbf24', whiteSpace: 'nowrap' }}>
-                        = {((isNaN(rateNum) ? 0 : rateNum) * 100).toFixed(1)}%
+                  <div className="ud-ov-field">
+                    <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Tax Rate (decimal) <span className="req">*</span></span>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent)', textTransform: 'none', letterSpacing: 0 }}>
+                        {((isNaN(rateNum) ? 0 : rateNum) * 100).toFixed(1)}%
                       </span>
-                    </div>
+                    </label>
+                    <input
+                      type="number"
+                      className={`ud-ov-input${hasAttemptedSubmit && isRateInvalid ? ' input-error' : ''}`}
+                      min={0}
+                      max={1}
+                      step={0.001}
+                      value={form.taxRate}
+                      onChange={e => setForm({ ...form, taxRate: e.target.value })}
+                    />
                     {hasAttemptedSubmit && isRateInvalid && (
                       <span className="inv-error-text">Valid tax rate (0–1) is required</span>
                     )}
                   </div>
-                  <div className="inv-field">
+                  <div className="ud-ov-field">
                     <label>Effective From <span className="req">*</span></label>
                     <input
                       type="date"
+                      className={`ud-ov-input${hasAttemptedSubmit && isFromInvalid ? ' input-error' : ''}`}
                       value={form.effectiveFrom}
                       onChange={e => setForm({ ...form, effectiveFrom: e.target.value })}
-                      className={hasAttemptedSubmit && isFromInvalid ? 'inv-input-error' : ''}
                     />
                     {hasAttemptedSubmit && isFromInvalid && (
                       <span className="inv-error-text">Effective from date is required</span>
                     )}
                   </div>
-                  <div className="inv-field">
+                  <div className="ud-ov-field">
                     <label>Effective To (optional)</label>
-                    <input type="date" value={form.effectiveTo}
-                      onChange={e => setForm({ ...form, effectiveTo: e.target.value })} />
+                    <input
+                      type="date"
+                      className="ud-ov-input"
+                      value={form.effectiveTo}
+                      onChange={e => setForm({ ...form, effectiveTo: e.target.value })}
+                    />
                   </div>
                 </div>
 
                 {/* Charge type selection */}
-                <div style={{ marginTop: 20 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>
-                    Applies To Charge Types (leave unchecked = all taxable charges)
+                <div className="tax-ct-section">
+                  <div className="tax-ct-head">
+                    <span>Applies To Charge Types</span>
+                    <span className="tax-ct-hint">
+                      {form.appliesTo.length === 0 ? 'All taxable charges' : `${form.appliesTo.length} selected`}
+                    </span>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {chargeTypes.filter(ct => ct.isActive).map(ct => (
-                      <label key={ct.id} style={{
-                        display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px',
-                        background: form.appliesTo.includes(ct.code) ? 'color-mix(in srgb, var(--primary) 12%, transparent)' : 'rgba(255,255,255,0.03)',
-                        border: `1px solid ${form.appliesTo.includes(ct.code) ? 'var(--primary)' : 'rgba(255,255,255,0.06)'}`,
-                        borderRadius: 10, cursor: 'pointer', fontSize: 13, color: 'var(--text-primary)',
-                        transition: 'all 0.15s',
-                      }}>
-                        <input type="checkbox" checked={form.appliesTo.includes(ct.code)}
-                          onChange={() => toggleCharge(ct.code)}
-                          style={{ accentColor: 'var(--primary)' }} />
-                        <Tag size={12} style={{ color: 'var(--text-tertiary)' }} />
-                        {ct.name}
-                        <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>({ct.code})</span>
-                      </label>
-                    ))}
-                  </div>
+                  {activeChargeTypes.length === 0 ? (
+                    <div className="tax-ct-empty">No active charge types found.</div>
+                  ) : (
+                    <div className="tax-ct-grid">
+                      {activeChargeTypes.map(ct => {
+                        const checked = form.appliesTo.includes(ct.code);
+                        return (
+                          <label key={ct.id} className={`tax-ct-chip${checked ? ' is-selected' : ''}`}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleCharge(ct.code)}
+                            />
+                            <span className="tax-ct-chip-name">{ct.name}</span>
+                            <span className="tax-ct-chip-code">{ct.code}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={creating}>
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setShowForm(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={creating}>
                   {creating ? 'Saving…' : 'Create Tax Config'}
                 </button>
               </div>

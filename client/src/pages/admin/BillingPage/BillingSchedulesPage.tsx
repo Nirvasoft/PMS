@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
   useGetBillingSchedulesQuery, usePauseScheduleMutation,
@@ -14,10 +14,11 @@ import { useGetPropertiesQuery, useGetFloorSetupsQuery, useGetMyPropertyScopeQue
 import { useGetUnitsQuery } from '../../../store/api/unitsApi';
 import { useGetLeasesQuery } from '../../../store/api/leasesApi';
 import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
-import { Plus, CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight, CircleDot, ClipboardCheck } from 'lucide-react';
+import { CalendarClock, Pause, Play, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { format } from 'date-fns';
 import { useConfirm, useAlertDialog } from '../../../components/DialogProvider';
 import { useSelectedPropertyFilter, useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
@@ -46,6 +47,32 @@ const todayIso = () => {
 
 const BILLING_CYCLES = ['monthly', 'quarterly', 'semi_annual', 'tri_quarterly', 'annual'] as const;
 
+const SCHEDULE_COLUMNS: TableColumnDef[] = [
+  { key: 'charge',      label: 'Charge',       required: true },
+  { key: 'tenant',      label: 'Tenant' },
+  { key: 'floorUnit',   label: 'Floor / Unit' },
+  { key: 'qty',         label: 'Qty' },
+  { key: 'amount',      label: 'Amount' },
+  { key: 'cycle',       label: 'Cycle' },
+  { key: 'startDate',   label: 'Start Date' },
+  { key: 'nextBilling', label: 'Next Billing' },
+  { key: 'status',      label: 'Status' },
+  { key: 'invoices',    label: 'Invoices' },
+];
+
+const SCHEDULE_COL_META: Record<string, { width: number; align?: 'center' | 'right' }> = {
+  charge:      { width: 140 },
+  tenant:      { width: 140 },
+  floorUnit:   { width: 115 },
+  qty:         { width: 65, align: 'center' },
+  amount:      { width: 115, align: 'right' },
+  cycle:       { width: 90 },
+  startDate:   { width: 115 },
+  nextBilling: { width: 120 },
+  status:      { width: 100, align: 'center' },
+  invoices:    { width: 75, align: 'center' },
+};
+
 interface ScheduleForm {
   chargeTypeId: string; propertyId: string; tenantId: string; unitId: string; leaseId: string;
   departmentCenterId: string; costCenterId: string;
@@ -63,7 +90,16 @@ const emptyForm: ScheduleForm = {
 };
 
 export default function BillingSchedulesPage() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const tableSettings = useTableSettings('billing_schedules_list', SCHEDULE_COLUMNS);
+  const visibleColumns = useMemo(
+    () =>
+      tableSettings.visibleKeys
+        .map((k) => SCHEDULE_COLUMNS.find((c) => c.key === k))
+        .filter((c): c is TableColumnDef => Boolean(c)),
+    [tableSettings.visibleKeys],
+  );
   const initialView = searchParams.get('view') === 'review' ? 'review' : 'list';
   const initialBillDate = searchParams.get('billDate') || undefined;
   const initialCategory = searchParams.get('category') || undefined;
@@ -640,18 +676,26 @@ export default function BillingSchedulesPage() {
     <div className="billing-page">
       <div className="page-header" style={{ marginBottom: 16 }}>
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <CalendarClock size={22} />
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Billing Schedules</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+          <div>
+            <h1>Billing Schedules</h1>
+            <p>
               {meta ? `${meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
+        </div>
+        <div className="pms-action-bar">
           <PermissionGuard permission="billing-schedules.write">
-            <button className="btn btn-primary" onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Plus size={14} /> New</button>
+            <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={openCreate}>
+              New
+            </button>
           </PermissionGuard>
+          {activeView === 'list' && <TableSettingsButton settings={tableSettings} />}
+          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
+            Close
+          </button>
         </div>
       </div>
 
@@ -661,14 +705,14 @@ export default function BillingSchedulesPage() {
           className={`sched-view-tab${activeView === 'list' ? ' active' : ''}`}
           onClick={() => setActiveView('list')}
         >
-          <CalendarClock size={14} /> All Schedules
+          All Schedules
         </button>
         <button
           type="button"
           className={`sched-view-tab${activeView === 'review' ? ' active' : ''}`}
           onClick={() => setActiveView('review')}
         >
-          <ClipboardCheck size={14} /> Review &amp; Confirm
+          Review &amp; Confirm
         </button>
       </div>
 
@@ -772,25 +816,24 @@ export default function BillingSchedulesPage() {
           <table className="billing-table">
           <thead>
             <tr>
-              <th style={{ width: 130 }}>Charge</th>
-              <th style={{ width: 130 }}>Tenant</th>
-              <th style={{ width: 115 }}>Floor / Unit</th>
-              <th className="text-center" style={{ width: 65 }}>Qty</th>
-              <th className="text-right" style={{ width: 110 }}>Amount</th>
-              <th style={{ width: 80 }}>Cycle</th>
-              <th style={{ width: 110 }}>Start Date</th>
-              <th style={{ width: 120 }}>Next Billing</th>
-              <th style={{ width: 100 }}>Status</th>
-              <th className="text-center" style={{ width: 70 }}>Invoices</th>
-              <th className="text-center" style={{ width: 100 }}></th>
+              {visibleColumns.map((col) => {
+                const colMeta = SCHEDULE_COL_META[col.key];
+                const alignCls = colMeta?.align === 'center' ? 'text-center' : colMeta?.align === 'right' ? 'text-right' : undefined;
+                return (
+                  <th key={col.key} className={alignCls} style={colMeta?.width ? { width: colMeta.width } : undefined}>
+                    {col.label}
+                  </th>
+                );
+              })}
+              <th className="text-center" style={{ width: 90 }}></th>
             </tr>
           </thead>
           <tbody>
             {isFetching && schedules.length === 0 ? (
-              <TableSkeletonRows columns={11} rows={6} />
+              <TableSkeletonRows columns={visibleColumns.length + 1} rows={6} />
             ) : schedules.length === 0 ? (
               <tr>
-                <td colSpan={11}>
+                <td colSpan={visibleColumns.length + 1}>
                   <div className="billing-empty">
                     No billing schedules found.
                   </div>
@@ -801,119 +844,154 @@ export default function BillingSchedulesPage() {
                 const canEditSchedule = canWriteSchedules && ['active', 'confirmed', 'paused'].includes(s.status);
                 return (
                   <tr key={s.id}>
-                    <td>
-                      <div className="cell-primary" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span
-                          className="user-name-link"
-                          role="button"
-                          tabIndex={0}
-                          title={canEditSchedule ? 'Edit schedule' : 'View schedule details'}
-                          onClick={() => openEdit(s)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              openEdit(s);
-                            }
-                          }}
-                        >
-                          {s.chargeType.name}
-                        </span>
-                        {s.isTemporary && (
-                          <span
-                            style={{
-                              fontSize: 10,
-                              fontWeight: 700,
-                              padding: '1px 6px',
-                              borderRadius: 6,
-                              background: 'rgba(245, 158, 11, 0.14)',
-                              color: '#f59e0b',
-                              letterSpacing: '0.02em',
-                            }}
-                          >
-                            TEMP
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="cell-primary">{getTenantName(s)}</div>
-                    </td>
-                    <td>
-                      {s.unit ? (
-                        <>
-                          {(s.unit.floorLabel || s.unit.floorNumber != null) && (
-                            <div className="cell-primary">
-                              {s.unit.floorLabel || `Floor ${s.unit.floorNumber}`}
-                            </div>
-                          )}
-                          <div className="cell-secondary">{s.unit.unitNumber}</div>
-                        </>
-                      ) : (
-                        <span style={{ color: 'var(--text-tertiary)' }}>—</span>
-                      )}
-                    </td>
-                    <td className="text-center">
-                      <span style={{ fontWeight: 600, fontSize: 13 }}>
-                        {resolveScheduleQty(s.chargeType, s.lease, s.quantity, s.description)}
-                      </span>
-                    </td>
-                    <td className="text-right">
-                      <span className="cell-amount" title={formatAmount(s.amount)}>
-                        {formatCompactAmount(s.amount)}
-                      </span>
-                    </td>
-                    <td>
-                      <span style={{ fontSize: 12, textTransform: 'capitalize', color: 'var(--text-secondary)' }}>
-                        {s.billingCycle.replace('_', ' ')}
-                      </span>
-                    </td>
-                    <td>
-                      {s.startDate ? (
-                        <div style={{ fontSize: 13 }}>{format(new Date(`${s.startDate.split('T')[0]}T00:00:00`), 'MMM d, yyyy')}</div>
-                      ) : (
-                        <span style={{ color: 'var(--text-tertiary)' }}>—</span>
-                      )}
-                    </td>
-                    <td>
-                      {s.nextBillingDate ? (
-                        <div style={{ fontSize: 13 }}>{format(new Date(`${s.nextBillingDate.split('T')[0]}T00:00:00`), 'MMM d, yyyy')}</div>
-                      ) : (
-                        <span style={{ color: 'var(--text-tertiary)' }}>—</span>
-                      )}
-                    </td>
-                    <td>
-                      <span className={`sched-status sched-status--${s.status}`}>
-                        <CircleDot size={10} />
-                        {s.status}
-                      </span>
-                    </td>
-                    <td className="text-center">
-                      <span style={{ 
-                        fontWeight: 700, 
-                        fontSize: 14,
-                        color: s.invoiceCount > 0 ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                        background: s.invoiceCount > 0 ? 'rgba(99,102,241,0.1)' : 'transparent',
-                        padding: '3px 10px',
-                        borderRadius: 8,
-                      }}>
-                        {s.invoiceCount}
-                      </span>
-                    </td>
+                    {visibleColumns.map((col) => {
+                      switch (col.key) {
+                        case 'charge':
+                          return (
+                            <td key={col.key}>
+                              <div className="cell-primary" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <span
+                                  className="user-name-link"
+                                  role="button"
+                                  tabIndex={0}
+                                  title={canEditSchedule ? 'Edit schedule' : 'View schedule details'}
+                                  onClick={() => openEdit(s)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      openEdit(s);
+                                    }
+                                  }}
+                                >
+                                  {s.chargeType.name}
+                                </span>
+                                {s.isTemporary && (
+                                  <span
+                                    style={{
+                                      fontSize: 10,
+                                      fontWeight: 700,
+                                      padding: '1px 6px',
+                                      borderRadius: 6,
+                                      background: 'rgba(245, 158, 11, 0.14)',
+                                      color: '#f59e0b',
+                                      letterSpacing: '0.02em',
+                                    }}
+                                  >
+                                    TEMP
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          );
+                        case 'tenant':
+                          return (
+                            <td key={col.key}>
+                              <div className="cell-primary">{getTenantName(s)}</div>
+                            </td>
+                          );
+                        case 'floorUnit':
+                          return (
+                            <td key={col.key}>
+                              {s.unit ? (
+                                <>
+                                  {(s.unit.floorLabel || s.unit.floorNumber != null) && (
+                                    <div className="cell-primary">
+                                      {s.unit.floorLabel || `Floor ${s.unit.floorNumber}`}
+                                    </div>
+                                  )}
+                                  <div className="cell-secondary">{s.unit.unitNumber}</div>
+                                </>
+                              ) : (
+                                <span style={{ color: 'var(--text-tertiary)' }}>—</span>
+                              )}
+                            </td>
+                          );
+                        case 'qty':
+                          return (
+                            <td key={col.key} className="text-center">
+                              <span style={{ fontWeight: 600, fontSize: 13 }}>
+                                {resolveScheduleQty(s.chargeType, s.lease, s.quantity, s.description)}
+                              </span>
+                            </td>
+                          );
+                        case 'amount':
+                          return (
+                            <td key={col.key} className="text-right">
+                              <span className="cell-amount" title={formatAmount(s.amount)}>
+                                {formatCompactAmount(s.amount)}
+                              </span>
+                            </td>
+                          );
+                        case 'cycle':
+                          return (
+                            <td key={col.key}>
+                              <span style={{ fontSize: 12, textTransform: 'capitalize', color: 'var(--text-secondary)' }}>
+                                {s.billingCycle.replace('_', ' ')}
+                              </span>
+                            </td>
+                          );
+                        case 'startDate':
+                          return (
+                            <td key={col.key}>
+                              {s.startDate ? (
+                                <div style={{ fontSize: 13 }}>{format(new Date(`${s.startDate.split('T')[0]}T00:00:00`), 'MMM d, yyyy')}</div>
+                              ) : (
+                                <span style={{ color: 'var(--text-tertiary)' }}>—</span>
+                              )}
+                            </td>
+                          );
+                        case 'nextBilling':
+                          return (
+                            <td key={col.key}>
+                              {s.nextBillingDate ? (
+                                <div style={{ fontSize: 13 }}>{format(new Date(`${s.nextBillingDate.split('T')[0]}T00:00:00`), 'MMM d, yyyy')}</div>
+                              ) : (
+                                <span style={{ color: 'var(--text-tertiary)' }}>—</span>
+                              )}
+                            </td>
+                          );
+                        case 'status':
+                          return (
+                            <td key={col.key} className="text-center">
+                              <span className={`sched-status sched-status--${s.status}`}>
+                                {s.status}
+                              </span>
+                            </td>
+                          );
+                        case 'invoices':
+                          return (
+                            <td key={col.key} className="text-center">
+                              <span style={{
+                                fontWeight: 700,
+                                fontSize: 13,
+                                color: s.invoiceCount > 0 ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                                background: s.invoiceCount > 0 ? 'rgba(99,102,241,0.1)' : 'transparent',
+                                padding: '2px 9px',
+                                borderRadius: 8,
+                              }}>
+                                {s.invoiceCount}
+                              </span>
+                            </td>
+                          );
+                        default:
+                          return <td key={col.key}>—</td>;
+                      }
+                    })}
                     <td className="text-center">
                       <PermissionGuard permission="billing-schedules.write">
                         <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
                           {['active', 'confirmed'].includes(s.status) && (
-                            <button className="action-btn" onClick={() => handleAction(s.id, 'pause')} title="Pause schedule">
+                            <button type="button" className="action-btn" onClick={() => handleAction(s.id, 'pause')} title="Pause schedule">
                               <Pause size={13} />
                             </button>
                           )}
                           {s.status === 'paused' && (
-                            <button className="action-btn" onClick={() => handleAction(s.id, 'resume')} title="Resume schedule">
+                            <button type="button" className="action-btn" onClick={() => handleAction(s.id, 'resume')} title="Resume schedule">
                               <Play size={13} />
                             </button>
                           )}
                           {['active', 'confirmed', 'paused'].includes(s.status) && (
-                            <button className="action-btn danger" onClick={() => handleAction(s.id, 'cancel')} title="Cancel schedule">
+                            <button type="button" className="action-btn danger" onClick={() => handleAction(s.id, 'cancel')} title="Cancel schedule">
                               <X size={13} />
                             </button>
                           )}
@@ -951,62 +1029,57 @@ export default function BillingSchedulesPage() {
 
       {/* ═══ Create / Edit Schedule Modal ═══ */}
       {showForm && (
-        <div className="modal-overlay">
-          <div className="modal-content modal-lg meter-form-modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                <CalendarClock size={18} />
-                {isViewOnly ? 'Schedule Details' : editId ? 'Edit Schedule' : 'New Billing Schedule'}
-                {isViewOnly && selectedSchedule && (
-                  <span className={`sched-status sched-status--${selectedSchedule.status}`} style={{ fontSize: '0.72rem' }}>
-                    <CircleDot size={9} />
-                    {selectedSchedule.status}
-                  </span>
-                )}
-              </h2>
-              <button type="button" className="modal-close" onClick={() => setShowForm(false)}><X size={18} /></button>
+        <div className="ud-modal-overlay" onClick={() => setShowForm(false)}>
+          <div className="ud-modal-box billing-modal-lg" onClick={e => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div>
+                <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                  {isViewOnly ? 'Schedule Details' : editId ? 'Edit Schedule' : 'New Billing Schedule'}
+                  {isViewOnly && selectedSchedule && (
+                    <span className={`sched-status sched-status--${selectedSchedule.status}`} style={{ fontSize: '0.72rem' }}>
+                      {selectedSchedule.status}
+                    </span>
+                  )}
+                </h2>
+                <p>{isViewOnly ? 'Read-only billing schedule summary' : editId ? 'Update recurring billing schedule terms' : 'Configure a recurring billing schedule'}</p>
+              </div>
+              <button type="button" className="ud-modal-close" onClick={() => setShowForm(false)} aria-label="Close"><X size={16} /></button>
             </div>
             <form onSubmit={handleSubmit} noValidate>
-              <div className="modal-body">
-                <div className="inv-form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
-                  {/* Top Row: Is Temporary */}
-                  <div className="inv-field" style={{ gridColumn: '1 / -1', marginBottom: 4 }}>
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        cursor: isViewOnly ? 'default' : 'pointer',
-                        userSelect: 'none',
-                        fontWeight: 600,
-                        fontSize: '0.88rem',
-                        color: 'var(--text-primary)',
-                        opacity: isViewOnly ? 0.7 : 1,
+              <div className="ud-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+                <div className="sched-temp-row">
+                  <label
+                    className="ct-tax-check"
+                    style={{
+                      cursor: isViewOnly ? 'default' : 'pointer',
+                      opacity: isViewOnly ? 0.7 : 1,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={form.isTemporary}
+                      disabled={isViewOnly}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        if (checked) {
+                          setForm({ ...form, isTemporary: true });
+                        } else {
+                          const hasActiveLease = Boolean(form.leaseId && filteredLeases.some(l => l.id === form.leaseId));
+                          setForm({
+                            ...form,
+                            isTemporary: false,
+                            tenantId: hasActiveLease ? form.tenantId : '',
+                            leaseId: hasActiveLease ? form.leaseId : '',
+                          });
+                        }
                       }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={form.isTemporary}
-                        disabled={isViewOnly}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          if (checked) {
-                            setForm({ ...form, isTemporary: true });
-                          } else {
-                            const hasActiveLease = Boolean(form.leaseId && filteredLeases.some(l => l.id === form.leaseId));
-                            setForm({
-                              ...form,
-                              isTemporary: false,
-                              tenantId: hasActiveLease ? form.tenantId : '',
-                              leaseId: hasActiveLease ? form.leaseId : '',
-                            });
-                          }
-                        }}
-                        style={{ width: 16, height: 16, accentColor: 'var(--accent)', cursor: isViewOnly ? 'not-allowed' : 'pointer' }}
-                      />
-                      Is Temporary
-                    </label>
-                  </div>
+                    />
+                    <span>Is Temporary</span>
+                  </label>
+                  <span className="sched-temp-hint">Allow scheduling for any tenant without an active lease</span>
+                </div>
+
+                <div className="inv-form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
 
                   {/* Row 1: Floor | Unit */}
                   <div className="inv-field">
@@ -1337,9 +1410,19 @@ export default function BillingSchedulesPage() {
                       onChange={e => setForm({ ...form, paymentDueDays: Number(e.target.value) })} />
                   </div>
                   <div className="inv-field">
-                    <label>Description (optional)</label>
-                    <input placeholder="e.g. Monthly rent for Unit A101" value={form.description} disabled={isViewOnly}
-                      onChange={e => setForm({ ...form, description: e.target.value })} />
+                    <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Description (optional)</span>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 500, color: form.description.length >= 25 ? '#ef4444' : 'var(--text-muted)', textTransform: 'none', letterSpacing: 0 }}>
+                        {form.description.length} / 25
+                      </span>
+                    </label>
+                    <input
+                      placeholder="e.g. Monthly rent Unit A1"
+                      value={form.description}
+                      maxLength={25}
+                      disabled={isViewOnly}
+                      onChange={e => setForm({ ...form, description: e.target.value.slice(0, 25) })}
+                    />
                   </div>
 
                   {/* Row 9: Current & Previous Billing Period (read-only audit info on existing schedules) */}
@@ -1377,13 +1460,13 @@ export default function BillingSchedulesPage() {
                   )}
                 </div>
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>
+              <div className="ud-modal-footer">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setShowForm(false)}>
                   {isViewOnly ? 'Close' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="pms-act-btn pms-act-btn--primary"
                   disabled={isViewOnly || creating || updating}
                   title={isViewOnly && selectedSchedule ? `Cannot update a ${selectedSchedule.status} schedule` : undefined}
                 >

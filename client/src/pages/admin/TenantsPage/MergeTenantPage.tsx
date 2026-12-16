@@ -5,7 +5,7 @@ import {
   type TenantDetail,
 } from '../../../store/api/tenantsApi';
 import {
-  ArrowLeft, GitMerge, User, Building2,
+  GitMerge, User, Building2,
   ShieldOff, ArrowRight, CheckCircle, AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -59,95 +59,102 @@ export default function MergeTenantPage({
 
   return (
     <div className={`merge-page${embedded ? ' merge-page-embedded' : ''}`}>
-      {embedded ? (
-        <p className="merge-subtitle">
-          Select a primary tenant (kept) and a duplicate tenant (merged into primary, then soft-deleted).
-        </p>
-      ) : (
-        <div className="merge-header">
-          <button
-            type="button"
-            className="back-btn"
-            onClick={() => navigate('/admin/tenants')}
-          >
-            <ArrowLeft size={16} /> Tenants
-          </button>
-          <div className="merge-title-row">
+      {!embedded && (
+        <div className="page-header merge-top-bar">
+          <div className="page-title-row">
             <h1>Merge Tenants</h1>
+          </div>
+          <div className="pms-action-bar">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={() => navigate('/admin/tenants')}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      <section className="merge-frame">
+        <div className="merge-card">
+          <div className="merge-card-head">
+            <h3>Merge Duplicate Tenants</h3>
             <p className="merge-subtitle">
               Select a primary tenant (kept) and a duplicate tenant (merged into primary, then soft-deleted).
             </p>
           </div>
-        </div>
-      )}
 
-      {step === 'select' && (
-        <div className="merge-select">
-          <div className="merge-side">
-            <label htmlFor="merge-primary-tenant" className="merge-side-label primary-label">
-              <CheckCircle size={14} /> Primary Tenant <span>(kept)</span>
-            </label>
-            <TenantComboBox
-              id="merge-primary-tenant"
-              propertyId={propertyId || undefined}
-              value={primaryId}
-              selectedLabel={primaryLabel}
-              excludeId={duplicateId}
-              onChange={(id, label) => {
-                setPrimaryId(id);
-                setPrimaryLabel(label);
-              }}
+          {step === 'select' && (
+            <div className="merge-select">
+              <div className="merge-side">
+                <label htmlFor="merge-primary-tenant" className="merge-side-label primary-label">
+                  <CheckCircle size={14} /> Primary Tenant <span>(kept)</span>
+                </label>
+                <TenantComboBox
+                  id="merge-primary-tenant"
+                  propertyId={propertyId || undefined}
+                  value={primaryId}
+                  selectedLabel={primaryLabel}
+                  excludeId={duplicateId}
+                  onChange={(id, label) => {
+                    setPrimaryId(id);
+                    setPrimaryLabel(label);
+                  }}
+                />
+              </div>
+
+              <div className="merge-arrow">
+                <ArrowRight size={22} />
+                <span>merges into</span>
+              </div>
+
+              <div className="merge-side">
+                <label htmlFor="merge-duplicate-tenant" className="merge-side-label duplicate-label">
+                  <AlertTriangle size={14} /> Duplicate Tenant <span>(deleted)</span>
+                </label>
+                <TenantComboBox
+                  id="merge-duplicate-tenant"
+                  propertyId={propertyId || undefined}
+                  value={duplicateId}
+                  selectedLabel={duplicateLabel}
+                  excludeId={primaryId}
+                  onChange={(id, label) => {
+                    setDuplicateId(id);
+                    setDuplicateLabel(label);
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {step === 'select' && (
+            <div className="merge-footer">
+              <button type="button" className="btn-ghost" onClick={() => (onCancel ? onCancel() : navigate('/admin/tenants'))}>Cancel</button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={!canPreview}
+                onClick={() => setStep('preview')}
+              >
+                Preview Merge
+              </button>
+            </div>
+          )}
+
+          {step === 'preview' && primaryId && duplicateId && (
+            <MergePreview
+              primaryId={primaryId}
+              duplicateId={duplicateId}
+              onBack={() => setStep('select')}
+              onConfirm={handleMerge}
+              merging={merging}
+              confirmActive={confirmActive}
+              setConfirmActive={setConfirmActive}
             />
-          </div>
-
-          <div className="merge-arrow">
-            <ArrowRight size={22} />
-            <span>merges into</span>
-          </div>
-
-          <div className="merge-side">
-            <label htmlFor="merge-duplicate-tenant" className="merge-side-label duplicate-label">
-              <AlertTriangle size={14} /> Duplicate Tenant <span>(deleted)</span>
-            </label>
-            <TenantComboBox
-              id="merge-duplicate-tenant"
-              propertyId={propertyId || undefined}
-              value={duplicateId}
-              selectedLabel={duplicateLabel}
-              excludeId={primaryId}
-              onChange={(id, label) => {
-                setDuplicateId(id);
-                setDuplicateLabel(label);
-              }}
-            />
-          </div>
+          )}
         </div>
-      )}
-
-      {step === 'select' && (
-        <div className="merge-footer">
-          <button className="btn-ghost" onClick={() => (onCancel ? onCancel() : navigate('/admin/tenants'))}>Cancel</button>
-          <button
-            className="btn-primary"
-            disabled={!canPreview}
-            onClick={() => setStep('preview')}
-          >
-            Preview Merge →
-          </button>
-        </div>
-      )}
-
-      {step === 'preview' && primaryId && duplicateId && (
-        <MergePreview
-          primaryId={primaryId}
-          duplicateId={duplicateId}
-          onBack={() => setStep('select')}
-          onConfirm={handleMerge}
-          merging={merging}
-          confirmActive={confirmActive}
-          setConfirmActive={setConfirmActive}
-        />
-      )}
+      </section>
     </div>
   );
 }

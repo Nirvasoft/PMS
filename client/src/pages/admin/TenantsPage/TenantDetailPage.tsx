@@ -119,8 +119,11 @@ export default function TenantDetailPage() {
 
   return (
     <div className="tenant-detail-page">
-      {/* Top Action Bar — aligns Close button to exact same X/Y position as Tenants List */}
+      {/* Top Action Bar — Title left + Action Bar right (matching Lease / Property / User Detail) */}
       <div className="page-header td-top-bar">
+        <div className="page-title-row">
+          <h1>Tenant Detail</h1>
+        </div>
         {/* V7-style action bar: Edit/Save · Blacklist/Whitelist · Delete · Close */}
         <div className="pms-action-bar td-action-bar">
           {editingProfile ? (
@@ -175,70 +178,71 @@ export default function TenantDetailPage() {
         </div>
       </div>
 
-      <section className="td-band">
-      {/* Header */}
-      <div className="td-header">
-        <div className="td-hero">
-          <div
-            className="td-avatar-wrapper"
-            onClick={() => canEditAvatar && avatarInputRef.current?.click()}
-            title={canEditAvatar ? undefined : 'Permission required'}
-            style={canEditAvatar ? undefined : { cursor: 'not-allowed' }}
-          >
-            <div className={`td-avatar${tenant.isBlacklisted ? ' is-blacklisted' : ''}`}>
-              {tenant.avatarUrl ? <img src={tenant.avatarUrl} alt="" /> : heroInitials}
-            </div>
-            {canEditAvatar && (
-              <div className="td-avatar-overlay">
-                <Camera size={20} />
+      {/* Unified Standard Frame: Header + KYC Strip + Tabs + Content */}
+      <section className="td-body td-unified">
+        <div className="td-unified-header">
+          {/* Header */}
+          <div className="td-header">
+            <div className="td-hero">
+              <div
+                className="td-avatar-wrapper"
+                onClick={() => canEditAvatar && avatarInputRef.current?.click()}
+                title={canEditAvatar ? undefined : 'Permission required'}
+                style={canEditAvatar ? undefined : { cursor: 'not-allowed' }}
+              >
+                <div className={`td-avatar${tenant.isBlacklisted ? ' is-blacklisted' : ''}`}>
+                  {tenant.avatarUrl ? <img src={tenant.avatarUrl} alt="" /> : heroInitials}
+                </div>
+                {canEditAvatar && (
+                  <div className="td-avatar-overlay">
+                    <Camera size={20} />
+                  </div>
+                )}
+                {canEditAvatar && (
+                  <input type="file" ref={avatarInputRef} style={{ display: 'none' }} accept="image/*" onChange={handleAvatarUpload} />
+                )}
               </div>
-            )}
-            {canEditAvatar && (
-              <input type="file" ref={avatarInputRef} style={{ display: 'none' }} accept="image/*" onChange={handleAvatarUpload} />
-            )}
-          </div>
-          <div className="td-info">
-            <h1 className="td-name" title={heroName}>{heroName}</h1>
-            <div className="td-meta">
-              {heroCode && <span className="td-code" title="Tenant Code">{heroCode}</span>}
-              <span className={`type-badge ${isCompanyTenant ? 'company' : 'individual'}`}>
-                {isCompanyTenant ? <Building2 size={11} /> : <User size={11} />}
-                {isCompanyTenant ? 'company' : 'individual'}
-              </span>
-              <span className="kyc-badge" style={{ color: kycColor, background: kycColor + '18', borderColor: kycColor + '40' }}>
-                {tenant.kycStatus.replace(/_/g, ' ')}
-              </span>
-              {tenant.isBlacklisted && (
-                <span className="bl-badge"><ShieldOff size={10} /> Blacklisted</span>
-              )}
-              {tenant.source && <span className="source-badge">{tenant.source.replace(/_/g, ' ')}</span>}
-              {tenant.kycExpiryDate && (() => {
-                const days = Math.ceil((new Date(tenant.kycExpiryDate).getTime() - Date.now()) / 86400000);
-                const isExpiringSoon = days >= 0 && days <= 30;
-                const isExpired = days < 0;
-                return (
-                  <span className={`kyc-expiry-badge ${isExpired ? 'expired' : isExpiringSoon ? 'warning' : ''}`}>
-                    <CalendarClock size={10} />
-                    {isExpired ? 'KYC Expired' : `KYC expires ${new Date(tenant.kycExpiryDate).toLocaleDateString()}`}
+              <div className="td-info">
+                <h2 className="td-name" title={heroName}>{heroName}</h2>
+                <div className="td-meta">
+                  {heroCode && <span className="td-code" title="Tenant Code">{heroCode}</span>}
+                  <span className={`type-badge ${isCompanyTenant ? 'company' : 'individual'}`}>
+                    {isCompanyTenant ? <Building2 size={11} /> : <User size={11} />}
+                    {isCompanyTenant ? 'company' : 'individual'}
                   </span>
-                );
-              })()}
-            </div>
-            {tenant.email && (
-              <div className="td-contacts">
-                <span><Mail size={12} />{tenant.email}</span>
+                  <span className="kyc-badge" style={{ color: kycColor, background: kycColor + '18', borderColor: kycColor + '40' }}>
+                    {tenant.kycStatus.replace(/_/g, ' ')}
+                  </span>
+                  {tenant.isBlacklisted && (
+                    <span className="bl-badge"><ShieldOff size={10} /> Blacklisted</span>
+                  )}
+                  {tenant.source && <span className="source-badge">{tenant.source.replace(/_/g, ' ')}</span>}
+                  {tenant.kycExpiryDate && (() => {
+                    const days = Math.ceil((new Date(tenant.kycExpiryDate).getTime() - Date.now()) / 86400000);
+                    const isExpiringSoon = days >= 0 && days <= 30;
+                    const isExpired = days < 0;
+                    return (
+                      <span className={`kyc-expiry-badge ${isExpired ? 'expired' : isExpiringSoon ? 'warning' : ''}`}>
+                        <CalendarClock size={10} />
+                        {isExpired ? 'KYC Expired' : `KYC expires ${new Date(tenant.kycExpiryDate).toLocaleDateString()}`}
+                      </span>
+                    );
+                  })()}
+                </div>
+                {tenant.email && (
+                  <div className="td-contacts">
+                    <span><Mail size={12} />{tenant.email}</span>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
+
+          {/* KYC progress strip */}
+          <KycProgressStrip summary={tenant.kycSummary} />
         </div>
-      </div>
 
-      {/* KYC progress strip */}
-      <KycProgressStrip summary={tenant.kycSummary} />
-      </section>
-
-      <section className="td-body">
-      {/* Tabs */}
+        {/* Tabs */}
       <div className="td-tabs">
         {(['profile', 'kyc', 'leases', 'documents', 'notes'] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? 'active' : ''} onClick={() => { setTab(t); if (t !== 'profile') setEditingProfile(false); }}>

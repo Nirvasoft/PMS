@@ -176,7 +176,8 @@ export default function GeneralImportPage() {
         </div>
       </div>
 
-      <div className="gi-card">
+      <section className="gi-frame">
+        <div className="gi-card">
         <div className="gi-buttons">
           <button className="btn-ghost" onClick={handlePreview} disabled={busy}>
             <Eye size={14} /> {previewing ? 'Loading…' : 'Preview'}
@@ -330,6 +331,7 @@ export default function GeneralImportPage() {
           )}
         </div>
       )}
+      </section>
     </div>
   );
 }

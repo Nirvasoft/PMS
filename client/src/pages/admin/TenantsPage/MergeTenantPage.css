@@ -2,14 +2,69 @@
    Module 2.3 — Merge Tenant Page
    ═══════════════════════════════════════════════ */
 
-.merge-page { padding: 24px 28px; max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
-.merge-page.merge-page-embedded { padding: 4px 0 0; max-width: 900px; width: 100%; margin: 0; }
+.merge-page {
+  padding: 24px 28px;
+  max-width: 1400px;
+  width: 100%;
+  min-height: calc(100vh - 64px);
+  box-sizing: border-box;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.app-layout--horizontal .merge-page { min-height: calc(100vh - 116px); }
+.merge-page.merge-page-embedded {
+  padding: 0;
+  max-width: none;
+  min-height: 0;
+  width: 100%;
+  margin: 0;
+}
 
-.merge-header { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 38px; }
-.merge-header .back-btn { position: absolute; left: 0; }
-.merge-title-row { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 0 110px; }
-.merge-header h1 { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 1.4rem; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
-.merge-subtitle { font-size: 0.84rem; color: var(--text-muted); margin: 0; }
+.merge-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 0;
+}
+.merge-top-bar .page-title-row h1 { font-size: 1.5rem; font-weight: 800; margin: 0; }
+
+/* Standard Outer Frame + Elevated Inner Card (matching Lease / Property / User / Currency Detail) */
+.merge-frame {
+  flex: 1;
+  padding: 24px;
+  min-height: calc(100vh - 220px);
+  box-sizing: border-box;
+  background: #0d1613;
+  border: 1px solid rgba(143, 181, 162, 0.18);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.app-layout--horizontal .merge-frame { min-height: calc(100vh - 270px); }
+.merge-card {
+  max-width: 860px;
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  background: #15221d;
+  border: 1px solid rgba(143, 181, 162, 0.24);
+  border-radius: 12px;
+  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.merge-card-head {
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(143, 181, 162, 0.14);
+}
+.merge-card-head h3 {
+  margin: 0 0 4px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.merge-subtitle { font-size: 0.82rem; color: var(--text-muted); margin: 0; }
 
 /* ─── Select Step ─────────────────────────────── */
 .merge-select { display: flex; gap: 16px; align-items: flex-start; }
@@ -144,6 +199,17 @@
 }
 
 /* Light mode */
+[data-theme="light"] .merge-frame {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+[data-theme="light"] .merge-card {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+[data-theme="light"] .merge-card-head { border-bottom-color: #e2e8f0; }
 [data-theme="light"] .merge-side .combobox-control {
   background: #ffffff;
   border: 1px solid #b8d5c8;

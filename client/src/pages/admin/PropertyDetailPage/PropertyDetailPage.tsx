@@ -181,7 +181,7 @@ export default function PropertyDetailPage() {
         </div>
       </div>
 
-      {/* Framed Hero + Quick Stats Band */}
+      {/* Standard Framed Hero + Quick Stats Band */}
       <section className="ud-band">
         <div className="ud-hero">
           <div className="property-cover-thumb">
@@ -210,7 +210,7 @@ export default function PropertyDetailPage() {
           </div>
         </div>
 
-        {/* Quick stats strip inside band */}
+        {/* Original horizontal quick stats strip */}
         <div className="pd-stats-strip">
           <div className="pd-stat-item"><span className="stat-val">{unitStats?.total ?? property.totalUnits}</span><span className="stat-lbl">Total Units</span></div>
           <div className="pd-stat-item"><span className="stat-val">{unitStats?.occupied ?? 0}</span><span className="stat-lbl">Occupied</span></div>
@@ -222,7 +222,7 @@ export default function PropertyDetailPage() {
         </div>
       </section>
 
-      {/* Framed Body Card (Tabs + Content) */}
+      {/* Standard Framed Body Card (Tabs + Content) */}
       <section className="ud-body">
         <div className="ud-tabs">
           {(['overview', 'floorSetup', 'rentalRateSetup', 'units', 'chargesRateUpdate', 'documents', 'photos', 'history', 'settings'] as Tab[])

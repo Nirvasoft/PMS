@@ -17,7 +17,7 @@ import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
 import { useGetLeasesQuery } from '../../../store/api/leasesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
-import { ArrowLeft, Plus, Trash2, Table2 } from 'lucide-react';
+import { Receipt, Plus, Trash2 } from 'lucide-react';
 import { InvoiceRecapModal } from './components/InvoiceRecapModal';
 import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
@@ -549,22 +549,47 @@ export default function CreateInvoicePage() {
 
   return (
     <div className="billing-page create-invoice-page">
-      <div className="pms-form-header">
-        <button
-          type="button"
-          className="back-btn"
-          onClick={() => navigate(isEditMode && editId ? `/admin/billing/invoices/${editId}` : '/admin/billing/invoices')}
-        >
-          <ArrowLeft size={16} /> {isEditMode ? 'Invoice Details' : 'Invoices'}
-        </button>
-        <h1>
-          {isEditMode
-            ? `Edit Draft Invoice${existingDraft?.invoiceNumber ? ` — ${existingDraft.invoiceNumber}` : ''}`
-            : 'Create Invoice'}
-        </h1>
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <Receipt size={22} />
+          </div>
+          <div>
+            <h1>{isEditMode ? 'Edit Draft Invoice' : 'Create Invoice'}</h1>
+            <p>{isEditMode && existingDraft?.invoiceNumber ? existingDraft.invoiceNumber : 'Create a new draft invoice'}</p>
+          </div>
+        </div>
+        <div className="pms-action-bar">
+          {isAccountingIntegrationActive && (
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--accent-soft"
+              onClick={() => setShowRecapModal(true)}
+            >
+              Recap
+            </button>
+          )}
+          <PermissionGuard permission="billing-invoices.write">
+            <button
+              type="submit"
+              form="create-invoice-form"
+              className="pms-act-btn pms-act-btn--primary"
+              disabled={isLoading || (isEditMode && loadingDraft)}
+            >
+              {isLoading ? 'Saving…' : isEditMode ? 'Update Draft' : 'Save as Draft'}
+            </button>
+          </PermissionGuard>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate(isEditMode && editId ? `/admin/billing/invoices/${editId}` : '/admin/billing/invoices')}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
-      <form className="ci-form" onSubmit={handleSubmit} noValidate>
+      <form id="create-invoice-form" className="ci-form" onSubmit={handleSubmit} noValidate>
         {/* ── Section 1: Invoice Details ── */}
         <div className="ci-section">
           <div className="ci-section-head">
@@ -872,30 +897,6 @@ export default function CreateInvoicePage() {
           </div>
         </div>
 
-        {/* ── Standard Form Action Footer ── */}
-        <div className="ci-footer">
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => navigate(isEditMode && editId ? `/admin/billing/invoices/${editId}` : '/admin/billing/invoices')}
-          >
-            Cancel
-          </button>
-          {isAccountingIntegrationActive && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setShowRecapModal(true)}
-            >
-              <Table2 size={15} /> Recap
-            </button>
-          )}
-          <PermissionGuard permission="billing-invoices.write">
-            <button type="submit" className="btn-primary" disabled={isLoading || (isEditMode && loadingDraft)}>
-              {isLoading ? 'Saving…' : isEditMode ? 'Update Draft' : 'Save as Draft'}
-            </button>
-          </PermissionGuard>
-        </div>
       </form>
 
       {isAccountingIntegrationActive && (

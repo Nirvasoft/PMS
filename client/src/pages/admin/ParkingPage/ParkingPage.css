@@ -377,10 +377,15 @@
   transition: background 0.12s;
   height: 40px;
 }
+.slot-row:nth-child(even),
+.alloc-row:nth-child(even),
+.vr-row:nth-child(even) {
+  background: rgba(255, 255, 255, 0.028);
+}
 .slot-row:hover,
 .alloc-row:hover,
 .vr-row:hover {
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(16, 185, 129, 0.07);
 }
 .slot-row:last-child,
 .alloc-row:last-child,
@@ -424,10 +429,15 @@
 [data-theme="light"] .vr-row {
   border-bottom: 1px solid var(--border-subtle) !important;
 }
+[data-theme="light"] .slot-row:nth-child(even),
+[data-theme="light"] .alloc-row:nth-child(even),
+[data-theme="light"] .vr-row:nth-child(even) {
+  background: #f8fafc;
+}
 [data-theme="light"] .slot-row:hover,
 [data-theme="light"] .alloc-row:hover,
 [data-theme="light"] .vr-row:hover {
-  background: #E8EEF5 !important;
+  background: rgba(5, 150, 105, 0.06) !important;
 }
 
 .alloc-row-actions {

@@ -287,12 +287,8 @@ export function TenantBrowser({
                               setOpen(false);
                             }}
                           >
-                            <td>
-                              {t.tenantCode ? (
-                                <span className="tb-code-pill">{t.tenantCode}</span>
-                              ) : (
-                                <span className="tb-muted">—</span>
-                              )}
+                            <td className="tb-mono">
+                              {t.tenantCode || <span className="tb-muted">—</span>}
                             </td>
                             <td>
                               <div className="tb-name-cell">
@@ -316,26 +312,10 @@ export function TenantBrowser({
 
               <div className="tb-modal-footer">
                 <span className="tb-count-hint">
-                  {totalCount > 0
-                    ? `Showing ${startIdx}–${endIdx} of ${totalCount} tenant${totalCount === 1 ? '' : 's'}`
-                    : '0 tenants'}
+                  {totalCount > 0 ? `${startIdx}–${endIdx} of ${totalCount}` : '0 of 0'}
                 </span>
 
                 <div className="tb-footer-right">
-                  {clearable && value && (
-                    <button
-                      type="button"
-                      className="tb-clear-selection-btn"
-                      onClick={() => {
-                        setCachedSelection(null);
-                        onChange('', null);
-                        setOpen(false);
-                      }}
-                    >
-                      <X size={13} /> Clear
-                    </button>
-                  )}
-
                   {totalPages > 1 && (
                     <div className="tb-page-btns">
                       <button
@@ -347,7 +327,7 @@ export function TenantBrowser({
                         <ChevronLeft size={14} />
                       </button>
                       <span>
-                        {safeCurrentPage} / {totalPages}
+                        Page {safeCurrentPage} of {totalPages}
                       </span>
                       <button
                         type="button"

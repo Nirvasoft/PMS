@@ -8,7 +8,7 @@ import { useGetBranchesQuery } from '../../../store/api/organizationApi';
 import { useAppDispatch } from '../../../store';
 import { setSelectedProperty } from '../../../store/slices/propertiesSlice';
 import {
-  ArrowLeft, Building2, MapPin, DollarSign, Info, Check,
+  Building2, MapPin, DollarSign, Info, Check,
   Waves, Dumbbell, Flame, TreePine, Leaf, CircleDot, Activity,
   UserCheck, Users, Monitor, Mail, Wind, UtensilsCrossed, ShoppingBag,
   Camera, Key, Shield, Car, Zap, ArrowUp, Lock, Battery, X, Upload, Search, Navigation,
@@ -360,33 +360,48 @@ export default function CreatePropertyPage() {
 
   return (
     <div className="create-property-page">
-      {/* Header */}
-      <div className="cp-header">
-        <button className="back-btn" onClick={() => navigate('/admin/properties')}>
-          <ArrowLeft size={16} /> Properties
-        </button>
-        <h1>Add New Property</h1>
+      {/* Header — exact alignment with Properties List & New Lease */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <Building2 size={22} />
+          </div>
+          <div>
+            <h1>Add New Property</h1>
+          </div>
+        </div>
+        <div className="pms-action-bar">
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/admin/properties')}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
-      {/* Step bar */}
-      <div className="cp-steps">
-        {STEPS.map((s) => (
-          <Fragment key={s.n}>
-            <div
-              className={`cp-step ${step === s.n ? 'active' : step > s.n ? 'done' : ''}`}
-              onClick={() => step > s.n && setStep(s.n as Step)}
-              style={{ cursor: step > s.n ? 'pointer' : 'default' }}
-            >
-              <div className="cp-step-dot">{step > s.n ? <Check size={13} /> : s.icon}</div>
-              <span className="cp-step-label">{s.label}</span>
-            </div>
-            {s.n < 6 && <div className="cp-step-line" />}
-          </Fragment>
-        ))}
-      </div>
+      <div className="ud-body cp-frame">
+        <div className="cp-wizard-shell">
+          {/* Step bar */}
+          <div className="cp-steps">
+            {STEPS.map((s) => (
+              <Fragment key={s.n}>
+                <div
+                  className={`cp-step ${step === s.n ? 'active' : step > s.n ? 'done' : ''}`}
+                  onClick={() => step > s.n && setStep(s.n as Step)}
+                  style={{ cursor: step > s.n ? 'pointer' : 'default' }}
+                >
+                  <div className="cp-step-dot">{step > s.n ? <Check size={13} /> : s.icon}</div>
+                  <span className="cp-step-label">{s.label}</span>
+                </div>
+                {s.n < 6 && <div className="cp-step-line" />}
+              </Fragment>
+            ))}
+          </div>
 
-      {/* Body */}
-      <div className="cp-body">
+          {/* Body */}
+          <div className="cp-body">
         {step === 1 && (
           <div className="cp-section">
             <h3>Basic Information</h3>
@@ -689,22 +704,23 @@ export default function CreatePropertyPage() {
         )}
       </div>
 
-      {/* Footer */}
-      <div className="cp-footer">
-        {step > 1 && (
-          <button className="cp-btn-back" onClick={() => setStep(s => (s - 1) as Step)}>Back</button>
-        )}
-        <div className="cp-footer-right">
-          <button className="cp-btn-cancel" onClick={() => navigate('/admin/properties')}>Cancel</button>
-          {step < 6 ? (
-            <button className="cp-btn-next" disabled={!canNext()} onClick={() => setStep(s => (s + 1) as Step)}>
-              Next →
-            </button>
-          ) : (
-            <PermissionGuard permission="properties.create">
-              <button className="cp-btn-submit" onClick={handleSubmit} disabled={isLoading || !form.name.trim() || !form.code.trim() || !form.propertyType || !form.currency}>{isLoading ? 'Creating…' : 'Create Property'}</button>
-            </PermissionGuard>
-          )}
+          {/* Footer */}
+          <div className="cp-footer">
+            {step > 1 && (
+              <button type="button" className="cp-btn-back" onClick={() => setStep(s => (s - 1) as Step)}>Back</button>
+            )}
+            <div className="cp-footer-right">
+              {step < 6 ? (
+                <button type="button" className="cp-btn-next" disabled={!canNext()} onClick={() => setStep(s => (s + 1) as Step)}>
+                  Next
+                </button>
+              ) : (
+                <PermissionGuard permission="properties.create">
+                  <button type="button" className="cp-btn-submit" onClick={handleSubmit} disabled={isLoading || !form.name.trim() || !form.code.trim() || !form.propertyType || !form.currency}>{isLoading ? 'Creating…' : 'Create Property'}</button>
+                </PermissionGuard>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 

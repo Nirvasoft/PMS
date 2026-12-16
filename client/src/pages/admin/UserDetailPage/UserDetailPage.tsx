@@ -132,9 +132,9 @@ export default function UserDetailPage() {
         </div>
       </div>
 
-      {/* Header Band */}
-      <section className="ud-band">
-        <div className="ud-hero">
+      {/* Unified Header + Tabs + Body Card */}
+      <section className="ud-body ud-unified">
+        <div className="ud-hero ud-unified-hero">
           <AvatarUpload user={user} onRefresh={refetch} />
           <div className="ud-info">
             <div className="ud-title-row">
@@ -157,10 +157,7 @@ export default function UserDetailPage() {
             </div>
           </div>
         </div>
-      </section>
 
-      {/* Body Card (Tabs + Content) */}
-      <section className="ud-body">
         <div className="ud-tabs">
           <button
             type="button"

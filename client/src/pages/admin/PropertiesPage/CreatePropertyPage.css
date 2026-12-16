@@ -1,11 +1,60 @@
-/* ═══ Create Property Page (Matched to New Lease Wizard Format) ═══ */
+/* ═══ Create Property Page (Matched to New Lease Standard) ═══ */
 .create-property-page {
-  padding: 24px 28px;
-  max-width: 900px;
+  padding: 28px 32px;
+  max-width: 1400px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 0;
+}
+.app-layout--horizontal .create-property-page {
+  max-width: 1560px;
+}
+.create-property-page .page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.create-property-page .page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.create-property-page .page-icon-lg {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--accent, #10b981);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.create-property-page .page-title-row h1 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin: 0;
+  color: var(--text-primary);
+}
+.create-property-page .cp-frame {
+  padding: 20px 24px;
+  background: #0d1613;
+  border: 1px solid rgba(143, 181, 162, 0.18);
+  box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.create-property-page .cp-wizard-shell {
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.app-layout--horizontal .create-property-page .cp-wizard-shell {
+  max-width: 1120px;
 }
 
 /* Header — Centered title + absolute left Back button (same as New Lease) */
@@ -48,15 +97,48 @@
 .cp-step.done   .cp-step-label { color: #2ecc71; }
 .cp-step-line { flex: 1 1 0%; height: 1px; background: rgba(255,255,255,.1); min-width: 18px; margin: 0 8px; }
 
-/* Body — Fixed consistent min-height across all 6 steps (same as .cl-body 435px) */
+/* Body — Fixed consistent height across all 6 steps (same as New Lease .cl-body) */
 .cp-body {
-  background: rgba(255,255,255,.02);
-  border: 1px solid rgba(255,255,255,.06);
+  background: #15221d;
+  border: 1px solid rgba(143, 181, 162, 0.26);
   border-radius: 14px;
-  padding: 24px;
-  min-height: 435px;
+  padding: 20px 24px;
+  height: clamp(440px, calc(100vh - 300px), 540px);
+  min-height: 440px;
+  overflow-y: auto;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+[data-theme="light"] .create-property-page .cp-frame {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+[data-theme="light"] .create-property-page .cp-body {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+[data-theme="light"] .create-property-page .cp-step-dot {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #64748b;
+}
+[data-theme="light"] .create-property-page .cp-step-line {
+  background: #cbd5e1;
+}
+[data-theme="light"] .create-property-page .cp-section h3 {
+  color: #334155;
+  border-bottom-color: #e2e8f0;
+}
+[data-theme="light"] .create-property-page .cp-field input,
+[data-theme="light"] .create-property-page .cp-field select,
+[data-theme="light"] .create-property-page .cp-field textarea {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
 }
 .cp-section {
   display: flex;

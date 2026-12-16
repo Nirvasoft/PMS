@@ -405,9 +405,6 @@ export default function CurrencyRatesPage() {
           <div className="page-actions pms-action-bar">
             {viewMode === 'form' ? (
               <>
-                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={backToList}>
-                  Cancel
-                </button>
                 <button type="submit" form="currency-rate-form" className="pms-act-btn pms-act-btn--primary" disabled={creating || updating}>
                   {creating || updating ? 'Saving…' : 'Save'}
                 </button>
@@ -738,11 +735,15 @@ export default function CurrencyRatesPage() {
           </div>
         </>
       ) : (
-        /* Detail Form — Code / Base Currency checkbox / Description / Operator / Symbol / Rate + live conversion */
-        <>
+        /* Detail Form — Standard Outer Frame + Elevated Inner Card */
+        <section className="ud-body cr-detail-frame">
           <form id="currency-rate-form" onSubmit={handleSubmit} noValidate>
-            <div className="billing-table-wrap cr-detail-form-card" style={{ padding: 24 }}>
-              <div className="inv-form-grid" style={{ gridTemplateColumns: 'repeat(1, 1fr)', maxWidth: 480 }}>
+            <div className="cr-detail-form-card">
+              <div className="cr-detail-card-head">
+                <h3>{editing ? `Edit Currency — ${editing.currency}` : 'New Currency'}</h3>
+                {form.isBaseCurrency && <span className="cr-base-badge">Base</span>}
+              </div>
+              <div className="inv-form-grid" style={{ gridTemplateColumns: 'repeat(1, 1fr)' }}>
                 <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
                   <div className="inv-field" style={{ flex: 1 }}>
                     <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -843,8 +844,7 @@ export default function CurrencyRatesPage() {
               </div>
             </div>
           </form>
-
-        </>
+        </section>
       )}
 
       {/* ISO Currency Picker Modal */}
