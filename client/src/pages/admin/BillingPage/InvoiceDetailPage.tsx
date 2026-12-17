@@ -552,6 +552,9 @@ export default function InvoiceDetailPage() {
       {/* Line Items */}
       <div className="invoice-detail-card">
         <div className="invoice-table-wrap">
+          {(() => {
+            const hasMaintFee = inv.lines.some((line) => Number(line.maintenanceFee || 0) > 0);
+            return (
           <table className="line-items-table">
             <thead>
               <tr>
@@ -560,6 +563,7 @@ export default function InvoiceDetailPage() {
                 <th>Charge Type</th>
                 <th className="text-right">Qty</th>
                 <th className="text-right">Unit Price</th>
+                {hasMaintFee && <th className="text-right">Maint. Fee</th>}
                 <th className="text-right">Tax</th>
                 <th className="text-right col-line-total">Total</th>
               </tr>
@@ -572,6 +576,11 @@ export default function InvoiceDetailPage() {
                   <td style={{ color: 'var(--text-secondary)', fontSize: 12.5 }}>{line.chargeType.name}</td>
                   <td className="text-right tabular-nums">{Number(line.quantity)}</td>
                   <td className="text-right tabular-nums">{fmtTenant(line.unitPrice)}</td>
+                  {hasMaintFee && (
+                    <td className="text-right tabular-nums">
+                      {Number(line.maintenanceFee || 0) > 0 ? fmtTenant(line.maintenanceFee!) : '—'}
+                    </td>
+                  )}
                   <td className="text-right tabular-nums" style={{ color: 'var(--text-tertiary)' }}>
                     {Number(line.taxRate) > 0 ? `${(Number(line.taxRate) * 100).toFixed(1)}%` : '—'}
                   </td>
@@ -580,6 +589,8 @@ export default function InvoiceDetailPage() {
               ))}
             </tbody>
           </table>
+            );
+          })()}
         </div>
 
         {/* Integrated Totals Footer */}
@@ -770,17 +781,51 @@ export default function InvoiceDetailPage() {
           costCenter={inv.costCenter}
           totalAmount={Number(inv.totalAmount) || 0}
           taxAmount={Number(inv.taxAmount) || 0}
-          lines={inv.lines.map((line) => {
+          lines={inv.lines.flatMap((line) => {
             const fullCt = chargeTypes.find((c) => c.id === line.chargeType?.id);
-            return {
-              description: line.description,
-              amount: Number(line.amount) || 0,
-              lineTotal: Number(line.lineTotal) || Number(line.amount) || 0,
-              glAccountCode: line.chargeType?.glAccountCode ?? fullCt?.glAccountCode ?? null,
-              chargeTypeName: line.chargeType?.name ?? fullCt?.name ?? null,
-              departmentCenter: line.chargeType?.departmentCenter ?? fullCt?.departmentCenter ?? inv.departmentCenter,
-              costCenter: line.chargeType?.costCenter ?? fullCt?.costCenter ?? inv.costCenter,
-            };
+            const meterMaintCt = chargeTypes.find(
+              (c) => (c.code || '').trim().toUpperCase() === 'METER_MAINTENANCE',
+            );
+            const lineAmount = Number(line.amount) || 0;
+            const maintFee = Math.min(lineAmount, Math.max(0, Number(line.maintenanceFee || 0)));
+            const usageAmt = Math.round((lineAmount - maintFee) * 100) / 100;
+            const isMaintOnly = (line.chargeType?.code || '').trim().toUpperCase() === 'METER_MAINTENANCE';
+            const entries = [];
+            if (usageAmt > 0 || maintFee === 0) {
+              entries.push({
+                description: line.description,
+                amount: maintFee > 0 ? usageAmt : lineAmount,
+                lineTotal: maintFee > 0 ? usageAmt : (Number(line.lineTotal) || lineAmount),
+                glAccountCode: line.chargeType?.glAccountCode ?? fullCt?.glAccountCode ?? null,
+                chargeTypeName: line.chargeType?.name ?? fullCt?.name ?? null,
+                departmentCenter: line.chargeType?.departmentCenter ?? fullCt?.departmentCenter ?? inv.departmentCenter,
+                costCenter: line.chargeType?.costCenter ?? fullCt?.costCenter ?? inv.costCenter,
+              });
+            }
+            if (maintFee > 0) {
+              entries.push({
+                description: isMaintOnly ? line.description : `${meterMaintCt?.name || 'Meter Maintenance Fee'} (${line.description})`,
+                amount: maintFee,
+                lineTotal: maintFee,
+                glAccountCode:
+                  (isMaintOnly ? line.chargeType?.glAccountCode : meterMaintCt?.glAccountCode) ??
+                  line.chargeType?.glAccountCode ??
+                  fullCt?.glAccountCode ??
+                  null,
+                chargeTypeName: (isMaintOnly ? line.chargeType?.name : meterMaintCt?.name) ?? 'Meter Maintenance Fee',
+                departmentCenter:
+                  (isMaintOnly ? line.chargeType?.departmentCenter : meterMaintCt?.departmentCenter) ??
+                  line.chargeType?.departmentCenter ??
+                  fullCt?.departmentCenter ??
+                  inv.departmentCenter,
+                costCenter:
+                  (isMaintOnly ? line.chargeType?.costCenter : meterMaintCt?.costCenter) ??
+                  line.chargeType?.costCenter ??
+                  fullCt?.costCenter ??
+                  inv.costCenter,
+              });
+            }
+            return entries;
           })}
         />
       )}

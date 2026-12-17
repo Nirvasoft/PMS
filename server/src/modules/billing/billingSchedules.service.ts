@@ -18,6 +18,7 @@ import {
   setScheduleTypeByIds,
   type BillingScheduleType,
 } from './scheduleType.helper';
+import { METER_MAINTENANCE_CHARGE_CODE } from './chargeTypes.service';
 
 export interface ScheduleBillPeriods {
   currentBillStartDate: Date | null;
@@ -1092,6 +1093,44 @@ export class BillingSchedulesService {
     // Load saved current/previous billing period dates for all due rows
     const billPeriodMap = await this.getBillPeriodMap(rows.map((r) => r.id));
 
+    // Batch-load live Meter Setup maintenance fees for non-lighting meter schedules
+    // (Lighting meters store Total Watt in maintenanceFee and must never be billed a meter maintenance fee)
+    const meterPropIds = [...new Set(rows.filter((s) => Boolean((s as any).meterNo)).map((s) => s.propertyId))];
+    const meterMaintExact = new Map<string, number>();
+    const meterMaintStripped = new Map<string, number>();
+    if (meterPropIds.length > 0) {
+      const setups = await prisma.meterSetup.findMany({
+        where: {
+          companyId,
+          propertyId: { in: meterPropIds },
+          isActive: true,
+          meterType: { not: 'lighting' },
+        },
+        select: { propertyId: true, meterNo: true, maintenanceFee: true },
+        orderBy: [{ updatedAt: 'desc' }],
+      });
+      for (const ms of setups) {
+        const fee = Math.round(Math.max(0, Number(ms.maintenanceFee ?? 0)) * 100) / 100;
+        const mKey = ms.meterNo.trim().toLowerCase();
+        if (!mKey) continue;
+        const exactKey = `${ms.propertyId}|${mKey}`;
+        if (!meterMaintExact.has(exactKey)) meterMaintExact.set(exactKey, fee);
+        const stripped = mKey.replace(/^0+/, '');
+        if (stripped && stripped !== mKey) {
+          const strippedKey = `${ms.propertyId}|${stripped}`;
+          if (!meterMaintStripped.has(strippedKey)) meterMaintStripped.set(strippedKey, fee);
+        }
+      }
+    }
+    const lookupLiveMaintFee = (propId: string, meterNo: string | null | undefined): number => {
+      const mKey = String(meterNo ?? '').trim().toLowerCase();
+      if (!mKey) return 0;
+      const exact = meterMaintExact.get(`${propId}|${mKey}`);
+      if (exact !== undefined) return exact;
+      const stripped = mKey.replace(/^0+/, '');
+      return stripped ? (meterMaintStripped.get(`${propId}|${stripped}`) ?? 0) : 0;
+    };
+
     // Invoices already issued for the same period are skipped by Run Billing (date still advances)
     const periodFromByScheduleId = new Map<string, Date>();
     for (const s of rows) {
@@ -1164,8 +1203,29 @@ export class BillingSchedulesService {
         groups.set(key, group);
       }
 
-      const quantity = Number(s.quantity) || 1;
-      const lineTotal = Math.round(Number(s.amount) * quantity * 100) / 100;
+      const isMeterMaintOnly =
+        (s.chargeType?.code || '').trim().toUpperCase() === METER_MAINTENANCE_CHARGE_CODE;
+      const liveMaintFee = (s as any).meterNo ? lookupLiveMaintFee(s.propertyId, (s as any).meterNo) : 0;
+
+      let displayQuantity: number;
+      let displayAmount: number;
+      let maintenanceFee: number;
+      let lineTotal: number;
+
+      if (isMeterMaintOnly) {
+        displayQuantity = 0;
+        displayAmount = 0;
+        maintenanceFee =
+          liveMaintFee > 0 ? liveMaintFee : Math.round(Math.max(0, Number(s.amount)) * 100) / 100;
+        lineTotal = maintenanceFee;
+      } else {
+        displayQuantity = Number(s.quantity) || 1;
+        displayAmount = Number(s.amount);
+        const usageTotal = Math.round(displayAmount * displayQuantity * 100) / 100;
+        maintenanceFee = liveMaintFee;
+        lineTotal = Math.round((usageTotal + maintenanceFee) * 100) / 100;
+      }
+
       if (s.status === 'confirmed') { group.confirmedCount++; confirmedCount++; } else { group.activeCount++; activeCount++; }
       group.totalsByCurrency[s.currency] = Math.round(((group.totalsByCurrency[s.currency] || 0) + lineTotal) * 100) / 100;
 
@@ -1176,8 +1236,9 @@ export class BillingSchedulesService {
         id: s.id,
         status: s.status,
         description: s.description,
-        amount: s.amount,
-        quantity: s.quantity,
+        amount: isMeterMaintOnly ? '0' : s.amount,
+        quantity: isMeterMaintOnly ? '0' : s.quantity,
+        maintenanceFee,
         lineTotal,
         currency: s.currency,
         billingCycle: s.billingCycle,

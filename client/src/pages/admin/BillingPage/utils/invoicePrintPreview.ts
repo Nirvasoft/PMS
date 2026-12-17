@@ -254,11 +254,25 @@ function renderInvoicePaperHtml(inv: InvoiceListItem | InvoiceDetail, filterBill
       ...item,
       subNo: `${idx + 1}.${iIdx + 1}`,
       chargeTypeName: item.chargeType?.name || item.description || '',
-      lineTotal: Number(item.lineTotal || item.amount || (Number(item.quantity) * Number(item.unitPrice))),
+      lineTotal: Number(
+        item.lineTotal ||
+          item.amount ||
+          Number(item.quantity) * Number(item.unitPrice) + Number(item.maintenanceFee || 0),
+      ),
       quantity: Number(item.quantity),
       unitPrice: Number(item.unitPrice),
+      maintenanceFee: Number(item.maintenanceFee || 0),
     })),
-    total: items.reduce((s, l) => s + Number(l.lineTotal || l.amount || (Number(l.quantity) * Number(l.unitPrice))), 0),
+    total: items.reduce(
+      (s, l) =>
+        s +
+        Number(
+          l.lineTotal ||
+            l.amount ||
+            Number(l.quantity) * Number(l.unitPrice) + Number(l.maintenanceFee || 0),
+        ),
+      0,
+    ),
   }));
 
   const grandTotal = Number(inv.totalAmount) || 0;
@@ -277,7 +291,7 @@ function renderInvoicePaperHtml(inv: InvoiceListItem | InvoiceDetail, filterBill
             <td class="col-img"></td>
             <td class="col-desc">${escapeHtml(item.chargeTypeName)}</td>
             <td class="col-sqft ta-right">${n2(item.quantity)}</td>
-            <td class="col-rate ta-right"></td>
+            <td class="col-rate ta-right">${n2(item.maintenanceFee)}</td>
             <td class="col-qty ta-right">${n2(item.unitPrice)}</td>
             <td class="col-amt ta-right">${mmk(g.total)}</td>
           </tr>
@@ -307,7 +321,7 @@ function renderInvoicePaperHtml(inv: InvoiceListItem | InvoiceDetail, filterBill
               <td class="col-img ta-center" style="font-size:11px;">${item.subNo}</td>
               <td class="col-desc pl-14">${escapeHtml(item.chargeTypeName)}</td>
               <td class="col-sqft ta-right">${n2(item.quantity)}</td>
-              <td class="col-rate ta-right"></td>
+              <td class="col-rate ta-right">${n2(item.maintenanceFee)}</td>
               <td class="col-qty ta-right">${n2(item.unitPrice)}</td>
               <td class="col-amt ta-right">${mmk(item.lineTotal)}</td>
             </tr>

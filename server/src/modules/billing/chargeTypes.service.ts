@@ -8,6 +8,8 @@ const chargeTypeInclude = {
   costCenter: { select: { id: true, code: true, name: true } },
 };
 
+export const METER_MAINTENANCE_CHARGE_CODE = 'METER_MAINTENANCE';
+
 export class ChargeTypesService {
   private async assertCodeAvailable(
     companyId: string,
@@ -203,6 +205,80 @@ export class ChargeTypesService {
     }
 
     return updated;
+  }
+
+  /**
+   * Resolves (or auto-creates) the property-scoped `METER_MAINTENANCE` ChargeType
+   * used for GL credit splitting on meter maintenance fees and 0-usage meter billing.
+   * Inherits GL account & centers from the property's existing `MAINTENANCE` ChargeType when present.
+   */
+  async ensureMeterMaintenanceChargeType(companyId: string, propertyId: string) {
+    await ensurePropertySetupScope();
+    const existing = await prisma.chargeType.findFirst({
+      where: {
+        companyId,
+        propertyId,
+        code: { equals: METER_MAINTENANCE_CHARGE_CODE, mode: 'insensitive' },
+      },
+      include: chargeTypeInclude,
+    });
+    if (existing) {
+      if (!existing.isActive) {
+        return prisma.chargeType.update({
+          where: { id: existing.id },
+          data: { isActive: true },
+          include: chargeTypeInclude,
+        });
+      }
+      return existing;
+    }
+
+    const maintenanceFallback = await prisma.chargeType.findFirst({
+      where: {
+        companyId,
+        propertyId,
+        isActive: true,
+        code: { equals: 'MAINTENANCE', mode: 'insensitive' },
+      },
+      select: {
+        glAccountCode: true,
+        departmentCenterId: true,
+        costCenterId: true,
+      },
+    });
+
+    try {
+      return await prisma.chargeType.create({
+        data: {
+          companyId,
+          propertyId,
+          code: METER_MAINTENANCE_CHARGE_CODE,
+          name: 'Meter Maintenance Fee',
+          category: 'utility',
+          glAccountCode: maintenanceFallback?.glAccountCode || null,
+          departmentCenterId: maintenanceFallback?.departmentCenterId || null,
+          costCenterId: maintenanceFallback?.costCenterId || null,
+          isTaxable: false,
+          taxRate: 0,
+          isSystem: false,
+          isActive: true,
+        },
+        include: chargeTypeInclude,
+      });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        const retry = await prisma.chargeType.findFirst({
+          where: {
+            companyId,
+            propertyId,
+            code: { equals: METER_MAINTENANCE_CHARGE_CODE, mode: 'insensitive' },
+          },
+          include: chargeTypeInclude,
+        });
+        if (retry) return retry;
+      }
+      throw err;
+    }
   }
 }
 

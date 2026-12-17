@@ -10,6 +10,7 @@ import { glService } from '../gl/gl.service';
 import { webhookInvoiceIssued } from '../../common/webhookHooks';
 import { calcLeaseTermMonths, getBillingCycleMonths } from '../leases/services/helpers';
 import { billingSchedulesService } from './billingSchedules.service';
+import { chargeTypesService, METER_MAINTENANCE_CHARGE_CODE } from './chargeTypes.service';
 import { isAccountingIntegrationActive } from '../integrations/v6Status.helper';
 import { ensurePropertySetupScope } from '../../common/propertySetupScope';
 import {
@@ -868,20 +869,22 @@ export class InvoicesService {
 
   private async prepareManualInvoiceData(companyId: string, dto: Record<string, unknown>) {
     const lines = dto.lines as Array<{
-      chargeTypeId: string; description: string; quantity?: number; unitPrice: number; taxRate?: number; discountPct?: number;
+      chargeTypeId: string; description: string; quantity?: number; unitPrice: number; maintenanceFee?: number; taxRate?: number; discountPct?: number;
     }>;
 
     let subtotal = 0;
     let totalTax = 0;
     const lineData = lines.map((line, idx) => {
-      const qty = line.quantity || 1;
+      const qty = line.quantity !== undefined && line.quantity !== null ? Number(line.quantity) : 1;
       const discountMultiplier = 1 - ((line.discountPct || 0) / 100);
-      const amount = Math.round(qty * line.unitPrice * discountMultiplier * 100) / 100;
+      const usageAmount = Math.round(qty * line.unitPrice * discountMultiplier * 100) / 100;
+      const maintenanceFee = Math.round(Math.max(0, Number(line.maintenanceFee || 0)) * 100) / 100;
+      const amount = Math.round((usageAmount + maintenanceFee) * 100) / 100;
       const taxRate = line.taxRate || 0;
       const taxAmount = Math.round(amount * taxRate * 100) / 100;
-      const lineTotal = amount + taxAmount;
-      subtotal += amount;
-      totalTax += taxAmount;
+      const lineTotal = Math.round((amount + taxAmount) * 100) / 100;
+      subtotal = Math.round((subtotal + amount) * 100) / 100;
+      totalTax = Math.round((totalTax + taxAmount) * 100) / 100;
 
       return {
         chargeTypeId: line.chargeTypeId,
@@ -889,6 +892,7 @@ export class InvoicesService {
         quantity: qty,
         unitPrice: line.unitPrice,
         discountPct: line.discountPct || 0,
+        maintenanceFee,
         amount,
         taxRate,
         taxAmount,
@@ -897,7 +901,7 @@ export class InvoicesService {
       };
     });
 
-    const totalAmount = subtotal + totalTax;
+    const totalAmount = Math.round((subtotal + totalTax) * 100) / 100;
     const propertyId = dto.propertyId as string;
     const currency = (dto.currency as string) || 'USD';
 
@@ -1221,17 +1225,58 @@ export class InvoicesService {
       ];
       const activeLines = invoice.lines.filter((l) => Number(l.amount) > 0);
       if (activeLines.length > 0) {
+        const hasAnyMaintFee = activeLines.some((l) => Number((l as any).maintenanceFee || 0) > 0);
+        const meterMaintCt = hasAnyMaintFee
+          ? await chargeTypesService.ensureMeterMaintenanceChargeType(companyId, existing.propertyId)
+          : null;
+
         for (const invLine of activeLines) {
+          const lineAmount = Math.round(Number(invLine.amount) * 100) / 100;
+          const maintFee = Math.min(
+            lineAmount,
+            Math.round(Math.max(0, Number((invLine as any).maintenanceFee || 0)) * 100) / 100,
+          );
+          const usageAmt = Math.round((lineAmount - maintFee) * 100) / 100;
+          const isMaintOnly =
+            (invLine.chargeType?.code || '').trim().toUpperCase() === METER_MAINTENANCE_CHARGE_CODE;
           const creditAccountCode = invLine.chargeType?.glAccountCode?.trim() || '4100';
           const lineDesc = invLine.description || invLine.chargeType?.name || 'Revenue';
-          glLines.push({
-            accountCode: creditAccountCode,
-            debit: 0,
-            credit: Number(invLine.amount),
-            description: `${lineDesc} — ${invoiceNumber}`,
-            departmentCenterId: invLine.chargeType?.departmentCenterId || invDeptId,
-            costCenterId: invLine.chargeType?.costCenterId || invCcId,
-          });
+
+          if (usageAmt > 0) {
+            glLines.push({
+              accountCode: creditAccountCode,
+              debit: 0,
+              credit: usageAmt,
+              description: `${lineDesc} — ${invoiceNumber}`,
+              departmentCenterId: invLine.chargeType?.departmentCenterId || invDeptId,
+              costCenterId: invLine.chargeType?.costCenterId || invCcId,
+            });
+          }
+          if (maintFee > 0) {
+            const maintAccountCode =
+              (isMaintOnly
+                ? invLine.chargeType?.glAccountCode?.trim()
+                : meterMaintCt?.glAccountCode?.trim()) ||
+              invLine.chargeType?.glAccountCode?.trim() ||
+              '4100';
+            const maintLabel = meterMaintCt?.name || 'Meter Maintenance Fee';
+            glLines.push({
+              accountCode: maintAccountCode,
+              debit: 0,
+              credit: maintFee,
+              description: isMaintOnly
+                ? `${lineDesc} — ${invoiceNumber}`
+                : `${maintLabel} (${lineDesc}) — ${invoiceNumber}`,
+              departmentCenterId:
+                (isMaintOnly ? invLine.chargeType?.departmentCenterId : meterMaintCt?.departmentCenterId) ||
+                invLine.chargeType?.departmentCenterId ||
+                invDeptId,
+              costCenterId:
+                (isMaintOnly ? invLine.chargeType?.costCenterId : meterMaintCt?.costCenterId) ||
+                invLine.chargeType?.costCenterId ||
+                invCcId,
+            });
+          }
         }
       } else if (subtotal > 0) {
         glLines.push({
@@ -1950,10 +1995,15 @@ export class InvoicesService {
       nextPeriodFrom: Date;
       rollPreStart: Date;
       rollPreEnd: Date;
+      quantity: number;
+      unitPrice: number;
+      usageAmount: number;
+      maintenanceFee: number;
       amount: number;
       taxRate: number;
       taxAmount: number;
       lineTotal: number;
+      isMeterMaintOnly: boolean;
     };
     type SkippedScheduleUpdate = {
       scheduleId: string;
@@ -1967,6 +2017,44 @@ export class InvoicesService {
     const skippedUpdates: SkippedScheduleUpdate[] = [];
 
     const billPeriodMap = await billingSchedulesService.getBillPeriodMap(schedules.map((s) => s.id));
+
+    // Batch-load live Meter Setup maintenance fees for non-lighting meter schedules
+    // (Lighting meters store Total Watt in maintenanceFee and must never be charged meter maintenance fee)
+    const meterPropIds = [...new Set(schedules.filter((s) => Boolean((s as any).meterNo)).map((s) => s.propertyId))];
+    const meterMaintExact = new Map<string, number>();
+    const meterMaintStripped = new Map<string, number>();
+    if (meterPropIds.length > 0) {
+      const setups = await prisma.meterSetup.findMany({
+        where: {
+          companyId: schedules[0].companyId,
+          propertyId: { in: meterPropIds },
+          isActive: true,
+          meterType: { not: 'lighting' },
+        },
+        select: { propertyId: true, meterNo: true, maintenanceFee: true },
+        orderBy: [{ updatedAt: 'desc' }],
+      });
+      for (const ms of setups) {
+        const fee = Math.round(Math.max(0, Number(ms.maintenanceFee ?? 0)) * 100) / 100;
+        const mKey = ms.meterNo.trim().toLowerCase();
+        if (!mKey) continue;
+        const exactKey = `${ms.propertyId}|${mKey}`;
+        if (!meterMaintExact.has(exactKey)) meterMaintExact.set(exactKey, fee);
+        const stripped = mKey.replace(/^0+/, '');
+        if (stripped && stripped !== mKey) {
+          const strippedKey = `${ms.propertyId}|${stripped}`;
+          if (!meterMaintStripped.has(strippedKey)) meterMaintStripped.set(strippedKey, fee);
+        }
+      }
+    }
+    const lookupLiveMaintFee = (propId: string, meterNo: string | null | undefined): number => {
+      const mKey = String(meterNo ?? '').trim().toLowerCase();
+      if (!mKey) return 0;
+      const exact = meterMaintExact.get(`${propId}|${mKey}`);
+      if (exact !== undefined) return exact;
+      const stripped = mKey.replace(/^0+/, '');
+      return stripped ? (meterMaintStripped.get(`${propId}|${stripped}`) ?? 0) : 0;
+    };
 
     // Pre-fetch all active tax configs for this company once before the loop
     // so getApplicableRate() is resolved in-memory instead of hitting the DB per schedule
@@ -2052,12 +2140,40 @@ export class InvoicesService {
         continue;
       }
 
-      const scheduleQty = Number(schedule.quantity) || 1;
-      let amount = Number(schedule.amount) * scheduleQty;
+      const isMeterMaintOnly =
+        (schedule.chargeType?.code || '').trim().toUpperCase() === METER_MAINTENANCE_CHARGE_CODE;
+      const liveMaintFee = (schedule as any).meterNo
+        ? lookupLiveMaintFee(schedule.propertyId, (schedule as any).meterNo)
+        : 0;
 
-      if (schedule.isProrated && schedule.invoiceCount === 0 && schedule.prorateStart) {
-        amount = this.calculateProratedAmount(amount, schedule.prorateStart, periodTo, schedule.billingCycle);
+      let lineQuantity: number;
+      let lineUnitPrice: number;
+      let usageAmount: number;
+      let maintenanceFee: number;
+
+      if (isMeterMaintOnly) {
+        lineQuantity = 0;
+        lineUnitPrice = 0;
+        usageAmount = 0;
+        maintenanceFee =
+          liveMaintFee > 0
+            ? liveMaintFee
+            : Math.round(Math.max(0, Number(schedule.amount)) * 100) / 100;
+      } else {
+        const scheduleQty = Number(schedule.quantity) || 1;
+        lineQuantity = scheduleQty;
+        usageAmount = Math.round(Number(schedule.amount) * scheduleQty * 100) / 100;
+        if (schedule.isProrated && schedule.invoiceCount === 0 && schedule.prorateStart) {
+          usageAmount =
+            Math.round(
+              this.calculateProratedAmount(usageAmount, schedule.prorateStart, periodTo, schedule.billingCycle) * 100,
+            ) / 100;
+        }
+        lineUnitPrice = lineQuantity ? usageAmount / lineQuantity : usageAmount;
+        maintenanceFee = liveMaintFee;
       }
+
+      const amount = Math.round((usageAmount + maintenanceFee) * 100) / 100;
 
       // Resolve tax rate from pre-fetched configs (no DB call)
       const taxRate = resolveRate(schedule.chargeType.code, periodFrom);
@@ -2070,10 +2186,15 @@ export class InvoicesService {
         nextPeriodFrom,
         rollPreStart: periodFrom,
         rollPreEnd: periodTo,
+        quantity: lineQuantity,
+        unitPrice: lineUnitPrice,
+        usageAmount,
+        maintenanceFee,
         amount,
         taxRate,
         taxAmount,
-        lineTotal: amount + taxAmount,
+        lineTotal: Math.round((amount + taxAmount) * 100) / 100,
+        isMeterMaintOnly,
       });
     }
 
@@ -2152,9 +2273,9 @@ export class InvoicesService {
     })());
     const leaseId = lineInputs.every(l => l.schedule.leaseId === first.leaseId) ? first.leaseId : null;
 
-    const subtotal = lineInputs.reduce((sum, l) => sum + l.amount, 0);
-    const taxAmount = lineInputs.reduce((sum, l) => sum + l.taxAmount, 0);
-    const totalAmount = subtotal + taxAmount;
+    const subtotal = Math.round(lineInputs.reduce((sum, l) => sum + l.amount, 0) * 100) / 100;
+    const taxAmount = Math.round(lineInputs.reduce((sum, l) => sum + l.taxAmount, 0) * 100) / 100;
+    const totalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
 
     let isTemporary = lineInputs.some(l => Boolean((l.schedule as any).isTemporary));
     if (!isTemporary) {
@@ -2252,23 +2373,21 @@ export class InvoicesService {
         gracePeriodDays: penaltyConfig?.gracePeriodDays || 0,
         notes: scheduleNotes,
         lines: {
-          create: lineInputs.map((l, idx) => {
-            const quantity = Number(l.schedule.quantity) || 1;
-            return {
-              chargeTypeId: l.schedule.chargeTypeId,
-              description: l.schedule.description?.trim() || l.schedule.chargeType.name,
-              quantity,
-              unitPrice: quantity ? l.amount / quantity : l.amount,
-              amount: l.amount,
-              taxRate: l.taxRate,
-              taxAmount: l.taxAmount,
-              lineTotal: l.lineTotal,
-              periodFrom: l.periodFrom,
-              periodTo: l.periodTo,
-              sortOrder: idx,
-              billingScheduleId: l.schedule.id,
-            };
-          }),
+          create: lineInputs.map((l, idx) => ({
+            chargeTypeId: l.schedule.chargeTypeId,
+            description: l.schedule.description?.trim() || l.schedule.chargeType.name,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            maintenanceFee: l.maintenanceFee,
+            amount: l.amount,
+            taxRate: l.taxRate,
+            taxAmount: l.taxAmount,
+            lineTotal: l.lineTotal,
+            periodFrom: l.periodFrom,
+            periodTo: l.periodTo,
+            sortOrder: idx,
+            billingScheduleId: l.schedule.id,
+          })),
         },
       },
     });
@@ -2328,23 +2447,63 @@ export class InvoicesService {
       ];
       const activeScheduleLines = lineInputs.filter((l) => l.amount > 0);
       if (activeScheduleLines.length > 0) {
+        const hasAnyMaintFee = activeScheduleLines.some((l) => l.maintenanceFee > 0);
+        const meterMaintCt = hasAnyMaintFee
+          ? await chargeTypesService.ensureMeterMaintenanceChargeType(first.companyId, first.propertyId)
+          : null;
+
         for (const l of activeScheduleLines) {
           const creditAccountCode = l.schedule.chargeType?.glAccountCode?.trim() || '4100';
           const lineDesc = l.schedule.description || l.schedule.chargeType?.name || 'Revenue';
-          glLines.push({
-            accountCode: creditAccountCode,
-            debit: 0,
-            credit: l.amount,
-            description: `${lineDesc} — ${invoiceNumber}`,
-            departmentCenterId:
-              l.schedule.departmentCenterId ||
-              l.schedule.chargeType?.departmentCenterId ||
-              departmentCenterId,
-            costCenterId:
-              l.schedule.costCenterId ||
-              l.schedule.chargeType?.costCenterId ||
-              costCenterId,
-          });
+
+          if (l.usageAmount > 0) {
+            glLines.push({
+              accountCode: creditAccountCode,
+              debit: 0,
+              credit: l.usageAmount,
+              description: `${lineDesc} — ${invoiceNumber}`,
+              departmentCenterId:
+                l.schedule.departmentCenterId ||
+                l.schedule.chargeType?.departmentCenterId ||
+                departmentCenterId,
+              costCenterId:
+                l.schedule.costCenterId ||
+                l.schedule.chargeType?.costCenterId ||
+                costCenterId,
+            });
+          }
+
+          if (l.maintenanceFee > 0) {
+            const maintAccountCode =
+              (l.isMeterMaintOnly
+                ? l.schedule.chargeType?.glAccountCode?.trim()
+                : meterMaintCt?.glAccountCode?.trim()) ||
+              l.schedule.chargeType?.glAccountCode?.trim() ||
+              '4100';
+            const maintLabel = meterMaintCt?.name || 'Meter Maintenance Fee';
+            glLines.push({
+              accountCode: maintAccountCode,
+              debit: 0,
+              credit: l.maintenanceFee,
+              description: l.isMeterMaintOnly
+                ? `${lineDesc} — ${invoiceNumber}`
+                : `${maintLabel} (${lineDesc}) — ${invoiceNumber}`,
+              departmentCenterId:
+                (l.isMeterMaintOnly
+                  ? l.schedule.departmentCenterId || l.schedule.chargeType?.departmentCenterId
+                  : meterMaintCt?.departmentCenterId) ||
+                l.schedule.departmentCenterId ||
+                l.schedule.chargeType?.departmentCenterId ||
+                departmentCenterId,
+              costCenterId:
+                (l.isMeterMaintOnly
+                  ? l.schedule.costCenterId || l.schedule.chargeType?.costCenterId
+                  : meterMaintCt?.costCenterId) ||
+                l.schedule.costCenterId ||
+                l.schedule.chargeType?.costCenterId ||
+                costCenterId,
+            });
+          }
         }
       } else if (subtotal > 0) {
         glLines.push({

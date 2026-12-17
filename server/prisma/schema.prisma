@@ -3282,6 +3282,7 @@ model InvoiceLine {
   quantity       Decimal   @default(1) @db.Decimal(10, 4)
   unitPrice      Decimal   @map("unit_price") @db.Decimal(15, 4)
   discountPct    Decimal   @default(0) @map("discount_pct") @db.Decimal(5, 2)
+  maintenanceFee Decimal   @default(0) @map("maintenance_fee") @db.Decimal(15, 2)
   amount         Decimal   @db.Decimal(15, 2)
   taxRate        Decimal   @default(0) @map("tax_rate") @db.Decimal(5, 4)
   taxAmount      Decimal   @default(0) @map("tax_amount") @db.Decimal(15, 2)

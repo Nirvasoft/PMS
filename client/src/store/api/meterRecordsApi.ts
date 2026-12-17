@@ -36,6 +36,7 @@ export interface MeterRecordPreviewRow {
   meterType: string;
   category: string;
   rate: number;
+  maintenanceFee?: number;
   startUnit: number;
   endUnit: number;
   quantity: number;

@@ -157,6 +157,7 @@ export interface BillingScheduleReviewRow {
   description: string | null;
   amount: string;
   quantity: string;
+  maintenanceFee?: number;
   lineTotal: number;
   currency: string;
   billingCycle: string;
@@ -209,6 +210,7 @@ export interface InvoiceLine {
   quantity: string;
   unitPrice: string;
   discountPct: string;
+  maintenanceFee?: string;
   amount: string;
   taxRate: string;
   taxAmount: string;

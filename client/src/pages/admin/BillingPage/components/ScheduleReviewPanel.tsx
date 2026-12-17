@@ -220,6 +220,7 @@ export function ScheduleReviewPanel({
           const allSelected = cat.schedules.length > 0 && selectedRows.length === cat.schedules.length;
           const someSelected = selectedRows.length > 0;
           const displayedTotals = someSelected ? computeTotals(selectedRows) : cat.totalsByCurrency;
+          const hasMaintFee = cat.schedules.some((s) => Number(s.maintenanceFee || 0) > 0);
 
           return (
             <div key={key} className={`sched-category-card${fullyConfirmed ? ' sched-category-card--confirmed' : ''}`}>
@@ -324,6 +325,7 @@ export function ScheduleReviewPanel({
                         <th>Billing Period</th>
                         <th className="text-center">Qty</th>
                         <th className="text-right">Amount</th>
+                        {hasMaintFee && <th className="text-right">Maint. Fee</th>}
                         <th className="text-right">Total</th>
                         <th>Status</th>
                         {canWrite && <th className="text-center" style={{ width: 56 }} />}
@@ -386,8 +388,13 @@ export function ScheduleReviewPanel({
                                 );
                               })()}
                             </td>
-                            <td className="text-center">{Number(s.quantity) || 1}</td>
+                            <td className="text-center">{s.quantity != null ? Number(s.quantity) : 1}</td>
                             <td className="text-right">{fmt(s.amount)}</td>
+                            {hasMaintFee && (
+                              <td className="text-right">
+                                {Number(s.maintenanceFee || 0) > 0 ? fmt(s.maintenanceFee!) : '—'}
+                              </td>
+                            )}
                             <td className="text-right"><span className="cell-amount">{s.currency} {fmt(s.lineTotal)}</span></td>
                             <td>
                               <span className={`sched-status sched-status--${s.status}`}>

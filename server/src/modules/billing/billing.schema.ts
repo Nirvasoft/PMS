@@ -260,8 +260,9 @@ export const createInvoiceSchema = z.object({
     lines: z.array(z.object({
       chargeTypeId: z.string().uuid(),
       description: z.string().min(1).max(500),
-      quantity: z.number().min(0.001).optional(),
+      quantity: z.number().min(0).optional(),
       unitPrice: z.number().min(0),
+      maintenanceFee: z.number().min(0).optional(),
       taxRate: z.number().min(0).max(1).optional(),
       discountPct: z.number().min(0).max(100).optional(),
     })).min(1, 'At least one line item is required'),

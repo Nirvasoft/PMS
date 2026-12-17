@@ -354,7 +354,23 @@ export default function MeterRecordsPage() {
             </div>
           )}
 
-          {previewRows.some((r) => r.zeroUsage && !r.unbilledConflict) && (
+          {previewRows.some((r) => r.zeroUsage && !r.unbilledConflict && (r.maintenanceFee ?? 0) > 0) && (
+            <div
+              style={{
+                marginBottom: 12,
+                padding: '10px 14px',
+                borderRadius: 10,
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                background: 'rgba(16, 185, 129, 0.08)',
+                color: '#10b981',
+                fontSize: 13,
+              }}
+            >
+              {previewRows.filter((r) => r.zeroUsage && !r.unbilledConflict && (r.maintenanceFee ?? 0) > 0).length} meter row(s) have 0 usage with a configured Meter Maintenance Fee — they will bill the Maintenance Fee only.
+            </div>
+          )}
+
+          {previewRows.some((r) => r.zeroUsage && !r.unbilledConflict && !(r.maintenanceFee ?? 0)) && (
             <div
               style={{
                 marginBottom: 12,
@@ -366,12 +382,15 @@ export default function MeterRecordsPage() {
                 fontSize: 13,
               }}
             >
-              {previewRows.filter((r) => r.zeroUsage && !r.unbilledConflict).length} meter row(s) have 0 usage — they will be recorded in history only without creating a bill.
+              {previewRows.filter((r) => r.zeroUsage && !r.unbilledConflict && !(r.maintenanceFee ?? 0)).length} meter row(s) have 0 usage — they will be recorded in history only without creating a bill.
             </div>
           )}
 
           <div className="billing-table-wrap">
             <TableScrollWrapper>
+              {(() => {
+                const showMaintFeeCol = previewRows.some((r) => (r.maintenanceFee ?? 0) > 0);
+                return (
               <table className="billing-table">
                 <thead>
                   <tr>
@@ -385,6 +404,9 @@ export default function MeterRecordsPage() {
                     <th className="text-right" style={{ whiteSpace: 'nowrap' }}>Start Unit</th>
                     <th className="text-right" style={{ whiteSpace: 'nowrap' }}>End Unit</th>
                     <th className="text-right" style={{ whiteSpace: 'nowrap' }}>Total Unit</th>
+                    {showMaintFeeCol && (
+                      <th className="text-right" style={{ whiteSpace: 'nowrap' }}>Maint. Fee</th>
+                    )}
                     <th style={{ whiteSpace: 'nowrap' }}>Start Date</th>
                     <th style={{ whiteSpace: 'nowrap' }}>End Date</th>
                     <th style={{ whiteSpace: 'nowrap' }}>Bill Date</th>
@@ -408,7 +430,12 @@ export default function MeterRecordsPage() {
                             {r.unbilledConflict}
                           </div>
                         )}
-                        {!r.unbilledConflict && r.zeroUsage && (
+                        {!r.unbilledConflict && r.zeroUsage && (r.maintenanceFee ?? 0) > 0 && (
+                          <div style={{ fontSize: 11, color: '#10b981', marginTop: 2 }}>
+                            Zero usage — Maint. Fee only
+                          </div>
+                        )}
+                        {!r.unbilledConflict && r.zeroUsage && !(r.maintenanceFee ?? 0) && (
                           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
                             Zero usage — history only (no bill)
                           </div>
@@ -419,6 +446,11 @@ export default function MeterRecordsPage() {
                       <td className="text-right">{r.startUnit.toLocaleString()}</td>
                       <td className="text-right">{r.endUnit.toLocaleString()}</td>
                       <td className="text-right">{r.quantity.toLocaleString()}</td>
+                      {showMaintFeeCol && (
+                        <td className="text-right">
+                          {(r.maintenanceFee ?? 0) > 0 ? formatFullAmount(r.maintenanceFee!) : '—'}
+                        </td>
+                      )}
                       <td>{r.startDate}</td>
                       <td>{r.endDate}</td>
                       <td>{r.billDate}</td>
@@ -426,6 +458,8 @@ export default function MeterRecordsPage() {
                   ))}
                 </tbody>
               </table>
+                );
+              })()}
             </TableScrollWrapper>
           </div>
         </>

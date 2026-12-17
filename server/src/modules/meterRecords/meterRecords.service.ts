@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { billingSchedulesService } from '../billing/billingSchedules.service';
+import { chargeTypesService } from '../billing/chargeTypes.service';
 import { setScheduleTypeByIds } from '../billing/scheduleType.helper';
 import type { Prisma } from '@prisma/client';
 
@@ -93,6 +94,8 @@ function buildMeterScheduleDescription(
 
 interface MeterSetupChargeInfo {
   meterNo: string;
+  meterType: string;
+  maintenanceFee: Prisma.Decimal | number | null;
   chargeTypeId: string | null;
   chargeType: {
     id: string;
@@ -104,11 +107,27 @@ interface MeterSetupChargeInfo {
   } | null;
 }
 
+/**
+ * Resolves the recurring meter maintenance fee from Meter Setup.
+ * Lighting meters store Total Watt (W) in `maintenanceFee`, so they NEVER incur a meter maintenance fee.
+ */
+function resolveMeterMaintenanceFee(
+  setup: Pick<MeterSetupChargeInfo, 'meterType' | 'maintenanceFee'> | null | undefined,
+): number {
+  if (!setup) return 0;
+  if ((setup.meterType || '').trim().toLowerCase() === 'lighting') return 0;
+  const fee = Number(setup.maintenanceFee ?? 0);
+  if (!Number.isFinite(fee) || fee <= 0) return 0;
+  return Math.round(fee * 100) / 100;
+}
+
 async function buildMeterSetupLookup(propertyId: string, companyId: string) {
   const setups = await prisma.meterSetup.findMany({
     where: { propertyId, companyId, isActive: true },
     select: {
       meterNo: true,
+      meterType: true,
+      maintenanceFee: true,
       chargeTypeId: true,
       chargeType: {
         select: {
@@ -810,7 +829,7 @@ class MeterRecordsService {
       const lease = activeLeaseByUnit.get(r.unitId as string);
       const meterSetup = findMeterSetup(r.meterNo);
       const canonicalMeterNo = (meterSetup?.meterNo || String(r.meterNo ?? '')).trim();
-      const chargeName = meterSetup?.chargeType?.name || resolveChargeTypeCode(r.meterType, r.category);
+      const maintenanceFee = resolveMeterMaintenanceFee(meterSetup);
 
       // Show the sheet's own Tenant Code; fall back to the unit's currently active lease's
       // tenant when the cell was left blank (informational only — not what gets stored).
@@ -823,6 +842,10 @@ class MeterRecordsService {
       const endDate = r.endDate as Date;
       const quantity = Number(r.endUnit) - Number(r.startUnit);
       const zeroUsage = quantity === 0;
+      const zeroUsageMaintOnly = zeroUsage && maintenanceFee > 0;
+      const chargeName = zeroUsageMaintOnly
+        ? 'Meter Maintenance Fee'
+        : meterSetup?.chargeType?.name || resolveChargeTypeCode(r.meterType, r.category);
       const unbilled = findUnbilledSchedule(canonicalMeterNo) ?? findUnbilledSchedule(r.meterNo);
       let unbilledConflict: string | null = null;
       if (unbilled) {
@@ -844,6 +867,7 @@ class MeterRecordsService {
         chargeTypeName: chargeName,
         description: buildMeterScheduleDescription(chargeName, unit?.unitNumber ?? '', startDate, canonicalMeterNo),
         rate: Number(r.rate),
+        maintenanceFee,
         startUnit: Number(r.startUnit),
         endUnit: Number(r.endUnit),
         quantity,
@@ -851,7 +875,7 @@ class MeterRecordsService {
         endDate: toDateOnly(endDate),
         billDate: toDateOnly(r.billDate as Date),
         tenant,
-        willBill: Boolean(lease?.tenantId) && !unbilledConflict && !zeroUsage,
+        willBill: Boolean(lease?.tenantId) && !unbilledConflict && (!zeroUsage || maintenanceFee > 0),
         zeroUsage,
         unbilledConflict,
       };
@@ -928,6 +952,7 @@ class MeterRecordsService {
         select: {
           id: true,
           unitId: true,
+          chargeTypeId: true,
           meterNo: true,
           status: true,
           amount: true,
@@ -1009,6 +1034,7 @@ class MeterRecordsService {
     type TrackedSchedule = {
       id: string;
       unitId: string | null;
+      chargeTypeId: string;
       meterNo: string;
       status: string;
       amount: number;
@@ -1033,6 +1059,7 @@ class MeterRecordsService {
         registerTrackedSchedule({
           id: s.id,
           unitId: s.unitId,
+          chargeTypeId: s.chargeTypeId,
           meterNo: s.meterNo,
           status: s.status,
           amount: Number(s.amount),
@@ -1184,12 +1211,31 @@ class MeterRecordsService {
       ...unchangedDuplicateRows.map((row) => ({ row, mode: 'unchanged_duplicate' as const })),
     ];
 
+    let meterMaintenanceChargeTypePromise: Promise<{
+      id: string;
+      name: string;
+      code: string;
+      departmentCenterId: string | null;
+      costCenterId: string | null;
+      glAccountCode: string | null;
+    }> | null = null;
+    const getMeterMaintenanceChargeType = () => {
+      if (!meterMaintenanceChargeTypePromise) {
+        meterMaintenanceChargeTypePromise = chargeTypesService.ensureMeterMaintenanceChargeType(
+          companyId,
+          propertyId,
+        );
+      }
+      return meterMaintenanceChargeTypePromise;
+    };
+
     for (const { row: r, mode } of scheduleRows) {
       const isDuplicateHistory = mode !== 'new';
       const meterType = r.meterType as string;
       const category = r.category as string;
       const meterSetup = findMeterSetup(r.meterNo);
       const canonicalMeterNo = (meterSetup?.meterNo || String(r.meterNo ?? '')).trim();
+      const maintenanceFee = resolveMeterMaintenanceFee(meterSetup);
       const quantity = Number(r.endUnit) - Number(r.startUnit);
       const startDate = r.startDate as Date;
       const endDate = r.endDate as Date;
@@ -1198,10 +1244,11 @@ class MeterRecordsService {
       const existingSchedule =
         findExistingMeterSchedule(canonicalMeterNo) ?? findExistingMeterSchedule(r.meterNo);
 
-      // Zero usage (End Unit === Start Unit): already recorded in meter_record_list history above;
-      // never create a 0-amount Billing Schedule. If an unbilled same-period schedule existed
-      // (e.g. corrected from >0 down to 0 usage), cancel it cleanly so it isn't billed.
-      if (quantity === 0) {
+      // Zero usage (End Unit === Start Unit) WITH no meter maintenance fee:
+      // already recorded in meter_record_list history above; never create a 0-amount Billing Schedule.
+      // If an unbilled same-period schedule existed (e.g. corrected down to 0 usage), cancel it cleanly.
+      // When maintenanceFee > 0, we STILL create/update a METER_MAINTENANCE billing schedule.
+      if (quantity === 0 && maintenanceFee === 0) {
         if (
           existingSchedule &&
           ['active', 'confirmed', 'paused'].includes(existingSchedule.status) &&
@@ -1234,23 +1281,47 @@ class MeterRecordsService {
         continue;
       }
 
-      const fallbackCt = fallbackChargeTypeByCode.get(resolveChargeTypeCode(meterType, category));
-      const chargeTypeId = meterSetup?.chargeTypeId || fallbackCt?.id || null;
+      const isZeroUsageMaintOnly = quantity === 0 && maintenanceFee > 0;
+      let chargeTypeId: string | null = null;
+      let chargeType: {
+        id: string;
+        name: string;
+        code: string;
+        departmentCenterId: string | null;
+        costCenterId: string | null;
+        glAccountCode: string | null;
+      } | null = null;
+      let scheduleAmount: number;
+      let scheduleQuantity: number;
 
-      if (!chargeTypeId) {
-        if (!isDuplicateHistory) skipped++;
-        continue;
+      if (isZeroUsageMaintOnly) {
+        const maintCt = await getMeterMaintenanceChargeType();
+        chargeTypeId = maintCt.id;
+        chargeType = maintCt;
+        scheduleAmount = maintenanceFee;
+        scheduleQuantity = 1;
+      } else {
+        const fallbackCt = fallbackChargeTypeByCode.get(resolveChargeTypeCode(meterType, category));
+        chargeTypeId = meterSetup?.chargeTypeId || fallbackCt?.id || null;
+
+        if (!chargeTypeId) {
+          if (!isDuplicateHistory) skipped++;
+          continue;
+        }
+
+        chargeType =
+          meterSetup?.chargeType && meterSetup.chargeType.id === chargeTypeId
+            ? meterSetup.chargeType
+            : fallbackCt && fallbackCt.id === chargeTypeId
+              ? fallbackCt
+              : await prisma.chargeType.findUnique({
+                  where: { id: chargeTypeId },
+                  select: { id: true, name: true, code: true, departmentCenterId: true, costCenterId: true, glAccountCode: true },
+                });
+        scheduleAmount = Number(r.rate);
+        scheduleQuantity = quantity;
       }
 
-      const chargeType =
-        meterSetup?.chargeType && meterSetup.chargeType.id === chargeTypeId
-          ? meterSetup.chargeType
-          : fallbackCt && fallbackCt.id === chargeTypeId
-            ? fallbackCt
-            : await prisma.chargeType.findUnique({
-                where: { id: chargeTypeId },
-                select: { id: true, name: true, code: true, departmentCenterId: true, costCenterId: true, glAccountCode: true },
-              });
       let departmentCenterId = chargeType?.departmentCenterId ?? null;
       let costCenterId = chargeType?.costCenterId ?? null;
       if ((!departmentCenterId || !costCenterId) && chargeType?.glAccountCode?.trim()) {
@@ -1280,7 +1351,7 @@ class MeterRecordsService {
       }
 
       const unitNumber = unitNumberById.get(r.unitId as string) ?? '';
-      const chargeName = chargeType?.name || meterType;
+      const chargeName = chargeType?.name || (isZeroUsageMaintOnly ? 'Meter Maintenance Fee' : meterType);
       const description = buildMeterScheduleDescription(chargeName, unitNumber, startDate, canonicalMeterNo);
 
       if (existingSchedule && existingSchedule.status !== 'cancelled') {
@@ -1298,8 +1369,9 @@ class MeterRecordsService {
           if (
             mode === 'unchanged_duplicate' &&
             existingSchedule.unitId === (r.unitId as string) &&
-            existingSchedule.amount === Number(r.rate) &&
-            existingSchedule.quantity === quantity &&
+            existingSchedule.chargeTypeId === chargeTypeId &&
+            existingSchedule.amount === scheduleAmount &&
+            existingSchedule.quantity === scheduleQuantity &&
             existingSchedule.nextBillingDate &&
             toDateOnly(existingSchedule.nextBillingDate) === toDateOnly(billDate)
           ) {
@@ -1318,8 +1390,8 @@ class MeterRecordsService {
             chargeTypeId,
             meterNo: canonicalMeterNo,
             description,
-            amount: Number(r.rate),
-            quantity,
+            amount: scheduleAmount,
+            quantity: scheduleQuantity,
             currency: property.currency,
             billingCycle: 'monthly',
             billingDay: property.billingDay,
@@ -1333,6 +1405,7 @@ class MeterRecordsService {
           select: {
             id: true,
             unitId: true,
+            chargeTypeId: true,
             meterNo: true,
             status: true,
             amount: true,
@@ -1355,6 +1428,7 @@ class MeterRecordsService {
           {
             id: updated.id,
             unitId: updated.unitId,
+            chargeTypeId: updated.chargeTypeId,
             meterNo: updated.meterNo || canonicalMeterNo,
             status: updated.status,
             amount: Number(updated.amount),
@@ -1377,8 +1451,8 @@ class MeterRecordsService {
           chargeTypeId,
           meterNo: canonicalMeterNo,
           description,
-          amount: Number(r.rate),
-          quantity,
+          amount: scheduleAmount,
+          quantity: scheduleQuantity,
           currency: property.currency,
           billingCycle: 'monthly',
           billingDay: property.billingDay,
@@ -1392,6 +1466,7 @@ class MeterRecordsService {
           {
             id: created.id,
             unitId: created.unitId,
+            chargeTypeId: created.chargeTypeId,
             meterNo: canonicalMeterNo,
             status: created.status,
             amount: Number(created.amount),

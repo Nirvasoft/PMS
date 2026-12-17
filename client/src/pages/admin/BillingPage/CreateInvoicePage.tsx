@@ -32,6 +32,7 @@ interface LineItem {
   description: string;
   quantity: number;
   unitPrice: number;
+  maintenanceFee: number;
   taxRate: number;
 }
 
@@ -236,11 +237,13 @@ export default function CreateInvoicePage() {
   }, [isAccountingIntegrationActive, chargeTypes, form.departmentCenterId, form.costCenterId, form.billType, classifyChargeType]);
 
   const [lines, setLines] = useState<LineItem[]>([
-    { chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0 },
+    { chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, maintenanceFee: 0, taxRate: 0 },
   ]);
   const linesFooterRef = useRef<HTMLDivElement>(null);
   const [editingPriceIdx, setEditingPriceIdx] = useState<number | null>(null);
   const [editingPriceText, setEditingPriceText] = useState('');
+  const [editingMaintIdx, setEditingMaintIdx] = useState<number | null>(null);
+  const [editingMaintText, setEditingMaintText] = useState('');
 
   // Clear any line's fields if its chargeTypeId is no longer valid for the selected Department / Cost Center / Invoice Type
   useEffect(() => {
@@ -251,7 +254,7 @@ export default function CreateInvoicePage() {
       if (!needsUpdate) return prev;
       return prev.map((l) =>
         l.chargeTypeId && !validIds.has(l.chargeTypeId)
-          ? { ...l, chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0 }
+          ? { ...l, chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, maintenanceFee: 0, taxRate: 0 }
           : l
       );
     });
@@ -296,6 +299,7 @@ export default function CreateInvoicePage() {
               : rentCt.name || 'Rent',
             quantity: selectedLease.leaseTermMonths || 1,
             unitPrice: Number(selectedLease.rentAmount) || 0,
+            maintenanceFee: 0,
             taxRate: rentCt.isTaxable ? Number(rentCt.taxRate) || 0 : 0,
           },
         ]);
@@ -321,6 +325,7 @@ export default function CreateInvoicePage() {
               : depCt.name || 'Security Deposit',
             quantity: 1,
             unitPrice: depAmount,
+            maintenanceFee: 0,
             taxRate: depCt.isTaxable ? Number(depCt.taxRate) || 0 : 0,
           },
         ]);
@@ -332,7 +337,7 @@ export default function CreateInvoicePage() {
     setLines((prev) =>
       prev.map((l) =>
         !l.chargeTypeId || !validIds.has(l.chargeTypeId)
-          ? { chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0 }
+          ? { chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, maintenanceFee: 0, taxRate: 0 }
           : l,
       ),
     );
@@ -376,8 +381,9 @@ export default function CreateInvoicePage() {
         existingDraft.lines.map((l) => ({
           chargeTypeId: l.chargeType?.id || '',
           description: l.description || '',
-          quantity: Number(l.quantity) || 1,
+          quantity: l.quantity != null ? Number(l.quantity) : 1,
           unitPrice: Number(l.unitPrice) || 0,
+          maintenanceFee: Number(l.maintenanceFee) || 0,
           taxRate: Number(l.taxRate) || 0,
         })),
       );
@@ -423,6 +429,7 @@ export default function CreateInvoicePage() {
               : depCt.name || 'Security Deposit',
             quantity: 1,
             unitPrice: Number((selectedLease as any).securityDeposit) || 0,
+            maintenanceFee: 0,
             taxRate: depCt.isTaxable ? Number(depCt.taxRate) || 0 : 0,
           },
         ]);
@@ -446,6 +453,7 @@ export default function CreateInvoicePage() {
               : (rentCt.name || 'Rent'),
             quantity: leaseTerm,
             unitPrice: leaseRent,
+            maintenanceFee: 0,
             taxRate: rentCt.isTaxable ? (Number(rentCt.taxRate) || 0) : 0,
           }];
         }
@@ -461,7 +469,7 @@ export default function CreateInvoicePage() {
   const addLine = () => {
     setLines((prev) => [
       ...prev,
-      { chargeTypeId: '', description: '', quantity: selectedLease?.leaseTermMonths || 1, unitPrice: 0, taxRate: 0 },
+      { chargeTypeId: '', description: '', quantity: selectedLease?.leaseTermMonths || 1, unitPrice: 0, maintenanceFee: 0, taxRate: 0 },
     ]);
     requestAnimationFrame(() => {
       linesFooterRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -498,8 +506,8 @@ export default function CreateInvoicePage() {
   };
 
   // Live totals
-  const subtotal = lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0);
-  const tax = lines.reduce((s, l) => s + l.quantity * l.unitPrice * l.taxRate, 0);
+  const subtotal = lines.reduce((s, l) => s + l.quantity * l.unitPrice + (l.maintenanceFee || 0), 0);
+  const tax = lines.reduce((s, l) => s + (l.quantity * l.unitPrice + (l.maintenanceFee || 0)) * l.taxRate, 0);
   const total = subtotal + tax;
 
   const isTenantMissing = hasAttemptedSubmit && !form.tenantId;
@@ -535,6 +543,7 @@ export default function CreateInvoicePage() {
           description: l.description,
           quantity: l.quantity,
           unitPrice: l.unitPrice,
+          maintenanceFee: l.maintenanceFee || 0,
           taxRate: l.taxRate,
         })),
       };
@@ -791,25 +800,28 @@ export default function CreateInvoicePage() {
             <table className="inv-lines-table ci-lines-table">
               <thead>
                 <tr>
-                  <th style={{ width: 44, textAlign: 'center' }}>No.</th>
-                  <th style={{ width: '21%' }}>Charge Type</th>
-                  <th style={{ width: '27%' }}>Description</th>
-                  <th style={{ width: '9%', textAlign: 'right' }}>
+                  <th style={{ width: 40, textAlign: 'center' }}>No.</th>
+                  <th style={{ width: '19%' }}>Charge Type</th>
+                  <th style={{ width: '23%' }}>Description</th>
+                  <th style={{ width: '8%', textAlign: 'right' }}>
                     Qty{selectedLease?.leaseTermMonths ? ` (${selectedLease.leaseTermMonths}m)` : ''}
                   </th>
-                  <th style={{ width: '15%', textAlign: 'right' }}>
+                  <th style={{ width: '13%', textAlign: 'right' }}>
                     Unit Price{form.tenantId && tenantCurrency ? ` (${tenantCurrency})` : ''}
                   </th>
-                  <th style={{ width: '9%', textAlign: 'right' }}>Tax %</th>
-                  <th style={{ width: '14%', textAlign: 'right' }}>
+                  <th style={{ width: '12%', textAlign: 'right' }}>
+                    Maint. Fee{form.tenantId && tenantCurrency ? ` (${tenantCurrency})` : ''}
+                  </th>
+                  <th style={{ width: '8%', textAlign: 'right' }}>Tax %</th>
+                  <th style={{ width: '13%', textAlign: 'right' }}>
                     Total{form.tenantId && tenantCurrency ? ` (${tenantCurrency})` : ''}
                   </th>
-                  <th style={{ width: 36 }}></th>
+                  <th style={{ width: 34 }}></th>
                 </tr>
               </thead>
               <tbody>
                 {lines.map((line, idx) => {
-                  const lineAmt = line.quantity * line.unitPrice;
+                  const lineAmt = line.quantity * line.unitPrice + (line.maintenanceFee || 0);
                   const lineTax = lineAmt * line.taxRate;
                   const lineTotal = lineAmt + lineTax;
                   const lineChargeTypeMissing = hasAttemptedSubmit && !line.chargeTypeId;
@@ -883,6 +895,32 @@ export default function CreateInvoicePage() {
                       </td>
                       <td>
                         <input
+                          type="text"
+                          inputMode="decimal"
+                          className="line-input"
+                          style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+                          value={editingMaintIdx === idx ? editingMaintText : formatAmount(line.maintenanceFee || 0)}
+                          onFocus={(e) => {
+                            setEditingMaintIdx(idx);
+                            setEditingMaintText(line.maintenanceFee ? String(line.maintenanceFee) : '');
+                            e.currentTarget.select();
+                          }}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/,/g, '');
+                            if (raw === '' || /^\d*\.?\d{0,2}$/.test(raw)) {
+                              setEditingMaintText(raw);
+                              const num = Number(raw);
+                              updateLine(idx, 'maintenanceFee', Number.isFinite(num) && num >= 0 ? num : 0);
+                            }
+                          }}
+                          onBlur={() => {
+                            setEditingMaintIdx(null);
+                            setEditingMaintText('');
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
                           type="number"
                           className="line-input"
                           min={0}
@@ -948,19 +986,40 @@ export default function CreateInvoicePage() {
           costCenter={costCenters.find((c) => c.id === form.costCenterId) || null}
           totalAmount={total}
           taxAmount={tax}
-          lines={lines.map((line) => {
+          lines={lines.flatMap((line) => {
             const ct = chargeTypes.find((c) => c.id === line.chargeTypeId);
-            const lineAmt = line.quantity * line.unitPrice;
-            const lineTax = lineAmt * line.taxRate;
-            return {
-              description: line.description,
-              amount: lineAmt,
-              lineTotal: lineAmt + lineTax,
-              glAccountCode: ct?.glAccountCode ?? null,
-              chargeTypeName: ct?.name ?? null,
-              departmentCenter: ct?.departmentCenter || departmentCenters.find((d) => d.id === form.departmentCenterId) || null,
-              costCenter: ct?.costCenter || costCenters.find((c) => c.id === form.costCenterId) || null,
-            };
+            const meterMaintCt = chargeTypes.find(
+              (c) => (c.code || '').trim().toUpperCase() === 'METER_MAINTENANCE',
+            );
+            const usageAmt = Math.round(line.quantity * line.unitPrice * 100) / 100;
+            const maintFee = Math.round(Math.max(0, line.maintenanceFee || 0) * 100) / 100;
+            const isMaintOnly = (ct?.code || '').trim().toUpperCase() === 'METER_MAINTENANCE';
+            const defaultDept = departmentCenters.find((d) => d.id === form.departmentCenterId) || null;
+            const defaultCc = costCenters.find((c) => c.id === form.costCenterId) || null;
+            const entries = [];
+            if (usageAmt > 0 || maintFee === 0) {
+              entries.push({
+                description: line.description,
+                amount: usageAmt,
+                lineTotal: usageAmt + usageAmt * line.taxRate,
+                glAccountCode: ct?.glAccountCode ?? null,
+                chargeTypeName: ct?.name ?? null,
+                departmentCenter: ct?.departmentCenter || defaultDept,
+                costCenter: ct?.costCenter || defaultCc,
+              });
+            }
+            if (maintFee > 0) {
+              entries.push({
+                description: isMaintOnly ? line.description : `${meterMaintCt?.name || 'Meter Maintenance Fee'} (${line.description})`,
+                amount: maintFee,
+                lineTotal: maintFee + maintFee * line.taxRate,
+                glAccountCode: (isMaintOnly ? ct?.glAccountCode : meterMaintCt?.glAccountCode) ?? ct?.glAccountCode ?? null,
+                chargeTypeName: (isMaintOnly ? ct?.name : meterMaintCt?.name) ?? 'Meter Maintenance Fee',
+                departmentCenter: (isMaintOnly ? ct?.departmentCenter : meterMaintCt?.departmentCenter) || ct?.departmentCenter || defaultDept,
+                costCenter: (isMaintOnly ? ct?.costCenter : meterMaintCt?.costCenter) || ct?.costCenter || defaultCc,
+              });
+            }
+            return entries;
           })}
         />
       )}
