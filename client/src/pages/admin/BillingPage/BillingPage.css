@@ -812,15 +812,38 @@
   color-scheme: light;
 }
 .sched-bill-period-inline {
-  gap: 6px;
+  gap: 8px;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 38px;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 .sched-bill-period-inline.is-error {
   border-color: var(--error, #ef4444) !important;
   box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
 }
-.sched-period-sep {
+.sched-period-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+[data-theme="light"] .sched-period-divider {
+  background: rgba(15, 23, 42, 0.14);
+}
+.sched-period-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  cursor: pointer;
+}
+.sched-period-sublabel {
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  white-space: nowrap;
   user-select: none;
 }
 .sched-period-cell {

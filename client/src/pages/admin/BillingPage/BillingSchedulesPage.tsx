@@ -751,25 +751,33 @@ export default function BillingSchedulesPage() {
                 title="Billing Period (saved on confirmed schedules as Current Bill Start / End Date)"
               >
                 <span className="sched-bill-date-label">Billing Period</span>
-                <input
-                  type="date"
-                  aria-label="Billing Period From"
-                  value={reviewPeriodFrom}
-                  onChange={(e) => {
-                    setReviewPeriodFrom(e.target.value);
-                    setBillPeriodError(false);
-                  }}
-                />
-                <span className="sched-period-sep">–</span>
-                <input
-                  type="date"
-                  aria-label="Billing Period To"
-                  value={reviewPeriodTo}
-                  onChange={(e) => {
-                    setReviewPeriodTo(e.target.value);
-                    setBillPeriodError(false);
-                  }}
-                />
+                <span className="sched-period-divider" aria-hidden="true" />
+                <label className="sched-period-sub">
+                  <span className="sched-period-sublabel">From</span>
+                  <input
+                    type="date"
+                    aria-label="Billing Period From"
+                    value={reviewPeriodFrom}
+                    max={reviewPeriodTo || undefined}
+                    onChange={(e) => {
+                      setReviewPeriodFrom(e.target.value);
+                      setBillPeriodError(false);
+                    }}
+                  />
+                </label>
+                <label className="sched-period-sub">
+                  <span className="sched-period-sublabel">To</span>
+                  <input
+                    type="date"
+                    aria-label="Billing Period To"
+                    value={reviewPeriodTo}
+                    min={reviewPeriodFrom || undefined}
+                    onChange={(e) => {
+                      setReviewPeriodTo(e.target.value);
+                      setBillPeriodError(false);
+                    }}
+                  />
+                </label>
               </div>
             </>
           )}
