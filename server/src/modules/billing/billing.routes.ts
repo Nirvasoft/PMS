@@ -157,6 +157,7 @@ billingSchedulesRouter.get('/', asyncHandler(async (req, res) => {
   const rawFloor = req.query.floorNumber as string | undefined;
   const parsedFloor = rawFloor !== undefined && rawFloor.trim() !== '' ? Number(rawFloor) : undefined;
   const floorNumber = parsedFloor !== undefined && Number.isInteger(parsedFloor) ? parsedFloor : undefined;
+  const rawOrder = req.query.sortOrder as string | undefined;
   const result = await billingSchedulesService.findAll(req.user!.companyId, {
     leaseId: req.query.leaseId as string,
     tenantId: req.query.tenantId as string,
@@ -168,6 +169,8 @@ billingSchedulesRouter.get('/', asyncHandler(async (req, res) => {
     billingCycle: req.query.billingCycle as string,
     search: req.query.search as string,
     dueAsOf: req.query.dueAsOf as string,
+    sortBy: req.query.sortBy as string,
+    sortOrder: rawOrder === 'desc' ? 'desc' : (rawOrder === 'asc' ? 'asc' : undefined),
     page: parseInt(req.query.page as string) || 1,
     limit: Math.min(parseInt(req.query.limit as string) || 20, 100),
   });

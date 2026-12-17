@@ -177,6 +177,13 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
 
     const refreshed = await refreshPromise;
     if (refreshed) {
+      // If refresh reported that this session is screen-locked, hold retry until unlocked
+      if (!isLockExempt && (api.getState() as RootState).auth.sessionLocked) {
+        await waitForSessionUnlock();
+        if (!(api.getState() as RootState).auth.accessToken) {
+          return { error: SESSION_ENDED_ERROR };
+        }
+      }
       // Retry original request with new token
       result = await rawBaseQuery(args, api, extraOptions);
     }

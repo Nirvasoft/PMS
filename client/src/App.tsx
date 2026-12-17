@@ -4,7 +4,7 @@ import { Provider } from 'react-redux';
 import { Toaster, ToastBar, toast } from 'react-hot-toast';
 import { X } from 'lucide-react';
 import { store, useAppDispatch } from './store';
-import { ProtectedRoute, PublicRoute, RequirePermission } from './components/RouteGuards';
+import { ProtectedRoute, PublicRoute, RequirePermission, RequireStaffAccess } from './components/RouteGuards';
 import MobileDeviceGuard from './components/MobileDeviceGuard';
 import IdleSessionGuard from './components/IdleSessionGuard';
 import { DialogProvider } from './components/DialogProvider';
@@ -19,12 +19,23 @@ import DashboardLayout, { DashboardHome } from './pages/DashboardPage/DashboardP
 import MenuHubPage from './pages/MenuHubPage/MenuHubPage';
 
 const CHUNK_RELOAD_TS_KEY = 'pms-chunk-reload-ts';
-const CHUNK_RELOAD_COOLDOWN_MS = 10_000;
-const CHUNK_LOAD_ERROR = /fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|failed to load module script|unable to preload css|unexpected token '<'|disallowed mime type|mime type of "text\/html"|chunkloaderror|loading chunk [\w-]+ failed|loading css chunk [\w-]+ failed|failed to fetch|networkerror when attempting to fetch resource|load failed/i;
+const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
+const CHUNK_LOAD_ERROR = /fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|failed to load module script|unable to preload css|unexpected token '<'|disallowed mime type|mime type of "text\/html"|chunkloaderror|loading chunk [\w-]+ failed|loading css chunk [\w-]+ failed/i;
 
 function isChunkLoadError(error: unknown): boolean {
   const msg = error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? '');
   return CHUNK_LOAD_ERROR.test(msg);
+}
+
+function canAutoReloadChunk(): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  try {
+    const pathKey = `${CHUNK_RELOAD_TS_KEY}:${window.location.pathname}`;
+    const last = Number(sessionStorage.getItem(pathKey) || '0');
+    return Date.now() - last > CHUNK_RELOAD_COOLDOWN_MS;
+  } catch {
+    return false;
+  }
 }
 
 function triggerCacheBustingReload() {
@@ -39,24 +50,14 @@ function triggerCacheBustingReload() {
 
 function reloadOnceOnStaleChunk(error: unknown): boolean {
   if (!isChunkLoadError(error)) return false;
+  if (!canAutoReloadChunk()) return false;
   try {
     const pathKey = `${CHUNK_RELOAD_TS_KEY}:${window.location.pathname}`;
-    const last = Number(sessionStorage.getItem(pathKey) || '0');
-    if (Date.now() - last > CHUNK_RELOAD_COOLDOWN_MS) {
-      sessionStorage.setItem(pathKey, String(Date.now()));
-      triggerCacheBustingReload();
-      return true;
-    }
-    // Even if within cooldown on the same route, retry reload after a short delay
-    // rather than crashing the UI with an Application Error screen.
-    setTimeout(() => {
-      sessionStorage.setItem(pathKey, String(Date.now()));
-      triggerCacheBustingReload();
-    }, 1200);
+    sessionStorage.setItem(pathKey, String(Date.now()));
+    triggerCacheBustingReload();
     return true;
   } catch {
-    window.location.reload();
-    return true;
+    return false;
   }
 }
 
@@ -320,11 +321,11 @@ function AppRoutes() {
         <Route path="/login/mfa" element={<MfaVerifyPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/accept-invite" element={<AcceptInvitePage />} />
       </Route>
 
-      {/* SSO callback — outside PublicRoute (handles auth transition) */}
+      {/* Email verification & SSO callback — outside PublicRoute so logged-in users aren't bounced */}
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/sso/complete" element={<SsoCompletePage />} />
 
       {/* Public shared document viewer & Mall Indoor Navigation — no auth required */}
@@ -334,9 +335,11 @@ function AppRoutes() {
       {/* Protected routes */}
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
-          <Route path="/dashboard" element={<DashboardHome />} />
-          {/* Horizontal Menu hub pages (tiles filtered by the user's own permissions) */}
-          <Route path="/hub/:groupId" element={<MenuHubPage />} />
+          <Route element={<RequireStaffAccess />}>
+            <Route path="/dashboard" element={<DashboardHome />} />
+            {/* Horizontal Menu hub pages (tiles filtered by the user's own permissions) */}
+            <Route path="/hub/:groupId" element={<MenuHubPage />} />
+          </Route>
 
           {/* User & Role Management — requires users.read */}
           <Route element={<RequirePermission permission="users.read" />}>
@@ -485,76 +488,183 @@ function AppRoutes() {
             <Route path="/admin/inventory/purchase-requisitions" element={<PurchaseRequisitionsPage />} />
           </Route>
 
-          <Route path="/admin/housekeeping/dashboard" element={<HousekeepingDashboard />} />
-          <Route path="/admin/housekeeping" element={<HousekeepingTasksPage />} />
-          <Route path="/admin/housekeeping/inspections" element={<InspectionsPage />} />
-          <Route path="/admin/housekeeping/zones" element={<ZoneManagementPage />} />
-          <Route path="/admin/housekeeping/schedules" element={<ScheduleManagementPage />} />
-          <Route path="/admin/security/dashboard" element={<SecurityDashboard />} />
-          <Route path="/admin/security/incidents" element={<SecurityIncidentsPage />} />
-          <Route path="/admin/security/incidents/:id" element={<IncidentDetailPage />} />
-          <Route path="/admin/security/patrol" element={<PatrolLogsPage />} />
-          <Route path="/admin/security/patrol/schedules" element={<PatrolScheduleManagement />} />
-          <Route path="/admin/security/patrol/scan" element={<PatrolScanPage />} />
-          <Route path="/admin/security/access-events" element={<AccessEventsPage />} />
-          <Route path="/admin/security/blacklist" element={<VisitorBlacklistPage />} />
-          <Route path="/admin/visitors" element={<Navigate to="/admin/security/dashboard" replace />} />
-          <Route path="/admin/workflows" element={<WorkflowsPage />} />
-          <Route path="/admin/workflows/instances/:id" element={<WorkflowInstancePage />} />
-          <Route path="/tasks" element={<MyTasksPage />} />
+          {/* Housekeeping */}
+          <Route element={<RequirePermission permission="housekeeping-dashboard.read" />}>
+            <Route path="/admin/housekeeping/dashboard" element={<HousekeepingDashboard />} />
+          </Route>
+          <Route element={<RequirePermission permission="housekeeping-tasks.read" />}>
+            <Route path="/admin/housekeeping" element={<HousekeepingTasksPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="housekeeping-inspections.read" />}>
+            <Route path="/admin/housekeeping/inspections" element={<InspectionsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="housekeeping-zones.read" />}>
+            <Route path="/admin/housekeeping/zones" element={<ZoneManagementPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="housekeeping-schedules.read" />}>
+            <Route path="/admin/housekeeping/schedules" element={<ScheduleManagementPage />} />
+          </Route>
+
+          {/* Security & Visitors */}
+          <Route element={<RequirePermission permission="security-dashboard.read" />}>
+            <Route path="/admin/security/dashboard" element={<SecurityDashboard />} />
+            <Route path="/admin/visitors" element={<Navigate to="/admin/security/dashboard" replace />} />
+          </Route>
+          <Route element={<RequirePermission permission="security-incidents.read" />}>
+            <Route path="/admin/security/incidents" element={<SecurityIncidentsPage />} />
+            <Route path="/admin/security/incidents/:id" element={<IncidentDetailPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="security-patrol.read" />}>
+            <Route path="/admin/security/patrol" element={<PatrolLogsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="security-patrol-schedules.read" />}>
+            <Route path="/admin/security/patrol/schedules" element={<PatrolScheduleManagement />} />
+          </Route>
+          <Route element={<RequirePermission permission="security-patrol-scan.read" />}>
+            <Route path="/admin/security/patrol/scan" element={<PatrolScanPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="security-access-events.read" />}>
+            <Route path="/admin/security/access-events" element={<AccessEventsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="security-blacklist.read" />}>
+            <Route path="/admin/security/blacklist" element={<VisitorBlacklistPage />} />
+          </Route>
+
+          {/* Workflows & Tasks */}
+          <Route element={<RequirePermission permission="workflows-engine.read" />}>
+            <Route path="/admin/workflows" element={<WorkflowsPage />} />
+            <Route path="/admin/workflows/instances/:id" element={<WorkflowInstancePage />} />
+          </Route>
+          <Route element={<RequirePermission permission="workflows-tasks.read" />}>
+            <Route path="/tasks" element={<MyTasksPage />} />
+          </Route>
+
+          {/* Personal Settings & Notifications */}
           <Route path="/settings/security" element={<SecuritySettingsPage />} />
           <Route path="/settings/notifications" element={<NotificationPreferencesPage />} />
           <Route path="/settings/profile" element={<ProfilePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/documents" element={<DocumentsPage />} />
-          <Route path="/reports" element={<Navigate to="/reports/invoices" replace />} />
-          <Route path="/reports/invoices" element={<ReportsPage key="invoice-report" mode="invoice" />} />
-          <Route path="/reports/leases" element={<ReportsPage key="lease-report" mode="lease" />} />
-          <Route path="/reports/tenants" element={<ReportsPage key="tenant-report" mode="tenant" />} />
-          <Route path="/reports/units" element={<ReportsPage key="unit-report" mode="unit" />} />
-          <Route path="/reports/meter-records" element={<ReportsPage key="meter-record-report" mode="meterRecord" />} />
+
+          {/* Documents */}
+          <Route element={<RequirePermission permission="documents.read" />}>
+            <Route path="/documents" element={<DocumentsPage />} />
+          </Route>
+
+          {/* Reports */}
+          <Route element={<RequirePermission permission={['reports-invoices.read', 'reports-leases.read', 'reports-tenants.read', 'reports-units.read', 'reports-meter-records.read']} />}>
+            <Route path="/reports" element={<Navigate to="/reports/invoices" replace />} />
+          </Route>
+          <Route element={<RequirePermission permission="reports-invoices.read" />}>
+            <Route path="/reports/invoices" element={<ReportsPage key="invoice-report" mode="invoice" />} />
+          </Route>
+          <Route element={<RequirePermission permission="reports-leases.read" />}>
+            <Route path="/reports/leases" element={<ReportsPage key="lease-report" mode="lease" />} />
+          </Route>
+          <Route element={<RequirePermission permission="reports-tenants.read" />}>
+            <Route path="/reports/tenants" element={<ReportsPage key="tenant-report" mode="tenant" />} />
+          </Route>
+          <Route element={<RequirePermission permission="reports-units.read" />}>
+            <Route path="/reports/units" element={<ReportsPage key="unit-report" mode="unit" />} />
+          </Route>
+          <Route element={<RequirePermission permission="reports-meter-records.read" />}>
+            <Route path="/reports/meter-records" element={<ReportsPage key="meter-record-report" mode="meterRecord" />} />
+          </Route>
 
           {/* Module 6.1 — Mall */}
-          <Route path="/admin/mall" element={<MallDashboard />} />
-          <Route path="/admin/mall/shops" element={<ShopDirectoryPage />} />
-          <Route path="/admin/mall/gto" element={<GtoManagementPage />} />
-          <Route path="/admin/mall/cam" element={<CamManagementPage />} />
-          <Route path="/admin/mall/events" element={<MallEventsPage />} />
-          <Route path="/admin/mall/footfall" element={<FootfallAnalyticsPage />} />
-          <Route path="/admin/mall/pos" element={<PosIntegrationPage />} />
+          <Route element={<RequirePermission permission="mall-dashboard.read" />}>
+            <Route path="/admin/mall" element={<MallDashboard />} />
+          </Route>
+          <Route element={<RequirePermission permission="mall-shops.read" />}>
+            <Route path="/admin/mall/shops" element={<ShopDirectoryPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="mall-gto.read" />}>
+            <Route path="/admin/mall/gto" element={<GtoManagementPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="mall-cam.read" />}>
+            <Route path="/admin/mall/cam" element={<CamManagementPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="mall-events.read" />}>
+            <Route path="/admin/mall/events" element={<MallEventsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="mall-footfall.read" />}>
+            <Route path="/admin/mall/footfall" element={<FootfallAnalyticsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="mall-pos.read" />}>
+            <Route path="/admin/mall/pos" element={<PosIntegrationPage />} />
+          </Route>
 
           {/* Community Admin */}
-          <Route path="/admin/community" element={<CommunityAdminPage />} />
-          <Route path="/admin/portal/quick-actions" element={<QuickActionsAdminPage />} />
-          <Route path="/admin/portal/analytics" element={<PortalAnalyticsPage />} />
-          <Route path="/admin/access-cards" element={<AccessCardsPage />} />
-          <Route path="/admin/portal/branding" element={<PortalBrandingPage />} />
+          <Route element={<RequirePermission permission="community-admin.read" />}>
+            <Route path="/admin/community" element={<CommunityAdminPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="community-quick-actions.read" />}>
+            <Route path="/admin/portal/quick-actions" element={<QuickActionsAdminPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="community-analytics.read" />}>
+            <Route path="/admin/portal/analytics" element={<PortalAnalyticsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="community-access-cards.read" />}>
+            <Route path="/admin/access-cards" element={<AccessCardsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="community-branding.read" />}>
+            <Route path="/admin/portal/branding" element={<PortalBrandingPage />} />
+          </Route>
 
           {/* Module 6.2 — Condo */}
-          <Route path="/admin/condo/smart-meters" element={<SmartMeterPage />} />
-          <Route path="/admin/condo/funds" element={<FundsPage />} />
-          <Route path="/admin/condo/meetings" element={<MeetingsPage />} />
-          <Route path="/admin/condo/bylaws" element={<BylawsPage />} />
+          <Route element={<RequirePermission permission="condo-meters.read" />}>
+            <Route path="/admin/condo/smart-meters" element={<SmartMeterPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="condo-funds.read" />}>
+            <Route path="/admin/condo/funds" element={<FundsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="condo-meetings.read" />}>
+            <Route path="/admin/condo/meetings" element={<MeetingsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="condo-bylaws.read" />}>
+            <Route path="/admin/condo/bylaws" element={<BylawsPage />} />
+          </Route>
 
           {/* Module 6.3 — BI & Analytics */}
-          <Route path="/admin/bi" element={<ExecutiveDashboardPage />} />
-          <Route path="/admin/bi/reports" element={<BiReportsPage />} />
-          <Route path="/admin/bi/anomalies" element={<AnomalyDashboardPage />} />
+          <Route element={<RequirePermission permission="reports-executive.read" />}>
+            <Route path="/admin/bi" element={<ExecutiveDashboardPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="reports-bi.read" />}>
+            <Route path="/admin/bi/reports" element={<BiReportsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="reports-anomalies.read" />}>
+            <Route path="/admin/bi/anomalies" element={<AnomalyDashboardPage />} />
+          </Route>
 
           {/* Module 6.3 — Enterprise Integrations */}
-          <Route path="/admin/developer/integrations" element={<IntegrationsPage />} />
-          <Route path="/admin/developer/webhooks" element={<WebhooksPage />} />
-          <Route path="/admin/developer/api-keys" element={<ApiKeysPage />} />
-          <Route path="/admin/developer/bms" element={<BmsPage />} />
-          <Route path="/admin/developer/cron-jobs" element={<CronJobsPage />} />
+          <Route element={<RequirePermission permission="developer-integrations.read" />}>
+            <Route path="/admin/developer/integrations" element={<IntegrationsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="developer-webhooks.read" />}>
+            <Route path="/admin/developer/webhooks" element={<WebhooksPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="developer-api-keys.read" />}>
+            <Route path="/admin/developer/api-keys" element={<ApiKeysPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="developer-bms.read" />}>
+            <Route path="/admin/developer/bms" element={<BmsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="developer-cron-jobs.read" />}>
+            <Route path="/admin/developer/cron-jobs" element={<CronJobsPage />} />
+          </Route>
 
           {/* System Admin */}
-          <Route path="/admin/system/companies" element={<AdminCompaniesPage />} />
+          <Route element={<RequirePermission permission="companies.provision" />}>
+            <Route path="/admin/system/companies" element={<AdminCompaniesPage />} />
+          </Route>
         </Route>
 
         {/* Full-screen Workflow Designer & Mall Floor Plan Map — no sidebar layout */}
-        <Route path="/admin/workflows/:id/design" element={<DesignerPage />} />
-        <Route path="/admin/mall/shops/map" element={<ShopDirectoryPage fullScreenMap />} />
+        <Route element={<RequirePermission permission="workflows-engine.read" />}>
+          <Route path="/admin/workflows/:id/design" element={<DesignerPage />} />
+        </Route>
+        <Route element={<RequirePermission permission="mall-shops.read" />}>
+          <Route path="/admin/mall/shops/map" element={<ShopDirectoryPage fullScreenMap />} />
+        </Route>
 
         {/* Portal — Tenant/Resident self-service */}
         <Route element={<PortalLayout />}>
@@ -598,7 +708,7 @@ class GlobalErrorBoundary extends Component<
     }
   };
   static getDerivedStateFromError(error: Error) {
-    if (isChunkLoadError(error)) {
+    if (isChunkLoadError(error) && canAutoReloadChunk()) {
       return { hasError: true, isReloadingChunk: true, error };
     }
     return { hasError: true, isReloadingChunk: false, error };
@@ -626,19 +736,28 @@ class GlobalErrorBoundary extends Component<
       if (this.state.isReloadingChunk) {
         return null;
       }
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
       return (
         <div style={{ padding: 40, maxWidth: 600, margin: '80px auto', fontFamily: 'system-ui' }}>
-          <h2 style={{ color: '#ef4444' }}>⚠️ Application Error</h2>
-          <p style={{ color: '#94a3b8' }}>The app encountered an error. This info helps debug:</p>
-          <pre style={{
-            background: '#1e293b', color: '#f8fafc', padding: 16, borderRadius: 8,
-            overflow: 'auto', fontSize: '0.78rem', maxHeight: 300, whiteSpace: 'pre-wrap',
-          }}>
-            {this.state.error?.message}
-            {'\n\n'}
-            {this.state.error?.stack}
-            {this.state.info && `\n\nComponent Stack:\n${this.state.info}`}
-          </pre>
+          <h2 style={{ color: '#ef4444' }}>
+            {isOffline ? '⚠️ Connection Lost' : '⚠️ Application Error'}
+          </h2>
+          <p style={{ color: '#94a3b8' }}>
+            {isOffline
+              ? 'You appear to be offline. Please check your network connection and reload.'
+              : 'Something went wrong while rendering this page. Try reloading or returning to login.'}
+          </p>
+          {import.meta.env.DEV && (
+            <pre style={{
+              background: '#1e293b', color: '#f8fafc', padding: 16, borderRadius: 8,
+              overflow: 'auto', fontSize: '0.78rem', maxHeight: 300, whiteSpace: 'pre-wrap',
+            }}>
+              {this.state.error?.message}
+              {'\n\n'}
+              {this.state.error?.stack}
+              {this.state.info && `\n\nComponent Stack:\n${this.state.info}`}
+            </pre>
+          )}
           <button onClick={() => window.location.href = '/login'}
             style={{ marginTop: 16, padding: '8px 20px', background: '#6366f1', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' }}>
             Back to Login

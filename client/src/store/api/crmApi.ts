@@ -295,6 +295,7 @@ export const {
   useDeleteCampaignMutation,
   useGetCalendarStatusQuery,
   useGetCalendarAuthUrlQuery,
+  useLazyGetCalendarAuthUrlQuery,
   useDisconnectCalendarMutation,
   useBlacklistLeadMutation,
   useUnblacklistLeadMutation,

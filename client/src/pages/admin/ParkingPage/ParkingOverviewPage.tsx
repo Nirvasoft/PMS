@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useGetUnitsQuery, type UnitListItem } from '../../../store/api/unitsApi';
 import {
@@ -631,16 +632,32 @@ function SlotsManager({
   const [sortState, setSortState] = useState<SortState<'slotNumber' | 'zone' | 'monthlyRate'> | null>(null);
   const handleToggleSort = (field: 'slotNumber' | 'zone' | 'monthlyRate') => {
     setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
   };
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   useEffect(() => {
     setPage(1);
     setZoneFilter('');
   }, [propertyId, unitId]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, zoneFilter, statusFilter]);
+
   const { data: zonesData } = useGetZonesQuery({ propertyId, unitId }, { refetchOnMountOrArgChange: true });
   const { data, isLoading } = useGetSlotsQuery(
-    { propertyId, unitId, zoneId: zoneFilter || undefined, status: statusFilter || undefined, page, limit: pageSize },
+    {
+      propertyId,
+      unitId,
+      zoneId: zoneFilter || undefined,
+      status: statusFilter || undefined,
+      search: debouncedSearch || undefined,
+      sortBy: sortState?.field,
+      sortOrder: sortState?.order,
+      page,
+      limit: pageSize,
+    },
     { refetchOnMountOrArgChange: true },
   );
   const [bulkCreate] = useBulkCreateSlotsMutation();
@@ -648,30 +665,8 @@ function SlotsManager({
   const [deleteSlot, { isLoading: isDeleting }] = useDeleteSlotMutation();
 
   const zones = zonesData?.data || [];
-  const rawSlots = data?.data || [];
+  const slots = data?.data || [];
   const meta = data?.meta;
-
-  const slots = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = !q
-      ? rawSlots
-      : rawSlots.filter((s) =>
-          s.slotNumber.toLowerCase().includes(q) ||
-          (s.zone?.name || '').toLowerCase().includes(q) ||
-          (s.slotType || '').toLowerCase().includes(q),
-        );
-    if (!sortState) return list;
-    const dir = sortState.order === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      if (sortState.field === 'slotNumber') {
-        return (a.slotNumber || '').localeCompare(b.slotNumber || '', undefined, { numeric: true }) * dir;
-      }
-      if (sortState.field === 'zone') {
-        return (a.zone?.name || '').localeCompare(b.zone?.name || '') * dir;
-      }
-      return ((Number(a.monthlyRate) || 0) - (Number(b.monthlyRate) || 0)) * dir;
-    });
-  }, [rawSlots, search, sortState]);
 
   const slotFilterFields = useMemo<FilterFieldDef[]>(() => [
     ...(scopeControls?.fields ?? []),
@@ -905,37 +900,28 @@ function SlotsManagerAll() {
   const [sortState, setSortState] = useState<SortState<'slotNumber' | 'zone' | 'monthlyRate'> | null>(null);
   const handleToggleSort = (field: 'slotNumber' | 'zone' | 'monthlyRate') => {
     setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
   };
+  const debouncedSearch = useDebouncedValue(search, 300);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, statusFilter]);
 
   const { data, isLoading } = useGetSlotsAllQuery(
-    { status: statusFilter || undefined, page, limit: pageSize },
+    {
+      status: statusFilter || undefined,
+      search: debouncedSearch || undefined,
+      sortBy: sortState?.field,
+      sortOrder: sortState?.order,
+      page,
+      limit: pageSize,
+    },
     { refetchOnMountOrArgChange: true },
   );
 
-  const rawSlots = data?.data || [];
+  const slots = data?.data || [];
   const meta = data?.meta;
-
-  const slots = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = !q
-      ? rawSlots
-      : rawSlots.filter((s) =>
-          s.slotNumber.toLowerCase().includes(q) ||
-          (s.property?.name || '').toLowerCase().includes(q) ||
-          (s.zone?.name || '').toLowerCase().includes(q),
-        );
-    if (!sortState) return list;
-    const dir = sortState.order === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      if (sortState.field === 'slotNumber') {
-        return (a.slotNumber || '').localeCompare(b.slotNumber || '', undefined, { numeric: true }) * dir;
-      }
-      if (sortState.field === 'zone') {
-        return (a.zone?.name || '').localeCompare(b.zone?.name || '') * dir;
-      }
-      return ((Number(a.monthlyRate) || 0) - (Number(b.monthlyRate) || 0)) * dir;
-    });
-  }, [rawSlots, search, sortState]);
 
   const hasFilters = !!search.trim() || !!statusFilter;
 

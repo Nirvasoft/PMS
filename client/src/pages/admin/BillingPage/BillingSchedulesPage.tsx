@@ -130,6 +130,7 @@ export default function BillingSchedulesPage() {
   const [sortState, setSortState] = useState<SortState<ScheduleSortField> | null>(null);
   const handleToggleSort = (field: ScheduleSortField) => {
     setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
   };
 
   const { data: listCurrencyRatesData } = useGetCurrencyRatesQuery(
@@ -337,6 +338,8 @@ export default function BillingSchedulesPage() {
     billingCycle: cycleFilter || undefined,
     floorNumber: activeListFloorNumber,
     search: debouncedSearch || undefined,
+    sortBy: sortState?.field,
+    sortOrder: sortState?.order,
     page,
     limit: pageSize,
   });
@@ -678,43 +681,7 @@ export default function BillingSchedulesPage() {
     ? s.tenant.companyName || ''
     : s.tenant.lastName || '';
 
-  const sortedSchedules = useMemo(() => {
-    if (!sortState) return schedules;
-    const dir = sortState.order === 'asc' ? 1 : -1;
-    return [...schedules].sort((a, b) => {
-      switch (sortState.field) {
-        case 'charge':
-          return (a.chargeType?.name || '').localeCompare(b.chargeType?.name || '') * dir;
-        case 'tenant':
-          return getTenantName(a).localeCompare(getTenantName(b)) * dir;
-        case 'floorUnit': {
-          const fa = a.unit?.floorNumber ?? Number.MAX_SAFE_INTEGER;
-          const fb = b.unit?.floorNumber ?? Number.MAX_SAFE_INTEGER;
-          if (fa !== fb) return (fa - fb) * dir;
-          return (a.unit?.unitNumber || '').localeCompare(b.unit?.unitNumber || '', undefined, { numeric: true }) * dir;
-        }
-        case 'qty': {
-          const qa = Number(resolveScheduleQty(a.chargeType, a.lease, a.quantity, a.description)) || 0;
-          const qb = Number(resolveScheduleQty(b.chargeType, b.lease, b.quantity, b.description)) || 0;
-          return (qa - qb) * dir;
-        }
-        case 'amount':
-          return ((Number(a.amount) || 0) - (Number(b.amount) || 0)) * dir;
-        case 'cycle':
-          return (a.billingCycle || '').localeCompare(b.billingCycle || '') * dir;
-        case 'startDate':
-          return (a.startDate || '').localeCompare(b.startDate || '') * dir;
-        case 'nextBilling':
-          return (a.nextBillingDate || '').localeCompare(b.nextBillingDate || '') * dir;
-        case 'status':
-          return (a.status || '').localeCompare(b.status || '') * dir;
-        case 'invoices':
-          return ((a.invoiceCount || 0) - (b.invoiceCount || 0)) * dir;
-        default:
-          return 0;
-      }
-    });
-  }, [schedules, sortState]);
+  const sortedSchedules = schedules;
 
   return (
     <div className="billing-page">

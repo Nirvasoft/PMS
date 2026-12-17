@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
 import { useState } from 'react';
 import { useGetPortalInvoicesQuery, useGetPortalPaymentHistoryQuery, usePayPortalInvoiceMutation } from '../../store/api/portalApi';
+import { useLazyGetInvoicePdfQuery } from '../../store/api/billingApi';
 import {
   Receipt, Download, DollarSign, Clock, CheckCircle2,
   AlertTriangle, Filter, CreditCard, Loader2,
@@ -38,7 +39,33 @@ export default function PortalInvoices() {
   });
 
   const [payInvoice] = usePayPortalInvoiceMutation();
+  const [fetchInvoicePdf] = useLazyGetInvoicePdfQuery();
   const [payingId, setPayingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const handleDownloadPdf = async (invoiceId: string, invoiceNumber?: string) => {
+    setDownloadingId(invoiceId);
+    try {
+      const blobUrl = await fetchInvoicePdf(invoiceId, false).unwrap();
+      if (!blobUrl) throw new Error('No PDF returned');
+      const win = window.open(blobUrl, '_blank');
+      if (!win) {
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `${invoiceNumber || 'invoice'}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      if (blobUrl.startsWith('blob:')) {
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      }
+    } catch {
+      toast.error('Failed to download invoice PDF');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const handlePay = async (invoiceId: string) => {
     setPayingId(invoiceId);
@@ -151,8 +178,18 @@ export default function PortalInvoices() {
                           )}
                         </button>
                       )}
-                      <button className="btn btn-sm" title="Download Invoice">
-                        <Download size={14} /> PDF
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        title="Download Invoice"
+                        disabled={downloadingId === inv.id}
+                        onClick={() => handleDownloadPdf(inv.id, inv.invoiceNumber)}
+                      >
+                        {downloadingId === inv.id ? (
+                          <><Loader2 size={14} className="spin" /> Loading...</>
+                        ) : (
+                          <><Download size={14} /> PDF</>
+                        )}
                       </button>
                     </div>
                   </div>

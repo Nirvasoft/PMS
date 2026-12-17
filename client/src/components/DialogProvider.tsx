@@ -45,25 +45,26 @@ export function useAlertDialog(): AlertFn {
 
 export function DialogProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<DialogRequest | null>(null);
+  const activeRef = useRef<DialogRequest | null>(null);
   const queueRef = useRef<DialogRequest[]>([]);
 
   const enqueue = useCallback((request: DialogRequest) => {
-    setCurrent((active) => {
-      if (active) {
-        queueRef.current.push(request);
-        return active;
-      }
-      return request;
-    });
+    if (activeRef.current) {
+      queueRef.current.push(request);
+      return;
+    }
+    activeRef.current = request;
+    setCurrent(request);
   }, []);
 
   const settle = useCallback((result: boolean) => {
-    setCurrent((active) => {
-      if (!active) return null;
-      if (active.kind === 'confirm') active.resolve(result);
-      else active.resolve();
-      return queueRef.current.shift() ?? null;
-    });
+    const active = activeRef.current;
+    if (!active) return;
+    const next = queueRef.current.shift() ?? null;
+    activeRef.current = next;
+    setCurrent(next);
+    if (active.kind === 'confirm') active.resolve(result);
+    else active.resolve();
   }, []);
 
   const confirmDialog = useCallback<ConfirmFn>((messageOrOptions: string | ConfirmOptions, options: ConfirmOptions = {}) => {

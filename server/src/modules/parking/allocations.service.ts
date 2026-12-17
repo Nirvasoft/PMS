@@ -3,13 +3,35 @@ import { AppError } from '../../common/errors';
 
 export class AllocationsService {
   async findAll(companyId: string, query: {
-    propertyId?: string; tenantId?: string; status?: string; page?: number; limit?: number;
+    propertyId?: string; tenantId?: string; status?: string; search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; page?: number; limit?: number;
   }) {
-    const { propertyId, tenantId, status, page = 1, limit = 20 } = query;
+    const { propertyId, tenantId, status, search, sortBy, sortOrder, page = 1, limit = 20 } = query;
     const where: Record<string, unknown> = { companyId };
     if (propertyId) where.propertyId = propertyId;
     if (tenantId)   where.tenantId = tenantId;
     if (status)     where.status = status;
+    if (search?.trim()) {
+      const q = search.trim();
+      where.OR = [
+        { slot: { slotNumber: { contains: q, mode: 'insensitive' } } },
+        { slot: { zone: { name: { contains: q, mode: 'insensitive' } } } },
+        { tenant: { firstName: { contains: q, mode: 'insensitive' } } },
+        { tenant: { lastName: { contains: q, mode: 'insensitive' } } },
+        { tenant: { companyName: { contains: q, mode: 'insensitive' } } },
+        { unit: { unitNumber: { contains: q, mode: 'insensitive' } } },
+        { vehicle: { plateNumber: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    const dir = sortOrder === 'desc' ? 'desc' : 'asc';
+    const orderBy: any =
+      sortBy === 'slot'
+        ? { slot: { slotNumber: dir } }
+        : sortBy === 'zone'
+          ? { slot: { zone: { name: dir } } }
+          : sortBy === 'rate'
+            ? { monthlyRate: dir }
+            : { createdAt: 'desc' };
 
     const [data, total] = await Promise.all([
       prisma.parkingAllocation.findMany({
@@ -21,7 +43,7 @@ export class AllocationsService {
           vehicle: { select: { id: true, plateNumber: true, make: true, model: true, color: true } },
           property: { select: { id: true, name: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
       }),

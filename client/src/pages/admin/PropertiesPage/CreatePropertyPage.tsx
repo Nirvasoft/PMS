@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { useFilePreviewUrls } from '../../../hooks/useFilePreviewUrls';
 import { ISO_CURRENCY_LIST } from '../../../constants/currencies';
 import './CreatePropertyPage.css';
 
@@ -162,6 +163,7 @@ export default function CreatePropertyPage() {
   const facilityTypes = ftData?.data || [];
   const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
+  const photoFileUrls = useFilePreviewUrls(photoFiles);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mapIframeRef = useRef<HTMLIFrameElement>(null);
   const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
@@ -629,7 +631,7 @@ export default function CreatePropertyPage() {
               <div className="cp-photo-grid">
                 {photoFiles.map((f, i) => (
                   <div key={i} className="cp-photo-thumb">
-                    <img src={URL.createObjectURL(f)} alt={f.name} />
+                    {photoFileUrls[i] && <img src={photoFileUrls[i]} alt={f.name} />}
                     {i === 0 && <span className="cp-cover-badge">Cover</span>}
                     <button className="cp-photo-remove" onClick={() => removePhoto(i)}><X size={12}/></button>
                   </div>

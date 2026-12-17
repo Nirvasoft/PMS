@@ -6,6 +6,7 @@ import {
   useGetSlotsQuery, useGetParkingTypesQuery, useGetZonesQuery, type ParkingAllocation, type ParkingUnitType,
 } from '../../../store/api/parkingApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useConfirm } from '../../../components/DialogProvider';
 import { TenantBrowser } from '../../../components/common/TenantBrowser';
 import { SearchInput } from '../../../components/common/SearchInput';
@@ -82,7 +83,9 @@ export default function AllocationManager() {
   const [sortState, setSortState] = useState<SortState<'slot' | 'zone' | 'rate'> | null>(null);
   const handleToggleSort = (field: 'slot' | 'zone' | 'rate') => {
     setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
   };
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   const tableSettings = useTableSettings('parking_allocations_list_v2', ALLOC_COLUMNS);
   const visibleColumns = useMemo(
@@ -97,41 +100,22 @@ export default function AllocationManager() {
     [visibleColumns],
   );
 
-  const { data, isLoading } = useGetAllocationsQuery({ propertyId: selectedProperty || undefined, page, limit: pageSize });
+  const { data, isLoading } = useGetAllocationsQuery({
+    propertyId: selectedProperty || undefined,
+    status: statusFilter || undefined,
+    search: debouncedSearch || undefined,
+    sortBy: sortState?.field,
+    sortOrder: sortState?.order,
+    page,
+    limit: pageSize,
+  });
 
-  // Reset pagination whenever the sidebar's Active Property changes.
-  useEffect(() => { setPage(1); }, [selectedProperty]);
+  // Reset pagination whenever Active Property, search, or filters change.
+  useEffect(() => { setPage(1); }, [selectedProperty, statusFilter, debouncedSearch]);
   const [cancelAllocation] = useCancelAllocationMutation();
 
-  const rawAllocations = data?.data || [];
+  const allocations = data?.data || [];
   const meta = data?.meta;
-
-  const allocations = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = rawAllocations.filter((a) => {
-      if (statusFilter && a.status !== statusFilter) return false;
-      if (!q) return true;
-      const tenantName = formatAllocationTenantName(a.tenant).toLowerCase();
-      return (
-        a.slot.slotNumber.toLowerCase().includes(q) ||
-        (a.slot.zone?.name || '').toLowerCase().includes(q) ||
-        tenantName.includes(q) ||
-        (a.unit?.unitNumber || '').toLowerCase().includes(q) ||
-        (a.vehicle?.plateNumber || '').toLowerCase().includes(q)
-      );
-    });
-    if (!sortState) return list;
-    const dir = sortState.order === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      if (sortState.field === 'slot') {
-        return (a.slot.slotNumber || '').localeCompare(b.slot.slotNumber || '', undefined, { numeric: true }) * dir;
-      }
-      if (sortState.field === 'zone') {
-        return (a.slot.zone?.name || '').localeCompare(b.slot.zone?.name || '') * dir;
-      }
-      return ((Number(a.monthlyRate) || 0) - (Number(b.monthlyRate) || 0)) * dir;
-    });
-  }, [rawAllocations, search, statusFilter, sortState]);
 
   const hasFilters = !!search.trim() || !!statusFilter;
 

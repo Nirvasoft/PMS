@@ -37,12 +37,23 @@ const AnalyticsDashboard = lazy(() => import('./AnalyticsDashboard'));
 
 // Error Boundary to prevent dashboard crashes from breaking the whole page
 const CHUNK_RELOAD_KEY = 'dashboard-chunk-reload';
-const CHUNK_RELOAD_COOLDOWN_MS = 10_000;
-const CHUNK_LOAD_ERROR = /fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|failed to load module script|unable to preload css|unexpected token '<'|disallowed mime type|mime type of "text\/html"|chunkloaderror|loading chunk [\w-]+ failed|loading css chunk [\w-]+ failed|failed to fetch|networkerror when attempting to fetch resource|load failed/i;
+const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
+const CHUNK_LOAD_ERROR = /fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|failed to load module script|unable to preload css|unexpected token '<'|disallowed mime type|mime type of "text\/html"|chunkloaderror|loading chunk [\w-]+ failed|loading css chunk [\w-]+ failed/i;
 
 function isDashboardChunkError(error: unknown): boolean {
   const msg = error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? '');
   return CHUNK_LOAD_ERROR.test(msg);
+}
+
+function canAutoReloadDashboardChunk(): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  try {
+    const pathKey = `${CHUNK_RELOAD_KEY}:${window.location.pathname}`;
+    const last = Number(sessionStorage.getItem(pathKey) || '0');
+    return Date.now() - last > CHUNK_RELOAD_COOLDOWN_MS;
+  } catch {
+    return false;
+  }
 }
 
 class DashboardErrorBoundary extends Component<
@@ -53,30 +64,30 @@ class DashboardErrorBoundary extends Component<
   static getDerivedStateFromError(error: Error) {
     return {
       hasError: true,
-      isReloadingChunk: isDashboardChunkError(error),
+      isReloadingChunk: isDashboardChunkError(error) && canAutoReloadDashboardChunk(),
       error,
     };
   }
 
   componentDidCatch(error: Error) {
-    if (!isDashboardChunkError(error)) return;
-    const pathKey = `${CHUNK_RELOAD_KEY}:${window.location.pathname}`;
-    const last = Number(sessionStorage.getItem(pathKey) || '0');
-    const doReload = () => {
-      sessionStorage.setItem(pathKey, String(Date.now()));
-      const rootUrl = `${window.location.origin}/index.html?_t=${Date.now()}`;
-      Promise.allSettled([
-        fetch(rootUrl, { cache: 'reload', credentials: 'same-origin' }),
-        fetch(window.location.href, { cache: 'reload', credentials: 'same-origin' }),
-      ]).finally(() => {
-        window.location.reload();
-      });
-    };
-    if (Date.now() - last > CHUNK_RELOAD_COOLDOWN_MS) {
-      doReload();
-    } else {
-      setTimeout(doReload, 1200);
+    if (!isDashboardChunkError(error) || !canAutoReloadDashboardChunk()) {
+      this.setState({ isReloadingChunk: false });
+      return;
     }
+    try {
+      const pathKey = `${CHUNK_RELOAD_KEY}:${window.location.pathname}`;
+      sessionStorage.setItem(pathKey, String(Date.now()));
+    } catch {
+      this.setState({ isReloadingChunk: false });
+      return;
+    }
+    const rootUrl = `${window.location.origin}/index.html?_t=${Date.now()}`;
+    Promise.allSettled([
+      fetch(rootUrl, { cache: 'reload', credentials: 'same-origin' }),
+      fetch(window.location.href, { cache: 'reload', credentials: 'same-origin' }),
+    ]).finally(() => {
+      window.location.reload();
+    });
   }
 
   render() {
@@ -88,10 +99,15 @@ class DashboardErrorBoundary extends Component<
           </div>
         );
       }
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
       return (
-        <div style={{ padding: 40, textAlign: 'center', opacity: 0.6 }}>
-          <h3>⚠️ Page failed to load</h3>
-          <p style={{ fontSize: '0.85rem' }}>{this.state.error?.message || 'Unknown error'}</p>
+        <div style={{ padding: 40, textAlign: 'center', opacity: 0.75 }}>
+          <h3>{isOffline ? '⚠️ Connection lost' : '⚠️ Page failed to load'}</h3>
+          <p style={{ fontSize: '0.85rem' }}>
+            {isOffline
+              ? 'You appear to be offline. Reconnect and click Reload.'
+              : (import.meta.env.DEV ? (this.state.error?.message || 'Unknown error') : 'Something went wrong while loading this page.')}
+          </p>
           <button className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
         </div>
       );

@@ -266,7 +266,7 @@ export default function InvoiceListPage() {
   ], [currencyOptions, floorOptions]);
 
   // Debounce the search box so typing doesn't fire a request per keystroke.
-  const [debouncedSearch, setDebouncedSearch] = useState<string>(() => initialSaved.search || '');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(() => urlSearch || initialSaved.search || '');
   const prevSearchRef = useRef(search);
   useEffect(() => {
     if (prevSearchRef.current === search) return;
@@ -546,10 +546,13 @@ export default function InvoiceListPage() {
     let success = 0, failed = 0;
     for (const inv of selectedInvoices) {
       try {
-        const result = await triggerPdf(inv.id).unwrap();
+        const result = await triggerPdf(inv.id, false).unwrap();
         const url = typeof result === 'string' ? result : (result as any)?.data?.url;
         if (url) {
           window.open(url, '_blank');
+          if (url.startsWith('blob:')) {
+            window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+          }
           success++;
         }
       } catch { failed++; }

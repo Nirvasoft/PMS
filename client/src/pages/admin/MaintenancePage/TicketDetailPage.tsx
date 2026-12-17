@@ -14,6 +14,7 @@ import {
 import { useState, useRef, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { useFilePreviewUrls } from '../../../hooks/useFilePreviewUrls';
 import './MaintenancePage.css';
 
 const PRIORITIES: Record<string, { label: string; color: string }> = {
@@ -65,6 +66,7 @@ export default function TicketDetailPage() {
   // Photo upload state
   const [photoType, setPhotoType] = useState<'before' | 'during' | 'after'>('before');
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const pendingFileUrls = useFilePreviewUrls(pendingFiles);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -344,7 +346,7 @@ export default function TicketDetailPage() {
                     <div className="pending-photos-grid">
                       {pendingFiles.map((f, i) => (
                         <div key={i} className="pending-photo-thumb">
-                          <img src={URL.createObjectURL(f)} alt={f.name} />
+                          {pendingFileUrls[i] && <img src={pendingFileUrls[i]} alt={f.name} />}
                           <button
                             className="pending-photo-remove"
                             onClick={(e) => {

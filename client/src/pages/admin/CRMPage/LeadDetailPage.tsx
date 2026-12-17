@@ -7,6 +7,7 @@ import {
   useRescheduleViewingMutation,
   useDeleteLeadMutation,
   useGetCalendarStatusQuery,
+  useLazyGetCalendarAuthUrlQuery,
   useBlacklistLeadMutation, useUnblacklistLeadMutation,
   type LeadViewing, type LeadActivityItem,
 } from '../../../store/api/crmApi';
@@ -28,6 +29,7 @@ import {
   ShieldOff,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { isSafeExternalUrl } from '../../../utils/sanitize';
 import './CRMPage.css';
 
 const STAGE_META: Record<string, { label: string; color: string }> = {
@@ -851,6 +853,7 @@ function ViewingsTab({ leadId }: { leadId: string }) {
   const [completeViewing] = useCompleteViewingMutation();
   const [rescheduleViewing] = useRescheduleViewingMutation();
   const { data: calendarStatus } = useGetCalendarStatusQuery();
+  const [fetchCalendarAuthUrl] = useLazyGetCalendarAuthUrlQuery();
   const [showSchedule, setShowSchedule] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState<LeadViewing | null>(null);
   const viewings = data?.data || [];
@@ -903,23 +906,26 @@ function ViewingsTab({ leadId }: { leadId: string }) {
                 <Calendar size={11} /> Calendar Synced
               </span>
             ) : (
-              <a
+              <button
+                type="button"
                 className="gcal-badge gcal-connect"
-                href={`${import.meta.env.VITE_API_URL || ''}/api/v1/crm/google-calendar/auth-url`}
-                onClick={async (e) => {
-                  e.preventDefault();
+                onClick={async () => {
                   try {
-                    const resp = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/v1/crm/google-calendar/auth-url`, {
-                      headers: { 'Authorization': `Bearer ${localStorage.getItem('accessToken') || ''}` },
-                    });
-                    const json = await resp.json();
-                    if (json?.data?.url) window.open(json.data.url, '_blank', 'width=500,height=700');
-                  } catch { toast.error('Failed to get auth URL'); }
+                    const res = await fetchCalendarAuthUrl().unwrap();
+                    const authUrl = res?.data?.url;
+                    if (authUrl && isSafeExternalUrl(authUrl)) {
+                      window.open(authUrl, '_blank', 'width=500,height=700,noopener,noreferrer');
+                    } else {
+                      toast.error('Invalid Google Calendar authorization URL');
+                    }
+                  } catch {
+                    toast.error('Failed to get auth URL');
+                  }
                 }}
                 title="Connect Google Calendar"
               >
                 <Calendar size={11} /> Connect Calendar
-              </a>
+              </button>
             )
           )}
           <PermissionGuard permission="crm-leads.write">

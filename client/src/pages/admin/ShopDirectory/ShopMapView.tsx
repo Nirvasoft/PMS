@@ -19,6 +19,7 @@ import {
   useSaveFloorPlanMutation,
   useGetMallQrCodeQuery,
 } from '../../../store/api/mallApi';
+import { escapeHtml, isSafeImageDataUrl } from '../../../utils/sanitize';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useConfirm } from '../../../components/DialogProvider';
 import {
@@ -3992,14 +3993,17 @@ export default function ShopMapView({
   const routeQrDataUrl = routeQrRes?.data?.dataUrl || '';
 
   const handlePrintFloorQr = () => {
-    if (!floorQrDataUrl) return;
+    if (!floorQrDataUrl || !isSafeImageDataUrl(floorQrDataUrl)) return;
     const win = window.open('', '_blank', 'width=520,height=680');
     if (!win) return;
-    const titleText = propertyName ? `${propertyName} — ${activeQrFloor}` : activeQrFloor;
+    const rawTitleText = propertyName ? `${propertyName} — ${activeQrFloor}` : activeQrFloor;
+    const safeTitleText = escapeHtml(rawTitleText);
+    const safeActiveQrFloor = escapeHtml(activeQrFloor);
+    const safeQrSrc = escapeHtml(floorQrDataUrl);
     win.document.write(`<!DOCTYPE html>
 <html>
 <head>
-  <title>Floor QR — ${titleText}</title>
+  <title>Floor QR — ${safeTitleText}</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 32px; display: flex; justify-content: center; background: #fff; color: #0f172a; }
     .card { border: 2px solid #0f172a; border-radius: 20px; padding: 32px 28px; text-align: center; max-width: 380px; width: 100%; }
@@ -4013,10 +4017,10 @@ export default function ShopMapView({
 <body>
   <div class="card">
     <div class="badge">Indoor Navigation</div>
-    <h1>${titleText}</h1>
+    <h1>${safeTitleText}</h1>
     <p class="sub">Interactive Floor Directory &amp; Wayfinding</p>
-    <img src="${floorQrDataUrl}" alt="Floor QR Code" />
-    <div class="hint">Scan with your phone camera to see "You Are Here" and walking directions to any shop on ${activeQrFloor}.</div>
+    <img src="${safeQrSrc}" alt="Floor QR Code" />
+    <div class="hint">Scan with your phone camera to see "You Are Here" and walking directions to any shop on ${safeActiveQrFloor}.</div>
   </div>
   <script>window.onload = () => { window.print(); };</script>
 </body>

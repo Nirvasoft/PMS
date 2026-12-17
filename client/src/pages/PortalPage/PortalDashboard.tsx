@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
+import { isSafeExternalUrl, isSafeInternalPath } from '../../utils/sanitize';
 import { useGetPortalDashboardQuery } from '../../store/api/portalApi';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -127,10 +128,10 @@ export default function PortalDashboard() {
                 key={qa.id}
                 className="portal-quick-action-btn"
                 onClick={() => {
-                  if (qa.actionType === 'page' && qa.actionUrl) {
+                  if (qa.actionType === 'page' && qa.actionUrl && isSafeInternalPath(qa.actionUrl)) {
                     navigate(qa.actionUrl);
-                  } else if (qa.actionType === 'link' && qa.actionUrl) {
-                    window.open(qa.actionUrl, '_blank', 'noopener');
+                  } else if (qa.actionType === 'link' && qa.actionUrl && isSafeExternalUrl(qa.actionUrl)) {
+                    window.open(qa.actionUrl, '_blank', 'noopener,noreferrer');
                   }
                 }}
               >

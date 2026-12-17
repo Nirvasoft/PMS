@@ -105,9 +105,9 @@ export class BillingSchedulesService {
   }
 
   async findAll(companyId: string, filters: {
-    leaseId?: string; tenantId?: string; propertyId?: string; unitId?: string; floorNumber?: number; status?: string; currency?: string; billingCycle?: string; search?: string; dueAsOf?: string; page?: number; limit?: number;
+    leaseId?: string; tenantId?: string; propertyId?: string; unitId?: string; floorNumber?: number; status?: string; currency?: string; billingCycle?: string; search?: string; dueAsOf?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; page?: number; limit?: number;
   }) {
-    const { leaseId, tenantId, propertyId, unitId, floorNumber, status, currency, billingCycle, search, dueAsOf, page = 1, limit = 20 } = filters;
+    const { leaseId, tenantId, propertyId, unitId, floorNumber, status, currency, billingCycle, search, dueAsOf, sortBy, sortOrder, page = 1, limit = 20 } = filters;
     const where: any = { companyId };
     if (dueAsOf) {
       where.nextBillingDate = { lte: new Date(dueAsOf) };
@@ -138,6 +138,34 @@ export class BillingSchedulesService {
       ];
     }
 
+    const dir = sortOrder === 'desc' ? 'desc' : 'asc';
+    const orderBy: any = (() => {
+      switch (sortBy) {
+        case 'charge':
+          return { chargeType: { name: dir } };
+        case 'tenant':
+          return [{ tenant: { companyName: dir } }, { tenant: { lastName: dir } }, { tenant: { firstName: dir } }];
+        case 'floorUnit':
+          return [{ unit: { floorNumber: dir } }, { unit: { unitNumber: dir } }];
+        case 'qty':
+          return { quantity: dir };
+        case 'amount':
+          return { amount: dir };
+        case 'cycle':
+          return { billingCycle: dir };
+        case 'startDate':
+          return { startDate: dir };
+        case 'nextBilling':
+          return { nextBillingDate: dir };
+        case 'status':
+          return { status: dir };
+        case 'invoices':
+          return { invoiceCount: dir };
+        default:
+          return { createdAt: 'desc' };
+      }
+    })();
+
     const [rawData, total] = await Promise.all([
       prisma.billingSchedule.findMany({
         where,
@@ -150,7 +178,7 @@ export class BillingSchedulesService {
           departmentCenter: { select: { id: true, code: true, name: true } },
           costCenter: { select: { id: true, code: true, name: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
       }),

@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from 'react';
 import {
   useGetAccessCardsQuery, useGetAccessCardStatsQuery,
   useIssueAccessCardMutation, useUpdateAccessCardMutation,
+  useGetResidentsByPropertyQuery,
   type AccessCard,
 } from '../../../store/api/portalApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
@@ -479,25 +480,11 @@ function EditCardModal({ card, onClose, onSave }: {
   );
 }
 
-// ── Residents loader hook ──────────────────────
+// ── Residents loader hook (authenticated via RTK Query) ──
 function useGetResidentsForProperty(propertyId: string) {
-  const [residents, setResidents] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (!propertyId) { setResidents([]); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const token = localStorage.getItem('accessToken') || '';
-        const res = await fetch(`/api/v1/residents?propertyId=${propertyId}&limit=200`, {
-          headers: { Authorization: `Bearer ${token}`, 'X-Requested-With': 'XMLHttpRequest' },
-        });
-        const json = await res.json();
-        if (!cancelled) setResidents(json.data || []);
-      } catch { if (!cancelled) setResidents([]); }
-    })();
-    return () => { cancelled = true; };
-  }, [propertyId]);
-
-  return { data: residents };
+  const { data } = useGetResidentsByPropertyQuery(
+    { propertyId, limit: 200 },
+    { skip: !propertyId },
+  );
+  return { data: propertyId ? (data || []) : [] };
 }

@@ -80,11 +80,11 @@ export default function LeadPipelinePage() {
     setPage(1);
   };
 
+  const selectedPropertyId = useSelectedPropertyId();
+
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, stageFilter, priorityFilter]);
-
-  const selectedPropertyId = useSelectedPropertyId();
+  }, [selectedPropertyId, debouncedSearch, stageFilter, priorityFilter]);
   const { data: leadsData, isFetching } = useGetLeadsQuery(
     {
       propertyId: selectedPropertyId,

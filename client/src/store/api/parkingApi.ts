@@ -179,7 +179,7 @@ export const parkingApi = createApi({
 
     // ── Slots ──────────────────────────────
     getSlots: builder.query<PaginatedResponse<ParkingSlot>, {
-      propertyId: string; unitId?: string; unitType?: string; zoneId?: string; status?: string; slotType?: string; page?: number; limit?: number;
+      propertyId: string; unitId?: string; unitType?: string; zoneId?: string; status?: string; slotType?: string; search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; page?: number; limit?: number;
     }>({
       query: ({ propertyId, ...params }) => ({ url: `/properties/${propertyId}/parking/slots`, params }),
       providesTags: ['ParkingSlots'],
@@ -212,7 +212,7 @@ export const parkingApi = createApi({
 
     // Company-wide, across every property in scope — for the "All Properties" view.
     getSlotsAll: builder.query<PaginatedResponse<ParkingSlot>, {
-      unitType?: string; zoneId?: string; status?: string; slotType?: string; page?: number; limit?: number;
+      unitType?: string; zoneId?: string; status?: string; slotType?: string; search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; page?: number; limit?: number;
     } | void>({
       query: (params) => ({ url: '/parking/slots', params: params || undefined }),
       providesTags: ['ParkingSlots'],
@@ -225,7 +225,7 @@ export const parkingApi = createApi({
 
     // ── Allocations ────────────────────────
     getAllocations: builder.query<PaginatedResponse<ParkingAllocation>, {
-      propertyId?: string; tenantId?: string; status?: string; page?: number; limit?: number;
+      propertyId?: string; tenantId?: string; status?: string; search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; page?: number; limit?: number;
     }>({
       query: (params) => ({ url: '/parking/allocations', params }),
       providesTags: ['Allocations'],
@@ -253,6 +253,8 @@ export const parkingApi = createApi({
       search?: string;
       vehicleType?: string;
       status?: string;
+      sortBy?: string;
+      sortOrder?: 'asc' | 'desc';
       page?: number;
       limit?: number;
     }>({

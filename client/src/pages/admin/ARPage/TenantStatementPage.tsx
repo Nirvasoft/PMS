@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { useLazyGetTenantStatementQuery } from '../../../store/api/arApi';
+import toast from 'react-hot-toast';
+import {
+  useLazyGetTenantStatementQuery,
+  useLazyGetTenantStatementPdfQuery,
+} from '../../../store/api/arApi';
 import TenantComboBox from '../../../components/TenantComboBox';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { FileText, Search, Download } from 'lucide-react';
@@ -20,6 +24,7 @@ export default function TenantStatementPage() {
   const [hasAttemptedGenerate, setHasAttemptedGenerate] = useState(false);
 
   const [fetchStatement, { data, isFetching }] = useLazyGetTenantStatementQuery();
+  const [fetchStatementPdf] = useLazyGetTenantStatementPdfQuery();
   const statement = data?.data;
 
   const handleGenerate = () => {
@@ -28,10 +33,22 @@ export default function TenantStatementPage() {
     fetchStatement({ tenantId, from, to });
   };
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     if (!tenantId || !from || !to) return;
-    const url = `/api/v1/tenants/${tenantId}/statement/pdf?from=${from}&to=${to}`;
-    window.open(url, '_blank');
+    const printWin = window.open('', '_blank');
+    if (!printWin) {
+      toast.error('Please allow popups to open the statement PDF');
+      return;
+    }
+    try {
+      const html = await fetchStatementPdf({ tenantId, from, to }).unwrap();
+      printWin.document.open();
+      printWin.document.write(html);
+      printWin.document.close();
+    } catch {
+      printWin.close();
+      toast.error('Failed to load tenant statement');
+    }
   };
 
   const typeLabel = (type: string) => {

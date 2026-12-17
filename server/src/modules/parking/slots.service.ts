@@ -2,16 +2,42 @@ import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 
 export class SlotsService {
+  private buildOrderBy(
+    sortBy?: string,
+    sortOrder?: 'asc' | 'desc',
+    defaultOrder: any = { slotNumber: 'asc' },
+  ) {
+    const dir = sortOrder === 'desc' ? 'desc' : 'asc';
+    switch (sortBy) {
+      case 'slotNumber':
+        return { slotNumber: dir };
+      case 'zone':
+        return [{ zone: { name: dir } }, { slotNumber: 'asc' }];
+      case 'monthlyRate':
+        return [{ monthlyRate: dir }, { slotNumber: 'asc' }];
+      default:
+        return defaultOrder;
+    }
+  }
+
   async findAll(propertyId: string, companyId: string, query: {
-    unitId?: string; unitType?: string; zoneId?: string; status?: string; slotType?: string; page?: number; limit?: number;
+    unitId?: string; unitType?: string; zoneId?: string; status?: string; slotType?: string; search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; page?: number; limit?: number;
   }) {
-    const { unitId, unitType, zoneId, status, slotType, page = 1, limit = 50 } = query;
+    const { unitId, unitType, zoneId, status, slotType, search, sortBy, sortOrder, page = 1, limit = 50 } = query;
     const where: Record<string, unknown> = { propertyId, companyId };
     if (unitId)   where.unitId = unitId;
     if (unitType) where.unit = { unitType };
     if (zoneId)   where.zoneId = zoneId;
     if (status)   where.status = status;
     if (slotType) where.slotType = slotType;
+    if (search?.trim()) {
+      const q = search.trim();
+      where.OR = [
+        { slotNumber: { contains: q, mode: 'insensitive' } },
+        { slotType: { contains: q, mode: 'insensitive' } },
+        { zone: { name: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
 
     const [data, total] = await Promise.all([
       prisma.parkingSlot.findMany({
@@ -19,7 +45,7 @@ export class SlotsService {
         include: {
           zone: { select: { id: true, name: true, code: true, zoneType: true } },
         },
-        orderBy: { slotNumber: 'asc' },
+        orderBy: this.buildOrderBy(sortBy, sortOrder, { slotNumber: 'asc' }),
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -30,15 +56,24 @@ export class SlotsService {
 
   /** Company-wide slot list for the "All Properties" view — optionally restricted to a set of property IDs (property-scoped users). */
   async findAllForCompany(companyId: string, query: {
-    unitType?: string; zoneId?: string; status?: string; slotType?: string; page?: number; limit?: number; propertyIds?: string[];
+    unitType?: string; zoneId?: string; status?: string; slotType?: string; search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; page?: number; limit?: number; propertyIds?: string[];
   }) {
-    const { unitType, zoneId, status, slotType, page = 1, limit = 50, propertyIds } = query;
+    const { unitType, zoneId, status, slotType, search, sortBy, sortOrder, page = 1, limit = 50, propertyIds } = query;
     const where: Record<string, unknown> = { companyId };
     if (propertyIds) where.propertyId = { in: propertyIds };
     if (unitType) where.unit = { unitType };
     if (zoneId)   where.zoneId = zoneId;
     if (status)   where.status = status;
     if (slotType) where.slotType = slotType;
+    if (search?.trim()) {
+      const q = search.trim();
+      where.OR = [
+        { slotNumber: { contains: q, mode: 'insensitive' } },
+        { slotType: { contains: q, mode: 'insensitive' } },
+        { property: { name: { contains: q, mode: 'insensitive' } } },
+        { zone: { name: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
 
     const [data, total] = await Promise.all([
       prisma.parkingSlot.findMany({
@@ -48,7 +83,7 @@ export class SlotsService {
           property: { select: { id: true, name: true, code: true } },
           unit: { select: { id: true, unitNumber: true, floorLabel: true } },
         },
-        orderBy: [{ property: { name: 'asc' } }, { slotNumber: 'asc' }],
+        orderBy: this.buildOrderBy(sortBy, sortOrder, [{ property: { name: 'asc' } }, { slotNumber: 'asc' }]),
         skip: (page - 1) * limit,
         take: limit,
       }),

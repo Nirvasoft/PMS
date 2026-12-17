@@ -215,8 +215,12 @@ export const arApi = createApi({
       query: ({ tenantId, ...params }) => ({ url: `/tenants/${tenantId}/statement`, params }),
     }),
 
-    getTenantStatementPdf: builder.query<ApiResponse<{ url: string }>, { tenantId: string; from: string; to: string }>({
-      query: ({ tenantId, ...params }) => ({ url: `/tenants/${tenantId}/statement/pdf`, params }),
+    getTenantStatementPdf: builder.query<string, { tenantId: string; from: string; to: string }>({
+      query: ({ tenantId, ...params }) => ({
+        url: `/tenants/${tenantId}/statement/pdf`,
+        params,
+        responseHandler: (response) => response.text(),
+      }),
     }),
 
     // ── Refunds ───────────────────────────

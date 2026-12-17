@@ -5,6 +5,7 @@ import {
   type VisitorPass,
 } from '../../../store/api/parkingApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
+import { escapeHtml } from '../../../utils/sanitize';
 import { QRCode, useQRDownload } from '../../../components/QRCode';
 import { useConfirm } from '../../../components/DialogProvider';
 import { SearchInput } from '../../../components/common/SearchInput';
@@ -197,11 +198,19 @@ function QRCodeModal({ pass, onClose }: { pass: VisitorPass; onClose: () => void
     const printWindow = window.open('', '_blank', 'width=400,height=600');
     if (!printWindow) return;
 
+    const safeVisitorName = escapeHtml(pass.visitorName);
+    const safeQrToken = escapeHtml(pass.qrToken);
+    const safeVehiclePlate = escapeHtml(pass.visitorVehiclePlate || '—');
+    const safeSlotNumber = escapeHtml(pass.slot?.slotNumber || 'Any available');
+    const safeValidFrom = escapeHtml(new Date(pass.validFrom).toLocaleString());
+    const safeValidTo = escapeHtml(new Date(pass.validTo).toLocaleString());
+    const safeMaxHours = escapeHtml(pass.maxHours);
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Visitor Pass — ${pass.visitorName}</title>
+          <title>Visitor Pass — ${safeVisitorName}</title>
           <style>
             body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; text-align: center; padding: 40px 20px; }
             h1 { font-size: 20px; margin: 0 0 4px; }
@@ -218,19 +227,20 @@ function QRCodeModal({ pass, onClose }: { pass: VisitorPass; onClose: () => void
           <h1>VISITOR PARKING PASS</h1>
           <div class="qr-container" id="qr-target" style="margin-top: 20px;"></div>
           <br/>
-          <div class="token">${pass.qrToken}</div>
+          <div class="token">${safeQrToken}</div>
           <div class="details">
-            <div class="detail-row"><span class="detail-label">Visitor</span><span class="detail-value">${pass.visitorName}</span></div>
-            <div class="detail-row"><span class="detail-label">Vehicle</span><span class="detail-value">${pass.visitorVehiclePlate || '—'}</span></div>
-            <div class="detail-row"><span class="detail-label">Slot</span><span class="detail-value">${pass.slot?.slotNumber || 'Any available'}</span></div>
-            <div class="detail-row"><span class="detail-label">Valid From</span><span class="detail-value">${new Date(pass.validFrom).toLocaleString()}</span></div>
-            <div class="detail-row"><span class="detail-label">Valid To</span><span class="detail-value">${new Date(pass.validTo).toLocaleString()}</span></div>
-            <div class="detail-row"><span class="detail-label">Max Hours</span><span class="detail-value">${pass.maxHours}h</span></div>
+            <div class="detail-row"><span class="detail-label">Visitor</span><span class="detail-value">${safeVisitorName}</span></div>
+            <div class="detail-row"><span class="detail-label">Vehicle</span><span class="detail-value">${safeVehiclePlate}</span></div>
+            <div class="detail-row"><span class="detail-label">Slot</span><span class="detail-value">${safeSlotNumber}</span></div>
+            <div class="detail-row"><span class="detail-label">Valid From</span><span class="detail-value">${safeValidFrom}</span></div>
+            <div class="detail-row"><span class="detail-label">Valid To</span><span class="detail-value">${safeValidTo}</span></div>
+            <div class="detail-row"><span class="detail-label">Max Hours</span><span class="detail-value">${safeMaxHours}h</span></div>
           </div>
           <div class="footer">Scan QR code at parking gate for entry</div>
         </body>
       </html>
     `);
+    printWindow.document.close();
 
     // Copy the rendered QR canvas from the modal into the print window
     const container = printWindow.document.getElementById('qr-target');

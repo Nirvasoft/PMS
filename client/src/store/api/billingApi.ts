@@ -470,7 +470,7 @@ export const billingApi = createApi({
 
     // ── Billing Schedules ─────────────────
     getBillingSchedules: builder.query<PaginatedResponse<BillingSchedule>, {
-      leaseId?: string; tenantId?: string; propertyId?: string; unitId?: string; floorNumber?: number; status?: string; currency?: string; billingCycle?: string; search?: string; dueAsOf?: string; page?: number; limit?: number;
+      leaseId?: string; tenantId?: string; propertyId?: string; unitId?: string; floorNumber?: number; status?: string; currency?: string; billingCycle?: string; search?: string; dueAsOf?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; page?: number; limit?: number;
     }>({
       query: (params) => ({ url: '/billing/schedules', params }),
       providesTags: ['BillingSchedules'],
@@ -642,6 +642,10 @@ export const billingApi = createApi({
       query: (id) => ({
         url: `/invoices/${id}/pdf`,
         responseHandler: async (response) => {
+          if (!response.ok) {
+            const ct = response.headers.get('content-type') || '';
+            return ct.includes('application/json') ? response.json() : response.text();
+          }
           const blob = await response.blob();
           return URL.createObjectURL(blob);
         },

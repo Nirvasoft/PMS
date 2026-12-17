@@ -388,6 +388,19 @@ export const portalApi = createApi({
       query: ({ id, ...body }) => ({ url: `/admin/access-cards/${id}`, method: 'PUT', body }),
       invalidatesTags: ['AccessCards'],
     }),
+    getResidentsByProperty: builder.query<Array<{
+      id: string;
+      firstName: string;
+      lastName: string;
+      residentType?: string;
+      unit?: { unitNumber?: string };
+    }>, { propertyId: string; limit?: number }>({
+      query: ({ propertyId, limit = 200 }) => ({
+        url: '/residents',
+        params: { propertyId, limit },
+      }),
+      transformResponse: (r: any) => r?.data || [],
+    }),
 
     // ── Portal Branding ──────────────────────────
     getPortalBranding: builder.query<PortalBranding, string>({
@@ -449,6 +462,7 @@ export const {
   useGetAccessCardStatsQuery,
   useIssueAccessCardMutation,
   useUpdateAccessCardMutation,
+  useGetResidentsByPropertyQuery,
   useGetPortalBrandingQuery,
   useUpdatePortalBrandingMutation,
 } = portalApi;

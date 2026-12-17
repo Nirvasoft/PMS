@@ -4,6 +4,18 @@ import { isAdminRole } from '../utils/permissions';
 import { getDefaultRoute } from '../utils/defaultRoute';
 import { PageSkeleton } from './common/SkeletonLoaders';
 
+function isPortalOnlyUser(roles: string[], permissions: string[]): boolean {
+  if (isAdminRole(roles)) return false;
+  const hasPortalRole = roles.some((r) => {
+    const norm = r.toLowerCase().replace(/\s+/g, '_');
+    return norm === 'tenant' || norm === 'resident' || norm === 'portal_user';
+  });
+  const hasNonPortalPerm = permissions.some(
+    (p) => !p.startsWith('portal.') && !p.startsWith('settings-'),
+  );
+  return (hasPortalRole || permissions.includes('portal.read')) && !hasNonPortalPerm;
+}
+
 export function ProtectedRoute() {
   const { isAuthenticated, isLoading, user } = useAppSelector((s) => s.auth);
   const location = useLocation();
@@ -25,6 +37,18 @@ export function ProtectedRoute() {
     return <Navigate to="/settings/security" replace />;
   }
 
+  return <Outlet />;
+}
+
+/**
+ * Blocks portal-only users (tenants/residents with no staff permissions) from
+ * mounting staff/admin shell pages like /dashboard, /hub/*, or /admin/*.
+ */
+export function RequireStaffAccess() {
+  const { user } = useAppSelector((s) => s.auth);
+  if (isPortalOnlyUser(user?.roles ?? [], user?.permissions ?? [])) {
+    return <Navigate to="/portal" replace />;
+  }
   return <Outlet />;
 }
 

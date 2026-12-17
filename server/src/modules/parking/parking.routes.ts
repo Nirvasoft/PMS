@@ -64,14 +64,18 @@ parkingZonesRouter.delete('/:id', asyncHandler(async (req, res) => {
 export const parkingSlotsRouter = Router({ mergeParams: true });
 
 parkingSlotsRouter.get('/', asyncHandler(async (req, res) => {
+  const rawOrder = req.query.sortOrder as string | undefined;
   const result = await slotsService.findAll(p(req, 'propertyId'), req.user!.companyId, {
-    unitId:   req.query.unitId as string,
-    unitType: req.query.unitType as string,
-    zoneId:   req.query.zoneId as string,
-    status:   req.query.status as string,
-    slotType: req.query.slotType as string,
-    page:     parseInt(req.query.page as string) || 1,
-    limit:    Math.min(parseInt(req.query.limit as string) || 50, 200),
+    unitId:    req.query.unitId as string,
+    unitType:  req.query.unitType as string,
+    zoneId:    req.query.zoneId as string,
+    status:    req.query.status as string,
+    slotType:  req.query.slotType as string,
+    search:    req.query.search as string,
+    sortBy:    req.query.sortBy as string,
+    sortOrder: rawOrder === 'desc' ? 'desc' : (rawOrder === 'asc' ? 'asc' : undefined),
+    page:      parseInt(req.query.page as string) || 1,
+    limit:     Math.min(parseInt(req.query.limit as string) || 50, 200),
   });
   res.json({ success: true, ...result });
 }));
@@ -130,13 +134,17 @@ parkingSlotsAllRouter.get('/occupancy', asyncHandler(async (req, res) => {
 
 parkingSlotsAllRouter.get('/', asyncHandler(async (req, res) => {
   const propertyScope = await getUserPropertyScope(req.user!.sub);
+  const rawOrder = req.query.sortOrder as string | undefined;
   const result = await slotsService.findAllForCompany(req.user!.companyId, {
-    unitType: req.query.unitType as string,
-    zoneId:   req.query.zoneId as string,
-    status:   req.query.status as string,
-    slotType: req.query.slotType as string,
-    page:     parseInt(req.query.page as string) || 1,
-    limit:    Math.min(parseInt(req.query.limit as string) || 50, 200),
+    unitType:  req.query.unitType as string,
+    zoneId:    req.query.zoneId as string,
+    status:    req.query.status as string,
+    slotType:  req.query.slotType as string,
+    search:    req.query.search as string,
+    sortBy:    req.query.sortBy as string,
+    sortOrder: rawOrder === 'desc' ? 'desc' : (rawOrder === 'asc' ? 'asc' : undefined),
+    page:      parseInt(req.query.page as string) || 1,
+    limit:     Math.min(parseInt(req.query.limit as string) || 50, 200),
     propertyIds: propertyScope ?? undefined,
   });
   res.json({ success: true, ...result });
@@ -148,10 +156,14 @@ parkingSlotsAllRouter.get('/', asyncHandler(async (req, res) => {
 export const parkingAllocationsRouter = Router();
 
 parkingAllocationsRouter.get('/', asyncHandler(async (req, res) => {
+  const rawOrder = req.query.sortOrder as string | undefined;
   const result = await allocationsService.findAll(req.user!.companyId, {
     propertyId: req.query.propertyId as string,
     tenantId:   req.query.tenantId as string,
     status:     req.query.status as string,
+    search:     req.query.search as string,
+    sortBy:     req.query.sortBy as string,
+    sortOrder:  rawOrder === 'desc' ? 'desc' : (rawOrder === 'asc' ? 'asc' : undefined),
     page:       parseInt(req.query.page as string) || 1,
     limit:      Math.min(parseInt(req.query.limit as string) || 20, 100),
   });
@@ -183,12 +195,15 @@ parkingAllocationsRouter.delete('/:id', asyncHandler(async (req, res) => {
 export const parkingVehiclesRouter = Router();
 
 parkingVehiclesRouter.get('/', asyncHandler(async (req, res) => {
+  const rawOrder = req.query.sortOrder as string | undefined;
   const result = await vehiclesService.findAll(req.user!.companyId, {
     propertyId:  req.query.propertyId as string,
     tenantId:    req.query.tenantId as string,
     search:      req.query.search as string,
     vehicleType: req.query.vehicleType as string,
     status:      req.query.status as string,
+    sortBy:      req.query.sortBy as string,
+    sortOrder:   rawOrder === 'desc' ? 'desc' : (rawOrder === 'asc' ? 'asc' : undefined),
     page:        parseInt(req.query.page as string) || 1,
     limit:       Math.min(parseInt(req.query.limit as string) || 20, 100),
   });

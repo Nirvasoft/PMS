@@ -10,11 +10,13 @@ export class VehiclesService {
       search?: string;
       vehicleType?: string;
       status?: string;
+      sortBy?: string;
+      sortOrder?: 'asc' | 'desc';
       page?: number;
       limit?: number;
     },
   ) {
-    const { propertyId, tenantId, search, vehicleType, status, page = 1, limit = 20 } = query;
+    const { propertyId, tenantId, search, vehicleType, status, sortBy, sortOrder, page = 1, limit = 20 } = query;
     const andConditions: Record<string, unknown>[] = [
       { companyId },
       { tenant: { deletedAt: null } },
@@ -51,6 +53,25 @@ export class VehiclesService {
     }
 
     const where = { AND: andConditions };
+    const dir = sortOrder === 'desc' ? 'desc' : 'asc';
+    const orderBy: any = (() => {
+      switch (sortBy) {
+        case 'plate':
+          return { plateNumber: dir };
+        case 'tenant':
+          return [{ tenant: { companyName: dir } }, { tenant: { firstName: dir } }, { tenant: { lastName: dir } }];
+        case 'type':
+          return { vehicleType: dir };
+        case 'makeModel':
+          return [{ make: dir }, { model: dir }];
+        case 'color':
+          return { color: dir };
+        case 'rfid':
+          return { rfidTagNo: dir };
+        default:
+          return [{ isActive: 'desc' }, { createdAt: 'desc' }];
+      }
+    })();
 
     const [data, total] = await Promise.all([
       prisma.tenantVehicle.findMany({
@@ -66,7 +87,7 @@ export class VehiclesService {
             },
           },
         },
-        orderBy: [{ isActive: 'desc' }, { createdAt: 'desc' }],
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
       }),

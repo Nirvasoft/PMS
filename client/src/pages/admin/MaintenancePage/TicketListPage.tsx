@@ -3,6 +3,7 @@ import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
 import './MaintenancePage.css';
 import { useState, useMemo, useRef, useEffect } from 'react';
+import { useFilePreviewUrls } from '../../../hooks/useFilePreviewUrls';
 import { useNavigate } from 'react-router-dom';
 import { useAppSelector, useAppDispatch } from '../../../store';
 import {
@@ -421,6 +422,7 @@ function CreateTicketModal({ categories, properties, initialPropertyId, onClose 
   const units = unitsData?.data || [];
 
   const [pendingPhotos, setPendingPhotos] = useState<File[]>([]);
+  const pendingPhotoUrls = useFilePreviewUrls(pendingPhotos);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const addFiles = (files: FileList | null) => {
@@ -603,7 +605,7 @@ function CreateTicketModal({ categories, properties, initialPropertyId, onClose 
                   <div className="pending-photos-grid">
                     {pendingPhotos.map((f, i) => (
                       <div key={i} className="pending-photo-thumb">
-                        <img src={URL.createObjectURL(f)} alt={f.name} />
+                        {pendingPhotoUrls[i] && <img src={pendingPhotoUrls[i]} alt={f.name} />}
                         <button
                           className="pending-photo-remove"
                           type="button"

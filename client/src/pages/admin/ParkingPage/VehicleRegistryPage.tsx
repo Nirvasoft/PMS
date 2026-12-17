@@ -106,6 +106,7 @@ export default function VehicleRegistryPage() {
   const [sortState, setSortState] = useState<SortState<'plate' | 'tenant' | 'type' | 'makeModel' | 'color' | 'rfid'> | null>(null);
   const handleToggleSort = (field: 'plate' | 'tenant' | 'type' | 'makeModel' | 'color' | 'rfid') => {
     setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
   };
 
   const tableSettings = useTableSettings('parking_vehicles_list', VEHICLE_COLUMNS);
@@ -133,38 +134,14 @@ export default function VehicleRegistryPage() {
     search: debouncedSearch || undefined,
     vehicleType: typeFilter || undefined,
     status: statusFilter || undefined,
+    sortBy: sortState?.field,
+    sortOrder: sortState?.order,
     page,
     limit: pageSize,
   });
 
-  const rawVehicles = data?.data || [];
+  const vehicles = data?.data || [];
   const meta = data?.meta;
-
-  const vehicles = useMemo(() => {
-    if (!sortState) return rawVehicles;
-    const dir = sortState.order === 'asc' ? 1 : -1;
-    return [...rawVehicles].sort((a, b) => {
-      switch (sortState.field) {
-        case 'plate':
-          return (a.plateNumber || '').localeCompare(b.plateNumber || '', undefined, { numeric: true }) * dir;
-        case 'tenant':
-          return formatVehicleTenantName(a.tenant).localeCompare(formatVehicleTenantName(b.tenant)) * dir;
-        case 'type':
-          return (VEHICLE_TYPES[a.vehicleType] || a.vehicleType || '').localeCompare(VEHICLE_TYPES[b.vehicleType] || b.vehicleType || '') * dir;
-        case 'makeModel': {
-          const aVal = [a.make, a.model].filter(Boolean).join(' ');
-          const bVal = [b.make, b.model].filter(Boolean).join(' ');
-          return aVal.localeCompare(bVal) * dir;
-        }
-        case 'color':
-          return (a.color || '').localeCompare(b.color || '') * dir;
-        case 'rfid':
-          return (a.rfidTagNo || '').localeCompare(b.rfidTagNo || '', undefined, { numeric: true }) * dir;
-        default:
-          return 0;
-      }
-    });
-  }, [rawVehicles, sortState]);
 
   const hasFilters = !!search.trim() || !!typeFilter || !!statusFilter;
 

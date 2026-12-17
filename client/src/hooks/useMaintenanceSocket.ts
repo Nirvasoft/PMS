@@ -1,13 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAppSelector, useAppDispatch } from '../store';
 import { maintenanceApi } from '../store/api/maintenanceApi';
+import { getDeviceFingerprint } from '../utils/deviceFingerprint';
 import toast from 'react-hot-toast';
 
 /**
  * Real-time WebSocket hook for the Maintenance module.
  *
- * Connects to the Socket.IO server and listens for maintenance events:
+ * Connects to the same-origin Socket.IO server and listens for maintenance events:
  * - ticket:created → invalidates ticket list + stats
  * - ticket:assigned → invalidates ticket list + detail + stats
  * - ticket:updated → invalidates ticket list + detail (covers WO start/hold/resume)
@@ -15,31 +16,52 @@ import toast from 'react-hot-toast';
  * - ticket:escalated → invalidates ticket detail
  * - ticket:cancelled → invalidates ticket list + stats
  * - ticket:rated → invalidates ticket list + detail
- *
- * Uses the shared socket connection from useRealtimeNotifications if available,
- * or creates its own connection.
  */
 
 let socketRef: Socket | null = null;
+let consumerCount = 0;
+
+function releaseSocketIfUnused() {
+  if (consumerCount <= 0 && socketRef) {
+    socketRef.disconnect();
+    socketRef = null;
+  }
+}
 
 export function useMaintenanceSocket() {
   const { accessToken } = useAppSelector((s) => s.auth);
   const dispatch = useAppDispatch();
-  const connectedRef = useRef(false);
 
   useEffect(() => {
-    if (!accessToken || connectedRef.current) return;
+    if (!accessToken) {
+      if (socketRef) {
+        socketRef.disconnect();
+        socketRef = null;
+      }
+      return;
+    }
 
-    // Reuse existing socket if available, otherwise create one
+    const authPayload = {
+      token: accessToken,
+      deviceFingerprint: getDeviceFingerprint(),
+    };
+
     if (!socketRef) {
-      socketRef = io(import.meta.env['VITE_API_URL'] || 'http://localhost:3000', {
-        auth: { token: accessToken },
+      socketRef = io({
+        auth: authPayload,
         path: '/socket.io',
         transports: ['websocket', 'polling'],
+        reconnection: true,
       });
+    } else {
+      socketRef.auth = authPayload;
+      if (!socketRef.connected) {
+        socketRef.connect();
+      }
     }
 
     const socket = socketRef;
+    consumerCount += 1;
 
     const invalidateTickets = () => {
       dispatch(maintenanceApi.util.invalidateTags(['Tickets', 'MaintenanceStats']));
@@ -53,56 +75,49 @@ export function useMaintenanceSocket() {
       ]));
     };
 
-    // ── Event Handlers ──────────────────────────
-
-    socket.on('ticket:created', (data: { ticketId: string; ticketNumber: string; priority: string }) => {
+    // ── Named Event Handlers (for exact cleanup without clobbering sibling consumers) ──
+    const onTicketCreated = (data: { ticketId: string; ticketNumber: string; priority: string }) => {
       invalidateTickets();
       toast(`New ticket ${data.ticketNumber} (${data.priority})`, { icon: '🔧', duration: 4000 });
-    });
-
-    socket.on('ticket:assigned', (data: { ticketId: string; ticketNumber: string }) => {
+    };
+    const onTicketAssigned = (data: { ticketId: string; ticketNumber: string }) => {
       invalidateTicketDetail(data.ticketId);
-    });
-
-    socket.on('ticket:updated', (data: { ticketId: string; status: string }) => {
+    };
+    const onTicketUpdated = (data: { ticketId: string; status: string }) => {
       invalidateTicketDetail(data.ticketId);
-    });
-
-    socket.on('ticket:completed', (data: { ticketId: string }) => {
+    };
+    const onTicketCompleted = (data: { ticketId: string }) => {
       invalidateTicketDetail(data.ticketId);
       dispatch(maintenanceApi.util.invalidateTags(['WorkOrders']));
-    });
-
-    socket.on('ticket:escalated', (data: { ticketId: string }) => {
+    };
+    const onTicketEscalated = (data: { ticketId: string }) => {
       invalidateTicketDetail(data.ticketId);
-    });
-
-    socket.on('ticket:cancelled', () => {
+    };
+    const onTicketCancelled = () => {
       invalidateTickets();
-    });
-
-    socket.on('ticket:rated', (data: { ticketId: string }) => {
+    };
+    const onTicketRated = (data: { ticketId: string }) => {
       invalidateTicketDetail(data.ticketId);
-    });
+    };
 
-    socket.on('connect', () => {
-      connectedRef.current = true;
-    });
-
-    socket.on('disconnect', () => {
-      connectedRef.current = false;
-    });
+    socket.on('ticket:created', onTicketCreated);
+    socket.on('ticket:assigned', onTicketAssigned);
+    socket.on('ticket:updated', onTicketUpdated);
+    socket.on('ticket:completed', onTicketCompleted);
+    socket.on('ticket:escalated', onTicketEscalated);
+    socket.on('ticket:cancelled', onTicketCancelled);
+    socket.on('ticket:rated', onTicketRated);
 
     return () => {
-      // Clean up event listeners (but don't disconnect — shared socket)
-      socket.off('ticket:created');
-      socket.off('ticket:assigned');
-      socket.off('ticket:updated');
-      socket.off('ticket:completed');
-      socket.off('ticket:escalated');
-      socket.off('ticket:cancelled');
-      socket.off('ticket:rated');
-      connectedRef.current = false;
+      socket.off('ticket:created', onTicketCreated);
+      socket.off('ticket:assigned', onTicketAssigned);
+      socket.off('ticket:updated', onTicketUpdated);
+      socket.off('ticket:completed', onTicketCompleted);
+      socket.off('ticket:escalated', onTicketEscalated);
+      socket.off('ticket:cancelled', onTicketCancelled);
+      socket.off('ticket:rated', onTicketRated);
+      consumerCount = Math.max(0, consumerCount - 1);
+      releaseSocketIfUnused();
     };
   }, [accessToken, dispatch]);
 }

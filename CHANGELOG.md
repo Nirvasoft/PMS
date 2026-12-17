@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.14 - 2026-12-17
+- Fixed Security,billing,parking: Harden route guards, sanitization, and server sorting
+
 ## v2.17.13 - 2026-12-16
 - Added Billing,parking: Column sorting, browser pagination, and UI polish
 
