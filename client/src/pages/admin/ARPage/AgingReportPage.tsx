@@ -1,18 +1,35 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { skipToken } from '@reduxjs/toolkit/query/react';
 import { useGetAgingReportQuery } from '../../../store/api/arApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useSelectedPropertyId, useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useAppSelector } from '../../../store';
-import { Clock, Download, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import toast from 'react-hot-toast';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
-import { formatCurrency as formatCurrencyHelper } from '../../../utils/formatCurrency';
 import './ARPage.css';
 
+type AgingColKey = 'tenantName' | 'current' | 'days1to30' | 'days31to60' | 'days61to90' | 'over90' | 'total';
+const AGING_COLUMNS: TableColumnDef[] = [
+  { key: 'tenantName', label: 'Tenant', required: true },
+  { key: 'current', label: 'Current' },
+  { key: 'days1to30', label: '1–30' },
+  { key: 'days31to60', label: '31–60' },
+  { key: 'days61to90', label: '61–90' },
+  { key: 'over90', label: '90+' },
+  { key: 'total', label: 'Total', required: true },
+];
+
 export default function AgingReportPage() {
+  const navigate = useNavigate();
+  const tableSettings = useTableSettings('ar.aging', AGING_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as AgingColKey[];
+  const [sortState, setSortState] = useState<SortState<AgingColKey> | null>(null);
   const propertyId = useSelectedPropertyId();
   const propertyFilter = useSelectedPropertyFilter();
   const accessToken = useAppSelector((s) => s.auth.accessToken);
@@ -83,11 +100,25 @@ export default function AgingReportPage() {
     report?.currency || (currencyFilter !== 'ALL' ? currencyFilter : baseCurrencyCode);
 
   const fmtAmount = (amount: number) =>
-    formatCurrencyHelper(amount, displayCurrency, 'code');
+    (Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const filtered = search
-    ? rows.filter(r => r.tenantName.toLowerCase().includes(search.toLowerCase()))
-    : rows;
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = q ? rows.filter(r => r.tenantName.toLowerCase().includes(q)) : rows;
+    if (!sortState) return list;
+    const mult = sortState.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (sortState.field === 'tenantName') {
+        return a.tenantName.localeCompare(b.tenantName, undefined, { sensitivity: 'base' }) * mult;
+      }
+      return ((a[sortState.field] || 0) - (b[sortState.field] || 0)) * mult;
+    });
+  }, [rows, search, sortState]);
+
+  const handleToggleSort = (field: AgingColKey) => {
+    setSortState((prev) => cycleSortState(prev, field));
+    setPage(1);
+  };
 
   const totalItems = filtered.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -134,25 +165,30 @@ export default function AgingReportPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <Clock size={22} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>AR Aging Report</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              {`${filtered.length} total`}
-            </p>
+            <h1>AR Aging Report</h1>
+            <p>{`${filtered.length} total`}</p>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div className="pms-action-bar">
           <button
             type="button"
-            className="btn btn-secondary"
+            className="pms-act-btn pms-act-btn--accent-soft"
             disabled={exportingCsv}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
             onClick={handleExportCsv}
           >
-            <Download size={14} /> {exportingCsv ? 'Exporting…' : 'Export CSV'}
+            {exportingCsv ? 'Exporting…' : 'Export CSV'}
+          </button>
+          <TableSettingsButton settings={tableSettings} />
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
           </button>
         </div>
       </div>
@@ -226,19 +262,36 @@ export default function AgingReportPage() {
           <table className="ar-table">
             <thead>
               <tr>
-                <th>Tenant</th>
-                <th className="text-right">Current</th>
-                <th className="text-right">1–30</th>
-                <th className="text-right">31–60</th>
-                <th className="text-right">61–90</th>
-                <th className="text-right">90+</th>
-                <th className="text-right">Total</th>
+                {visibleCols.map((colKey) => {
+                  const colOrder = sortState?.field === colKey ? sortState.order : null;
+                  const metaMap: Record<AgingColKey, { label: string; isNum: boolean }> = {
+                    tenantName: { label: 'Tenant', isNum: false },
+                    current: { label: 'Current', isNum: true },
+                    days1to30: { label: '1–30', isNum: true },
+                    days31to60: { label: '31–60', isNum: true },
+                    days61to90: { label: '61–90', isNum: true },
+                    over90: { label: '90+', isNum: true },
+                    total: { label: 'Total', isNum: true },
+                  };
+                  const m = metaMap[colKey];
+                  return (
+                    <th key={colKey} className={m.isNum ? 'text-right' : undefined} aria-sort={getAriaSort(colOrder)}>
+                      <SortHeaderButton
+                        label={m.label}
+                        order={colOrder}
+                        onClick={() => handleToggleSort(colKey)}
+                        kind={m.isNum ? 'number' : 'text'}
+                        align={m.isNum ? 'right' : 'left'}
+                      />
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7}>
+                  <td colSpan={visibleCols.length}>
                     <div className="ar-empty">
                       {isFetching ? 'Generating report…' : 'No outstanding balances.'}
                     </div>
@@ -247,25 +300,26 @@ export default function AgingReportPage() {
               ) : (
                 paginatedRows.map(row => (
                   <tr key={row.tenantId}>
-                    <td><span className="cell-primary">{row.tenantName}</span></td>
-                    <td className="text-right">
-                      <span className={`cell-amount ${row.current > 0 ? '' : 'zero'}`}>{fmtAmount(row.current)}</span>
-                    </td>
-                    <td className="text-right">
-                      <span className={`cell-amount ${row.days1to30 > 0 ? '' : 'zero'}`}>{fmtAmount(row.days1to30)}</span>
-                    </td>
-                    <td className="text-right">
-                      <span className={`cell-amount ${row.days31to60 > 0 ? '' : 'zero'}`}>{fmtAmount(row.days31to60)}</span>
-                    </td>
-                    <td className="text-right">
-                      <span className={`cell-amount ${row.days61to90 > 0 ? '' : 'zero'}`}>{fmtAmount(row.days61to90)}</span>
-                    </td>
-                    <td className="text-right">
-                      <span className={`cell-amount ${row.over90 > 0 ? 'overdue' : 'zero'}`}>{fmtAmount(row.over90)}</span>
-                    </td>
-                    <td className="text-right">
-                      <span className="cell-amount" style={{ fontWeight: 800 }}>{fmtAmount(row.total)}</span>
-                    </td>
+                    {visibleCols.map((colKey) => {
+                      switch (colKey) {
+                        case 'tenantName':
+                          return <td key="tenantName"><span className="cell-primary">{row.tenantName}</span></td>;
+                        case 'current':
+                          return <td key="current" className="text-right"><span className={`cell-amount ${row.current > 0 ? '' : 'zero'}`}>{fmtAmount(row.current)}</span></td>;
+                        case 'days1to30':
+                          return <td key="days1to30" className="text-right"><span className={`cell-amount ${row.days1to30 > 0 ? '' : 'zero'}`}>{fmtAmount(row.days1to30)}</span></td>;
+                        case 'days31to60':
+                          return <td key="days31to60" className="text-right"><span className={`cell-amount ${row.days31to60 > 0 ? '' : 'zero'}`}>{fmtAmount(row.days31to60)}</span></td>;
+                        case 'days61to90':
+                          return <td key="days61to90" className="text-right"><span className={`cell-amount ${row.days61to90 > 0 ? '' : 'zero'}`}>{fmtAmount(row.days61to90)}</span></td>;
+                        case 'over90':
+                          return <td key="over90" className="text-right"><span className={`cell-amount ${row.over90 > 0 ? 'overdue' : 'zero'}`}>{fmtAmount(row.over90)}</span></td>;
+                        case 'total':
+                          return <td key="total" className="text-right"><span className="cell-amount" style={{ fontWeight: 800 }}>{fmtAmount(row.total)}</span></td>;
+                        default:
+                          return null;
+                      }
+                    })}
                   </tr>
                 ))
               )}

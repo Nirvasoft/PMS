@@ -754,7 +754,7 @@ function ConvertLeadModal({ leadId, leadName, propertyId, onClose }: { leadId: s
 
   return (
     <div className="ud-modal-overlay" onClick={onClose}>
-      <div className="ud-modal-box" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+      <div className="ud-modal-box cl-modal-box" onClick={e => e.stopPropagation()}>
         <div className="ud-modal-head">
           <div>
             <h2>Convert Lead to Lease</h2>
@@ -765,79 +765,113 @@ function ConvertLeadModal({ leadId, leadName, propertyId, onClose }: { leadId: s
           </button>
         </div>
 
-        <div className="ud-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="search-box-wrap">
-            <Search size={14} />
-            <input
-              value={tenantSearch}
-              onChange={e => setTenantSearch(e.target.value)}
-              placeholder="Search tenants by name, email, company…"
-              autoFocus
-            />
+        {/* Search */}
+        <div className="cl-search-wrap">
+          <Search size={14} className="cl-search-icon" />
+          <input
+            className="cl-search-input"
+            type="text"
+            value={tenantSearch}
+            onChange={e => setTenantSearch(e.target.value)}
+            placeholder="Search..."
+            autoFocus
+          />
+          {tenantSearch && (
+            <button
+              type="button"
+              className="cl-search-clear"
+              onClick={() => setTenantSearch('')}
+              aria-label="Clear search"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+
+        {/* Table */}
+        <div className="cl-table-wrap">
+          <div className="cl-table-head">
+            <span>Tenant</span>
+            <span>Email</span>
+            <span>Type</span>
+            <span className="cl-num">Leases</span>
+            <span />
           </div>
-          <div className="convert-list">
-            {isFetchingTenants ? (
-              <div className="convert-list-empty">Searching…</div>
+
+          <div className={`cl-table-body${isFetchingTenants ? ' cl-fetching' : ''}`}>
+            {isFetchingTenants && tenants.length === 0 ? (
+              <div className="cl-state">
+                <div className="cl-skeleton-row" />
+                <div className="cl-skeleton-row" />
+                <div className="cl-skeleton-row" />
+              </div>
             ) : tenants.length === 0 ? (
-              <div className="convert-list-empty">
-                <UserPlus size={24} />
-                <span>No KYC-verified tenants found.</span>
+              <div className="cl-state cl-empty">
+                <UserPlus size={22} />
+                <span>No KYC-verified tenants found{tenantSearch ? ' — try clearing your search' : '.'}</span>
               </div>
             ) : (
               tenants.map((t: any) => {
-                const name = t.displayName || t.companyName || `${t.firstName || ''} ${t.lastName || ''}`.trim();
+                const name =
+                  t.displayName ||
+                  t.companyName ||
+                  `${t.firstName || ''} ${t.lastName || ''}`.trim() ||
+                  '—';
+                const isSelected = selectedTenantId === t.id;
+                const typeLabel =
+                  t.tenantType === 'company'
+                    ? 'Company'
+                    : t.tenantType === 'individual'
+                      ? 'Individual'
+                      : t.tenantType || '—';
                 return (
                   <div
                     key={t.id}
-                    className={`convert-list-item ${selectedTenantId === t.id ? 'selected' : ''}`}
+                    className={`cl-row${isSelected ? ' is-selected' : ''}`}
                     onClick={() => setSelectedTenantId(t.id)}
                   >
-                    <div className="cli-avatar">
-                      {t.avatarUrl ? (
-                        <img src={t.avatarUrl} alt="" />
-                      ) : (
-                        <span>{(name[0] || '?').toUpperCase()}</span>
-                      )}
-                    </div>
-                    <div className="cli-info">
-                      <div className="cli-name">{name}</div>
-                      <div className="cli-meta">
-                        {t.email && <span><Mail size={10} /> {t.email}</span>}
-                        <span className={`cli-type ${t.tenantType}`}>{t.tenantType}</span>
-                        <span className="cli-kyc-verified"><CheckCircle size={10} /> KYC Verified</span>
-                        {t.activeLeases > 0 && <span>{t.activeLeases} active lease{t.activeLeases > 1 ? 's' : ''}</span>}
-                      </div>
-                    </div>
-                    {selectedTenantId === t.id && <CheckCircle size={16} className="cli-check" />}
+                    <span className="cl-cell cl-name" title={name}>{name}</span>
+                    <span className="cl-cell cl-dim" title={t.email || ''}>{t.email || '—'}</span>
+                    <span className="cl-cell cl-type">{typeLabel}</span>
+                    <span className="cl-cell cl-num cl-dim">{t.activeLeases ?? 0}</span>
+                    <span className="cl-cell cl-check-cell">
+                      {isSelected && <CheckCircle size={15} className="cli-check" />}
+                    </span>
                   </div>
                 );
               })
             )}
           </div>
-
-          {selectedTenantId && selectedTenant && (
-            <div className="convert-summary">
-              <div className="convert-summary-title">Conversion Summary</div>
-              <div className="convert-summary-row">
-                <span>Lead</span><span>{leadName}</span>
-              </div>
-              <div className="convert-summary-row">
-                <span>Tenant</span><span>{(selectedTenant as any)?.displayName}</span>
-              </div>
-            </div>
-          )}
         </div>
 
-        <div className="ud-modal-footer">
-          <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>Cancel</button>
-          <button
-            type="button"
-            className="pms-act-btn pms-act-btn--primary"
-            disabled={!selectedTenantId}
-            onClick={handleConvert}
-          >
-            Convert Lead
-          </button>
+        <div className="ud-modal-footer cl-footer">
+          <div className="cl-footer-selected">
+            {selectedTenant ? (
+              <>
+                <span className="cl-footer-label">Selected:</span>
+                <span className="cl-footer-val">
+                  {(selectedTenant as any).displayName ||
+                    (selectedTenant as any).companyName ||
+                    `${(selectedTenant as any).firstName || ''} ${(selectedTenant as any).lastName || ''}`.trim()}
+                </span>
+              </>
+            ) : (
+              <span className="cl-footer-label">Select a tenant to continue</span>
+            )}
+          </div>
+          <div className="cl-footer-actions">
+            <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              disabled={!selectedTenantId}
+              onClick={handleConvert}
+            >
+              Convert Lead
+            </button>
+          </div>
         </div>
       </div>
     </div>

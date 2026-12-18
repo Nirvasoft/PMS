@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetRefundsQuery, useCreateRefundMutation,
   useApproveRefundMutation, useRejectRefundMutation, useMarkRefundPaidMutation,
@@ -6,7 +7,6 @@ import {
 import TenantComboBox from '../../../components/TenantComboBox';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
-  Plus,
   RotateCcw,
   ChevronLeft,
   ChevronRight,
@@ -21,13 +21,27 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import './ARPage.css';
 
-import { formatCurrency } from '../../../utils/formatCurrency';
+const formatCurrency = (amount: string | number, _currency?: string) =>
+  (Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 type ActionType = 'approve' | 'reject' | 'mark_paid';
+type RefundColKey = 'tenant' | 'refundType' | 'amount' | 'reason' | 'status' | 'createdAt';
+
+const REFUND_COLUMNS: TableColumnDef[] = [
+  { key: 'tenant', label: 'Tenant', required: true },
+  { key: 'refundType', label: 'Type' },
+  { key: 'amount', label: 'Amount' },
+  { key: 'reason', label: 'Reason' },
+  { key: 'status', label: 'Status' },
+  { key: 'createdAt', label: 'Created' },
+];
 
 const REFUND_FILTER_FIELDS: FilterFieldDef[] = [
   {
@@ -43,30 +57,61 @@ const REFUND_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 export default function RefundsPage() {
+  const navigate = useNavigate();
+  const tableSettings = useTableSettings('ar.refunds', REFUND_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as RefundColKey[];
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
+  const [sortState, setSortState] = useState<SortState<RefundColKey> | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [actionModal, setActionModal] = useState<{ type: ActionType; refund: any } | null>(null);
 
-  const { data, isFetching } = useGetRefundsQuery({ status: status || undefined, page, limit: pageSize });
+  const { data, isLoading, isFetching } = useGetRefundsQuery({ status: status || undefined, page, limit: pageSize });
   const refunds = data?.data || [];
   const meta = data?.meta;
-
-  const filtered = search
-    ? refunds.filter(r =>
-        (r.tenant?.firstName || '').toLowerCase().includes(search.toLowerCase()) ||
-        (r.tenant?.lastName || '').toLowerCase().includes(search.toLowerCase()) ||
-        (r.tenant?.companyName || '').toLowerCase().includes(search.toLowerCase()) ||
-        r.reason.toLowerCase().includes(search.toLowerCase()))
-    : refunds;
 
   const getTenantName = (r: any) => {
     if (!r.tenant) return '—';
     return r.tenant.tenantType === 'corporate'
       ? r.tenant.companyName || ''
       : `${r.tenant.firstName || ''} ${r.tenant.lastName || ''}`.trim();
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = q
+      ? refunds.filter(r =>
+          (r.tenant?.firstName || '').toLowerCase().includes(q) ||
+          (r.tenant?.lastName || '').toLowerCase().includes(q) ||
+          (r.tenant?.companyName || '').toLowerCase().includes(q) ||
+          r.reason.toLowerCase().includes(q))
+      : refunds;
+    if (!sortState) return list;
+    const mult = sortState.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      switch (sortState.field) {
+        case 'tenant':
+          return getTenantName(a).localeCompare(getTenantName(b), undefined, { sensitivity: 'base' }) * mult;
+        case 'refundType':
+          return (a.refundType || '').localeCompare(b.refundType || '', undefined, { sensitivity: 'base' }) * mult;
+        case 'amount':
+          return (Number(a.amount) - Number(b.amount)) * mult;
+        case 'reason':
+          return (a.reason || '').localeCompare(b.reason || '', undefined, { sensitivity: 'base' }) * mult;
+        case 'status':
+          return a.status.localeCompare(b.status, undefined, { sensitivity: 'base' }) * mult;
+        case 'createdAt':
+          return (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) * mult;
+        default:
+          return 0;
+      }
+    });
+  }, [refunds, search, sortState]);
+
+  const handleToggleSort = (field: RefundColKey) => {
+    setSortState((prev) => cycleSortState(prev, field));
   };
 
   const totalCount = meta ? meta.total : filtered.length;
@@ -77,27 +122,35 @@ export default function RefundsPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <RotateCcw size={22} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Refund Requests</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+            <h1>Refund Requests</h1>
+            <p>
               {meta ? `${search ? filtered.length : meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
-        <PermissionGuard permission="ar-refunds.write">
+        <div className="pms-action-bar">
+          <PermissionGuard permission="ar-refunds.write">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={() => setShowCreate(true)}
+            >
+              New
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
           <button
-            className="btn btn-primary"
-            onClick={() => setShowCreate(true)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          ><Plus size={14} /> New</button>
-        </PermissionGuard>
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -125,45 +178,106 @@ export default function RefundsPage() {
           <table className="ar-table">
             <thead>
               <tr>
-                <th style={{ width: 170 }}>Tenant</th>
-                <th style={{ width: 100 }}>Type</th>
-                <th className="text-right" style={{ width: 120 }}>Amount</th>
-                <th style={{ width: 200 }}>Reason</th>
-                <th style={{ width: 100 }}>Status</th>
-                <th style={{ width: 110 }}>Created</th>
-                <th className="text-center" style={{ width: 140 }}></th>
+                {visibleCols.map((colKey) => {
+                  const colOrder = sortState?.field === colKey ? sortState.order : null;
+                  switch (colKey) {
+                    case 'tenant':
+                      return (
+                        <th key="tenant" style={{ width: 180 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Tenant" order={colOrder} onClick={() => handleToggleSort('tenant')} />
+                        </th>
+                      );
+                    case 'refundType':
+                      return (
+                        <th key="refundType" style={{ width: 115 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Type" order={colOrder} onClick={() => handleToggleSort('refundType')} />
+                        </th>
+                      );
+                    case 'amount':
+                      return (
+                        <th key="amount" className="text-right" style={{ width: 130 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Amount" order={colOrder} onClick={() => handleToggleSort('amount')} kind="number" align="right" />
+                        </th>
+                      );
+                    case 'reason':
+                      return (
+                        <th key="reason" style={{ width: 'auto', minWidth: 200 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Reason" order={colOrder} onClick={() => handleToggleSort('reason')} />
+                        </th>
+                      );
+                    case 'status':
+                      return (
+                        <th key="status" style={{ width: 105 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Status" order={colOrder} onClick={() => handleToggleSort('status')} />
+                        </th>
+                      );
+                    case 'createdAt':
+                      return (
+                        <th key="createdAt" style={{ width: 115 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Created" order={colOrder} onClick={() => handleToggleSort('createdAt')} kind="date" />
+                        </th>
+                      );
+                    default:
+                      return null;
+                  }
+                })}
+                <th className="text-center" style={{ width: 120 }} />
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {isLoading ? (
+                <TableSkeletonRows columns={visibleCols.length + 1} rows={6} />
+              ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7}>
+                  <td colSpan={visibleCols.length + 1}>
                     <div className="ar-empty">{isFetching ? 'Loading…' : 'No refund requests found.'}</div>
                   </td>
                 </tr>
               ) : (
                 filtered.map(r => (
                   <tr key={r.id}>
-                    <td><span className="cell-primary">{getTenantName(r)}</span></td>
-                    <td>
-                      <span className={`refund-type refund-type--${r.refundType}`}>{r.refundType}</span>
-                    </td>
-                    <td className="text-right">
-                      <span className="cell-amount">{formatCurrency(r.amount, r.currency)}</span>
-                    </td>
-                    <td>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {r.reason}
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`ar-status ar-status--${r.status}`}>{r.status}</span>
-                    </td>
-                    <td>
-                      <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                        {format(new Date(r.createdAt), 'MMM d, yyyy')}
-                      </div>
-                    </td>
+                    {visibleCols.map((colKey) => {
+                      switch (colKey) {
+                        case 'tenant':
+                          return <td key="tenant"><span className="cell-primary">{getTenantName(r)}</span></td>;
+                        case 'refundType':
+                          return (
+                            <td key="refundType">
+                              <span className={`refund-type refund-type--${r.refundType}`}>{r.refundType}</span>
+                            </td>
+                          );
+                        case 'amount':
+                          return (
+                            <td key="amount" className="text-right">
+                              <span className="cell-amount">{formatCurrency(r.amount, r.currency)}</span>
+                            </td>
+                          );
+                        case 'reason':
+                          return (
+                            <td key="reason">
+                              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {r.reason}
+                              </div>
+                            </td>
+                          );
+                        case 'status':
+                          return (
+                            <td key="status">
+                              <span className={`ar-status ar-status--${r.status}`}>{r.status}</span>
+                            </td>
+                          );
+                        case 'createdAt':
+                          return (
+                            <td key="createdAt">
+                              <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                                {format(new Date(r.createdAt), 'MMM d, yyyy')}
+                              </div>
+                            </td>
+                          );
+                        default:
+                          return null;
+                      }
+                    })}
                     <td className="text-center">
                       <div style={{ display: 'inline-flex', gap: 4, justifyContent: 'center' }}>
                         <PermissionGuard permission="ar-refunds.write">

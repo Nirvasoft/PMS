@@ -144,7 +144,29 @@
   margin-top: 1px;
 }
 
-/* ── Billing Settings Cards ────────────────── */
+/* ── Billing Settings Full-Height Standard Frame & Cards ── */
+
+.bs-settings-frame {
+  flex: 1;
+  min-height: calc(100vh - 150px);
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  background: #0d1613;
+  border: 1px solid rgba(143, 181, 162, 0.18);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.app-layout--horizontal .bs-settings-frame {
+  min-height: calc(100vh - 200px);
+}
+
+[data-theme="light"] .bs-settings-frame {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
 
 .billing-settings-grid {
   display: grid;
@@ -1336,9 +1358,10 @@
 }
 .inv-unified-header .invoice-meta-card {
   margin-bottom: 0;
-  background: #15221d;
-  border: 1px solid rgba(143, 181, 162, 0.24);
-  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(143, 181, 162, 0.14);
+  border-radius: 10px;
+  box-shadow: none;
 }
 .inv-unified-body {
   padding: 18px 20px 20px;
@@ -1348,9 +1371,10 @@
 }
 .inv-unified-body .invoice-detail-card {
   margin-top: 0 !important;
-  background: #15221d;
-  border: 1px solid rgba(143, 181, 162, 0.24);
-  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: #121e1a;
+  border: 1px solid rgba(143, 181, 162, 0.16);
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
 }
 [data-theme="light"] .inv-detail-frame {
   background: #f1f5f9;
@@ -1360,11 +1384,15 @@
 [data-theme="light"] .inv-unified-header {
   border-bottom-color: #cbd5e1;
 }
-[data-theme="light"] .inv-unified-header .invoice-meta-card,
+[data-theme="light"] .inv-unified-header .invoice-meta-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
 [data-theme="light"] .inv-unified-body .invoice-detail-card {
   background: #ffffff;
-  border-color: #cbd5e1;
-  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 
 .invoice-meta-card {
@@ -1404,7 +1432,7 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
-  line-height: 1.35;
+  line-height: 1.55;
   word-break: break-word;
 }
 
@@ -1509,7 +1537,7 @@
   align-items: stretch;
   gap: 0;
   padding: 0;
-  border-top: 1px solid rgba(143, 181, 162, 0.14);
+  border-top: 1px solid rgba(143, 181, 162, 0.22);
   background: rgba(0, 0, 0, 0.14);
 }
 .invoice-card-notes {
@@ -1533,16 +1561,16 @@
   white-space: pre-wrap;
 }
 .invoice-totals-panel {
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(255, 255, 255, 0.02);
   border: none;
   border-left: 1px solid rgba(143, 181, 162, 0.14);
   border-radius: 0;
   box-shadow: none;
-  padding: 10px 0 0;
+  padding: 6px 0;
   margin-top: 0;
   margin-left: auto;
   width: 100%;
-  max-width: 360px;
+  max-width: 340px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -1552,41 +1580,34 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 16px;
-  padding: 6px 22px 6px 20px;
-  font-size: 13px;
-  color: var(--text-muted);
+  padding: 8px 22px 8px 20px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
 }
 .invoice-total-row.is-paid .amount {
   color: #34d399;
 }
 .invoice-total-row.total-main {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  border-top: 1px solid rgba(143, 181, 162, 0.14);
+  padding: 9px 22px 8px 20px;
+  margin-top: 2px;
+}
+.invoice-total-row.total-outstanding {
   font-size: 14px;
   font-weight: 700;
   color: var(--text-primary);
-  border-top: 1px solid rgba(143, 181, 162, 0.18);
-  padding: 10px 22px 8px 20px;
-  margin-top: 4px;
-}
-.invoice-total-row.total-outstanding {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: var(--text-primary);
   border-radius: 0;
-  padding: 11px 22px 12px 20px;
-  margin: 6px 0 0;
+  padding: 8px 22px 8px 20px;
+  margin: 0;
   border: none;
-  border-top: 1px solid transparent;
-}
-.invoice-total-row.total-outstanding.is-settled {
-  background: rgba(16, 185, 129, 0.10);
-  border-top-color: rgba(16, 185, 129, 0.24);
+  background: transparent;
 }
 .invoice-total-row.total-outstanding.is-settled .amount {
   color: #34d399;
-}
-.invoice-total-row.total-outstanding.is-due {
-  background: rgba(239, 68, 68, 0.10);
-  border-top-color: rgba(239, 68, 68, 0.26);
 }
 .invoice-total-row.total-outstanding.is-due .amount {
   color: #f87171;
@@ -1613,7 +1634,7 @@
 /* Light Mode — Invoice Totals Summary Box */
 [data-theme="light"] .invoice-card-totals-footer {
   background: #f8fafc;
-  border-top-color: #e2e8f0;
+  border-top-color: #cbd5e1;
 }
 [data-theme="light"] .invoice-totals-panel {
   background: #ffffff;
@@ -1627,15 +1648,13 @@
   border-top-color: #e2e8f0;
 }
 [data-theme="light"] .invoice-total-row.total-outstanding.is-settled {
-  background: rgba(5, 150, 105, 0.08);
-  border-top-color: rgba(5, 150, 105, 0.22);
+  background: transparent;
 }
 [data-theme="light"] .invoice-total-row.total-outstanding.is-settled .amount {
   color: #047857;
 }
 [data-theme="light"] .invoice-total-row.total-outstanding.is-due {
-  background: rgba(220, 38, 38, 0.07);
-  border-top-color: rgba(220, 38, 38, 0.22);
+  background: transparent;
 }
 [data-theme="light"] .invoice-total-row.total-outstanding.is-due .amount {
   color: #dc2626;
@@ -1653,12 +1672,12 @@
 
 /* ── Compact Empty Payment Strip ── */
 .invoice-empty-payments {
-  margin-top: 20px;
-  padding: 12px 18px;
-  border-radius: 12px;
-  background: var(--surface-elevated);
-  border: none;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+  margin-top: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px dashed rgba(143, 181, 162, 0.18);
+  box-shadow: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1666,6 +1685,10 @@
   flex-wrap: wrap;
   font-size: 13px;
   color: var(--text-tertiary);
+}
+[data-theme="light"] .invoice-empty-payments {
+  background: #f8fafc;
+  border-color: #cbd5e1;
 }
 .invoice-empty-payments .iep-left {
   display: inline-flex;
@@ -3608,7 +3631,7 @@
   gap: 0;
   margin: 0;
   padding: 0;
-  border-top: 1px solid rgba(143, 181, 162, 0.14);
+  border-top: 1px solid rgba(143, 181, 162, 0.22);
   background: rgba(0, 0, 0, 0.14);
 }
 .ci-add-line-wrap {
@@ -3632,9 +3655,9 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 6px 50px 6px 20px;
-  font-size: 13px;
-  color: var(--text-muted);
+  padding: 8px 50px 8px 20px;
+  font-size: 13.5px;
+  color: var(--text-primary);
 }
 
 .ci-totals-row .t-label {
@@ -3696,7 +3719,7 @@
 }
 [data-theme="light"] .ci-lines-footer {
   background: #f8fafc;
-  border-top-color: #e2e8f0;
+  border-top-color: #cbd5e1;
 }
 [data-theme="light"] .ci-totals {
   background: #ffffff;
@@ -4877,13 +4900,18 @@
 
 
 
-/* ── Invoice Detail — Light Mode: white cards with elevation shadow ── */
+/* ── Invoice Detail — Light Mode: white cards on standard slate frame ── */
 [data-theme="light"] .invoice-detail-container {
   --inv-border-outer: #cbd5e1;
   --inv-border-inner: #e2e8f0;
   --inv-border-soft: #eef2f6;
-  --inv-thead-bg: var(--table-header-bg, #059669);
+  --inv-thead-bg: #f8fafc;
   --inv-tfoot-bg: #f8fafc;
+}
+[data-theme="light"] .line-items-table th {
+  background: #f8fafc;
+  color: #475569;
+  border-bottom: 1px solid #e2e8f0;
 }
 [data-theme="light"] .invoice-meta-item,
 [data-theme="light"] .billing-page .card {
@@ -4892,11 +4920,15 @@
   box-shadow: 0 6px 20px -3px rgba(15, 23, 42, 0.10), 0 3px 8px -2px rgba(15, 23, 42, 0.06);
 }
 [data-theme="light"] .invoice-meta-card,
-[data-theme="light"] .invoice-detail-card,
+[data-theme="light"] .invoice-detail-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
 [data-theme="light"] .invoice-empty-payments {
   background: #ffffff;
-  border: none;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+  border: 1px dashed #cbd5e1;
+  box-shadow: none;
 }
 [data-theme="light"] .inv-actions-dropdown {
   background: #ffffff;

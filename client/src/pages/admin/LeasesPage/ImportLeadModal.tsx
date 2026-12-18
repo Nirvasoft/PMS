@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGetLeadsQuery, type LeadListItem } from '../../../store/api/crmApi';
+import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { Search, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 // Exclude early, closed, lost, duplicate, and blacklisted leads (matches server leadsService.convert)
@@ -32,6 +33,7 @@ interface Props {
 
 export default function ImportLeadModal({ onClose }: Props) {
   const navigate = useNavigate();
+  const activePropertyFilter = useSelectedPropertyFilter();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -42,10 +44,11 @@ export default function ImportLeadModal({ onClose }: Props) {
     return () => clearTimeout(t);
   }, [search]);
 
-  // Reset page when search changes
-  useEffect(() => { setPage(1); }, [debouncedSearch]);
+  // Reset page when search or active property changes
+  useEffect(() => { setPage(1); }, [debouncedSearch, activePropertyFilter]);
 
   const { data, isLoading, isFetching } = useGetLeadsQuery({
+    propertyId: activePropertyFilter || undefined,
     search: debouncedSearch || undefined,
     page: 1,
     limit: 100,
@@ -59,8 +62,9 @@ export default function ImportLeadModal({ onClose }: Props) {
   const handleSelect = (lead: LeadListItem) => {
     const params = new URLSearchParams();
     params.set('leadId', lead.id);
-    if (lead.property?.id) {
-      params.set('propertyId', lead.property.id);
+    const targetPropertyId = activePropertyFilter || lead.property?.id;
+    if (targetPropertyId) {
+      params.set('propertyId', targetPropertyId);
     }
     navigate(`/admin/leases/new?${params.toString()}`);
     onClose();
@@ -103,7 +107,6 @@ export default function ImportLeadModal({ onClose }: Props) {
             <span>Date</span>
             <span>Lead No.</span>
             <span>Name</span>
-            <span>Property</span>
             <span>Stage</span>
             <span>Priority</span>
           </div>
@@ -127,7 +130,6 @@ export default function ImportLeadModal({ onClose }: Props) {
                   </span>
                   <span className="il-cell il-mono">{lead.leadNumber || '—'}</span>
                   <span className="il-cell il-name">{leadName(lead)}</span>
-                  <span className="il-cell il-dim">{lead.property?.name || '—'}</span>
                   <span className="il-cell">
                     {stageMeta ? (
                       <span
@@ -160,9 +162,6 @@ export default function ImportLeadModal({ onClose }: Props) {
 
         {/* Footer */}
         <div className="ud-modal-footer il-footer">
-          <span className="il-footer-hint">
-            Excludes New, Contacted, Lease Signed, Lost &amp; Blacklisted leads
-          </span>
           <div className="il-footer-right">
             {totalPages > 1 && (
               <div className="il-pagination">

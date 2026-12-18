@@ -67,33 +67,35 @@ export default function BillingSettingsPage() {
         </div>
       </div>
 
-      {/* Settings Cards */}
-      <div className="billing-settings-grid">
-        {sections.map(section => (
-          <div
-            key={section.path}
-            className="billing-setting-card"
-            onClick={() => navigate(section.path)}
-          >
-            <div className="bsc-card-body">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <h3 className="bsc-card-title" style={{ margin: 0 }}>{section.title}</h3>
-                {section.count > 0 && (
-                  <span className="bsc-card-count-pill">
-                    {section.count} {section.countLabel}
-                  </span>
-                )}
+      {/* Full-Height Standard Frame */}
+      <section className="bs-settings-frame">
+        <div className="billing-settings-grid">
+          {sections.map(section => (
+            <div
+              key={section.path}
+              className="billing-setting-card"
+              onClick={() => navigate(section.path)}
+            >
+              <div className="bsc-card-body">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <h3 className="bsc-card-title" style={{ margin: 0 }}>{section.title}</h3>
+                  {section.count > 0 && (
+                    <span className="bsc-card-count-pill">
+                      {section.count} {section.countLabel}
+                    </span>
+                  )}
+                </div>
+                <p className="bsc-card-desc">{section.description}</p>
               </div>
-              <p className="bsc-card-desc">{section.description}</p>
-            </div>
 
-            <div className="bsc-card-footer">
-              <span>Configure</span>
-              <ArrowRight size={15} className="bsc-card-arrow" />
+              <div className="bsc-card-footer">
+                <span>Configure</span>
+                <ArrowRight size={15} className="bsc-card-arrow" />
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

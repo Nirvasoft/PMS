@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.16 - 2026-12-18
+- Added AR,AP,UI: Modernize AR/AP tables, lease templates, and nav groups
+
 ## v2.17.15 - 2026-12-18
 - Added Reports,lease: Charge type report, lease form template, and export toolbar
 

@@ -311,7 +311,7 @@ export default function InvoiceDetailPage() {
         <div className="pms-action-bar">
           <button
             type="button"
-            className="pms-act-btn pms-act-btn--accent-soft"
+            className={`pms-act-btn ${!canIssue && !canSend ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
             onClick={handleViewPdf}
           >
             Preview
@@ -720,10 +720,9 @@ export default function InvoiceDetailPage() {
       {(!inv.receiptAllocations || inv.receiptAllocations.length === 0) && Number(inv.paidAmount) === 0 && !['draft', 'void'].includes(inv.status) && (
         <div className="invoice-empty-payments">
           <div className="iep-left">
-            <Banknote size={16} />
+            <Banknote size={15} />
             <span>No payments recorded for this invoice yet.</span>
           </div>
-          <span className="iep-right">Due {format(new Date(inv.dueDate), 'MMM d, yyyy')}</span>
         </div>
       )}
 

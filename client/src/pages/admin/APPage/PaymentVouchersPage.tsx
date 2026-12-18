@@ -1,5 +1,6 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { skipToken } from '@reduxjs/toolkit/query/react';
 import {
   useGetPaymentVouchersQuery, useCreatePaymentVoucherMutation, useUpdatePaymentVoucherMutation, useMarkVoucherPaidMutation,
@@ -19,9 +20,24 @@ import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { CURRENCIES } from '../../../constants/currencies';
 import './APPage.css';
+
+type VoucherColKey = 'voucherNumber' | 'voucherDate' | 'vendorName' | 'paymentMethod' | 'totalAmount' | 'allocations' | 'status' | 'paidAt';
+const VOUCHER_COLUMNS: TableColumnDef[] = [
+  { key: 'voucherNumber', label: 'Voucher No.', required: true },
+  { key: 'voucherDate', label: 'Date' },
+  { key: 'vendorName', label: 'Vendor' },
+  { key: 'paymentMethod', label: 'Method' },
+  { key: 'totalAmount', label: 'Amount' },
+  { key: 'allocations', label: 'AP Invoices' },
+  { key: 'status', label: 'Status' },
+  { key: 'paidAt', label: 'Paid At' },
+];
 
 import { formatCompactAmount as fmt } from '../../../utils/formatCurrency';
 
@@ -48,6 +64,10 @@ const VOUCHER_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 export default function PaymentVouchersPage() {
+  const navigate = useNavigate();
+  const tableSettings = useTableSettings('ap.vouchers', VOUCHER_COLUMNS);
+  const [search, setSearch] = useState('');
+  const [sortState, setSortState] = useState<SortState<VoucherColKey> | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const limit = 25;
@@ -365,41 +385,50 @@ export default function PaymentVouchersPage() {
             <p>{meta?.total ?? vouchers.length} total</p>
           </div>
         </div>
-        <PermissionGuard permission={['ap-vouchers.create', 'ap-vouchers.write']}>
+        <div className="pms-action-bar">
+          <PermissionGuard permission={['ap-vouchers.create', 'ap-vouchers.write']}>
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={() => {
+                const propertyCurrency = properties.find((p) => p.id === selectedProperty)?.currency;
+                setEditingVoucher(null);
+                setForm({
+                  voucherDate: format(new Date(), 'yyyy-MM-dd'),
+                  paymentMethod: defaultPaymentMethodCode,
+                  vendorName: '',
+                  vendorBankName: '',
+                  vendorBankAcc: '',
+                  amount: '',
+                  currency: propertyCurrency || 'USD',
+                  notes: '',
+                });
+                setIsCash(!isV6Active);
+                setAllocations([]);
+                setLines([{ chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0, glAccountCode: '' }]);
+                setHasAttemptedCreate(false);
+                setShowCreate(true);
+              }}
+              disabled={!selectedProperty}
+              title={!selectedProperty ? 'Select a property from the sidebar first' : undefined}
+            >
+              New
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
           <button
-            className="ap-btn primary"
-            onClick={() => {
-              const propertyCurrency = properties.find((p) => p.id === selectedProperty)?.currency;
-              setEditingVoucher(null);
-              setForm({
-                voucherDate: format(new Date(), 'yyyy-MM-dd'),
-                paymentMethod: defaultPaymentMethodCode,
-                vendorName: '',
-                vendorBankName: '',
-                vendorBankAcc: '',
-                amount: '',
-                currency: propertyCurrency || 'USD',
-                notes: '',
-              });
-              setIsCash(!isV6Active);
-              setAllocations([]);
-              setLines([{ chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0, glAccountCode: '' }]);
-              setHasAttemptedCreate(false);
-              setShowCreate(true);
-            }}
-            disabled={!selectedProperty}
-            title={!selectedProperty ? 'Select a property from the sidebar first' : undefined}
-          ><Plus size={14} /> New</button>
-        </PermissionGuard>
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
       {/* Filter */}
       <div className="ap-filters">
-        {/* Property follows the sidebar's "Active Property" selector — not independently choosable here. */}
-        <select value={selectedProperty} disabled style={{ minWidth: 180 }}>
-          {!selectedProperty && <option value="">All Properties</option>}
-          {selectedProperty && <option value={selectedProperty}>{selectedPropertyName || 'Loading…'}</option>}
-        </select>
+        <SearchInput value={search} onChange={setSearch} />
         <AddFilterBar
           fields={VOUCHER_FILTER_FIELDS}
           values={{ status: statusFilter }}
@@ -416,52 +445,106 @@ export default function PaymentVouchersPage() {
       {/* Table */}
       <div className="ap-table-wrap">
         <TableScrollWrapper>
+          {(() => {
+            const visibleCols = (tableSettings.visibleKeys as VoucherColKey[]).filter(
+              (k) => isV6Active || (k !== 'vendorName' && k !== 'allocations'),
+            );
+            const q = search.trim().toLowerCase();
+            const list = q
+              ? vouchers.filter((pv: any) =>
+                  (pv.voucherNumber || '').toLowerCase().includes(q) ||
+                  (pv.vendorName || '').toLowerCase().includes(q) ||
+                  formatPaymentMethod(pv.paymentMethod).toLowerCase().includes(q))
+              : vouchers;
+            const sortedVouchers = !sortState ? list : [...list].sort((a: any, b: any) => {
+              const mult = sortState.order === 'asc' ? 1 : -1;
+              switch (sortState.field) {
+                case 'voucherNumber': return (a.voucherNumber || '').localeCompare(b.voucherNumber || '', undefined, { sensitivity: 'base' }) * mult;
+                case 'voucherDate': return (new Date(a.voucherDate).getTime() - new Date(b.voucherDate).getTime()) * mult;
+                case 'vendorName': return (a.vendorName || '').localeCompare(b.vendorName || '', undefined, { sensitivity: 'base' }) * mult;
+                case 'paymentMethod': return formatPaymentMethod(a.paymentMethod).localeCompare(formatPaymentMethod(b.paymentMethod), undefined, { sensitivity: 'base' }) * mult;
+                case 'totalAmount': return (Number(a.totalAmount) - Number(b.totalAmount)) * mult;
+                case 'status': return (a.status || '').localeCompare(b.status || '', undefined, { sensitivity: 'base' }) * mult;
+                case 'paidAt': return ((a.paidAt ? new Date(a.paidAt).getTime() : 0) - (b.paidAt ? new Date(b.paidAt).getTime() : 0)) * mult;
+                default: return 0;
+              }
+            });
+            return (
           <table className="ap-table">
             <thead>
               <tr>
-                <th>Voucher No.</th>
-                <th>Date</th>
-                {isV6Active && <th>Vendor</th>}
-                <th>Method</th>
-                <th>Amount</th>
-                {isV6Active && <th>AP Invoices</th>}
-                <th>Status</th>
-                <th>Paid At</th>
-                <th></th>
+                {visibleCols.map((colKey) => {
+                  const colOrder = sortState?.field === colKey ? sortState.order : null;
+                  switch (colKey) {
+                    case 'voucherNumber':
+                      return <th key="voucherNumber" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Voucher No." order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'voucherNumber'))} /></th>;
+                    case 'voucherDate':
+                      return <th key="voucherDate" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Date" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'voucherDate'))} kind="date" /></th>;
+                    case 'vendorName':
+                      return <th key="vendorName" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Vendor" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'vendorName'))} /></th>;
+                    case 'paymentMethod':
+                      return <th key="paymentMethod" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Method" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'paymentMethod'))} /></th>;
+                    case 'totalAmount':
+                      return <th key="totalAmount" className="text-right" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Amount" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'totalAmount'))} kind="number" align="right" /></th>;
+                    case 'allocations':
+                      return <th key="allocations">AP Invoices</th>;
+                    case 'status':
+                      return <th key="status" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Status" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'status'))} /></th>;
+                    case 'paidAt':
+                      return <th key="paidAt" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Paid At" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'paidAt'))} kind="date" /></th>;
+                    default:
+                      return null;
+                  }
+                })}
+                <th />
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <TableSkeletonRows columns={tableColCount} />
-              ) : vouchers.length === 0 ? (
-                <tr><td colSpan={tableColCount}><div className="ap-empty"><CreditCard size={40} /><p>No payment vouchers found</p></div></td></tr>
-              ) : vouchers.map((pv: any) => (
+                <TableSkeletonRows columns={visibleCols.length + 1} />
+              ) : sortedVouchers.length === 0 ? (
+                <tr><td colSpan={visibleCols.length + 1}><div className="ap-empty"><CreditCard size={40} /><p>No payment vouchers found</p></div></td></tr>
+              ) : sortedVouchers.map((pv: any) => (
                 <tr key={pv.id}>
-                  <td>
-                    <span
-                      className="user-name-link"
-                      onClick={() => setViewingVoucher(pv)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setViewingVoucher(pv);
-                        }
-                      }}
-                    >
-                      {pv.voucherNumber}
-                    </span>
-                  </td>
-                  <td>{format(new Date(pv.voucherDate), 'dd MMM yyyy')}</td>
-                  {isV6Active && <td>{pv.vendorName || '—'}</td>}
-                  <td style={{ textTransform: 'capitalize' }}>{formatPaymentMethod(pv.paymentMethod)}</td>
-                  <td className="amount-neutral">{fmt(pv.totalAmount)} {pv.currency}</td>
-                  {isV6Active && (
-                    <td>{pv.allocations.map((a: any) => a.apInvoice.apInvoiceNumber).join(', ') || '—'}</td>
-                  )}
-                  <td><span className={`ap-status ${pv.status}`}>{pv.status}</span></td>
-                  <td>{pv.paidAt ? format(new Date(pv.paidAt), 'dd MMM yyyy') : '—'}</td>
+                  {visibleCols.map((colKey) => {
+                    switch (colKey) {
+                      case 'voucherNumber':
+                        return (
+                          <td key="voucherNumber">
+                            <span
+                              className="user-name-link"
+                              onClick={() => setViewingVoucher(pv)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setViewingVoucher(pv);
+                                }
+                              }}
+                            >
+                              {pv.voucherNumber}
+                            </span>
+                          </td>
+                        );
+                      case 'voucherDate':
+                        return <td key="voucherDate">{format(new Date(pv.voucherDate), 'dd MMM yyyy')}</td>;
+                      case 'vendorName':
+                        return <td key="vendorName">{pv.vendorName || '—'}</td>;
+                      case 'paymentMethod':
+                        return <td key="paymentMethod" style={{ textTransform: 'capitalize' }}>{formatPaymentMethod(pv.paymentMethod)}</td>;
+                      case 'totalAmount':
+                        return <td key="totalAmount" className="amount-neutral text-right">{fmt(pv.totalAmount)}</td>;
+                      case 'allocations':
+                        return <td key="allocations">{pv.allocations.map((a: any) => a.apInvoice.apInvoiceNumber).join(', ') || '—'}</td>;
+                      case 'status':
+                        return <td key="status"><span className={`ap-status ${pv.status}`}>{pv.status}</span></td>;
+                      case 'paidAt':
+                        return <td key="paidAt">{pv.paidAt ? format(new Date(pv.paidAt), 'dd MMM yyyy') : '—'}</td>;
+                      default:
+                        return null;
+                    }
+                  })}
                   <td>
                     {pv.status === 'pending' && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
@@ -486,6 +569,8 @@ export default function PaymentVouchersPage() {
               ))}
             </tbody>
           </table>
+            );
+          })()}
         </TableScrollWrapper>
         {meta && (meta.total ?? 0) > 25 && (
           <div className="ap-pagination">

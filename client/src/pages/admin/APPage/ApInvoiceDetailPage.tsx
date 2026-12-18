@@ -5,7 +5,7 @@ import {
   useGetApInvoiceQuery, useApproveApInvoiceMutation, useRejectApInvoiceMutation,
 } from '../../../store/api/apApi';
 import {
-  ArrowLeft, FileText, CheckCircle, XCircle, Building2,
+  FileText, Building2,
   User, DollarSign, AlertTriangle, Link2, X,
 } from 'lucide-react';
 import { format } from 'date-fns';
@@ -62,34 +62,51 @@ export default function ApInvoiceDetailPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <button className="ap-btn icon-only ghost" onClick={() => navigate('/admin/ap/invoices')} title="Back to AP Invoices">
-            <ArrowLeft size={18} />
-          </button>
           <div className="page-icon-lg">
             <FileText size={22} />
           </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <h1>{inv.apInvoiceNumber}</h1>
-              <span className={`ap-status ${inv.status}`}>{inv.status}</span>
-              {isOverdue && <span className="ap-status" style={{ background: 'rgba(239, 68, 68, 0.14)', color: '#f87171' }}>Overdue</span>}
-            </div>
-            <p>{inv.vendorName}</p>
+            <h1>AP Invoice Detail</h1>
           </div>
         </div>
-        {inv.status === 'pending' && (
-          <PermissionGuard permission="ap-invoices.write">
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button className="ap-btn success" onClick={handleApprove} disabled={approving}>
-                <CheckCircle size={16} /> {approving ? 'Approving...' : 'Approve'}
+        <div className="pms-action-bar">
+          {inv.status === 'pending' && (
+            <PermissionGuard permission="ap-invoices.write">
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--primary"
+                onClick={handleApprove}
+                disabled={approving}
+              >
+                {approving ? 'Approving…' : 'Approve'}
               </button>
-              <button className="ap-btn danger" onClick={() => { setHasAttemptedReject(false); setRejectReason(''); setShowReject(true); }} disabled={rejecting}>
-                <XCircle size={16} /> Reject
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--danger"
+                onClick={() => { setHasAttemptedReject(false); setRejectReason(''); setShowReject(true); }}
+                disabled={rejecting}
+              >
+                Reject
               </button>
-            </div>
-          </PermissionGuard>
-        )}
+            </PermissionGuard>
+          )}
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/admin/ap/invoices')}
+          >
+            Close
+          </button>
+        </div>
       </div>
+
+      <section className="ap-frame">
+        <div className="ap-detail-hero">
+          <span className="ap-detail-hero-num">{inv.apInvoiceNumber}</span>
+          <span className={`ap-status ${inv.status}`}>{inv.status}</span>
+          {isOverdue && <span className="ap-status" style={{ background: 'rgba(239, 68, 68, 0.14)', color: '#f87171' }}>Overdue</span>}
+          {inv.vendorName && <span className="ap-detail-hero-vendor">{inv.vendorName}</span>}
+        </div>
 
       {/* Detail grid */}
       <div className="ap-detail-grid">
@@ -206,6 +223,7 @@ export default function ApInvoiceDetailPage() {
           </TableScrollWrapper>
         </div>
       )}
+      </section>
 
       {/* Reject modal */}
       {showReject && (

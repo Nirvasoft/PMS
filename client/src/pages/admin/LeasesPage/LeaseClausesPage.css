@@ -1,149 +1,353 @@
-/* ─── Lease Clauses Page ───────────────────── */
-.lc-page { display: flex; flex-direction: column; gap: 20px; padding: 24px 28px; max-width: 1000px; margin: 0 auto; }
-.lc-page.lc-page-embedded { padding: 0; max-width: none; width: 100%; margin: 0; }
-.lc-header { margin-bottom: 0; }
-.lc-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+/* ─── Lease Clauses Page (PMS Standard Table & Modal) ────────────────────── */
 
-/* Filters */
-.lc-filters { display: flex; gap: 6px; flex-wrap: wrap; }
-.lc-filters button {
-  padding: 6px 14px; border-radius: 8px;
-  border: 1px solid rgba(255,255,255,.08);
-  background: rgba(255,255,255,.03); color: var(--text-secondary);
-  font-size: .78rem; cursor: pointer; transition: all .15s; text-transform: capitalize;
+.lc-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 28px;
+  max-width: 1400px;
+  margin: 0 auto;
 }
-.lc-filters button.active { border-color: var(--accent, #10b981); background: rgba(16, 185, 129, .1); color: var(--accent, #10b981); font-weight: 600; }
-.lc-filters button:hover:not(.active) { background: rgba(255,255,255,.06); }
 
-/* Form */
-.lc-form { padding: 20px; border-radius: 14px; background: rgba(255,255,255,.02); border: 1px solid rgba(255,255,255,.08); }
-.lc-form h3 { font-size: 1rem; font-weight: 700; margin: 0 0 14px; }
-.lc-form-fields { display: flex; flex-direction: column; gap: 10px; }
-.lc-form-fields .field-row { display: flex; gap: 12px; }
-.lc-form-fields .field label { display: block; font-size: .72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
-.lc-form-fields .field input:not([type="checkbox"]),
-.lc-form-fields .field select,
-.lc-form-fields .field textarea {
-  width: 100%; padding: 9px 12px; border-radius: 8px;
-  border: 1px solid rgba(255,255,255,.16);
-  background: rgba(255,255,255,.05);
-  color: var(--text-primary); font-size: .82rem;
-  font-family: inherit;
-  outline: none; box-sizing: border-box;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+.lc-page.lc-page-embedded {
+  padding: 0;
+  max-width: none;
+  width: 100%;
+  margin: 0;
 }
-.lc-form-fields .field select option {
-  background: var(--surface, #12231d);
+
+.lc-header {
+  margin-bottom: 0;
+}
+
+.lc-filters {
+  margin-bottom: 0;
+}
+
+/* ─── Standard Table Adjustments (Matches LeaseListPage) ─────────────────── */
+
+.lc-table {
+  min-width: 780px;
+}
+
+.lc-table .col-lc-title    { width: 220px; }
+.lc-table .col-lc-category { width: 125px; white-space: nowrap; }
+.lc-table .col-lc-content  { width: auto; min-width: 260px; }
+.lc-table .col-lc-type     { width: 105px; white-space: nowrap; }
+.lc-table .col-lc-created  { width: 118px; white-space: nowrap; }
+
+.lc-table td {
+  height: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.lc-title-text {
+  display: block;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lc-content-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.lc-type-text {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.lc-type-text.is-standard {
+  color: var(--accent, #10b981);
+}
+
+.lc-type-text.is-optional {
+  color: var(--text-muted);
+}
+
+.lc-num-cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-date-cell {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.lc-action-cell {
+  text-align: right;
+}
+
+.lc-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.lc-delete-btn:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+}
+
+.lc-empty-cell {
+  text-align: center;
+  padding: 40px 16px !important;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+/* ─── Standard PMS Modal ─────────────────────────────────────────────────── */
+
+.lc-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 11, 9, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.lc-modal-box {
+  width: 100%;
+  max-width: 620px;
+  background: var(--surface, #121e1a);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.lc-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.lc-modal-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
   color: var(--text-primary);
 }
-.lc-form-fields .field input:not([type="checkbox"]):focus,
-.lc-form-fields .field select:focus,
-.lc-form-fields .field textarea:focus {
-  border-color: var(--accent, #10b981);
-  box-shadow: 0 0 0 3px var(--accent-glow, rgba(16, 185, 129, 0.14));
+
+.lc-modal-head p {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }
-.lc-form-fields .field input.input-error,
-.lc-form-fields .field select.input-error,
-.lc-form-fields .field textarea.input-error {
+
+.lc-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.lc-modal-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+
+.lc-modal-body {
+  padding: 18px 22px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.lc-form-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 14px;
+}
+
+.lc-field-full {
+  grid-column: span 2;
+}
+
+.lc-field label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.lc-req {
+  color: #ef4444;
+}
+
+.lc-field input,
+.lc-field select,
+.lc-field textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-family: inherit;
+  line-height: 1.5;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.lc-field textarea {
+  resize: vertical;
+  min-height: 110px;
+}
+
+.lc-field select option {
+  background: var(--surface, #121e1a);
+  color: var(--text-primary);
+}
+
+.lc-field input:focus,
+.lc-field select:focus,
+.lc-field textarea:focus {
+  border-color: var(--accent, #10b981);
+  box-shadow: 0 0 0 3px var(--accent-glow, rgba(16, 185, 129, 0.16));
+}
+
+.lc-field input.input-error,
+.lc-field select.input-error,
+.lc-field textarea.input-error {
   border-color: #ef4444 !important;
   background: rgba(239, 68, 68, 0.08) !important;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
 }
-.lc-form-fields .field textarea { resize: vertical; }
-.lc-form-fields .checkbox-field label {
-  display: flex; align-items: center; gap: 8px;
-  font-size: .82rem; color: var(--text-secondary); cursor: pointer;
-}
-.lc-form-fields .checkbox-field input[type="checkbox"] { accent-color: var(--accent, #10b981); width: auto; }
-.lc-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
-/* Category sections */
-.lc-category { display: flex; flex-direction: column; gap: 8px; }
-.lc-cat-title { font-size: .88rem; font-weight: 700; text-transform: capitalize; border-bottom: 1px solid rgba(255,255,255,.06); padding: 6px 0; margin: 0; }
-.lc-clauses-list { display: flex; flex-direction: column; gap: 6px; }
+.lc-field-error {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: #ef4444;
+}
 
-.lc-clause-card {
-  padding: 14px 18px; border-radius: 12px;
-  border: 1px solid rgba(255,255,255,.05);
-  background: rgba(255,255,255,.02); transition: border-color .12s;
+.lc-checkbox-field label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  cursor: pointer;
 }
-.lc-clause-card:hover { border-color: rgba(255,255,255,.1); }
-.lc-clause-header { display: flex; justify-content: space-between; align-items: center; }
-.lc-clause-title { font-size: .85rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.standard-star { color: #f39c12; }
-.lc-clause-content { font-size: .78rem; color: var(--text-secondary); margin: 6px 0 0; line-height: 1.5; }
-.lc-clause-delete { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; opacity: 0; transition: opacity .15s; }
-.lc-clause-card:hover .lc-clause-delete { opacity: 1; }
-.lc-clause-delete:hover { color: #e74c3c; }
 
-.lc-page .empty-state { display: flex; flex-direction: column; align-items: center; padding: 60px 20px; color: var(--text-muted); gap: 8px; }
-.lc-page .empty-state h3 { font-size: 1rem; color: var(--text-secondary); margin: 0; }
-.lc-page .empty-state p { font-size: .82rem; margin: 0; }
-.loading-center { text-align: center; padding: 40px; color: var(--text-muted); }
+.lc-checkbox-field input[type="checkbox"] {
+  accent-color: var(--accent, #10b981);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+}
 
-/* ─── Light Mode ────────────────────────────── */
-[data-theme="light"] .lc-filters button {
-  background: #ffffff;
-  border-color: #cbd5e1;
-  color: #475569;
+.lc-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.015);
 }
-[data-theme="light"] .lc-filters button:hover:not(.active) {
-  background: #f1f5f9;
-  border-color: #94a3b8;
-  color: #0f172a;
+
+/* ─── Light Mode ─────────────────────────────────────────────────────────── */
+
+[data-theme="light"] .lc-modal-overlay {
+  background: rgba(15, 23, 42, 0.45);
 }
-[data-theme="light"] .lc-filters button.active {
-  background: rgba(5, 150, 105, 0.1);
-  border-color: var(--accent, #059669);
-  color: var(--accent, #059669);
-}
-[data-theme="light"] .lc-form {
+
+[data-theme="light"] .lc-modal-box {
   background: #ffffff;
   border-color: var(--border, #cbd5e1);
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
 }
-[data-theme="light"] .lc-form-fields .field label {
+
+[data-theme="light"] .lc-modal-head {
+  border-bottom-color: #e2e8f0;
+}
+
+[data-theme="light"] .lc-modal-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+[data-theme="light"] .lc-field label {
   color: #334155;
 }
-[data-theme="light"] .lc-form-fields .field input:not([type="checkbox"]),
-[data-theme="light"] .lc-form-fields .field select,
-[data-theme="light"] .lc-form-fields .field textarea {
+
+[data-theme="light"] .lc-field input,
+[data-theme="light"] .lc-field select,
+[data-theme="light"] .lc-field textarea {
   background: #ffffff;
-  border: 1px solid #cbd5e1;
+  border-color: #cbd5e1;
   color: var(--text-primary, #0f172a);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
-[data-theme="light"] .lc-form-fields .field input:not([type="checkbox"]):hover:not(:focus):not(.input-error),
-[data-theme="light"] .lc-form-fields .field select:hover:not(:focus):not(.input-error),
-[data-theme="light"] .lc-form-fields .field textarea:hover:not(:focus):not(.input-error) {
-  border-color: #94a3b8;
-}
-[data-theme="light"] .lc-form-fields .field input:not([type="checkbox"]):focus,
-[data-theme="light"] .lc-form-fields .field select:focus,
-[data-theme="light"] .lc-form-fields .field textarea:focus {
+
+[data-theme="light"] .lc-field input:focus,
+[data-theme="light"] .lc-field select:focus,
+[data-theme="light"] .lc-field textarea:focus {
   border-color: var(--accent, #059669);
   box-shadow: 0 0 0 3px var(--accent-glow, rgba(5, 150, 105, 0.16));
 }
-[data-theme="light"] .lc-form-fields .field select option {
+
+[data-theme="light"] .lc-field select option {
   background: #ffffff;
   color: var(--text-primary, #0f172a);
 }
-[data-theme="light"] .lc-form-fields .field input.input-error,
-[data-theme="light"] .lc-form-fields .field select.input-error,
-[data-theme="light"] .lc-form-fields .field textarea.input-error {
+
+[data-theme="light"] .lc-field input.input-error,
+[data-theme="light"] .lc-field select.input-error,
+[data-theme="light"] .lc-field textarea.input-error {
   border-color: #ef4444 !important;
   background: #fef2f2 !important;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14) !important;
-}
-[data-theme="light"] .lc-cat-title {
-  border-bottom-color: #e2e8f0;
-}
-[data-theme="light"] .lc-clause-card {
-  background: #ffffff;
-  border-color: #cbd5e1;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-}
-[data-theme="light"] .lc-clause-card:hover {
-  border-color: var(--accent, #059669);
 }
 
+[data-theme="light"] .lc-modal-footer {
+  border-top-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+@media (max-width: 640px) {
+  .lc-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .lc-field-full {
+    grid-column: span 1;
+  }
+}

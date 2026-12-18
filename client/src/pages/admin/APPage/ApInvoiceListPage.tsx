@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   useGetApInvoicesQuery, useCreateApInvoiceMutation,
   useApproveApInvoiceMutation, useRejectApInvoiceMutation,
@@ -9,17 +9,33 @@ import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import {
-  FileText, Plus, X, Clock, CheckCircle, AlertTriangle,
-  DollarSign, Trash2, ChevronLeft, ChevronRight,
+  FileText, Plus, X, AlertTriangle,
+  Trash2, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { CURRENCIES } from '../../../constants/currencies';
 import './APPage.css';
+
+type ApInvColKey = 'apInvoiceNumber' | 'vendorName' | 'vendorInvoiceNo' | 'invoiceDate' | 'dueDate' | 'totalAmount' | 'paidAmount' | 'status';
+const AP_INVOICE_COLUMNS: TableColumnDef[] = [
+  { key: 'apInvoiceNumber', label: 'AP No.', required: true },
+  { key: 'vendorName', label: 'Vendor' },
+  { key: 'vendorInvoiceNo', label: 'Vendor Inv#' },
+  { key: 'invoiceDate', label: 'Date' },
+  { key: 'dueDate', label: 'Due' },
+  { key: 'totalAmount', label: 'Amount' },
+  { key: 'paidAmount', label: 'Paid' },
+  { key: 'status', label: 'Status' },
+];
 
 import { formatCompactAmount as fmt } from '../../../utils/formatCurrency';
 
@@ -48,7 +64,11 @@ const AP_INVOICE_FILTER_FIELDS: FilterFieldDef[] = [
 
 export default function ApInvoiceListPage() {
   const navigate = useNavigate();
+  const tableSettings = useTableSettings('ap.invoices', AP_INVOICE_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as ApInvColKey[];
+  const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sortState, setSortState] = useState<SortState<ApInvColKey> | null>(null);
   const [page, setPage] = useState(1);
   const limit = 25;
 
@@ -209,6 +229,44 @@ export default function ApInvoiceListPage() {
     } catch { toast.error('Rejection failed'); }
   };
 
+  const displayedInvoices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = q
+      ? invoices.filter((inv: any) =>
+          (inv.apInvoiceNumber || '').toLowerCase().includes(q) ||
+          (inv.vendorName || '').toLowerCase().includes(q) ||
+          (inv.vendorInvoiceNo || '').toLowerCase().includes(q))
+      : invoices;
+    if (!sortState) return list;
+    const mult = sortState.order === 'asc' ? 1 : -1;
+    return [...list].sort((a: any, b: any) => {
+      switch (sortState.field) {
+        case 'apInvoiceNumber':
+          return (a.apInvoiceNumber || '').localeCompare(b.apInvoiceNumber || '', undefined, { sensitivity: 'base' }) * mult;
+        case 'vendorName':
+          return (a.vendorName || '').localeCompare(b.vendorName || '', undefined, { sensitivity: 'base' }) * mult;
+        case 'vendorInvoiceNo':
+          return (a.vendorInvoiceNo || '').localeCompare(b.vendorInvoiceNo || '', undefined, { sensitivity: 'base' }) * mult;
+        case 'invoiceDate':
+          return (new Date(a.invoiceDate).getTime() - new Date(b.invoiceDate).getTime()) * mult;
+        case 'dueDate':
+          return (new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime()) * mult;
+        case 'totalAmount':
+          return (Number(a.totalAmount) - Number(b.totalAmount)) * mult;
+        case 'paidAmount':
+          return (Number(a.paidAmount) - Number(b.paidAmount)) * mult;
+        case 'status':
+          return (a.status || '').localeCompare(b.status || '', undefined, { sensitivity: 'base' }) * mult;
+        default:
+          return 0;
+      }
+    });
+  }, [invoices, search, sortState]);
+
+  const handleToggleSort = (field: ApInvColKey) => {
+    setSortState((prev) => cycleSortState(prev, field));
+  };
+
   return (
     <div className="ap-page">
       <div className="page-header">
@@ -218,49 +276,38 @@ export default function ApInvoiceListPage() {
           </div>
           <div>
             <h1>AP Invoices</h1>
-            <p>{meta?.total ?? invoices.length} total</p>
+            <p>{search ? displayedInvoices.length : (meta?.total ?? invoices.length)} total</p>
           </div>
         </div>
-        <PermissionGuard permission="ap-invoices.write">
+        <div className="pms-action-bar">
+          <PermissionGuard permission="ap-invoices.write">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={() => {
+                const propertyCurrency = properties.find((p) => p.id === selectedProperty)?.currency;
+                setForm((f) => ({ ...f, currency: propertyCurrency || f.currency }));
+                setHasAttemptedCreate(false);
+                setShowCreate(true);
+              }}
+            >
+              New
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
           <button
-            className="ap-btn primary"
-            onClick={() => {
-              const propertyCurrency = properties.find((p) => p.id === selectedProperty)?.currency;
-              setForm((f) => ({ ...f, currency: propertyCurrency || f.currency }));
-              setHasAttemptedCreate(false);
-              setShowCreate(true);
-            }}
-          ><Plus size={14} /> New</button>
-        </PermissionGuard>
-      </div>
-
-      {/* Stats */}
-      <div className="ap-stat-cards">
-        <div className="ap-stat-card">
-          <div className="icon-wrap pending"><Clock size={20} /></div>
-          <div className="stat-info"><div className="label">Pending</div><div className="value">{stats.pending}</div></div>
-        </div>
-        <div className="ap-stat-card">
-          <div className="icon-wrap approved"><CheckCircle size={20} /></div>
-          <div className="stat-info"><div className="label">Approved</div><div className="value">{stats.approved}</div></div>
-        </div>
-        <div className="ap-stat-card">
-          <div className="icon-wrap overdue"><AlertTriangle size={20} /></div>
-          <div className="stat-info"><div className="label">Overdue</div><div className="value">{stats.overdue}</div></div>
-        </div>
-        <div className="ap-stat-card">
-          <div className="icon-wrap total"><DollarSign size={20} /></div>
-          <div className="stat-info"><div className="label">Outstanding</div><div className="value">{fmt(stats.totalOutstanding)}</div></div>
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
       {/* Filter */}
       <div className="ap-filters">
-        {/* Property follows the sidebar's "Active Property" selector — not independently choosable here. */}
-        <select value={selectedProperty} disabled style={{ minWidth: 180 }}>
-          {!selectedProperty && <option value="">All Properties</option>}
-          {selectedProperty && <option value={selectedProperty}>{selectedPropertyName || 'Loading…'}</option>}
-        </select>
+        <SearchInput value={search} onChange={setSearch} />
         <AddFilterBar
           fields={AP_INVOICE_FILTER_FIELDS}
           values={{ status: statusFilter }}
@@ -280,36 +327,71 @@ export default function ApInvoiceListPage() {
           <table className="ap-table">
             <thead>
               <tr>
-                <th>AP No.</th>
-                <th>Vendor</th>
-                <th>Vendor Inv#</th>
-                <th>Date</th>
-                <th>Due</th>
-                <th>Amount</th>
-                <th>Paid</th>
-                <th>Status</th>
-                <th></th>
+                {visibleCols.map((colKey) => {
+                  const colOrder = sortState?.field === colKey ? sortState.order : null;
+                  switch (colKey) {
+                    case 'apInvoiceNumber':
+                      return <th key="apInvoiceNumber" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="AP No." order={colOrder} onClick={() => handleToggleSort('apInvoiceNumber')} /></th>;
+                    case 'vendorName':
+                      return <th key="vendorName" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Vendor" order={colOrder} onClick={() => handleToggleSort('vendorName')} /></th>;
+                    case 'vendorInvoiceNo':
+                      return <th key="vendorInvoiceNo" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Vendor Inv#" order={colOrder} onClick={() => handleToggleSort('vendorInvoiceNo')} /></th>;
+                    case 'invoiceDate':
+                      return <th key="invoiceDate" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Date" order={colOrder} onClick={() => handleToggleSort('invoiceDate')} kind="date" /></th>;
+                    case 'dueDate':
+                      return <th key="dueDate" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Due" order={colOrder} onClick={() => handleToggleSort('dueDate')} kind="date" /></th>;
+                    case 'totalAmount':
+                      return <th key="totalAmount" className="text-right" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Amount" order={colOrder} onClick={() => handleToggleSort('totalAmount')} kind="number" align="right" /></th>;
+                    case 'paidAmount':
+                      return <th key="paidAmount" className="text-right" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Paid" order={colOrder} onClick={() => handleToggleSort('paidAmount')} kind="number" align="right" /></th>;
+                    case 'status':
+                      return <th key="status" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Status" order={colOrder} onClick={() => handleToggleSort('status')} /></th>;
+                    default:
+                      return null;
+                  }
+                })}
+                <th />
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={9} style={{ textAlign: 'center', padding: '2rem' }}>Loading...</td></tr>
-              ) : invoices.length === 0 ? (
-                <tr><td colSpan={9}><div className="ap-empty"><FileText size={40} /><p>No AP invoices found</p></div></td></tr>
-              ) : invoices.map((inv: any) => (
-                <tr key={inv.id} className="clickable" onClick={() => navigate(`/admin/ap/invoices/${inv.id}`)}>
-                  <td><strong>{inv.apInvoiceNumber}</strong></td>
-                  <td>{inv.vendorName}</td>
-                  <td>{inv.vendorInvoiceNo || '—'}</td>
-                  <td>{format(new Date(inv.invoiceDate), 'dd MMM yyyy')}</td>
-                  <td>{format(new Date(inv.dueDate), 'dd MMM yyyy')}</td>
-                  <td className="amount-neutral">{fmt(inv.totalAmount)}</td>
-                  <td className="amount-positive">{fmt(inv.paidAmount)}</td>
-                  <td><span className={`ap-status ${inv.status}`}>{inv.status}</span></td>
+                <TableSkeletonRows columns={visibleCols.length + 1} rows={6} />
+              ) : displayedInvoices.length === 0 ? (
+                <tr><td colSpan={visibleCols.length + 1}><div className="ap-empty"><FileText size={40} /><p>No AP invoices found</p></div></td></tr>
+              ) : displayedInvoices.map((inv: any) => (
+                <tr key={inv.id}>
+                  {visibleCols.map((colKey) => {
+                    switch (colKey) {
+                      case 'apInvoiceNumber':
+                        return (
+                          <td key="apInvoiceNumber">
+                            <Link to={`/admin/ap/invoices/${inv.id}`} className="user-name-link">
+                              {inv.apInvoiceNumber}
+                            </Link>
+                          </td>
+                        );
+                      case 'vendorName':
+                        return <td key="vendorName">{inv.vendorName}</td>;
+                      case 'vendorInvoiceNo':
+                        return <td key="vendorInvoiceNo">{inv.vendorInvoiceNo || '—'}</td>;
+                      case 'invoiceDate':
+                        return <td key="invoiceDate">{format(new Date(inv.invoiceDate), 'dd MMM yyyy')}</td>;
+                      case 'dueDate':
+                        return <td key="dueDate">{format(new Date(inv.dueDate), 'dd MMM yyyy')}</td>;
+                      case 'totalAmount':
+                        return <td key="totalAmount" className="amount-neutral text-right">{fmt(inv.totalAmount)}</td>;
+                      case 'paidAmount':
+                        return <td key="paidAmount" className="amount-positive text-right">{fmt(inv.paidAmount)}</td>;
+                      case 'status':
+                        return <td key="status"><span className={`ap-status ${inv.status}`}>{inv.status}</span></td>;
+                      default:
+                        return null;
+                    }
+                  })}
                   <td onClick={e => e.stopPropagation()}>
                     {inv.status === 'pending' && (
                       <PermissionGuard permission="ap-invoices.write">
-                        <div style={{ display: 'flex', gap: '0.25rem' }}>
+                        <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'flex-end' }}>
                           <button className="ap-btn sm success" onClick={(e) => handleApprove(inv.id, e)}>Approve</button>
                           <button className="ap-btn sm danger" onClick={(e) => { e.stopPropagation(); setHasAttemptedReject(false); setRejectReason(''); setRejectId(inv.id); }}>Reject</button>
                         </div>

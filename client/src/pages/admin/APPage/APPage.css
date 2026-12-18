@@ -3,18 +3,67 @@
    ═══════════════════════════════════════════════ */
 
 .ap-page {
-  padding: 28px 32px;
-  max-width: 1440px;
+  padding: 24px 28px;
+  max-width: 1400px;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .ap-page .page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 24px;
+  margin-bottom: 0;
   flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Full-Height Standard Frame (AP Invoice Detail) */
+.ap-frame {
+  flex: 1;
+  min-height: calc(100vh - 150px);
+  display: flex;
+  flex-direction: column;
   gap: 16px;
+  padding: 20px;
+  background: #0d1613;
+  border: 1px solid rgba(143, 181, 162, 0.18);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.app-layout--horizontal .ap-frame {
+  min-height: calc(100vh - 200px);
+}
+[data-theme="light"] .ap-frame {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.ap-detail-hero {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(143, 181, 162, 0.14);
+}
+[data-theme="light"] .ap-detail-hero {
+  border-bottom-color: #cbd5e1;
+}
+.ap-detail-hero-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--accent, #10b981);
+}
+.ap-detail-hero-vendor {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-left: 4px;
 }
 
 .ap-page .page-title-row {
@@ -113,8 +162,8 @@
 .ap-filters {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 8px;
+  margin-bottom: 0;
   flex-wrap: wrap;
 }
 
@@ -201,8 +250,13 @@
   border-bottom: none;
 }
 
+.ap-table th.text-right,
+.ap-table td.text-right {
+  text-align: right;
+}
+
 .ap-table tbody tr:hover {
-  background: rgba(255, 255, 255, 0.045) !important;
+  background: rgba(16, 185, 129, 0.08) !important;
 }
 
 .ap-table tbody tr.clickable {
@@ -237,28 +291,30 @@
 .ap-status.void      { background: rgba(255, 255, 255, 0.06); color: var(--text-muted); }
 .ap-status.cancelled { background: rgba(255, 255, 255, 0.06); color: var(--text-muted); }
 
-/* Modal */
+/* Modal — PMS Standard Modal */
 .ap-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(5, 11, 9, 0.72);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
-  padding: 1rem;
+  z-index: 1200;
+  padding: 20px;
 }
 
 .ap-modal {
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 18px;
+  background: var(--surface, #121e1a);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
   width: 100%;
-  max-width: 700px;
+  max-width: 680px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
 }
 
 .ap-modal.wide { max-width: 900px; }
@@ -267,13 +323,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1.15rem 1.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 16px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .ap-modal-header h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 700;
   color: var(--text-primary);
   display: flex;
@@ -282,7 +338,7 @@
 }
 
 .ap-modal-body {
-  padding: 1.5rem;
+  padding: 20px 22px;
   overflow-y: auto;
   flex: 1;
 }
@@ -290,9 +346,11 @@
 .ap-modal-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 0.625rem;
-  padding: 1rem 1.5rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  align-items: center;
+  gap: 8px;
+  padding: 14px 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.015);
 }
 
 /* Form grid */
@@ -328,26 +386,30 @@
 .ap-form-group input,
 .ap-form-group select,
 .ap-form-group textarea {
-  padding: 10px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  font-size: 13px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  font-size: 0.84rem;
+  line-height: 1.5;
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-primary);
   outline: none;
   font-family: inherit;
+  box-sizing: border-box;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .ap-form-group input:focus,
 .ap-form-group select:focus,
 .ap-form-group textarea:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+  border-color: var(--accent, #10b981);
+  box-shadow: 0 0 0 3px var(--accent-glow, rgba(16, 185, 129, 0.16));
 }
 
 .ap-form-group select option {
-  background: #1a1f2e;
+  background: var(--surface, #121e1a);
+  color: var(--text-primary);
 }
 
 .ap-form-group textarea {
@@ -605,14 +667,14 @@
 }
 
 [data-theme="light"] .ap-table thead tr {
-  background: var(--accent, #059669) !important;
+  background: #f8fafc !important;
 }
 
 [data-theme="light"] .ap-table th {
-  background: var(--accent, #059669) !important;
-  color: #ffffff !important;
-  font-weight: 650 !important;
-  border-bottom: 1px solid #047857 !important;
+  background: #f8fafc !important;
+  color: #475569 !important;
+  font-weight: 700 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
 }
 
 [data-theme="light"] .ap-table td {
@@ -657,16 +719,24 @@
   background: #ffffff;
 }
 
+[data-theme="light"] .ap-modal-overlay {
+  background: rgba(15, 23, 42, 0.45);
+}
+
 [data-theme="light"] .ap-modal {
   background: #ffffff;
-  border-color: rgba(0, 0, 0, 0.08);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+  border-color: #cbd5e1;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
 }
 
 [data-theme="light"] .ap-modal-header,
 [data-theme="light"] .ap-modal-footer,
 [data-theme="light"] .ap-line-items {
-  border-color: rgba(0, 0, 0, 0.08);
+  border-color: #e2e8f0;
+}
+
+[data-theme="light"] .ap-modal-footer {
+  background: #f8fafc;
 }
 
 [data-theme="light"] .ap-form-group input,

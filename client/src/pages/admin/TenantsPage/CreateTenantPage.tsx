@@ -4,7 +4,6 @@ import { useCreateTenantMutation } from '../../../store/api/tenantsApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useGetSequencesQuery } from '../../../store/api/sequenceApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { User, Building2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import './CreateTenantPage.css';
@@ -158,23 +157,26 @@ export default function CreateTenantPage() {
         </div>
       </div>
 
-      {/* Type toggle */}
-      <div className="ct-type-toggle">
+      {/* Standard Tabs: Individual / Company (aligned with Tenant List tabs) */}
+      <div className="tabs ct-tabs">
         <button
-          className={tenantType === 'individual' ? 'active' : ''}
+          type="button"
+          className={`tab${tenantType === 'individual' ? ' active' : ''}`}
           onClick={() => { setTenantType('individual'); setHasAttemptedSubmit(false); }}
         >
-          <User size={16} /> Individual
+          Individual
         </button>
         <button
-          className={tenantType === 'company' ? 'active' : ''}
+          type="button"
+          className={`tab${tenantType === 'company' ? ' active' : ''}`}
           onClick={() => { setTenantType('company'); setHasAttemptedSubmit(false); }}
         >
-          <Building2 size={16} /> Company
+          Company
         </button>
       </div>
 
-      <div className="ct-form">
+      <div className="ct-frame">
+        <div className="ct-form">
         {/* Individual fields */}
         {tenantType === 'individual' && (
           <div className="ct-section">
@@ -265,7 +267,7 @@ export default function CreateTenantPage() {
           <h3>Address</h3>
           <div className="form-grid">
             <Field label="Address Line 1" value={form.addressLine1} onChange={(v) => set('addressLine1', v)} span={2} />
-            <Field label="Address Line 2" value={form.addressLine2} onChange={(v) => set('addressLine2', v)} span={2} />
+            <Field label="Address Line 2" value={form.addressLine2} onChange={(v) => set('addressLine2', v)} />
             <Field label="City"         value={form.city}       onChange={(v) => set('city', v)} />
             <Field label="State"        value={form.state}      onChange={(v) => set('state', v)} />
             <Field label="Postal Code"  value={form.postalCode} onChange={(v) => set('postalCode', v)} />
@@ -307,6 +309,7 @@ export default function CreateTenantPage() {
             onChange={(e) => set('notes', e.target.value)}
             rows={3}
           />
+        </div>
         </div>
       </div>
     </div>

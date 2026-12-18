@@ -1,11 +1,14 @@
+import { useNavigate } from 'react-router-dom';
 import { useGetCollectionSummaryQuery, useGetOutstandingByPropertyQuery, useGetOverdueTrendQuery } from '../../../store/api/arApi';
 import { TrendingUp, DollarSign, AlertTriangle, CheckCircle, BarChart3, Building2, Activity } from 'lucide-react';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import './ARPage.css';
 
-import { formatCurrency } from '../../../utils/formatCurrency';
+const formatCurrency = (amount: string | number, _currency?: string) =>
+  (Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function CollectionDashboard() {
+  const navigate = useNavigate();
   const { data, isFetching } = useGetCollectionSummaryQuery({});
   const { data: propData } = useGetOutstandingByPropertyQuery();
   const { data: trendData } = useGetOverdueTrendQuery();
@@ -27,16 +30,25 @@ export default function CollectionDashboard() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <BarChart3 size={22} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Collection Dashboard</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>Overview of accounts receivable collection performance</p>
+            <h1>Collection Dashboard</h1>
           </div>
+        </div>
+        <div className="pms-action-bar">
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
+      <section className="ar-frame">
       {/* Main layout */}
       <div className="collection-dashboard">
         {/* Gauge */}
@@ -232,6 +244,7 @@ export default function CollectionDashboard() {
           </div>
         );
       })()}
+      </section>
     </div>
   );
 }

@@ -1,32 +1,28 @@
 import { useState, useMemo, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useGetReceiptsQuery } from '../../../store/api/arApi';
-import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useGetPaymentMethodsQuery } from '../../../store/api/glApi';
-import { usePushReceiptsToV6ErpMutation } from '../../../store/api/integrationsApi';
 import { useSelectedPropertyId, useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
-import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import { skipToken } from '@reduxjs/toolkit/query/react';
 import {
-  Plus,
   Banknote,
   ChevronLeft,
   ChevronRight,
-  DollarSign,
-  CheckCircle,
-  RotateCcw,
-  UploadCloud,
 } from 'lucide-react';
 import { format } from 'date-fns';
-import toast from 'react-hot-toast';
 import CreateReceiptModal from './CreateReceiptModal';
 import ReceiptDetailDrawer from './ReceiptDetailDrawer';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import './ARPage.css';
 
-import { formatCurrency as formatCurrencyHelper } from '../../../utils/formatCurrency';
+const formatAmount = (amount: string | number) =>
+  (Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const STATUS_OPTIONS = ['', 'pending', 'confirmed', 'reversed', 'refunded'];
 const RECEIPT_FILTER_FIELDS: FilterFieldDef[] = [
@@ -39,36 +35,37 @@ const RECEIPT_FILTER_FIELDS: FilterFieldDef[] = [
     })),
   },
 ];
-const formatCurrency = (amount: string | number, currency = 'USD') =>
-  formatCurrencyHelper(amount, currency, 'code');
+
+type ReceiptColKey = 'receiptNumber' | 'tenant' | 'receiptDate' | 'method' | 'amount' | 'reference' | 'status' | 'invoices';
+const RECEIPT_COLUMNS: TableColumnDef[] = [
+  { key: 'receiptNumber', label: 'Receipt #', required: true },
+  { key: 'tenant', label: 'Tenant' },
+  { key: 'receiptDate', label: 'Date' },
+  { key: 'method', label: 'Method' },
+  { key: 'amount', label: 'Amount' },
+  { key: 'reference', label: 'Reference' },
+  { key: 'status', label: 'Status' },
+  { key: 'invoices', label: 'Inv.' },
+];
 
 export default function ReceiptsPage() {
+  const navigate = useNavigate();
+  const tableSettings = useTableSettings('ar.receipts', RECEIPT_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as ReceiptColKey[];
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
+  const [sortState, setSortState] = useState<SortState<ReceiptColKey> | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const propertyId = useSelectedPropertyId();         // for currency rates (always a real id)
-  const propertyFilter = useSelectedPropertyFilter(); // '' = All Properties, else specific id
-  const { isV6PushActive: isV6Active } = useV6IntegrationStatus(propertyFilter || undefined);
-  const [pushReceiptsToV6Erp, { isLoading: pushingToV6 }] = usePushReceiptsToV6ErpMutation();
+  const propertyId = useSelectedPropertyId();
+  const propertyFilter = useSelectedPropertyFilter();
 
-  const handleSendReceiptsToV6 = async () => {
-    if (!isV6Active || pushingToV6) return;
-    try {
-      const res = await pushReceiptsToV6Erp(propertyFilter ? { propertyId: propertyFilter } : {}).unwrap();
-      toast.success(res?.data?.message || 'Receipts sent to V6 ERP');
-    } catch (err: any) {
-      toast.error(err?.data?.message || err?.message || 'Failed to send receipts to V6 ERP');
-    }
-  };
-
-  // Reset to page 1 whenever the active property changes
   useEffect(() => { setPage(1); }, [propertyFilter]);
 
-  const { data, isFetching } = useGetReceiptsQuery({
+  const { data, isLoading, isFetching } = useGetReceiptsQuery({
     status: status || undefined,
     propertyId: propertyFilter || undefined,
     page,
@@ -76,52 +73,6 @@ export default function ReceiptsPage() {
   });
   const receipts = data?.data || [];
   const meta = data?.meta;
-
-  // Fetch currency rates scoped to the active property so we can convert all
-  // receipt amounts into the property's base currency for the summary card.
-  const { data: currencyRatesData } = useGetCurrencyRatesQuery(
-    propertyId ? { propertyId } : skipToken,
-  );
-  const currencyRates = currencyRatesData?.data ?? [];
-  const baseCurrencyCode = currencyRates.find((r) => r.isBaseCurrency)?.currency ?? '';
-
-  // Build a lookup: receipt currency → rate record (used for conversion)
-  const rateMap = useMemo(() => {
-    const map = new Map<string, { operator: 'multiply' | 'divide'; rate: number }>();
-    for (const r of currencyRates) {
-      map.set(r.currency, { operator: r.operator, rate: Number(r.rate) });
-    }
-    return map;
-  }, [currencyRates]);
-
-  // Convert an amount in `currency` → base currency amount
-  const toBase = (amount: number, currency: string): number => {
-    if (!baseCurrencyCode || currency === baseCurrencyCode) return amount;
-    const entry = rateMap.get(currency);
-    if (!entry) return amount; // unknown currency — include as-is
-    return entry.operator === 'divide' ? amount / entry.rate : amount * entry.rate;
-  };
-
-  const stats = useMemo(() => {
-    const totalAmount = receipts.reduce((s, r) => s + toBase(Number(r.amount), r.currency), 0);
-    return {
-      total: meta?.total || 0,
-      totalAmount,
-      confirmed: receipts.filter(r => r.status === 'confirmed').length,
-      reversed: receipts.filter(r => r.status === 'reversed').length,
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [receipts, meta, rateMap, baseCurrencyCode]);
-
-
-  const filtered = search
-    ? receipts.filter(r =>
-        r.receiptNumber.toLowerCase().includes(search.toLowerCase()) ||
-        (r.tenant?.firstName || '').toLowerCase().includes(search.toLowerCase()) ||
-        (r.tenant?.lastName || '').toLowerCase().includes(search.toLowerCase()) ||
-        (r.tenant?.companyName || '').toLowerCase().includes(search.toLowerCase()) ||
-        (r.paymentReference || '').toLowerCase().includes(search.toLowerCase()))
-    : receipts;
 
   const getTenantName = (r: any) => {
     if (!r.tenant) return '—';
@@ -144,6 +95,46 @@ export default function ReceiptsPage() {
   const formatPaymentMethod = (code: string) =>
     paymentMethodMap.get((code || '').toLowerCase()) || (code || '').replace(/_/g, ' ');
 
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = q
+      ? receipts.filter(r =>
+          r.receiptNumber.toLowerCase().includes(q) ||
+          (r.tenant?.firstName || '').toLowerCase().includes(q) ||
+          (r.tenant?.lastName || '').toLowerCase().includes(q) ||
+          (r.tenant?.companyName || '').toLowerCase().includes(q) ||
+          (r.paymentReference || '').toLowerCase().includes(q))
+      : receipts;
+    if (!sortState) return list;
+    const mult = sortState.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      switch (sortState.field) {
+        case 'receiptNumber':
+          return a.receiptNumber.localeCompare(b.receiptNumber, undefined, { sensitivity: 'base' }) * mult;
+        case 'tenant':
+          return getTenantName(a).localeCompare(getTenantName(b), undefined, { sensitivity: 'base' }) * mult;
+        case 'receiptDate':
+          return (new Date(a.receiptDate).getTime() - new Date(b.receiptDate).getTime()) * mult;
+        case 'method':
+          return formatPaymentMethod(a.paymentMethod).localeCompare(formatPaymentMethod(b.paymentMethod), undefined, { sensitivity: 'base' }) * mult;
+        case 'amount':
+          return (Number(a.amount) - Number(b.amount)) * mult;
+        case 'reference':
+          return (a.paymentReference || '').localeCompare(b.paymentReference || '', undefined, { sensitivity: 'base' }) * mult;
+        case 'status':
+          return a.status.localeCompare(b.status, undefined, { sensitivity: 'base' }) * mult;
+        case 'invoices':
+          return ((a._count?.allocations || 0) - (b._count?.allocations || 0)) * mult;
+        default:
+          return 0;
+      }
+    });
+  }, [receipts, search, sortState, paymentMethodMap]);
+
+  const handleToggleSort = (field: ReceiptColKey) => {
+    setSortState((prev) => cycleSortState(prev, field));
+  };
+
   const totalCount = meta ? meta.total : filtered.length;
   const totalPages = meta?.totalPages || 1;
 
@@ -152,80 +143,34 @@ export default function ReceiptsPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <Banknote size={22} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Receipts</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+            <h1>Receipts</h1>
+            <p>
               {meta ? `${search ? filtered.length : meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
         </div>
-        <PermissionGuard permission="ar-receipts.write">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {isV6Active && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={handleSendReceiptsToV6}
-                disabled={pushingToV6}
-                title="Send confirmed receipts to V6 ERP (postCashReceipt)"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  background: 'rgba(16,185,129,0.1)',
-                  color: '#10b981',
-                  border: '1px solid rgba(16,185,129,0.3)',
-                }}
-              >
-                <UploadCloud size={14} />
-                {pushingToV6 ? 'Sending…' : 'Send to V6 ERP'}
-              </button>
-            )}
+        <div className="pms-action-bar">
+          <PermissionGuard permission="ar-receipts.write">
             <button
-              className="btn btn-primary"
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
               onClick={() => setShowCreate(true)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            ><Plus size={14} /> New</button>
-          </div>
-        </PermissionGuard>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="ar-summary-cards">
-        <div className="ar-stat-card">
-          <div className="asc-icon" style={{ background: 'rgba(99,102,241,0.12)', color: '#818cf8' }}>
-            <Banknote size={18} />
-          </div>
-          <span className="asc-label">Total Receipts</span>
-          <span className="asc-value">{stats.total}</span>
-        </div>
-        <div className="ar-stat-card">
-          <div className="asc-icon" style={{ background: 'rgba(16,185,129,0.12)', color: '#34d399' }}>
-            <DollarSign size={18} />
-          </div>
-          <span className="asc-label">Page Collections</span>
-          <span className="asc-value">{formatCurrency(stats.totalAmount, baseCurrencyCode || 'USD')}</span>
-        </div>
-        <div className="ar-stat-card">
-          <div className="asc-icon" style={{ background: 'rgba(16,185,129,0.12)', color: '#34d399' }}>
-            <CheckCircle size={18} />
-          </div>
-          <span className="asc-label">Confirmed</span>
-          <span className="asc-value" style={{ color: '#34d399' }}>{stats.confirmed}</span>
-        </div>
-        <div className="ar-stat-card">
-          <div className="asc-icon" style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171' }}>
-            <RotateCcw size={18} />
-          </div>
-          <span className="asc-label">Reversed</span>
-          <span className="asc-value" style={{ color: stats.reversed > 0 ? '#f87171' : undefined }}>{stats.reversed}</span>
+            >
+              New
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
@@ -254,20 +199,69 @@ export default function ReceiptsPage() {
           <table className="ar-table">
             <thead>
               <tr>
-                <th style={{ width: 140 }}>Receipt #</th>
-                <th style={{ width: 170 }}>Tenant</th>
-                <th style={{ width: 110 }}>Date</th>
-                <th style={{ width: 130 }}>Method</th>
-                <th className="text-right" style={{ width: 120 }}>Amount</th>
-                <th style={{ width: 150 }}>Reference</th>
-                <th style={{ width: 110 }}>Status</th>
-                <th className="text-center" style={{ width: 60 }}>Inv.</th>
+                {visibleCols.map((colKey) => {
+                  const colOrder = sortState?.field === colKey ? sortState.order : null;
+                  switch (colKey) {
+                    case 'receiptNumber':
+                      return (
+                        <th key="receiptNumber" style={{ width: 140 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Receipt #" order={colOrder} onClick={() => handleToggleSort('receiptNumber')} />
+                        </th>
+                      );
+                    case 'tenant':
+                      return (
+                        <th key="tenant" style={{ width: 'auto', minWidth: 180 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Tenant" order={colOrder} onClick={() => handleToggleSort('tenant')} />
+                        </th>
+                      );
+                    case 'receiptDate':
+                      return (
+                        <th key="receiptDate" style={{ width: 118 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Date" order={colOrder} onClick={() => handleToggleSort('receiptDate')} kind="date" />
+                        </th>
+                      );
+                    case 'method':
+                      return (
+                        <th key="method" style={{ width: 130 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Method" order={colOrder} onClick={() => handleToggleSort('method')} />
+                        </th>
+                      );
+                    case 'amount':
+                      return (
+                        <th key="amount" className="text-right" style={{ width: 140 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Amount" order={colOrder} onClick={() => handleToggleSort('amount')} kind="number" align="right" />
+                        </th>
+                      );
+                    case 'reference':
+                      return (
+                        <th key="reference" style={{ width: 150 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Reference" order={colOrder} onClick={() => handleToggleSort('reference')} />
+                        </th>
+                      );
+                    case 'status':
+                      return (
+                        <th key="status" style={{ width: 110 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Status" order={colOrder} onClick={() => handleToggleSort('status')} />
+                        </th>
+                      );
+                    case 'invoices':
+                      return (
+                        <th key="invoices" className="text-center" style={{ width: 72 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Inv." order={colOrder} onClick={() => handleToggleSort('invoices')} kind="number" />
+                        </th>
+                      );
+                    default:
+                      return null;
+                  }
+                })}
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {isLoading ? (
+                <TableSkeletonRows columns={visibleCols.length} rows={6} />
+              ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8}>
+                  <td colSpan={visibleCols.length}>
                     <div className="ar-empty">
                       {isFetching ? 'Loading receipts…' : 'No receipts found.'}
                     </div>
@@ -275,33 +269,76 @@ export default function ReceiptsPage() {
                 </tr>
               ) : (
                 filtered.map(r => (
-                  <tr key={r.id} className="clickable" onClick={() => setSelectedId(r.id)}>
-                    <td><div className="cell-primary">{r.receiptNumber}</div></td>
-                    <td><div className="cell-primary">{getTenantName(r)}</div></td>
-                    <td>
-                      <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                        {format(new Date(r.receiptDate), 'MMM d, yyyy')}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="pay-method">{formatPaymentMethod(r.paymentMethod)}</span>
-                    </td>
-                    <td className="text-right">
-                      <span className="cell-amount">{formatCurrency(r.amount, r.currency)}</span>
-                    </td>
-                    <td>
-                      {r.paymentReference ? (
-                        <span className="cell-mono">{r.paymentReference}</span>
-                      ) : (
-                        <span style={{ color: 'var(--text-tertiary)' }}>—</span>
-                      )}
-                    </td>
-                    <td>
-                      <span className={`ar-status ar-status--${r.status}`}>{r.status}</span>
-                    </td>
-                    <td className="text-center" style={{ color: 'var(--text-secondary)' }}>
-                      {r._count?.allocations || 0}
-                    </td>
+                  <tr key={r.id}>
+                    {visibleCols.map((colKey) => {
+                      switch (colKey) {
+                        case 'receiptNumber':
+                          return (
+                            <td key="receiptNumber">
+                              <span
+                                className="user-name-link"
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => setSelectedId(r.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    setSelectedId(r.id);
+                                  }
+                                }}
+                              >
+                                {r.receiptNumber}
+                              </span>
+                            </td>
+                          );
+                        case 'tenant':
+                          return <td key="tenant"><div className="cell-primary">{getTenantName(r)}</div></td>;
+                        case 'receiptDate':
+                          return (
+                            <td key="receiptDate">
+                              <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                                {format(new Date(r.receiptDate), 'MMM d, yyyy')}
+                              </div>
+                            </td>
+                          );
+                        case 'method':
+                          return (
+                            <td key="method">
+                              <span className="pay-method">{formatPaymentMethod(r.paymentMethod)}</span>
+                            </td>
+                          );
+                        case 'amount':
+                          return (
+                            <td key="amount" className="text-right">
+                              <span className="cell-amount">{formatAmount(r.amount)}</span>
+                            </td>
+                          );
+                        case 'reference':
+                          return (
+                            <td key="reference">
+                              {r.paymentReference ? (
+                                <span className="cell-mono">{r.paymentReference}</span>
+                              ) : (
+                                <span style={{ color: 'var(--text-tertiary)' }}>—</span>
+                              )}
+                            </td>
+                          );
+                        case 'status':
+                          return (
+                            <td key="status">
+                              <span className={`ar-status ar-status--${r.status}`}>{r.status}</span>
+                            </td>
+                          );
+                        case 'invoices':
+                          return (
+                            <td key="invoices" className="text-center" style={{ color: 'var(--text-secondary)' }}>
+                              {r._count?.allocations || 0}
+                            </td>
+                          );
+                        default:
+                          return null;
+                      }
+                    })}
                   </tr>
                 ))
               )}

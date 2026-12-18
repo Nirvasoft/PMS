@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   useLazyGetTenantStatementQuery,
@@ -6,13 +7,15 @@ import {
 } from '../../../store/api/arApi';
 import TenantComboBox from '../../../components/TenantComboBox';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
-import { FileText, Search, Download } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import './ARPage.css';
 
-import { formatCurrency } from '../../../utils/formatCurrency';
+const formatCurrency = (amount: string | number, _currency?: string) =>
+  (Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function TenantStatementPage() {
+  const navigate = useNavigate();
   const today = new Date();
   const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 
@@ -65,15 +68,35 @@ export default function TenantStatementPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <FileText size={22} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Tenant Statement</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>Generate account statements for tenants</p>
+            <h1>Tenant Statement</h1>
           </div>
         </div>
+        <div className="pms-action-bar">
+          {statement && (
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--accent-soft"
+              onClick={handleDownloadPdf}
+              disabled={!tenantId}
+            >
+              Download PDF
+            </button>
+          )}
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
+        </div>
       </div>
+
+      <section className="ar-frame">
 
       {/* Filters */}
       <div className="ar-filters" style={{ marginBottom: 24, alignItems: 'flex-start' }}>
@@ -123,10 +146,13 @@ export default function TenantStatementPage() {
             <span className="ar-error-text">To date is required</span>
           )}
         </div>
-        <button className="btn btn-primary" onClick={handleGenerate}
+        <button
+          type="button"
+          className="pms-act-btn pms-act-btn--primary"
+          onClick={handleGenerate}
           disabled={isFetching}
-          style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Search size={14} /> {isFetching ? 'Loading…' : 'Generate'}
+        >
+          {isFetching ? 'Loading…' : 'Generate'}
         </button>
       </div>
 
@@ -140,13 +166,6 @@ export default function TenantStatementPage() {
               <div className="sh-period">
                 Statement Period: {new Date(statement.period.from).toLocaleDateString()} — {new Date(statement.period.to).toLocaleDateString()}
               </div>
-            </div>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-              <button className="btn btn-secondary" onClick={handleDownloadPdf}
-                disabled={!tenantId}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-                <Download size={14} /> Download PDF
-              </button>
             </div>
             <div className="statement-balances">
               <div className="sb-item">
@@ -276,6 +295,7 @@ export default function TenantStatementPage() {
           <div style={{ fontSize: 13 }}>Then click "Generate" to view their account statement</div>
         </div>
       )}
+      </section>
     </div>
   );
 }

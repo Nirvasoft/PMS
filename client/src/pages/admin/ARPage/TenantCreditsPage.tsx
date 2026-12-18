@@ -1,27 +1,43 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  useGetCreditsQuery, useGetCreditsSummaryQuery,
+  useGetCreditsQuery,
   useCreateCreditMutation, useApplyCreditMutation,
 } from '../../../store/api/arApi';
 import type { TenantCreditWithTenant } from '../../../store/api/arApi';
 import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
 import { useGetInvoicesQuery } from '../../../store/api/billingApi';
 import {
-  Coins, Plus, ChevronLeft, ChevronRight, X,
-  DollarSign, Award, Zap, ArrowRightCircle, Wallet,
+  Coins, ChevronLeft, ChevronRight, X,
+  ArrowRightCircle, Wallet,
   CreditCard, Gift,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { TenantBrowser, tenantToBrowserItem } from '../../../components/common/TenantBrowser';
 import '../BillingPage/BillingPage.css';
 import './ARPage.css';
 
-import { formatCurrency } from '../../../utils/formatCurrency';
+const formatCurrency = (amount: string | number, _currency?: string) =>
+  (Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+type CreditColKey = 'tenant' | 'sourceType' | 'description' | 'amount' | 'usedAmount' | 'balance' | 'createdAt';
+const CREDIT_COLUMNS: TableColumnDef[] = [
+  { key: 'tenant', label: 'Tenant', required: true },
+  { key: 'sourceType', label: 'Type' },
+  { key: 'description', label: 'Description' },
+  { key: 'amount', label: 'Issued' },
+  { key: 'usedAmount', label: 'Used' },
+  { key: 'balance', label: 'Balance' },
+  { key: 'createdAt', label: 'Date' },
+];
 
 const SOURCE_TYPE_MAP: Record<string, { label: string; color: string; bg: string; icon: typeof CreditCard }> = {
   overpayment: { label: 'Overpayment', color: '#2563eb', bg: 'rgba(37,99,235,0.1)', icon: Wallet },
@@ -42,26 +58,28 @@ const CREDIT_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 export default function TenantCreditsPage() {
+  const navigate = useNavigate();
+  const tableSettings = useTableSettings('ar.credits', CREDIT_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as CreditColKey[];
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const [sourceFilter, setSourceFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [sortState, setSortState] = useState<SortState<CreditColKey> | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [hasAttemptedCreate, setHasAttemptedCreate] = useState(false);
   const [applyModal, setApplyModal] = useState<TenantCreditWithTenant | null>(null);
   const [hasAttemptedApply, setHasAttemptedApply] = useState(false);
 
-  const { data: creditsData, isFetching } = useGetCreditsQuery({
+  const { data: creditsData, isLoading, isFetching } = useGetCreditsQuery({
     sourceType: sourceFilter || undefined, page, limit: pageSize,
   });
-  const { data: summaryRes } = useGetCreditsSummaryQuery();
   const { data: tenantsRes } = useGetTenantsQuery({ page: 1, limit: 5000 });
   const [createCredit, { isLoading: creating }] = useCreateCreditMutation();
   const [applyCredit, { isLoading: applying }] = useApplyCreditMutation();
 
   const credits = creditsData?.data || [];
   const meta = creditsData?.meta;
-  const summary = summaryRes?.data;
   const tenants = tenantsRes?.data || [];
 
   const filtered = search
@@ -151,156 +169,211 @@ export default function TenantCreditsPage() {
       {/* Header */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--accent)', borderRadius: 12 }}>
+          <div className="page-icon-lg">
             <Coins size={22} />
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Tenant Credits</h1>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+          <div>
+            <h1>Tenant Credits</h1>
+            <p>
               {meta ? `${search ? filtered.length : meta.total} total` : <span className="pms-skeleton-line" style={{ display: 'inline-block', width: 96, height: 12, verticalAlign: 'middle' }} />}
             </p>
           </div>
+        </div>
+        <div className="pms-action-bar">
           <PermissionGuard permission="ar-credits.write">
             <button
-              className="btn btn-primary"
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
               onClick={openCreateModal}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            ><Plus size={14} /> New</button>
+            >
+              New
+            </button>
           </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
-      {/* Summary Cards */}
-      {summary && (
-        <div className="billing-summary-cards" style={{ marginBottom: 24 }}>
-          <div className="billing-stat-card">
-            <div className="bsc-icon" style={{ background: 'rgba(139,92,246,0.12)', color: '#8b5cf6' }}>
-              <Award size={18} />
-            </div>
-            <div className="bsc-info">
-              <span className="bsc-label">Total Credits</span>
-              <span className="bsc-value">{summary.totalCredits}</span>
-            </div>
-          </div>
-          <div className="billing-stat-card">
-            <div className="bsc-icon" style={{ background: 'rgba(16,185,129,0.12)', color: '#10b981' }}>
-              <DollarSign size={18} />
-            </div>
-            <div className="bsc-info">
-              <span className="bsc-label">Total Issued</span>
-              <span className="bsc-value">{formatCurrency(summary.totalIssued)}</span>
-            </div>
-          </div>
-          <div className="billing-stat-card">
-            <div className="bsc-icon" style={{ background: 'rgba(245,158,11,0.12)', color: '#f59e0b' }}>
-              <Zap size={18} />
-            </div>
-            <div className="bsc-info">
-              <span className="bsc-label">Total Used</span>
-              <span className="bsc-value">{formatCurrency(summary.totalUsed)}</span>
-            </div>
-          </div>
-          <div className="billing-stat-card">
-            <div className="bsc-icon" style={{ background: 'rgba(59,130,246,0.12)', color: '#3b82f6' }}>
-              <Wallet size={18} />
-            </div>
-            <div className="bsc-info">
-              <span className="bsc-label">Available Balance</span>
-              <span className="bsc-value" style={{ color: '#3b82f6' }}>{formatCurrency(summary.totalAvailable)}</span>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Filters */}
-      <div className="billing-filters">
-        <div className="billing-filters-left">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-          />
-          <AddFilterBar
-            fields={CREDIT_FILTER_FIELDS}
-            values={{ sourceType: sourceFilter }}
-            onChange={(key, value) => {
-              if (key === 'sourceType') { setSourceFilter(value); setPage(1); }
-            }}
-            onClearAll={() => {
-              setSourceFilter('');
-              setPage(1);
-            }}
-          />
-        </div>
+      <div className="ar-filters">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+        />
+        <AddFilterBar
+          fields={CREDIT_FILTER_FIELDS}
+          values={{ sourceType: sourceFilter }}
+          onChange={(key, value) => {
+            if (key === 'sourceType') { setSourceFilter(value); setPage(1); }
+          }}
+          onClearAll={() => {
+            setSourceFilter('');
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Table */}
-      <div className="billing-table-wrap" style={{ marginTop: 0 }}>
+      <div className="ar-table-wrap">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="ar-table">
             <thead>
               <tr>
-                <th style={{ width: 200 }}>Tenant</th>
-                <th style={{ width: 120 }}>Type</th>
-                <th>Description</th>
-                <th className="text-right" style={{ width: 120 }}>Issued</th>
-                <th className="text-right" style={{ width: 120 }}>Used</th>
-                <th className="text-right" style={{ width: 120 }}>Balance</th>
-                <th style={{ width: 130 }}>Date</th>
-                <th className="text-center" style={{ width: 80 }}></th>
+                {visibleCols.map((colKey) => {
+                  const colOrder = sortState?.field === colKey ? sortState.order : null;
+                  switch (colKey) {
+                    case 'tenant':
+                      return (
+                        <th key="tenant" style={{ width: 200 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Tenant" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'tenant'))} />
+                        </th>
+                      );
+                    case 'sourceType':
+                      return (
+                        <th key="sourceType" style={{ width: 130 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Type" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'sourceType'))} />
+                        </th>
+                      );
+                    case 'description':
+                      return (
+                        <th key="description" style={{ width: 'auto', minWidth: 200 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Description" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'description'))} />
+                        </th>
+                      );
+                    case 'amount':
+                      return (
+                        <th key="amount" className="text-right" style={{ width: 125 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Issued" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'amount'))} kind="number" align="right" />
+                        </th>
+                      );
+                    case 'usedAmount':
+                      return (
+                        <th key="usedAmount" className="text-right" style={{ width: 125 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Used" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'usedAmount'))} kind="number" align="right" />
+                        </th>
+                      );
+                    case 'balance':
+                      return (
+                        <th key="balance" className="text-right" style={{ width: 125 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Balance" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'balance'))} kind="number" align="right" />
+                        </th>
+                      );
+                    case 'createdAt':
+                      return (
+                        <th key="createdAt" style={{ width: 125 }} aria-sort={getAriaSort(colOrder)}>
+                          <SortHeaderButton label="Date" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'createdAt'))} kind="date" />
+                        </th>
+                      );
+                    default:
+                      return null;
+                  }
+                })}
+                <th className="text-center" style={{ width: 64 }} />
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {isLoading ? (
+                <TableSkeletonRows columns={visibleCols.length + 1} rows={6} />
+              ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8}>
-                    <div className="billing-empty">
+                  <td colSpan={visibleCols.length + 1}>
+                    <div className="ar-empty">
                       {isFetching ? 'Loading credits…' : 'No credits found.'}
                     </div>
                   </td>
                 </tr>
-              ) : filtered.map(credit => {
+              ) : [...filtered].sort((a, b) => {
+                if (!sortState) return 0;
+                const mult = sortState.order === 'asc' ? 1 : -1;
+                switch (sortState.field) {
+                  case 'tenant':
+                    return getTenantName(a).localeCompare(getTenantName(b), undefined, { sensitivity: 'base' }) * mult;
+                  case 'sourceType':
+                    return (a.sourceType || '').localeCompare(b.sourceType || '', undefined, { sensitivity: 'base' }) * mult;
+                  case 'description':
+                    return (a.description || '').localeCompare(b.description || '', undefined, { sensitivity: 'base' }) * mult;
+                  case 'amount':
+                    return (Number(a.amount) - Number(b.amount)) * mult;
+                  case 'usedAmount':
+                    return (Number(a.usedAmount) - Number(b.usedAmount)) * mult;
+                  case 'balance':
+                    return (Number(a.balance) - Number(b.balance)) * mult;
+                  case 'createdAt':
+                    return (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) * mult;
+                  default:
+                    return 0;
+                }
+              }).map(credit => {
                 const src = SOURCE_TYPE_MAP[credit.sourceType] || SOURCE_TYPE_MAP.adjustment;
                 const IconComp = src.icon;
                 const hasBalance = credit.balance > 0;
 
                 return (
                   <tr key={credit.id}>
-                    <td>
-                      <div className="cell-primary">{getTenantName(credit)}</div>
-                    </td>
-                    <td>
-                      <span style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                        padding: '3px 10px', borderRadius: 8, fontSize: 11, fontWeight: 600,
-                        background: src.bg, color: src.color,
-                      }}>
-                        <IconComp size={12} /> {src.label}
-                      </span>
-                    </td>
-                    <td style={{ color: 'var(--text-secondary)', fontSize: 13, maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {credit.description || '—'}
-                    </td>
-                    <td className="text-right">
-                      <span className="cell-amount">{formatCurrency(credit.amount, credit.currency)}</span>
-                    </td>
-                    <td className="text-right">
-                      <span className="cell-amount" style={{ color: Number(credit.usedAmount) > 0 ? '#f59e0b' : 'var(--text-tertiary)' }}>
-                        {formatCurrency(credit.usedAmount, credit.currency)}
-                      </span>
-                    </td>
-                    <td className="text-right">
-                      <span className="cell-amount" style={{ color: hasBalance ? '#10b981' : 'var(--text-tertiary)', fontWeight: 700 }}>
-                        {formatCurrency(credit.balance, credit.currency)}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ fontSize: 13 }}>{format(new Date(credit.createdAt), 'MMM d, yyyy')}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{format(new Date(credit.createdAt), 'HH:mm')}</div>
-                    </td>
+                    {visibleCols.map((colKey) => {
+                      switch (colKey) {
+                        case 'tenant':
+                          return (
+                            <td key="tenant">
+                              <div className="cell-primary">{getTenantName(credit)}</div>
+                            </td>
+                          );
+                        case 'sourceType':
+                          return (
+                            <td key="sourceType">
+                              <span style={{
+                                display: 'inline-flex', alignItems: 'center', gap: 5,
+                                padding: '3px 10px', borderRadius: 8, fontSize: 11, fontWeight: 600,
+                                background: src.bg, color: src.color,
+                              }}>
+                                <IconComp size={12} /> {src.label}
+                              </span>
+                            </td>
+                          );
+                        case 'description':
+                          return (
+                            <td key="description" style={{ color: 'var(--text-secondary)', fontSize: 13, maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {credit.description || '—'}
+                            </td>
+                          );
+                        case 'amount':
+                          return (
+                            <td key="amount" className="text-right">
+                              <span className="cell-amount">{formatCurrency(credit.amount, credit.currency)}</span>
+                            </td>
+                          );
+                        case 'usedAmount':
+                          return (
+                            <td key="usedAmount" className="text-right">
+                              <span className="cell-amount" style={{ color: Number(credit.usedAmount) > 0 ? '#f59e0b' : 'var(--text-tertiary)' }}>
+                                {formatCurrency(credit.usedAmount, credit.currency)}
+                              </span>
+                            </td>
+                          );
+                        case 'balance':
+                          return (
+                            <td key="balance" className="text-right">
+                              <span className="cell-amount" style={{ color: hasBalance ? '#10b981' : 'var(--text-tertiary)', fontWeight: 700 }}>
+                                {formatCurrency(credit.balance, credit.currency)}
+                              </span>
+                            </td>
+                          );
+                        case 'createdAt':
+                          return (
+                            <td key="createdAt">
+                              <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{format(new Date(credit.createdAt), 'MMM d, yyyy')}</div>
+                            </td>
+                          );
+                        default:
+                          return null;
+                      }
+                    })}
                     <td className="text-center">
                       {hasBalance && (
                         <PermissionGuard permission="ar-credits.write">

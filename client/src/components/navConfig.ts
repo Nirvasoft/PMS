@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
-  Activity, Banknote, BarChart3, Bell, BookOpen, Box, Briefcase, Building2, Calendar,
+  Activity, Banknote, BarChart3, BookOpen, Box, Briefcase, Building2, Calendar,
   CalendarClock, CalendarDays, Car, ClipboardCheck, ClipboardList, Clock, Coins, CreditCard,
   DollarSign, DoorOpen, FileText, FileUp, FolderOpen, Gauge, Gavel, GitBranch,
-  Home, Inbox, Key, Landmark, Layers, LayoutDashboard, Link2, MapPin, Megaphone,
+  Home, Key, Landmark, Layers, LayoutDashboard, Link2, MapPin, Megaphone,
   Package, Palette, PieChart, Plug, QrCode, Receipt, RotateCcw, Scale,
   Server, Settings, Shield, ShoppingCart, Sparkles, SquareKanban, Store, Tag,
   Target, Ticket, TrendingUp, Users, Users2, Wallet, Webhook, Workflow,
@@ -57,7 +57,7 @@ export const NAV_GROUPS: NavTopGroup[] = [
   },
   {
     id: 'leasing',
-    label: 'Leasing',
+    label: 'Property & Leasing',
     subGroups: [
       {
         id: 'lea-tenancy',
@@ -200,6 +200,12 @@ export const NAV_GROUPS: NavTopGroup[] = [
           { to: '/admin/inventory/purchase-requisitions', label: 'Purchase Requisitions', description: 'Requests to buy', icon: ClipboardList, permission: 'inventory-purchase-req.read' },
         ],
       },
+    ],
+  },
+  {
+    id: 'site-services',
+    label: 'Site Services',
+    subGroups: [
       {
         id: 'ops-housekeeping',
         title: 'Housekeeping',
@@ -268,6 +274,7 @@ export const NAV_GROUPS: NavTopGroup[] = [
           { to: '/admin/portal/analytics', label: 'Portal Analytics', description: 'Tenant portal usage', icon: Activity, permission: 'community-analytics.read' },
           { to: '/admin/access-cards', label: 'Access Cards', description: 'Resident access cards', icon: CreditCard, permission: 'community-access-cards.read' },
           { to: '/admin/portal/branding', label: 'Portal Branding', description: 'Portal logo and colours', icon: Palette, permission: 'community-branding.read' },
+          { to: '/documents', label: 'Document Vault', description: 'Stored files and folders', icon: FolderOpen, permission: 'documents.read', flag: 'documentVaultEnabled' },
         ],
       },
       {
@@ -279,14 +286,6 @@ export const NAV_GROUPS: NavTopGroup[] = [
           { to: '/admin/condo/funds', label: 'Funds', description: 'Sinking and maintenance funds', icon: Wallet, permission: 'condo-funds.read' },
           { to: '/admin/condo/meetings', label: 'Meetings (AGM)', description: 'Owner meetings and votes', icon: Users2, permission: 'condo-meetings.read' },
           { to: '/admin/condo/bylaws', label: 'By-Laws', description: 'Building rules', icon: Gavel, permission: 'condo-bylaws.read' },
-        ],
-      },
-      {
-        id: 'com-docs',
-        title: 'Documents',
-        flag: 'documentVaultEnabled',
-        items: [
-          { to: '/documents', label: 'Document Vault', description: 'Stored files and folders', icon: FolderOpen, permission: 'documents.read' },
         ],
       },
     ],
@@ -376,21 +375,12 @@ export const NAV_GROUPS: NavTopGroup[] = [
         id: 'set-system',
         title: 'System',
         items: [
-          { to: '/tasks', label: 'My Tasks', description: 'Assigned approvals and workflow tasks', icon: Inbox, permission: 'workflows-tasks.read', flag: 'workflowEnabled' },
           { to: '/admin/workflows', label: 'Workflow Engine', description: 'Approval workflows', icon: Workflow, permission: 'workflows-engine.read', flag: 'workflowEnabled' },
           { to: '/admin/developer/integrations', label: 'Integrations', description: 'Connected systems such as V6 ERP', icon: Plug, permission: 'developer-integrations.read' },
           { to: '/admin/developer/webhooks', label: 'Webhooks', description: 'Event callbacks to other systems', icon: Webhook, permission: 'developer-webhooks.read' },
           { to: '/admin/developer/api-keys', label: 'API Keys', description: 'Keys for external access', icon: Key, permission: 'developer-api-keys.read' },
           { to: '/admin/developer/bms', label: 'BMS Devices', description: 'Building management devices', icon: Server, permission: 'developer-bms.read' },
           { to: '/admin/developer/cron-jobs', label: 'Cron Jobs', description: 'Scheduled background jobs', icon: Clock, permission: 'developer-cron-jobs.read' },
-        ],
-      },
-      {
-        id: 'set-settings',
-        title: 'Settings',
-        items: [
-          { to: '/settings/security', label: 'Security', description: 'Password, MFA and active sessions', icon: Shield, permission: 'settings-security.read' },
-          { to: '/settings/notifications', label: 'Notification Prefs', description: 'Email and in-app alert preferences', icon: Bell, permission: 'settings-notifications.read' },
         ],
       },
     ],

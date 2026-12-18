@@ -1,5 +1,6 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
 import { useState, useMemo, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   useGetExpensesQuery, useCreateExpenseMutation, useApproveExpenseMutation,
 } from '../../../store/api/apApi';
@@ -7,16 +8,30 @@ import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import {
-  Receipt, Plus, X, Clock, CheckCircle, DollarSign,
+  Receipt, Plus, X, CheckCircle,
   ChevronLeft, ChevronRight, Tag,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
+import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { CURRENCIES } from '../../../constants/currencies';
 import './APPage.css';
+
+type ExpenseColKey = 'expenseDate' | 'category' | 'description' | 'amount' | 'submittedBy' | 'property' | 'status';
+const EXPENSE_COLUMNS: TableColumnDef[] = [
+  { key: 'expenseDate', label: 'Date', required: true },
+  { key: 'category', label: 'Category' },
+  { key: 'description', label: 'Description' },
+  { key: 'amount', label: 'Amount' },
+  { key: 'submittedBy', label: 'Submitted By' },
+  { key: 'property', label: 'Property' },
+  { key: 'status', label: 'Status' },
+];
 
 import { formatCompactAmount as fmt } from '../../../utils/formatCurrency';
 
@@ -45,8 +60,13 @@ const EXPENSE_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 export default function ExpensesPage() {
+  const navigate = useNavigate();
+  const tableSettings = useTableSettings('ap.expenses', EXPENSE_COLUMNS);
+  const visibleCols = tableSettings.visibleKeys as ExpenseColKey[];
+  const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [sortState, setSortState] = useState<SortState<ExpenseColKey> | null>(null);
   const [page, setPage] = useState(1);
   const limit = 25;
   const [showCreate, setShowCreate] = useState(false);
@@ -124,48 +144,37 @@ export default function ExpensesPage() {
             <p>{meta?.total ?? expenses.length} total</p>
           </div>
         </div>
-        <PermissionGuard permission="ap-expenses.write">
+        <div className="pms-action-bar">
+          <PermissionGuard permission="ap-expenses.write">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={() => {
+                const propertyCurrency = properties.find((p) => p.id === selectedProperty)?.currency;
+                setForm((f) => ({ ...f, currency: propertyCurrency || 'USD', propertyId: selectedProperty }));
+                setHasAttemptedCreate(false);
+                setShowCreate(true);
+              }}
+              disabled={!selectedProperty}
+              title={!selectedProperty ? 'Select a property from the sidebar first' : undefined}
+            >
+              New
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
           <button
-            className="ap-btn primary"
-            onClick={() => {
-              const propertyCurrency = properties.find((p) => p.id === selectedProperty)?.currency;
-              setForm((f) => ({ ...f, currency: propertyCurrency || 'USD', propertyId: selectedProperty }));
-              setHasAttemptedCreate(false);
-              setShowCreate(true);
-            }}
-            disabled={!selectedProperty}
-            title={!selectedProperty ? 'Select a property from the sidebar first' : undefined}
-          ><Plus size={14} /> New</button>
-        </PermissionGuard>
-      </div>
-
-      {/* Stats */}
-      <div className="ap-stat-cards">
-        <div className="ap-stat-card">
-          <div className="icon-wrap pending"><Clock size={20} /></div>
-          <div className="stat-info"><div className="label">Pending</div><div className="value">{stats.pending}</div></div>
-        </div>
-        <div className="ap-stat-card">
-          <div className="icon-wrap approved"><CheckCircle size={20} /></div>
-          <div className="stat-info"><div className="label">Approved</div><div className="value">{stats.approved}</div></div>
-        </div>
-        <div className="ap-stat-card">
-          <div className="icon-wrap expense"><DollarSign size={20} /></div>
-          <div className="stat-info"><div className="label">Pending Amount</div><div className="value">{fmt(stats.totalPending)}</div></div>
-        </div>
-        <div className="ap-stat-card">
-          <div className="icon-wrap paid"><DollarSign size={20} /></div>
-          <div className="stat-info"><div className="label">Approved Amount</div><div className="value">{fmt(stats.totalApproved)}</div></div>
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
       {/* Filters */}
       <div className="ap-filters">
-        {/* Property follows the sidebar's "Active Property" selector — not independently choosable here. */}
-        <select value={selectedProperty} disabled style={{ minWidth: 180 }}>
-          {!selectedProperty && <option value="">All Properties</option>}
-          {selectedProperty && <option value={selectedProperty}>{selectedPropertyName || 'Loading…'}</option>}
-        </select>
+        <SearchInput value={search} onChange={setSearch} />
         <AddFilterBar
           fields={EXPENSE_FILTER_FIELDS}
           values={{ status: statusFilter, category: categoryFilter }}
@@ -188,45 +197,99 @@ export default function ExpensesPage() {
           <table className="ap-table">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Category</th>
-                <th>Description</th>
-                <th>Amount</th>
-                <th>Submitted By</th>
-                <th>Property</th>
-                <th>Status</th>
-                <th></th>
+                {visibleCols.map((colKey) => {
+                  const colOrder = sortState?.field === colKey ? sortState.order : null;
+                  switch (colKey) {
+                    case 'expenseDate':
+                      return <th key="expenseDate" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Date" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'expenseDate'))} kind="date" /></th>;
+                    case 'category':
+                      return <th key="category" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Category" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'category'))} /></th>;
+                    case 'description':
+                      return <th key="description" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Description" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'description'))} /></th>;
+                    case 'amount':
+                      return <th key="amount" className="text-right" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Amount" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'amount'))} kind="number" align="right" /></th>;
+                    case 'submittedBy':
+                      return <th key="submittedBy" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Submitted By" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'submittedBy'))} /></th>;
+                    case 'property':
+                      return <th key="property" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Property" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'property'))} /></th>;
+                    case 'status':
+                      return <th key="status" aria-sort={getAriaSort(colOrder)}><SortHeaderButton label="Status" order={colOrder} onClick={() => setSortState((p) => cycleSortState(p, 'status'))} /></th>;
+                    default:
+                      return null;
+                  }
+                })}
+                <th />
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <TableSkeletonRows columns={8} />
-              ) : expenses.length === 0 ? (
-                <tr><td colSpan={8}><div className="ap-empty"><Receipt size={40} /><p>No expenses found</p></div></td></tr>
-              ) : expenses.map((exp: any) => (
-                <tr key={exp.id}>
-                  <td>{format(new Date(exp.expenseDate), 'dd MMM yyyy')}</td>
-                  <td>
-                    <span className="ap-status" style={{ background: 'rgba(139, 92, 246, 0.14)', color: '#a78bfa', textTransform: 'capitalize' }}>
-                      <Tag size={12} style={{ marginRight: 4 }} />{exp.category.replace(/_/g, ' ')}
-                    </span>
-                  </td>
-                  <td style={{ maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{exp.description}</td>
-                  <td className="amount-neutral">{fmt(exp.amount)} {exp.currency}</td>
-                  <td>{exp.submitter?.profile ? `${exp.submitter.profile.firstName} ${exp.submitter.profile.lastName}` : exp.submitter?.email}</td>
-                  <td>{exp.property?.name || '—'}</td>
-                  <td><span className={`ap-status ${exp.status}`}>{exp.status}</span></td>
-                  <td>
-                    {exp.status === 'pending' && (
-                      <PermissionGuard permission="ap-expenses.write">
-                        <button className="ap-btn sm success" onClick={() => handleApprove(exp.id)}>
-                          <CheckCircle size={14} /> Approve
-                        </button>
-                      </PermissionGuard>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                <TableSkeletonRows columns={visibleCols.length + 1} />
+              ) : (() => {
+                const q = search.trim().toLowerCase();
+                const list = q
+                  ? expenses.filter((exp: any) =>
+                      (exp.description || '').toLowerCase().includes(q) ||
+                      (exp.category || '').replace(/_/g, ' ').toLowerCase().includes(q) ||
+                      (exp.property?.name || '').toLowerCase().includes(q))
+                  : expenses;
+                const sorted = !sortState ? list : [...list].sort((a: any, b: any) => {
+                  const mult = sortState.order === 'asc' ? 1 : -1;
+                  const subA = a.submitter?.profile ? `${a.submitter.profile.firstName} ${a.submitter.profile.lastName}` : (a.submitter?.email || '');
+                  const subB = b.submitter?.profile ? `${b.submitter.profile.firstName} ${b.submitter.profile.lastName}` : (b.submitter?.email || '');
+                  switch (sortState.field) {
+                    case 'expenseDate': return (new Date(a.expenseDate).getTime() - new Date(b.expenseDate).getTime()) * mult;
+                    case 'category': return (a.category || '').localeCompare(b.category || '', undefined, { sensitivity: 'base' }) * mult;
+                    case 'description': return (a.description || '').localeCompare(b.description || '', undefined, { sensitivity: 'base' }) * mult;
+                    case 'amount': return (Number(a.amount) - Number(b.amount)) * mult;
+                    case 'submittedBy': return subA.localeCompare(subB, undefined, { sensitivity: 'base' }) * mult;
+                    case 'property': return (a.property?.name || '').localeCompare(b.property?.name || '', undefined, { sensitivity: 'base' }) * mult;
+                    case 'status': return (a.status || '').localeCompare(b.status || '', undefined, { sensitivity: 'base' }) * mult;
+                    default: return 0;
+                  }
+                });
+                if (sorted.length === 0) {
+                  return <tr><td colSpan={visibleCols.length + 1}><div className="ap-empty"><Receipt size={40} /><p>No expenses found</p></div></td></tr>;
+                }
+                return sorted.map((exp: any) => (
+                  <tr key={exp.id}>
+                    {visibleCols.map((colKey) => {
+                      switch (colKey) {
+                        case 'expenseDate':
+                          return <td key="expenseDate">{format(new Date(exp.expenseDate), 'dd MMM yyyy')}</td>;
+                        case 'category':
+                          return (
+                            <td key="category">
+                              <span className="ap-status" style={{ background: 'rgba(139, 92, 246, 0.14)', color: '#a78bfa', textTransform: 'capitalize' }}>
+                                <Tag size={12} style={{ marginRight: 4 }} />{exp.category.replace(/_/g, ' ')}
+                              </span>
+                            </td>
+                          );
+                        case 'description':
+                          return <td key="description" style={{ maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{exp.description}</td>;
+                        case 'amount':
+                          return <td key="amount" className="amount-neutral text-right">{fmt(exp.amount)}</td>;
+                        case 'submittedBy':
+                          return <td key="submittedBy">{exp.submitter?.profile ? `${exp.submitter.profile.firstName} ${exp.submitter.profile.lastName}` : exp.submitter?.email}</td>;
+                        case 'property':
+                          return <td key="property">{exp.property?.name || '—'}</td>;
+                        case 'status':
+                          return <td key="status"><span className={`ap-status ${exp.status}`}>{exp.status}</span></td>;
+                        default:
+                          return null;
+                      }
+                    })}
+                    <td>
+                      {exp.status === 'pending' && (
+                        <PermissionGuard permission="ap-expenses.write">
+                          <button className="ap-btn sm success" onClick={() => handleApprove(exp.id)}>
+                            <CheckCircle size={14} /> Approve
+                          </button>
+                        </PermissionGuard>
+                      )}
+                    </td>
+                  </tr>
+                ));
+              })()}
             </tbody>
           </table>
         </TableScrollWrapper>

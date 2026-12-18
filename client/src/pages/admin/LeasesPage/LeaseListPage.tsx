@@ -25,8 +25,8 @@ import { AddFilterBar, type FilterFieldDef } from '../../../components/common/Ad
 import { SortHeaderButton, cycleSortState, getAriaSort, type SortState } from '../../../components/common/SortHeaderButton';
 import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import ImportLeadModal from './ImportLeadModal';
-import LeaseTemplatesPage from './LeaseTemplatesPage';
-import LeaseClausesPage from './LeaseClausesPage';
+import LeaseTemplatesPage, { LEASE_TEMPLATE_COLUMNS } from './LeaseTemplatesPage';
+import LeaseClausesPage, { LEASE_CLAUSE_COLUMNS } from './LeaseClausesPage';
 import {
   formatFullAmount as formatRentDetail,
   formatCompactAmount as formatCompactRent,
@@ -58,6 +58,8 @@ const STATUS_META: Record<string, { label: string; color: string; icon: React.Re
 export default function LeaseListPage() {
   const navigate = useNavigate();
   const tableSettings = useTableSettings('leases.list', LEASE_COLUMNS);
+  const templateTableSettings = useTableSettings('leases.templates', LEASE_TEMPLATE_COLUMNS);
+  const clauseTableSettings = useTableSettings('leases.clauses', LEASE_CLAUSE_COLUMNS);
   const visibleCols = tableSettings.visibleKeys as LeaseColKey[];
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
@@ -193,26 +195,32 @@ export default function LeaseListPage() {
             </>
           )}
           {activeTab === 'templates' && (
-            <PermissionGuard permission="leases.update">
-              <button
-                type="button"
-                className="pms-act-btn pms-act-btn--primary"
-                onClick={() => setShowTemplateForm((prev) => !prev)}
-              >
-                New
-              </button>
-            </PermissionGuard>
+            <>
+              <PermissionGuard permission="leases.update">
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--primary"
+                  onClick={() => setShowTemplateForm((prev) => !prev)}
+                >
+                  New
+                </button>
+              </PermissionGuard>
+              <TableSettingsButton settings={templateTableSettings} />
+            </>
           )}
           {activeTab === 'clauses' && (
-            <PermissionGuard permission="leases.update">
-              <button
-                type="button"
-                className="pms-act-btn pms-act-btn--primary"
-                onClick={() => setShowClauseForm((prev) => !prev)}
-              >
-                New
-              </button>
-            </PermissionGuard>
+            <>
+              <PermissionGuard permission="leases.update">
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--primary"
+                  onClick={() => setShowClauseForm((prev) => !prev)}
+                >
+                  New
+                </button>
+              </PermissionGuard>
+              <TableSettingsButton settings={clauseTableSettings} />
+            </>
           )}
           <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => navigate('/dashboard')}>
             Close
@@ -253,6 +261,7 @@ export default function LeaseListPage() {
           embedded
           showCreateForm={showTemplateForm}
           onShowCreateFormChange={setShowTemplateForm}
+          tableSettings={templateTableSettings}
         />
       )}
 
@@ -261,6 +270,7 @@ export default function LeaseListPage() {
           embedded
           showCreateForm={showClauseForm}
           onShowCreateFormChange={setShowClauseForm}
+          tableSettings={clauseTableSettings}
         />
       )}
 
