@@ -1648,25 +1648,26 @@ class IntegrationsService {
 
         const dtls = (inv.lines || []).map((line: any, idx: number) => {
           const lineQty = Number(line.quantity) || 1;
-          const unitPrice = Math.round((Number(line.unitPrice) || 0) * 100) / 100;
+          const rawUnitPrice = Math.round((Number(line.unitPrice) || 0) * 100) / 100;
           const b4TaxAmt =
-            Math.round((Number(line.amount) || lineQty * unitPrice) * 100) / 100;
+            Math.round((Number(line.amount) || lineQty * rawUnitPrice) * 100) / 100;
           const lineTax = Math.round((Number(line.taxAmount) || 0) * 100) / 100;
-          const totAmount = Math.round((b4TaxAmt + lineTax) * 100) / 100;
+          const totAmount =
+            Math.round((Number(line.lineTotal) || b4TaxAmt + lineTax) * 100) / 100;
 
           return {
             lineNo: String((idx + 1) * 1000000),
             lineType: 2,
             stockCode: String(line.chargeType?.code || '').trim(),
             stockDesc: String(
-              line.chargeType?.name || line.description || 'Invoice Charge',
+              line.description || line.chargeType?.name || 'Invoice Charge',
             ).trim(),
             locationCode: '',
             uomCode: '',
             lvlQty: 1,
             unitRatio: 1,
             qty: 1,
-            unitPrice,
+            unitPrice: totAmount,
             unitDiscAmt: 0.0,
             lineDiscAmt: 0.0,
             distDiscAmt: 0.0,

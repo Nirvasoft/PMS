@@ -1,4 +1,13 @@
 import type { LeaseDetail } from '../../../../store/api/leasesApi';
+import {
+  getPmsFaviconLinkTag,
+  openHtmlPreviewWindow,
+  renderReportPaginationHtml,
+  bindReportPaginationEvents,
+  REPORT_EXPORT_STYLES,
+  REPORT_EXPORT_BUTTON_HTML,
+  renderReportExportModalAndScript,
+} from '../../../ReportsPage/utils/reportExportToolbar';
 
 function escapeHtml(str: string | number | null | undefined): string {
   if (str === null || str === undefined) return '';
@@ -148,20 +157,14 @@ const SHARED_VIEWER_TOOLBAR_CSS = `
     gap: 24px;
     min-height: calc(100vh - 49px);
   }
+${REPORT_EXPORT_STYLES}
 `;
 
 function renderToolbarHtml(_title?: string, _badgeText?: string, _status?: string): string {
   return `
   <div class="preview-toolbar no-print">
     <div class="preview-toolbar-actions">
-      <button class="preview-btn preview-btn-print" onclick="window.print()">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 6 2 18 2 18 9"></polyline>
-          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-          <rect x="6" y="14" width="12" height="8"></rect>
-        </svg>
-        Print / Save as PDF
-      </button>
+      ${REPORT_EXPORT_BUTTON_HTML}
       <button class="preview-btn preview-btn-close" onclick="window.close()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -170,13 +173,137 @@ function renderToolbarHtml(_title?: string, _badgeText?: string, _status?: strin
         Close
       </button>
     </div>
-  </div>`;
+  </div>
+  ${renderReportExportModalAndScript(_title || 'Lease Report')}`;
+}
+
+export const LEASE_FORM_TEMPLATE_PLACEHOLDERS: Array<{ key: string; token: string; label: string }> = [
+  { key: 'propertyName', token: '{{propertyName}}', label: 'Property Name' },
+  { key: 'propertyAddress', token: '{{propertyAddress}}', label: 'Property Address' },
+  { key: 'headerCompanyName', token: '{{headerCompanyName}}', label: 'Company Name' },
+  { key: 'headerCompanyAddress', token: '{{headerCompanyAddress}}', label: 'Company Address' },
+  { key: 'companyPhone', token: '{{companyPhone}}', label: 'Company Phone' },
+  { key: 'contractDate', token: '{{contractDate}}', label: 'Contract Date' },
+  { key: 'lessorName', token: '{{lessorName}}', label: 'Lessor Name' },
+  { key: 'leaserName', token: '{{leaserName}}', label: 'Lessor Representative' },
+  { key: 'lessorNirc', token: '{{lessorNirc}}', label: 'Lessor NRC' },
+  { key: 'leaserPosition', token: '{{leaserPosition}}', label: 'Representative Position' },
+  { key: 'lessorAddress', token: '{{lessorAddress}}', label: 'Lessor Address' },
+  { key: 'lesseeName', token: '{{lesseeName}}', label: 'Tenant Name' },
+  { key: 'lesseeNirc', token: '{{lesseeNirc}}', label: 'Tenant NRC' },
+  { key: 'lesseeAddress', token: '{{lesseeAddress}}', label: 'Tenant Address' },
+  { key: 'lesseeSignedName', token: '{{lesseeSignedName}}', label: 'Tenant Signatory' },
+  { key: 'unitNumber', token: '{{unitNumber}}', label: 'Unit No' },
+  { key: 'floorLabel', token: '{{floorLabel}}', label: 'Floor' },
+  { key: 'areaSqft', token: '{{areaSqft}}', label: 'Area (sqft)' },
+  { key: 'shopName', token: '{{shopName}}', label: 'Shop Name' },
+  { key: 'leaseNumber', token: '{{leaseNumber}}', label: 'Lease No' },
+  { key: 'leaseTermMonths', token: '{{leaseTermMonths}}', label: 'Lease Term (Months)' },
+  { key: 'contractStartDate', token: '{{contractStartDate}}', label: 'Contract Start Date' },
+  { key: 'contractEndDate', token: '{{contractEndDate}}', label: 'Contract End Date' },
+  { key: 'rentAmount', token: '{{rentAmount}}', label: 'Monthly Rent' },
+  { key: 'totalRent', token: '{{totalRent}}', label: 'Total Rent' },
+  { key: 'rentBurmeseWords', token: '{{rentBurmeseWords}}', label: 'Total Rent (Myanmar Words)' },
+  { key: 'currency', token: '{{currency}}', label: 'Currency' },
+  { key: 'securityDeposit', token: '{{securityDeposit}}', label: 'Security Deposit' },
+];
+
+export function tokensToFieldChipsHtml(html: string): string {
+  let out = html;
+  for (const field of LEASE_FORM_TEMPLATE_PLACEHOLDERS) {
+    const chip = `<span class="lf-field-chip" data-field="${field.key}" contenteditable="false">${escapeHtml(field.label)}</span>`;
+    out = out.split(field.token).join(chip);
+  }
+  return out;
+}
+
+export function fieldChipsToTokensHtml(rootElement: HTMLElement): string {
+  const clone = rootElement.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('.report-page').forEach((p) => {
+    p.removeAttribute('contenteditable');
+    p.removeAttribute('spellcheck');
+  });
+  clone.querySelectorAll<HTMLElement>('[data-field]').forEach((chip) => {
+    const key = chip.getAttribute('data-field');
+    if (!key) return;
+    const textNode = rootElement.ownerDocument.createTextNode(`{{${key}}}`);
+    chip.replaceWith(textNode);
+  });
+  return clone.innerHTML.trim();
+}
+
+export function getDefaultLeaseFormTemplateHtml(): string {
+  const placeholderLease: any = {
+    id: 'template',
+    leaseNumber: '{{leaseNumber}}',
+    status: 'active',
+    rentAmount: 0,
+    leaseTermMonths: 0,
+    securityDeposit: 0,
+    currency: '{{currency}}',
+    startDate: null,
+    endDate: null,
+    contractStartDate: null,
+    contractEndDate: null,
+    shopName: '{{shopName}}',
+    renterName: '{{leaserName}}',
+    renterSignedName: '{{leaserName}}',
+    renterNirc: '{{lessorNirc}}',
+    renterAddress: '{{lessorAddress}}',
+    customerAddress: '{{lesseeAddress}}',
+    customerSignedName: '{{lesseeSignedName}}',
+    customerNirc: '{{lesseeNirc}}',
+    companyName: '{{lesseeName}}',
+    property: {
+      name: '{{propertyName}}',
+      addressLine1: '{{propertyAddress}}',
+      coverImageUrl: null,
+      imageUrl: null,
+    },
+    unit: {
+      unitNumber: '{{unitNumber}}',
+      floorLabel: '{{floorLabel}}',
+      areaSqft: null,
+    },
+    company: {
+      name: '{{headerCompanyName}}',
+      legalName: '{{lessorName}}',
+      addressLine1: '{{headerCompanyAddress}}',
+      phone: '{{companyPhone}}',
+    },
+    tenant: {
+      displayName: '{{lesseeName}}',
+      firstName: '{{lesseeName}}',
+      lastName: '',
+    },
+  };
+
+  const html = generateLeaseFormHtml(placeholderLease, [], []);
+  const bodyMatch = html.match(/<div class="preview-container">([\s\S]*?)<\/div>\s*<\/body>/i);
+  let inner = bodyMatch ? bodyMatch[1] : '';
+  inner = inner
+    .replace(/\( - \) ရက်နေ့တွင်/g, '( {{contractDate}} ) ရက်နေ့တွင်')
+    .replace(/ရာထူး Director/g, 'ရာထူး {{leaserPosition}}')
+    .replace(/<span>\{\{floorLabel\}\}<\/span>/g, '<span>{{floorLabel}}</span><span style="margin-left:30px;">/ {{areaSqft}}</span>')
+    .replace(/>0\.00</g, '>{{rentAmount}}<')
+    .replace(/0\.00 /g, '{{totalRent}} ')
+    .replace(/\( 0 \) လ/g, '( {{leaseTermMonths}} ) လ')
+    .replace(/\( - \) မှ \( - \) ထိ/g, '( {{contractStartDate}} ) မှ ( {{contractEndDate}} ) ထိ')
+    .replace(/ကျပ် \(သုညကျပ်တိတိ\)/g, 'ကျပ် ({{rentBurmeseWords}})');
+  return inner.trim();
+}
+
+export function getLeaseFormPrintStyles(): string {
+  const sampleHtml = generateLeaseFormHtml({ id: 's', leaseNumber: '', status: 'active' } as any, [], []);
+  const styleMatch = sampleHtml.match(/<style>([\s\S]*?)<\/style>/i);
+  return styleMatch ? styleMatch[1] : '';
 }
 
 export function generateLeaseFormHtml(
   lease: LeaseDetail,
   users: { fullName?: string; jobTitle?: string | null }[] = [],
   leads: any[] = [],
+  customTemplateHtml?: string | null,
 ): string {
   // Financial & Dates
   const rent = Number(lease.rentAmount) || 0;
@@ -323,7 +450,8 @@ export function generateLeaseFormHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lease Agreement Report - ${escapeHtml(lease.leaseNumber)}</title>
+  ${getPmsFaviconLinkTag()}
+  <title>Lease Form Report</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
@@ -632,6 +760,45 @@ export function generateLeaseFormHtml(
   ${renderToolbarHtml('Lease Form Preview (A4)', lease.leaseNumber, lease.status)}
 
   <div class="preview-container">
+    ${customTemplateHtml && customTemplateHtml.trim() ? (() => {
+      const tokenMap: Record<string, string> = {
+        '{{propertyName}}': escapeHtml(propertyName),
+        '{{propertyAddress}}': escapeHtml(propertyAddress),
+        '{{headerCompanyName}}': escapeHtml(headerCompanyName),
+        '{{headerCompanyAddress}}': escapeHtml(headerCompanyAddress),
+        '{{companyPhone}}': escapeHtml(companyPhone),
+        '{{contractDate}}': escapeHtml(contractDateFormatted),
+        '{{lessorName}}': escapeHtml(lessorName),
+        '{{leaserName}}': escapeHtml(leaserName),
+        '{{lessorNirc}}': escapeHtml(lessorNirc),
+        '{{leaserPosition}}': escapeHtml(leaserPosition),
+        '{{lessorAddress}}': escapeHtml(lessorAddress),
+        '{{lesseeName}}': escapeHtml(lesseeName),
+        '{{lesseeNirc}}': escapeHtml(lesseeNirc),
+        '{{lesseeAddress}}': escapeHtml(lesseeAddress),
+        '{{lesseeSignedName}}': escapeHtml(lesseeSignedName),
+        '{{unitNumber}}': escapeHtml(unitNumber),
+        '{{floorLabel}}': escapeHtml(floorLabel),
+        '{{areaSqft}}': escapeHtml(areaSqft),
+        '{{shopName}}': escapeHtml(shopName),
+        '{{leaseNumber}}': escapeHtml(lease.leaseNumber || ''),
+        '{{leaseTermMonths}}': escapeHtml(String(months)),
+        '{{contractStartDate}}': escapeHtml(contractStartDateFormatted),
+        '{{contractEndDate}}': escapeHtml(contractEndDateFormatted),
+        '{{startDate}}': escapeHtml(startDateFormatted),
+        '{{endDate}}': escapeHtml(endDateFormatted),
+        '{{rentAmount}}': escapeHtml(rentFormatted),
+        '{{totalRent}}': escapeHtml(totalRentFormatted),
+        '{{rentBurmeseWords}}': escapeHtml(rentBurmeseWords),
+        '{{currency}}': escapeHtml(lease.currency || 'MMK'),
+        '{{securityDeposit}}': escapeHtml((Number(lease.securityDeposit) || 0).toFixed(2)),
+      };
+      let out = customTemplateHtml;
+      for (const [k, v] of Object.entries(tokenMap)) {
+        out = out.split(k).join(v);
+      }
+      return out;
+    })() : `
     <!-- PAGE 1: PARTIES & PREMISES DETAILS -->
     <div class="report-page">
       <div>
@@ -852,7 +1019,7 @@ export function generateLeaseFormHtml(
       </div>
 
       <div class="report-page-footer">Page 3 of 3</div>
-    </div>
+    </div>`}
   </div>
 </body>
 </html>`;
@@ -888,7 +1055,8 @@ export function generateLeasePreviewHtml(lease: LeaseDetail): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lease Preview - ${escapeHtml(invoiceNo)}</title>
+  ${getPmsFaviconLinkTag()}
+  <title>Lease Preview Report</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
@@ -1086,30 +1254,19 @@ export function openLeaseFormPrintPreview(
   lease: LeaseDetail,
   users: { fullName?: string; jobTitle?: string | null }[] = [],
   leads: any[] = [],
+  customTemplateHtml?: string | null,
 ): void {
-  const win = window.open('', '_blank');
-  if (!win) {
+  const html = generateLeaseFormHtml(lease, users, leads, customTemplateHtml);
+  if (!openHtmlPreviewWindow(html)) {
     alert('Pop-up blocked. Please allow pop-ups for this site to view the lease form report.');
-    return;
   }
-  const html = generateLeaseFormHtml(lease, users, leads);
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
 }
 
 export function openLeasePreviewReport(lease: LeaseDetail): void {
-  const win = window.open('', '_blank');
-  if (!win) {
-    alert('Pop-up blocked. Please allow pop-ups for this site to view the lease preview.');
-    return;
-  }
   const html = generateLeasePreviewHtml(lease);
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
+  if (!openHtmlPreviewWindow(html)) {
+    alert('Pop-up blocked. Please allow pop-ups for this site to view the lease preview.');
+  }
 }
 
 export type LeaseReportType = 'summary' | 'detail' | 'form' | 'preview';
@@ -1134,46 +1291,33 @@ export function openLeasesReportPreview(params: {
   leads?: any[];
   targetWindow?: Window | null;
   filters?: LeaseReportFiltersInfo;
+  customFormTemplateHtml?: string | null;
 }): boolean {
-  const { reportType, leases, users = [], leads = [], targetWindow, filters } = params;
-  const win = targetWindow || window.open('', '_blank');
-  if (!win) return false;
+  const { reportType, leases, users = [], leads = [], targetWindow, filters, customFormTemplateHtml } = params;
 
   if (reportType === 'form') {
     if (leases.length === 1) {
-      const html = generateLeaseFormHtml(leases[0] as LeaseDetail, users, leads);
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      win.focus();
-      return true;
+      const html = generateLeaseFormHtml(leases[0] as LeaseDetail, users, leads, customFormTemplateHtml);
+      return Boolean(openHtmlPreviewWindow(html, { targetWindow }));
     }
     const pagesHtml = leases
       .map((l) => {
-        const single = generateLeaseFormHtml(l as LeaseDetail, users, leads);
+        const single = generateLeaseFormHtml(l as LeaseDetail, users, leads, customFormTemplateHtml);
         const bodyMatch = single.match(/<div class="preview-container">([\s\S]*?)<\/div>\s*<\/body>/i);
         return bodyMatch ? bodyMatch[1] : '';
       })
       .join('\n');
-    const baseHtml = generateLeaseFormHtml(leases[0] as LeaseDetail, users, leads).replace(
+    const baseHtml = generateLeaseFormHtml(leases[0] as LeaseDetail, users, leads, customFormTemplateHtml).replace(
       /<div class="preview-container">[\s\S]*?<\/div>\s*<\/body>/i,
       `<div class="preview-container">${pagesHtml}</div></body>`,
     );
-    win.document.open();
-    win.document.write(baseHtml);
-    win.document.close();
-    win.focus();
-    return true;
+    return Boolean(openHtmlPreviewWindow(baseHtml, { targetWindow }));
   }
 
   if (reportType === 'preview') {
     if (leases.length === 1) {
       const html = generateLeasePreviewHtml(leases[0] as LeaseDetail);
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      win.focus();
-      return true;
+      return Boolean(openHtmlPreviewWindow(html, { targetWindow }));
     }
     const papersHtml = leases
       .map((l) => {
@@ -1186,11 +1330,7 @@ export function openLeasesReportPreview(params: {
       /<div class="preview-container">[\s\S]*?<\/body>/i,
       `<div class="preview-container" style="flex-direction:column;align-items:center;gap:24px;">${papersHtml}</div></body>`,
     );
-    win.document.open();
-    win.document.write(baseHtml);
-    win.document.close();
-    win.focus();
-    return true;
+    return Boolean(openHtmlPreviewWindow(baseHtml, { targetWindow }));
   }
 
   const reportTitle =
@@ -1413,6 +1553,7 @@ export function openLeasesReportPreview(params: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${getPmsFaviconLinkTag()}
   <title>${escapeHtml(reportTitle)}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -1464,6 +1605,7 @@ export function openLeasesReportPreview(params: {
       color: #f1f5f9;
       border-color: rgba(255,255,255,0.2);
     }
+${REPORT_EXPORT_STYLES}
     .preview-container {
       padding: 24px 16px;
       display: flex;
@@ -1549,9 +1691,7 @@ export function openLeasesReportPreview(params: {
       ${escapeHtml(reportTitle)} — Total ${leases.length.toLocaleString()} lease${leases.length !== 1 ? 's' : ''}
     </div>
     <div class="preview-toolbar-actions">
-      <button class="preview-btn preview-btn-print" onclick="window.print()">
-        Print / Save as PDF
-      </button>
+      ${REPORT_EXPORT_BUTTON_HTML}
       <button class="preview-btn preview-btn-close" onclick="window.close()">
         Close
       </button>
@@ -1575,14 +1715,11 @@ export function openLeasesReportPreview(params: {
       ${tableHtml}
     </div>
   </div>
+  ${renderReportExportModalAndScript(`${reportTitle} - ${firstProp?.name || 'All Properties'}`)}
 </body>
 </html>`;
 
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  return true;
+  return Boolean(openHtmlPreviewWindow(html, { targetWindow }));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1621,9 +1758,6 @@ export function openTenantReportPreview(
   filters: TenantReportFilterLabels,
 ): boolean {
   if (!leases || leases.length === 0) return false;
-
-  const win = window.open('', '_blank');
-  if (!win) return false;
 
   const firstProp = leases.find((l) => l.property)?.property;
   const generatedAt = fmtDate(new Date());
@@ -1778,6 +1912,15 @@ export function openTenantReportPreview(
     return `<span class="occ-badge occ-upcoming">DRAFT / PENDING</span>`;
   };
 
+  const renderPage = (page: number, pageSize: number, targetWindow?: Window | null): boolean => {
+    const totalTenants = tenantGroups.length;
+    const totalPages = Math.max(1, Math.ceil(totalTenants / pageSize));
+    const safePage = Math.min(Math.max(1, page), totalPages);
+    const startIdx = (safePage - 1) * pageSize;
+    const pagedGroups = tenantGroups.slice(startIdx, startIdx + pageSize);
+    const startRow = totalTenants === 0 ? 0 : startIdx + 1;
+    const endRow = Math.min(startIdx + pagedGroups.length, totalTenants);
+
   const tableHtml =
     filters.reportType === 'summary'
       ? `
@@ -1799,7 +1942,7 @@ export function openTenantReportPreview(
           </tr>
         </thead>
         <tbody>
-          ${tenantGroups
+          ${pagedGroups
             .map((g, idx) => {
               const latest = g.leases[0] || {};
               const currentUnitsText =
@@ -1833,7 +1976,7 @@ export function openTenantReportPreview(
 
               return `
               <tr>
-                <td style="text-align:center;">${idx + 1}</td>
+                <td style="text-align:center;">${startIdx + idx + 1}</td>
                 <td style="font-weight:700;">${escapeHtml(g.tenantCode)}</td>
                 <td style="font-weight:600;">${escapeHtml(g.tenantName)}</td>
                 <td>${escapeHtml(g.contact)}</td>
@@ -1880,14 +2023,14 @@ export function openTenantReportPreview(
           </tr>
         </thead>
         <tbody>
-          ${tenantGroups
+          ${pagedGroups
             .map((g, gIdx) => {
               const groupHeader = `
               <tr class="tenant-group-row">
                 <td colspan="11">
                   <div class="tenant-group-bar">
                     <div class="tenant-group-main">
-                      <span class="tenant-group-idx">${gIdx + 1}.</span>
+                      <span class="tenant-group-idx">${startIdx + gIdx + 1}.</span>
                       <span class="tenant-group-code">${escapeHtml(g.tenantCode)}</span>
                       <span class="tenant-group-sep">—</span>
                       <span class="tenant-group-name">${escapeHtml(g.tenantName)}</span>
@@ -1950,6 +2093,7 @@ export function openTenantReportPreview(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${getPmsFaviconLinkTag()}
   <title>${escapeHtml(reportTitle)}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -2001,6 +2145,7 @@ export function openTenantReportPreview(
       color: #f1f5f9;
       border-color: rgba(255,255,255,0.2);
     }
+${REPORT_EXPORT_STYLES}
     .preview-container {
       padding: 24px 16px;
       display: flex;
@@ -2032,7 +2177,7 @@ export function openTenantReportPreview(
       margin-bottom: 14px;
     }
     .filter-chip {
-      background: #f1f5f9;
+      background: transparent;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       padding: 4px 10px;
@@ -2060,11 +2205,10 @@ export function openTenantReportPreview(
       text-transform: uppercase;
       letter-spacing: 0.03em;
     }
-    .report-table tbody tr:nth-child(even):not(.tenant-group-row) { background: #f8fafc; }
     .tenant-group-row td {
-      background: #ecfdf5 !important;
-      border-top: 2px solid #059669;
-      border-bottom: 1px solid #a7f3d0;
+      background: transparent !important;
+      border-top: 2px solid #0f172a;
+      border-bottom: 1px solid #cbd5e1;
       padding: 7px 10px;
     }
     .tenant-group-bar {
@@ -2079,9 +2223,9 @@ export function openTenantReportPreview(
       align-items: center;
       gap: 6px;
       font-size: 12px;
-      color: #064e3b;
+      color: #0f172a;
     }
-    .tenant-group-idx { font-weight: 800; color: #059669; }
+    .tenant-group-idx { font-weight: 800; color: #0f172a; }
     .tenant-group-code { font-weight: 800; }
     .tenant-group-sep { color: #64748b; }
     .tenant-group-name { font-weight: 700; color: #0f172a; }
@@ -2095,25 +2239,27 @@ export function openTenantReportPreview(
       padding: 2px 8px;
       border-radius: 4px;
       font-size: 10.5px;
-      font-weight: 700;
-      background: #e2e8f0;
+      font-weight: 600;
+      background: transparent;
+      border: 1px solid #cbd5e1;
       color: #334155;
     }
-    .tg-chip-curr { background: #d1fae5; color: #065f46; }
-    .tg-chip-prev { background: #fef3c7; color: #92400e; }
+    .tg-chip-curr { background: transparent; color: #0f172a; }
+    .tg-chip-prev { background: transparent; color: #334155; }
     .occ-badge {
       display: inline-block;
-      padding: 2px 7px;
-      border-radius: 4px;
+      padding: 0;
       font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.03em;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      background: transparent;
+      color: #0f172a;
     }
-    .occ-current { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-    .occ-previous { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
-    .occ-upcoming { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
+    .occ-current { background: transparent; color: #0f172a; border: none; }
+    .occ-previous { background: transparent; color: #475569; border: none; }
+    .occ-upcoming { background: transparent; color: #334155; border: none; }
     .summary-row td {
-      background: #f1f5f9;
+      background: transparent;
       border-top: 2px solid #0f172a;
       font-size: 11px;
     }
@@ -2134,12 +2280,25 @@ export function openTenantReportPreview(
 <body>
   <div class="preview-toolbar no-print">
     <div class="preview-toolbar-title">
-      ${escapeHtml(reportTitle)} — ${tenantGroups.length.toLocaleString()} Tenant${tenantGroups.length !== 1 ? 's' : ''} / ${leases.length.toLocaleString()} Lease${leases.length !== 1 ? 's' : ''}
+      ${escapeHtml(reportTitle)} — Showing ${startRow.toLocaleString()}–${endRow.toLocaleString()} of ${totalTenants.toLocaleString()} Tenant${totalTenants !== 1 ? 's' : ''} (${leases.length.toLocaleString()} Lease${leases.length !== 1 ? 's' : ''})
     </div>
     <div class="preview-toolbar-actions">
-      <button class="preview-btn preview-btn-print" onclick="window.print()">
-        Print / Save as PDF
-      </button>
+      <div style="display:flex;align-items:center;gap:8px;margin-right:10px;background:rgba(255,255,255,0.08);padding:4px 10px;border-radius:6px;">
+        <span style="font-size:12px;color:#cbd5e1;">Rows/Page:</span>
+        <select id="rpt-page-size" style="background:#0f172a;color:#fff;border:1px solid #475569;border-radius:4px;padding:3px 6px;font-size:12px;cursor:pointer;">
+          ${[100, 500, 1000].map((sz) => `<option value="${sz}" ${pageSize === sz ? 'selected' : ''}>${sz}</option>`).join('')}
+        </select>
+        <button id="rpt-prev-btn" class="preview-btn" style="padding:4px 10px;font-size:12px;background:#334155;color:#fff;${safePage <= 1 ? 'opacity:0.4;cursor:not-allowed;' : ''}" ${safePage <= 1 ? 'disabled' : ''}>
+          ◀ Prev
+        </button>
+        <span style="font-size:12px;font-weight:600;color:#f8fafc;min-width:95px;text-align:center;">
+          Page ${safePage.toLocaleString()} / ${totalPages.toLocaleString()}
+        </span>
+        <button id="rpt-next-btn" class="preview-btn" style="padding:4px 10px;font-size:12px;background:#334155;color:#fff;${safePage >= totalPages ? 'opacity:0.4;cursor:not-allowed;' : ''}" ${safePage >= totalPages ? 'disabled' : ''}>
+          Next ▶
+        </button>
+      </div>
+      ${REPORT_EXPORT_BUTTON_HTML}
       <button class="preview-btn preview-btn-close" onclick="window.close()">
         Close
       </button>
@@ -2154,7 +2313,8 @@ export function openTenantReportPreview(
         </div>
         <div class="report-meta">
           <div><strong>Generated:</strong> ${escapeHtml(generatedAt)}</div>
-          <div><strong>Total Tenants / Leases:</strong> ${tenantGroups.length.toLocaleString()} Tenants / ${leases.length.toLocaleString()} Leases</div>
+          <div><strong>Total Tenants / Leases:</strong> ${totalTenants.toLocaleString()} Tenants / ${leases.length.toLocaleString()} Leases</div>
+          <div><strong>Page:</strong> ${safePage.toLocaleString()} of ${totalPages.toLocaleString()} (${startRow.toLocaleString()}–${endRow.toLocaleString()})</div>
         </div>
       </div>
       <div class="filter-bar">
@@ -2163,14 +2323,36 @@ export function openTenantReportPreview(
       ${tableHtml}
     </div>
   </div>
+  ${renderReportExportModalAndScript(`${reportTitle} - ${firstProp?.name || 'All Properties'}`)}
 </body>
 </html>`;
 
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  return true;
+    return Boolean(
+      openHtmlPreviewWindow(html, {
+        targetWindow,
+        onLoad: (w) => {
+          const doc = w.document;
+          const prevBtn = doc.getElementById('rpt-prev-btn') as HTMLButtonElement | null;
+          const nextBtn = doc.getElementById('rpt-next-btn') as HTMLButtonElement | null;
+          const sizeSelect = doc.getElementById('rpt-page-size') as HTMLSelectElement | null;
+          if (prevBtn && safePage > 1) {
+            prevBtn.onclick = () => renderPage(safePage - 1, pageSize, w);
+          }
+          if (nextBtn && safePage < totalPages) {
+            nextBtn.onclick = () => renderPage(safePage + 1, pageSize, w);
+          }
+          if (sizeSelect) {
+            sizeSelect.onchange = () => {
+              const nextSize = Number(sizeSelect.value) || 100;
+              renderPage(1, nextSize, w);
+            };
+          }
+        },
+      }),
+    );
+  };
+
+  return renderPage(1, 100);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2286,9 +2468,6 @@ export function openUnitReportPreview(
 ): boolean {
   if (!units || units.length === 0) return false;
 
-  const win = window.open('', '_blank');
-  if (!win) return false;
-
   const firstPropName =
     units.find((u) => u.propertyName)?.propertyName ||
     units.flatMap((u) => u.leases).find((l) => l?.property?.name)?.property
@@ -2395,38 +2574,16 @@ export function openUnitReportPreview(
     }
   }
 
-  const renderLeaseHistoryBadge = (status?: string | null) => {
-    if (isCurrentOccupancyLease(status)) {
-      return `<span class="occ-badge occ-current">CURRENT LEASE</span>`;
-    }
-    if (isPreviousOccupancyLease(status)) {
-      return `<span class="occ-badge occ-previous">PREVIOUS LEASE</span>`;
-    }
-    return `<span class="occ-badge occ-upcoming">DRAFT / PENDING</span>`;
-  };
-
-  const renderUnitStatusChip = (unitStatus?: string | null) => {
-    const s = (unitStatus || 'available').toLowerCase();
-    const label = s.replace(/_/g, ' ').toUpperCase();
-    if (s === 'occupied') {
-      return `<span class="tg-chip tg-chip-curr">UNIT: ${escapeHtml(label)}</span>`;
-    }
-    if (s === 'available') {
-      return `<span class="tg-chip tg-chip-avail">UNIT: ${escapeHtml(label)}</span>`;
-    }
-    return `<span class="tg-chip tg-chip-prev">UNIT: ${escapeHtml(label)}</span>`;
-  };
-
   const renderAvailabilityBadge = (avail: UnitAvailabilityInfo) => {
     if (avail.state === 'available_now') {
       return `<span class="occ-badge occ-current">${escapeHtml(avail.label)}</span>`;
     }
     if (avail.state === 'ends_today' || avail.state === 'expired') {
-      return `<span class="occ-badge" style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;">${escapeHtml(avail.label)}</span>`;
+      return `<span class="occ-badge occ-previous">${escapeHtml(avail.label)}</span>`;
     }
     if (avail.state === 'expiring') {
       if ((avail.daysLeft ?? 999) <= 7) {
-        return `<span class="occ-badge" style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;">${escapeHtml(avail.label)}</span>`;
+        return `<span class="occ-badge occ-previous">${escapeHtml(avail.label)}</span>`;
       }
       if ((avail.daysLeft ?? 999) <= 30) {
         return `<span class="occ-badge occ-previous">${escapeHtml(avail.label)}</span>`;
@@ -2435,6 +2592,15 @@ export function openUnitReportPreview(
     }
     return `<span class="occ-badge occ-vacant">${escapeHtml(avail.label)}</span>`;
   };
+
+  const renderPage = (page: number, pageSize: number, targetWindow?: Window | null): boolean => {
+    const totalUnits = units.length;
+    const totalPages = Math.max(1, Math.ceil(totalUnits / pageSize));
+    const safePage = Math.min(Math.max(1, page), totalPages);
+    const startIdx = (safePage - 1) * pageSize;
+    const pagedUnits = units.slice(startIdx, startIdx + pageSize);
+    const startRow = totalUnits === 0 ? 0 : startIdx + 1;
+    const endRow = Math.min(startIdx + pagedUnits.length, totalUnits);
 
   const tableHtml =
     filters.reportType === 'availability'
@@ -2458,7 +2624,7 @@ export function openUnitReportPreview(
           </tr>
         </thead>
         <tbody>
-          ${units
+          ${pagedUnits
             .map((u, idx) => {
               const avail = computeUnitAvailability(u);
               const activeLease = avail.activeLease;
@@ -2485,7 +2651,7 @@ export function openUnitReportPreview(
 
               return `
               <tr>
-                <td style="text-align:center;">${idx + 1}</td>
+                <td style="text-align:center;">${startIdx + idx + 1}</td>
                 <td style="font-weight:700;">${escapeHtml(u.unitNumber)}</td>
                 <td>${escapeHtml(u.floor || '-')}</td>
                 <td style="text-align:right;">${
@@ -2540,7 +2706,7 @@ export function openUnitReportPreview(
           </tr>
         </thead>
         <tbody>
-          ${units
+          ${pagedUnits
             .map((u, idx) => {
               const activeLease =
                 u.leases.find((l) => isCurrentOccupancyLease(l.status)) ||
@@ -2569,7 +2735,7 @@ export function openUnitReportPreview(
 
               return `
               <tr>
-                <td style="text-align:center;">${idx + 1}</td>
+                <td style="text-align:center;">${startIdx + idx + 1}</td>
                 <td style="font-weight:700;">${escapeHtml(u.unitNumber)}</td>
                 <td>${escapeHtml(u.floor || '-')}</td>
                 <td style="text-align:right;">${
@@ -2609,115 +2775,95 @@ export function openUnitReportPreview(
       <table class="report-table">
         <thead>
           <tr>
-            <th style="width:38px;text-align:center;">No.</th>
-            <th style="width:128px;">Lease History</th>
+            <th style="width:40px;text-align:center;">No.</th>
             <th>Unit No</th>
-            <th>Floor</th>
-            <th>Shop Name</th>
             <th>Tenant</th>
+            <th>Shop Name</th>
             <th>Lease #</th>
             <th>Start Date</th>
             <th>End Date</th>
-            <th style="text-align:center;">Curr</th>
             <th style="text-align:right;">Rent Amount</th>
             <th>Status</th>
           </tr>
         </thead>
         <tbody>
-          ${units
-            .map((u, uIdx) => {
-              const currentLeasesCount = u.leases.filter((l) =>
-                isCurrentOccupancyLease(l.status),
-              ).length;
-              const pastLeasesCount = u.leases.length - currentLeasesCount;
-              const unitShop =
-                u.shopName ||
-                (u.leases[0] ? getLeaseShopName(u.leases[0], null) : '-');
-
-              const groupHeader = `
+          ${(() => {
+            const floorMap = new Map<string, typeof units>();
+            for (const u of pagedUnits) {
+              const key = (u.floor || '').trim() || 'Unassigned Floor';
+              const list = floorMap.get(key);
+              if (list) list.push(u);
+              else floorMap.set(key, [u]);
+            }
+            return Array.from(floorMap.entries())
+              .map(([floorLabel, floorUnits]) => {
+                const groupHeader = `
               <tr class="tenant-group-row">
-                <td colspan="12">
+                <td colspan="9">
                   <div class="tenant-group-bar">
                     <div class="tenant-group-main">
-                      <span class="tenant-group-idx">${uIdx + 1}.</span>
-                      <span class="tenant-group-code">Unit: ${escapeHtml(u.unitNumber)}</span>
-                      <span class="tenant-group-sep">•</span>
-                      <span class="tenant-group-name">Floor: ${escapeHtml(u.floor || '-')}</span>
-                      ${
-                        unitShop && unitShop !== '-'
-                          ? `<span class="tenant-group-sep">•</span><span class="tenant-group-name">Shop: ${escapeHtml(unitShop)}</span>`
-                          : ''
-                      }
-                      ${
-                        u.areaSqft != null
-                          ? `<span class="tenant-group-contact">(${escapeHtml(Number(u.areaSqft).toLocaleString())} sqft)</span>`
-                          : ''
-                      }
+                      <span class="tenant-group-code">Floor: ${escapeHtml(floorLabel)}</span>
                     </div>
-                    <div class="tenant-group-stats">
-                      ${renderUnitStatusChip(u.unitStatus)}
-                      <span class="tg-chip tg-chip-curr">Current Leases: ${currentLeasesCount}</span>
-                      <span class="tg-chip tg-chip-prev">Previous Leases: ${pastLeasesCount}</span>
-                      <span class="tg-chip">Total Leases: ${u.leases.length}</span>
+                    <div class="tenant-group-contact" style="font-weight:700;color:#334155;">
+                      ${floorUnits.length.toLocaleString()} Unit${floorUnits.length !== 1 ? 's' : ''}
                     </div>
                   </div>
                 </td>
               </tr>`;
 
-              if (u.leases.length === 0) {
-                return (
-                  groupHeader +
-                  `
+                let rowIdx = 0;
+                const rows = floorUnits
+                  .map((u) => {
+                    if (u.leases.length === 0) {
+                      rowIdx += 1;
+                      return `
               <tr>
-                <td style="text-align:center;color:#94a3b8;">—</td>
-                <td><span class="occ-badge occ-vacant">VACANT / NO LEASE</span></td>
+                <td style="text-align:center;">${rowIdx}</td>
                 <td style="font-weight:700;">${escapeHtml(u.unitNumber)}</td>
-                <td>${escapeHtml(u.floor || '-')}</td>
-                <td>${escapeHtml(u.shopName || '-')}</td>
-                <td style="color:#94a3b8;">— (No Tenant)</td>
+                <td style="color:#94a3b8;">No Tenant</td>
+                <td>${escapeHtml(u.shopName || '—')}</td>
                 <td style="color:#94a3b8;">—</td>
                 <td style="color:#94a3b8;">—</td>
                 <td style="color:#94a3b8;">—</td>
-                <td style="text-align:center;">${escapeHtml(u.currency || 'MMK')}</td>
-                <td style="text-align:right;color:#64748b;">${money(Number(u.baseRent) || 0)}</td>
-                <td style="text-transform:uppercase;font-size:10.5px;font-weight:700;color:#64748b;">${escapeHtml((u.unitStatus || 'available').replace(/_/g, ' '))}</td>
-              </tr>`
-                );
-              }
-
-              const rows = u.leases
-                .map((l, lIdx) => {
-                  const rent = Number(l.rentAmount) || 0;
-                  const shop = getLeaseShopName(l, u.shopName);
-                  return `
+                <td style="text-align:right;color:#64748b;">${money(Number(u.baseRent) || 0)} ${escapeHtml(u.currency || 'MMK')}</td>
+                <td style="text-transform:uppercase;font-size:10.5px;font-weight:600;color:#64748b;">Vacant</td>
+              </tr>`;
+                    }
+                    return u.leases
+                      .map((l) => {
+                        rowIdx += 1;
+                        const rent = Number(l.rentAmount) || 0;
+                        const shop = getLeaseShopName(l, u.shopName);
+                        const cur = l.currency || u.currency || 'MMK';
+                        return `
               <tr>
-                <td style="text-align:center;">${lIdx + 1}</td>
-                <td>${renderLeaseHistoryBadge(l.status)}</td>
+                <td style="text-align:center;">${rowIdx}</td>
                 <td style="font-weight:700;">${escapeHtml(u.unitNumber)}</td>
-                <td>${escapeHtml(u.floor || '-')}</td>
-                <td style="font-weight:600;">${escapeHtml(shop)}</td>
                 <td>${escapeHtml(getTenantLabel(l))}</td>
+                <td style="font-weight:600;">${escapeHtml(shop)}</td>
                 <td style="font-weight:700;">${escapeHtml(l.leaseNumber)}</td>
                 <td>${escapeHtml(fmtDate(l.startDate))}</td>
                 <td>${escapeHtml(fmtDate(l.endDate))}</td>
-                <td style="text-align:center;">${escapeHtml(l.currency || u.currency || 'MMK')}</td>
-                <td style="text-align:right;font-weight:600;">${money(rent)}</td>
-                <td style="text-transform:uppercase;font-size:10.5px;font-weight:700;">${escapeHtml((l.status || '').replace(/_/g, ' '))}</td>
+                <td style="text-align:right;font-weight:600;">${money(rent)} ${escapeHtml(cur)}</td>
+                <td style="text-transform:uppercase;font-size:10.5px;font-weight:600;">${escapeHtml((l.status || '').replace(/_/g, ' '))}</td>
               </tr>`;
-                })
-                .join('');
+                      })
+                      .join('');
+                  })
+                  .join('');
 
-              return groupHeader + rows;
-            })
-            .join('')}
+                return groupHeader + rows;
+              })
+              .join('');
+          })()}
         </tbody>
         <tfoot>
           ${Object.entries(grandTotalsByCurrency)
             .map(
               ([cur, t]) => `
             <tr class="summary-row">
-              <td colspan="10" style="text-align:right;font-weight:700;">Grand Total Rent — ${units.length.toLocaleString()} Units / ${totalLeasesCount.toLocaleString()} Leases (${escapeHtml(cur)}) [Active Rent: ${money(t.activeRent)}]</td>
-              <td style="text-align:right;font-weight:700;">${money(t.totalRent)}</td>
+              <td colspan="7" style="text-align:right;font-weight:700;">Grand Total Rent — ${units.length.toLocaleString()} Units / ${totalLeasesCount.toLocaleString()} Leases (${escapeHtml(cur)})</td>
+              <td style="text-align:right;font-weight:700;">${money(t.totalRent)} ${escapeHtml(cur)}</td>
               <td></td>
             </tr>`,
             )
@@ -2730,6 +2876,7 @@ export function openUnitReportPreview(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${getPmsFaviconLinkTag()}
   <title>${escapeHtml(reportTitle)}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -2781,6 +2928,7 @@ export function openUnitReportPreview(
       color: #f1f5f9;
       border-color: rgba(255,255,255,0.2);
     }
+${REPORT_EXPORT_STYLES}
     .preview-container {
       padding: 24px 16px;
       display: flex;
@@ -2812,7 +2960,7 @@ export function openUnitReportPreview(
       margin-bottom: 14px;
     }
     .filter-chip {
-      background: #f1f5f9;
+      background: transparent;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       padding: 4px 10px;
@@ -2840,11 +2988,10 @@ export function openUnitReportPreview(
       text-transform: uppercase;
       letter-spacing: 0.03em;
     }
-    .report-table tbody tr:nth-child(even):not(.tenant-group-row) { background: #f8fafc; }
     .tenant-group-row td {
-      background: #ecfdf5 !important;
-      border-top: 2px solid #059669;
-      border-bottom: 1px solid #a7f3d0;
+      background: transparent !important;
+      border-top: 2px solid #0f172a;
+      border-bottom: 1px solid #cbd5e1;
       padding: 7px 10px;
     }
     .tenant-group-bar {
@@ -2859,9 +3006,9 @@ export function openUnitReportPreview(
       align-items: center;
       gap: 6px;
       font-size: 12px;
-      color: #064e3b;
+      color: #0f172a;
     }
-    .tenant-group-idx { font-weight: 800; color: #059669; }
+    .tenant-group-idx { font-weight: 800; color: #0f172a; }
     .tenant-group-code { font-weight: 800; }
     .tenant-group-sep { color: #64748b; }
     .tenant-group-name { font-weight: 700; color: #0f172a; }
@@ -2875,27 +3022,29 @@ export function openUnitReportPreview(
       padding: 2px 8px;
       border-radius: 4px;
       font-size: 10.5px;
-      font-weight: 700;
-      background: #e2e8f0;
+      font-weight: 600;
+      background: transparent;
+      border: 1px solid #cbd5e1;
       color: #334155;
     }
-    .tg-chip-curr { background: #d1fae5; color: #065f46; }
-    .tg-chip-prev { background: #fef3c7; color: #92400e; }
-    .tg-chip-avail { background: #e0f2fe; color: #075985; }
+    .tg-chip-curr { background: transparent; color: #0f172a; }
+    .tg-chip-prev { background: transparent; color: #334155; }
+    .tg-chip-avail { background: transparent; color: #334155; }
     .occ-badge {
       display: inline-block;
-      padding: 2px 7px;
-      border-radius: 4px;
+      padding: 0;
       font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.03em;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      background: transparent;
+      color: #0f172a;
     }
-    .occ-current { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-    .occ-previous { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
-    .occ-upcoming { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
-    .occ-vacant { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+    .occ-current { background: transparent; color: #0f172a; border: none; }
+    .occ-previous { background: transparent; color: #475569; border: none; }
+    .occ-upcoming { background: transparent; color: #334155; border: none; }
+    .occ-vacant { background: transparent; color: #475569; border: none; }
     .summary-row td {
-      background: #f1f5f9;
+      background: transparent;
       border-top: 2px solid #0f172a;
       font-size: 11px;
     }
@@ -2916,12 +3065,11 @@ export function openUnitReportPreview(
 <body>
   <div class="preview-toolbar no-print">
     <div class="preview-toolbar-title">
-      ${escapeHtml(reportTitle)} — ${units.length.toLocaleString()} Unit${units.length !== 1 ? 's' : ''} (${occupiedCount} Occupied / ${availableCount} Available) • ${totalLeasesCount.toLocaleString()} Lease${totalLeasesCount !== 1 ? 's' : ''}
+      ${escapeHtml(reportTitle)} — Showing ${startRow.toLocaleString()}–${endRow.toLocaleString()} of ${totalUnits.toLocaleString()} Unit${totalUnits !== 1 ? 's' : ''} (${occupiedCount} Occupied / ${availableCount} Available)
     </div>
     <div class="preview-toolbar-actions">
-      <button class="preview-btn preview-btn-print" onclick="window.print()">
-        Print / Save as PDF
-      </button>
+      ${renderReportPaginationHtml(safePage, totalPages, pageSize)}
+      ${REPORT_EXPORT_BUTTON_HTML}
       <button class="preview-btn preview-btn-close" onclick="window.close()">
         Close
       </button>
@@ -2936,7 +3084,8 @@ export function openUnitReportPreview(
         </div>
         <div class="report-meta">
           <div><strong>Generated:</strong> ${escapeHtml(generatedAt)}</div>
-          <div><strong>Total Units / Leases:</strong> ${units.length.toLocaleString()} Units (${occupiedCount} Occupied / ${availableCount} Available) • ${totalLeasesCount.toLocaleString()} Leases</div>
+          <div><strong>Total Units / Leases:</strong> ${totalUnits.toLocaleString()} Units (${occupiedCount} Occupied / ${availableCount} Available) • ${totalLeasesCount.toLocaleString()} Leases</div>
+          <div><strong>Page:</strong> ${safePage.toLocaleString()} of ${totalPages.toLocaleString()} (${startRow.toLocaleString()}–${endRow.toLocaleString()})</div>
         </div>
       </div>
       <div class="filter-bar">
@@ -2945,14 +3094,19 @@ export function openUnitReportPreview(
       ${tableHtml}
     </div>
   </div>
+  ${renderReportExportModalAndScript(`${reportTitle} - ${firstPropName}`)}
 </body>
 </html>`;
 
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  return true;
+    return Boolean(
+      openHtmlPreviewWindow(html, {
+        targetWindow,
+        onLoad: (w) => bindReportPaginationEvents(w, safePage, totalPages, pageSize, renderPage),
+      }),
+    );
+  };
+
+  return renderPage(1, 100);
 }
 
 

@@ -1,4 +1,13 @@
 import type { MeterRecordReportRow } from '../../../store/api/meterRecordsApi';
+import {
+  getPmsFaviconLinkTag,
+  openHtmlPreviewWindow,
+  renderReportPaginationHtml,
+  bindReportPaginationEvents,
+  REPORT_EXPORT_STYLES,
+  REPORT_EXPORT_BUTTON_HTML,
+  renderReportExportModalAndScript,
+} from './reportExportToolbar';
 
 export type MeterRecordReportType = 'detail' | 'summary';
 
@@ -61,9 +70,6 @@ export function openMeterRecordReportPreview(
   reportType: MeterRecordReportType,
   meta: MeterRecordReportFiltersMeta,
 ): boolean {
-  const win = window.open('', '_blank');
-  if (!win) return false;
-
   const uniqueProps = Array.from(
     new Set(records.map((r) => r.propertyName).filter(Boolean)),
   );
@@ -106,16 +112,26 @@ export function openMeterRecordReportPreview(
   if (meta.category) filterBadges.push(`Category: ${meta.category}`);
   if (meta.meterNo) filterBadges.push(`Meter No: ${meta.meterNo}`);
 
+  const renderPage = (page: number, pageSize: number, targetWindow?: Window | null): boolean => {
   let tableHtml = '';
+  let totalItems = records.length;
+  let totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  let safePage = Math.min(Math.max(1, page), totalPages);
+  let startIdx = (safePage - 1) * pageSize;
+  let startRow = totalItems === 0 ? 0 : startIdx + 1;
+  let endRow = Math.min(startIdx + pageSize, totalItems);
+  let itemNoun = 'Record';
 
   if (reportType === 'detail') {
+    const pagedRecords = records.slice(startIdx, startIdx + pageSize);
+    endRow = Math.min(startIdx + pagedRecords.length, totalItems);
     const colCountBeforeTotals = showPropCol ? 10 : 9;
-    const rowsHtml = records
+    const rowsHtml = pagedRecords
       .map((r, idx) => {
         const periodStr = `${fmtDate(r.startDate)} – ${fmtDate(r.endDate)}`;
         return `
           <tr>
-            <td class="num center">${idx + 1}</td>
+            <td class="num center">${startIdx + idx + 1}</td>
             <td class="nowrap">${escapeHtml(fmtDate(r.billDate))}</td>
             ${showPropCol ? `<td>${escapeHtml(r.propertyName || '—')}</td>` : ''}
             <td>${escapeHtml(r.floor || '—')}</td>
@@ -250,13 +266,21 @@ export function openMeterRecordReportPreview(
     );
 
     const colCountBeforeRecords = showPropCol ? 9 : 8;
+    totalItems = summaryRows.length;
+    totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    safePage = Math.min(Math.max(1, page), totalPages);
+    startIdx = (safePage - 1) * pageSize;
+    const pagedSummaryRows = summaryRows.slice(startIdx, startIdx + pageSize);
+    startRow = totalItems === 0 ? 0 : startIdx + 1;
+    endRow = Math.min(startIdx + pagedSummaryRows.length, totalItems);
+    itemNoun = 'Meter Group';
 
-    const unitSummaryHtml = summaryRows
+    const unitSummaryHtml = pagedSummaryRows
       .map((g, idx) => {
         const avgRate = g.totalUnit > 0 ? g.totalAmount / g.totalUnit : 0;
         return `
           <tr>
-            <td class="num center">${idx + 1}</td>
+            <td class="num center">${startIdx + idx + 1}</td>
             ${showPropCol ? `<td>${escapeHtml(g.propertyName || '—')}</td>` : ''}
             <td>${escapeHtml(g.floor || '—')}</td>
             <td class="nowrap"><strong>${escapeHtml(g.unitNumber || '—')}</strong></td>
@@ -350,7 +374,8 @@ export function openMeterRecordReportPreview(
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>${escapeHtml(reportTitle)} — ${escapeHtml(subtitleProp)}</title>
+  ${getPmsFaviconLinkTag()}
+  <title>${escapeHtml(reportTitle)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Myanmar:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -403,6 +428,7 @@ export function openMeterRecordReportPreview(
       color: #f1f5f9;
       border-color: rgba(255,255,255,0.2);
     }
+${REPORT_EXPORT_STYLES}
     .preview-container {
       padding: 24px 16px;
       display: flex;
@@ -500,12 +526,11 @@ export function openMeterRecordReportPreview(
 <body>
   <div class="preview-toolbar no-print">
     <div class="preview-toolbar-title">
-      ${escapeHtml(reportTitle)} — ${records.length.toLocaleString()} Record${records.length !== 1 ? 's' : ''} • Total Unit: ${escapeHtml(fmtQty(grandTotalUnit))} • Total Amount: ${escapeHtml(fmtMoney(grandTotalAmount))}${singleCurrency ? ` ${escapeHtml(singleCurrency)}` : ''}
+      ${escapeHtml(reportTitle)} — Showing ${startRow.toLocaleString()}–${endRow.toLocaleString()} of ${totalItems.toLocaleString()} ${itemNoun}${totalItems !== 1 ? 's' : ''} • Total Unit: ${escapeHtml(fmtQty(grandTotalUnit))} • Total Amount: ${escapeHtml(fmtMoney(grandTotalAmount))}${singleCurrency ? ` ${escapeHtml(singleCurrency)}` : ''}
     </div>
     <div class="preview-toolbar-actions">
-      <button class="preview-btn preview-btn-print" onclick="window.print()">
-        Print / Save as PDF
-      </button>
+      ${renderReportPaginationHtml(safePage, totalPages, pageSize)}
+      ${REPORT_EXPORT_BUTTON_HTML}
       <button class="preview-btn preview-btn-close" onclick="window.close()">
         Close
       </button>
@@ -521,6 +546,7 @@ export function openMeterRecordReportPreview(
         <div class="report-meta">
           <div><strong>Generated:</strong> ${escapeHtml(generatedAt)}</div>
           <div><strong>Total Records:</strong> ${records.length.toLocaleString()} &nbsp;|&nbsp; <strong>Total Unit:</strong> ${escapeHtml(fmtQty(grandTotalUnit))} &nbsp;|&nbsp; <strong>Total Amount:</strong> ${escapeHtml(fmtMoney(grandTotalAmount))}${singleCurrency ? ` ${escapeHtml(singleCurrency)}` : ''}</div>
+          <div><strong>Page:</strong> ${safePage.toLocaleString()} of ${totalPages.toLocaleString()} (${startRow.toLocaleString()}–${endRow.toLocaleString()})</div>
         </div>
       </div>
       <div class="filter-bar">
@@ -529,12 +555,17 @@ export function openMeterRecordReportPreview(
       ${tableHtml}
     </div>
   </div>
+  ${renderReportExportModalAndScript(`${reportTitle} - ${subtitleProp}`)}
 </body>
 </html>`;
 
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  return true;
+    return Boolean(
+      openHtmlPreviewWindow(html, {
+        targetWindow,
+        onLoad: (w) => bindReportPaginationEvents(w, safePage, totalPages, pageSize, renderPage),
+      }),
+    );
+  };
+
+  return renderPage(1, 100);
 }

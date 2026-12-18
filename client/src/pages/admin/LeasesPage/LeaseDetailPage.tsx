@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   useGetLeaseQuery, useSubmitLeaseMutation, useActivateLeaseMutation,
-  useCancelLeaseMutation, useUpdateLeaseMutation,
+  useCancelLeaseMutation, useUpdateLeaseMutation, useGetLeaseFormPrintTemplateQuery,
 } from '../../../store/api/leasesApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useGetUsersQuery } from '../../../store/api/usersApi';
@@ -57,6 +57,10 @@ export default function LeaseDetailPage() {
   const lease = data?.data;
   const { data: usersData } = useGetUsersQuery({ limit: '200' });
   const { data: leadsData } = useGetLeadsQuery({ limit: 100 });
+  const { data: formTemplateResp } = useGetLeaseFormPrintTemplateQuery(
+    { propertyId: lease?.propertyId || null },
+    { skip: !lease },
+  );
 
   const [submit,   { isLoading: submitting }]   = useSubmitLeaseMutation();
   const [activate, { isLoading: activating }]   = useActivateLeaseMutation();
@@ -282,7 +286,12 @@ export default function LeaseDetailPage() {
                 className="ld-preview-item"
                 onClick={() => {
                   setShowPreviewModal(false);
-                  openLeaseFormPrintPreview(lease, usersData?.data || [], leadsData?.data || []);
+                  openLeaseFormPrintPreview(
+                    lease,
+                    usersData?.data || [],
+                    leadsData?.data || [],
+                    formTemplateResp?.data?.html || null,
+                  );
                 }}
               >
                 <span className="ld-preview-item-label">

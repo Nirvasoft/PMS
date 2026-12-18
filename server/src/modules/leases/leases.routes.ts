@@ -173,6 +173,31 @@ leaseTemplatesRouter.post('/', validateRequest(createLeaseTemplateSchema), async
   res.status(201).json({ success: true, data });
 }));
 
+leaseTemplatesRouter.get('/print-form', asyncHandler(async (req, res) => {
+  const propertyId = typeof req.query.propertyId === 'string' && req.query.propertyId.trim()
+    ? req.query.propertyId.trim()
+    : null;
+  const data = await templatesService.getPrintFormTemplate(req.user!.companyId, propertyId);
+  res.json({ success: true, data });
+}));
+
+leaseTemplatesRouter.put('/print-form', asyncHandler(async (req, res) => {
+  const propertyId = typeof req.body?.propertyId === 'string' && req.body.propertyId.trim()
+    ? req.body.propertyId.trim()
+    : null;
+  const html = typeof req.body?.html === 'string' ? req.body.html : '';
+  const data = await templatesService.savePrintFormTemplate(req.user!.companyId, propertyId, html, req.user!.sub);
+  res.json({ success: true, data });
+}));
+
+leaseTemplatesRouter.delete('/print-form', asyncHandler(async (req, res) => {
+  const propertyId = typeof req.query.propertyId === 'string' && req.query.propertyId.trim()
+    ? req.query.propertyId.trim()
+    : null;
+  const data = await templatesService.resetPrintFormTemplate(req.user!.companyId, propertyId);
+  res.json({ success: true, data });
+}));
+
 leaseTemplatesRouter.put('/:id', validateRequest(updateLeaseTemplateSchema), asyncHandler(async (req, res) => {
   const data = await templatesService.updateTemplate(p(req, 'id'), req.user!.companyId, req.body);
   res.json({ success: true, data });

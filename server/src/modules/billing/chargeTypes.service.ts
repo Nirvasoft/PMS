@@ -280,6 +280,277 @@ export class ChargeTypesService {
       throw err;
     }
   }
+
+  async getReport(
+    companyId: string,
+    filters?: {
+      propertyId?: string;
+      floorNumber?: number;
+      category?: string;
+      chargeTypeId?: string;
+      taxStatus?: string;
+      status?: string;
+    },
+  ) {
+    await ensurePropertySetupScope();
+    const propertyId = filters?.propertyId?.trim() || undefined;
+    const floorNumber = filters?.floorNumber;
+    const category = filters?.category?.trim() || undefined;
+    const chargeTypeId = filters?.chargeTypeId?.trim() || undefined;
+    const taxStatus = filters?.taxStatus?.trim() || undefined;
+    const status = filters?.status?.trim() || undefined;
+
+    const where: any = {
+      OR: [
+        { companyId: null },
+        { companyId, isSystem: true, propertyId: null },
+        ...(propertyId ? [{ companyId, propertyId }] : [{ companyId }]),
+      ],
+      NOT: {
+        code: { in: ['SECURITY_DEPOSIT', 'security_deposit'] },
+      },
+    };
+
+    if (status === 'inactive') where.isActive = false;
+    else if (status === 'all') { /* include active & inactive */ }
+    else where.isActive = true;
+
+    if (category) where.category = category;
+    if (chargeTypeId) where.id = chargeTypeId;
+    if (taxStatus === 'taxable') where.isTaxable = true;
+    else if (taxStatus === 'non_taxable') where.isTaxable = false;
+
+    const [chargeTypes, floorSetups] = await Promise.all([
+      prisma.chargeType.findMany({
+        where,
+        include: {
+          ...chargeTypeInclude,
+          property: { select: { id: true, name: true } },
+          unitCharges: {
+            where: {
+              unit: {
+                companyId,
+                deletedAt: null,
+                ...(propertyId ? { propertyId } : {}),
+                ...(floorNumber !== undefined ? { floorNumber } : {}),
+              },
+            },
+            select: {
+              unitId: true,
+              unit: {
+                select: {
+                  floorNumber: true,
+                  floorLabel: true,
+                  propertyId: true,
+                  property: { select: { id: true, name: true } },
+                },
+              },
+            },
+          },
+          billingSchedules: {
+            where: {
+              companyId,
+              ...(propertyId ? { propertyId } : {}),
+              ...(floorNumber !== undefined
+                ? { unit: { deletedAt: null, floorNumber } }
+                : { unit: { deletedAt: null } }),
+            },
+            select: {
+              id: true,
+              unitId: true,
+              unit: {
+                select: {
+                  floorNumber: true,
+                  floorLabel: true,
+                  propertyId: true,
+                  property: { select: { id: true, name: true } },
+                },
+              },
+            },
+          },
+          meterSetups: {
+            where: {
+              companyId,
+              isActive: true,
+              ...(propertyId ? { propertyId } : {}),
+              ...(floorNumber !== undefined ? { floor: { floorNumber } } : {}),
+            },
+            select: {
+              id: true,
+              propertyId: true,
+              property: { select: { id: true, name: true } },
+              floor: { select: { floorNumber: true, floorLabel: true } },
+            },
+          },
+        },
+        orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      }),
+      prisma.floorSetup.findMany({
+        where: {
+          companyId,
+          ...(propertyId ? { propertyId } : {}),
+        },
+        select: { propertyId: true, floorNumber: true, floorLabel: true },
+      }),
+    ]);
+
+    const floorLabelMap = new Map<string, string>();
+    for (const fs of floorSetups) {
+      const label = fs.floorLabel?.trim() || `Floor ${fs.floorNumber}`;
+      floorLabelMap.set(`${fs.propertyId}:${fs.floorNumber}`, label);
+      if (!floorLabelMap.has(`*:${fs.floorNumber}`)) {
+        floorLabelMap.set(`*:${fs.floorNumber}`, label);
+      }
+    }
+
+    const resolveFloorLabel = (propId: string | null | undefined, fNum: number | null | undefined, fallback?: string | null) => {
+      if (fallback && fallback.trim()) return fallback.trim();
+      if (fNum == null) return 'Unassigned / General';
+      return (
+        (propId ? floorLabelMap.get(`${propId}:${fNum}`) : undefined) ||
+        floorLabelMap.get(`*:${fNum}`) ||
+        `Floor ${fNum}`
+      );
+    };
+
+    interface Bucket {
+      propertyId: string | null;
+      propertyName: string;
+      floorNumber: number | null;
+      floorLabel: string;
+      chargeTypeId: string;
+      code: string;
+      name: string;
+      category: string;
+      glAccountCode: string | null;
+      departmentCode: string | null;
+      costCenterCode: string | null;
+      isTaxable: boolean;
+      taxRate: number;
+      isSystem: boolean;
+      isActive: boolean;
+      unitIds: Set<string>;
+      scheduleIds: Set<string>;
+      meterIds: Set<string>;
+    }
+
+    const buckets = new Map<string, Bucket>();
+
+    const getOrCreateBucket = (
+      ct: (typeof chargeTypes)[number],
+      propId: string | null,
+      propName: string,
+      fNum: number | null,
+      fLabel: string,
+    ) => {
+      const key = `${propId || ''}::${fNum ?? 'UNASSIGNED'}::${ct.id}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = {
+          propertyId: propId,
+          propertyName: propName,
+          floorNumber: fNum,
+          floorLabel: fLabel,
+          chargeTypeId: ct.id,
+          code: ct.code,
+          name: ct.name,
+          category: ct.category,
+          glAccountCode: ct.glAccountCode || null,
+          departmentCode: ct.departmentCenter?.code || null,
+          costCenterCode: ct.costCenter?.code || null,
+          isTaxable: ct.isTaxable,
+          taxRate: Number(ct.taxRate || 0),
+          isSystem: ct.isSystem,
+          isActive: ct.isActive,
+          unitIds: new Set<string>(),
+          scheduleIds: new Set<string>(),
+          meterIds: new Set<string>(),
+        };
+        buckets.set(key, b);
+      }
+      return b;
+    };
+
+    for (const ct of chargeTypes) {
+      let linkedAnyFloor = false;
+
+      for (const uc of ct.unitCharges) {
+        if (!uc.unit) continue;
+        linkedAnyFloor = true;
+        const pId = uc.unit.propertyId || ct.propertyId || null;
+        const pName = uc.unit.property?.name || ct.property?.name || 'All Properties';
+        const fNum = uc.unit.floorNumber ?? null;
+        const fLabel = resolveFloorLabel(pId, fNum, uc.unit.floorLabel);
+        const bucket = getOrCreateBucket(ct, pId, pName, fNum, fLabel);
+        bucket.unitIds.add(uc.unitId);
+      }
+
+      for (const bs of ct.billingSchedules) {
+        if (!bs.unit) continue;
+        linkedAnyFloor = true;
+        const pId = bs.unit.propertyId || ct.propertyId || null;
+        const pName = bs.unit.property?.name || ct.property?.name || 'All Properties';
+        const fNum = bs.unit.floorNumber ?? null;
+        const fLabel = resolveFloorLabel(pId, fNum, bs.unit.floorLabel);
+        const bucket = getOrCreateBucket(ct, pId, pName, fNum, fLabel);
+        if (bs.unitId) bucket.unitIds.add(bs.unitId);
+        bucket.scheduleIds.add(bs.id);
+      }
+
+      for (const ms of ct.meterSetups) {
+        linkedAnyFloor = true;
+        const pId = ms.propertyId || ct.propertyId || null;
+        const pName = ms.property?.name || ct.property?.name || 'All Properties';
+        const fNum = ms.floor?.floorNumber ?? null;
+        const fLabel = resolveFloorLabel(pId, fNum, ms.floor?.floorLabel);
+        const bucket = getOrCreateBucket(ct, pId, pName, fNum, fLabel);
+        bucket.meterIds.add(ms.id);
+      }
+
+      // If no specific floor filter is set and this charge type has no floor-level assignments yet,
+      // include it under "Unassigned / General" so master list is complete.
+      if (!linkedAnyFloor && floorNumber === undefined) {
+        const pId = ct.propertyId || null;
+        const pName = ct.property?.name || 'All Properties';
+        getOrCreateBucket(ct, pId, pName, null, 'Unassigned / General');
+      }
+    }
+
+    const rows = Array.from(buckets.values())
+      .map((b) => ({
+        propertyId: b.propertyId,
+        propertyName: b.propertyName,
+        floorNumber: b.floorNumber,
+        floorLabel: b.floorLabel,
+        chargeTypeId: b.chargeTypeId,
+        code: b.code,
+        name: b.name,
+        category: b.category,
+        glAccountCode: b.glAccountCode,
+        departmentCode: b.departmentCode,
+        costCenterCode: b.costCenterCode,
+        isTaxable: b.isTaxable,
+        taxRate: b.taxRate,
+        isSystem: b.isSystem,
+        isActive: b.isActive,
+        unitCount: b.unitIds.size,
+        scheduleCount: b.scheduleIds.size,
+        meterCount: b.meterIds.size,
+        totalCount: b.unitIds.size + b.scheduleIds.size + b.meterIds.size,
+      }))
+      .sort((a, b) => {
+        const fa = a.floorNumber ?? Number.MAX_SAFE_INTEGER;
+        const fb = b.floorNumber ?? Number.MAX_SAFE_INTEGER;
+        if (fa !== fb) return fa - fb;
+        const fl = a.floorLabel.localeCompare(b.floorLabel, undefined, { numeric: true });
+        if (fl !== 0) return fl;
+        const cat = a.category.localeCompare(b.category);
+        if (cat !== 0) return cat;
+        return a.name.localeCompare(b.name);
+      });
+
+    return rows;
+  }
 }
 
 export const chargeTypesService = new ChargeTypesService();

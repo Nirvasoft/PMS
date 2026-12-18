@@ -313,6 +313,7 @@ export const NAV_GROUPS: NavTopGroup[] = [
           { to: '/reports/tenants', label: 'Tenant Report', description: 'Tenant list and details', icon: Users2, permission: 'reports-tenants.read' },
           { to: '/reports/units', label: 'Unit Report', description: 'Unit occupancy and status', icon: Building2, permission: 'reports-units.read' },
           { to: '/reports/meter-records', label: 'Meter Record Report', description: 'Meter readings by period', icon: Zap, permission: 'reports-meter-records.read' },
+          { to: '/reports/charge-types', label: 'Charge Type Report', description: 'Charge types by floor level', icon: DollarSign, permission: 'reports-invoices.read' },
         ],
       },
     ],

@@ -34,6 +34,28 @@ export interface ChargeType {
   isActive: boolean;
 }
 
+export interface ChargeTypeReportRow {
+  propertyId: string | null;
+  propertyName: string;
+  floorNumber: number | null;
+  floorLabel: string;
+  chargeTypeId: string;
+  code: string;
+  name: string;
+  category: string;
+  glAccountCode: string | null;
+  departmentCode: string | null;
+  costCenterCode: string | null;
+  isTaxable: boolean;
+  taxRate: number;
+  isSystem: boolean;
+  isActive: boolean;
+  unitCount: number;
+  scheduleCount: number;
+  meterCount: number;
+  totalCount: number;
+}
+
 export interface CurrencyRate {
   id: string;
   propertyId: string;
@@ -408,6 +430,21 @@ export const billingApi = createApi({
       providesTags: ['ChargeTypes'],
     }),
 
+    getChargeTypesReport: builder.query<
+      ApiResponse<ChargeTypeReportRow[]>,
+      {
+        propertyId?: string;
+        floorNumber?: number;
+        category?: string;
+        chargeTypeId?: string;
+        taxStatus?: string;
+        status?: string;
+      } | void
+    >({
+      query: (params) => ({ url: '/billing/charge-types/report', params: params || {} }),
+      providesTags: ['ChargeTypes'],
+    }),
+
     createChargeType: builder.mutation<ApiResponse<ChargeType>, Record<string, unknown>>({
       query: (body) => ({ url: '/billing/charge-types', method: 'POST', body }),
       invalidatesTags: ['ChargeTypes'],
@@ -710,6 +747,7 @@ export const {
   useUpdateChargeCategoryMutation,
   useDeleteChargeCategoryMutation,
   useGetChargeTypesQuery,
+  useLazyGetChargeTypesReportQuery,
   useCreateChargeTypeMutation,
   useUpdateChargeTypeMutation,
   useGetCurrencyRatesQuery,

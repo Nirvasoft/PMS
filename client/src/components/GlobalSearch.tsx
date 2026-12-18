@@ -1260,6 +1260,16 @@ const GLOBAL_SEARCH_ITEMS: GlobalSearchItem[] = [
     icon: Zap,
     permission: 'reports-meter-records.read',
   },
+  {
+    id: 'rpt-charge-types',
+    title: 'Charge Type Report',
+    description: 'Charge types grouped by floor level with totals',
+    module: 'Reports',
+    moduleCode: 'RPT',
+    path: '/reports/charge-types',
+    icon: DollarSign,
+    permission: 'reports-invoices.read',
+  },
 
   // Developer
   {

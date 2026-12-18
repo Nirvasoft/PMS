@@ -1,4 +1,11 @@
 import type { InvoiceDetail, InvoiceListItem } from '../../../../store/api/billingApi';
+import {
+  getPmsFaviconLinkTag,
+  openHtmlPreviewWindow,
+  REPORT_EXPORT_STYLES,
+  REPORT_EXPORT_BUTTON_HTML,
+  renderReportExportModalAndScript,
+} from '../../../ReportsPage/utils/reportExportToolbar';
 
 const mmk = (v: unknown): string => {
   const n = Number(v);
@@ -523,6 +530,7 @@ export function generateInvoiceHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${getPmsFaviconLinkTag()}
   <title>${titleText}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -581,9 +589,11 @@ export function generateInvoiceHtml(
       color: #f1f5f9;
       border-color: rgba(255,255,255,0.2);
     }
+${REPORT_EXPORT_STYLES}
     .preview-btn-close:hover {
       background: rgba(255,255,255,0.22);
     }
+${REPORT_EXPORT_STYLES}
 
     .preview-container {
       padding: 24px 16px;
@@ -891,14 +901,7 @@ export function generateInvoiceHtml(
     <div class="preview-toolbar-title">${titleText}</div>
     <div class="preview-toolbar-actions">
       ${paginationControlsHtml}
-      <button class="preview-btn preview-btn-print" onclick="window.print()">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 6 2 18 2 18 9"></polyline>
-          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-          <rect x="6" y="14" width="12" height="8"></rect>
-        </svg>
-        Print / Save as PDF
-      </button>
+      ${REPORT_EXPORT_BUTTON_HTML}
       <button class="preview-btn preview-btn-close" onclick="window.close()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -912,21 +915,17 @@ export function generateInvoiceHtml(
   <div class="preview-container">
     ${papersHtml}
   </div>
+  ${renderReportExportModalAndScript(titleText)}
 </body>
 </html>`;
 }
 
 export function openInvoicePrintPreview(inv: InvoiceDetail): void {
-  const win = window.open('', '_blank');
+  const html = generateInvoiceHtml(inv);
+  const win = openHtmlPreviewWindow(html);
   if (!win) {
     alert('Pop-up blocked. Please allow pop-ups for this site to view the invoice preview.');
-    return;
   }
-  const html = generateInvoiceHtml(inv);
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
 }
 
 export type InvoiceReportType = 'summary' | 'detail' | 'voucher';
@@ -973,7 +972,7 @@ function bindPaginationEvents(win: Window, pagination?: InvoiceReportPaginationI
   }
   if (sizeSelect) {
     sizeSelect.onchange = () => {
-      const newSize = Number(sizeSelect.value) || 500;
+      const newSize = Number(sizeSelect.value) || 100;
       setLoadingState(`Loading ${newSize} rows per page...`);
       pagination.onPageChange!(1, newSize);
     };
@@ -988,19 +987,15 @@ export function openInvoicesReportPreview(options: {
   pagination?: InvoiceReportPaginationInfo;
 }): boolean {
   const { reportType, invoices, filters, targetWindow, pagination } = options;
-  const win = targetWindow ?? window.open('', '_blank');
-  if (!win) {
-    return false;
-  }
 
   if (reportType === 'voucher') {
     const html = generateInvoiceHtml(invoices[0], invoices, pagination, filters.billType);
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    bindPaginationEvents(win, pagination);
-    win.focus();
-    return true;
+    return Boolean(
+      openHtmlPreviewWindow(html, {
+        targetWindow,
+        onLoad: (w) => bindPaginationEvents(w, pagination),
+      }),
+    );
   }
 
   const reportTitle = reportType === 'summary' ? 'Invoice Summary Report' : 'Invoice Detail Report';
@@ -1196,6 +1191,7 @@ export function openInvoicesReportPreview(options: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${getPmsFaviconLinkTag()}
   <title>${escapeHtml(reportTitle)}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -1247,6 +1243,7 @@ export function openInvoicesReportPreview(options: {
       color: #f1f5f9;
       border-color: rgba(255,255,255,0.2);
     }
+${REPORT_EXPORT_STYLES}
     .preview-container {
       padding: 24px 16px;
       display: flex;
@@ -1380,9 +1377,7 @@ export function openInvoicesReportPreview(options: {
           </button>
         </div>
       ` : ''}
-      <button class="preview-btn preview-btn-print" onclick="window.print()">
-        Print / Save as PDF
-      </button>
+      ${REPORT_EXPORT_BUTTON_HTML}
       <button class="preview-btn preview-btn-close" onclick="window.close()">
         Close
       </button>
@@ -1425,14 +1420,15 @@ export function openInvoicesReportPreview(options: {
       ${tableHtml}
     </div>
   </div>
+  ${renderReportExportModalAndScript(`${reportTitle} - ${firstProp?.name || 'All Properties'}`)}
 </body>
 </html>`;
 
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  bindPaginationEvents(win, pagination);
-  win.focus();
-  return true;
+  return Boolean(
+    openHtmlPreviewWindow(html, {
+      targetWindow,
+      onLoad: (w) => bindPaginationEvents(w, pagination),
+    }),
+  );
 }
 

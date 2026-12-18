@@ -1113,7 +1113,7 @@ export default function DashboardLayout() {
           </PermissionGuard>
 
           {/* Reports Section */}
-          <PermissionGuard hideWhenDenied permission={['reports-invoices.read', 'reports-leases.read', 'reports-tenants.read', 'reports-units.read', 'reports-meter-records.read']}>
+          <PermissionGuard hideWhenDenied permission={['reports-invoices.read', 'reports-leases.read', 'reports-tenants.read', 'reports-units.read', 'reports-meter-records.read', 'reports-charge-types.read']}>
             <NavSection label="Reports" storageKey="reports" isCollapsed={isCollapsed}>
               <PermissionGuard hideWhenDenied permission="reports-invoices.read">
                 <NavLink to="/reports/invoices" className="nav-item" title="Invoice Report">
@@ -1145,6 +1145,12 @@ export default function DashboardLayout() {
                 <NavLink to="/reports/meter-records" className="nav-item" title="Meter Record Report">
                   <Zap size={18} />
                   <span>Meter Record Report</span>
+                </NavLink>
+              </PermissionGuard>
+              <PermissionGuard hideWhenDenied permission={['reports-charge-types.read', 'reports-invoices.read']}>
+                <NavLink to="/reports/charge-types" className="nav-item" title="Charge Type Report">
+                  <DollarSign size={18} />
+                  <span>Charge Type Report</span>
                 </NavLink>
               </PermissionGuard>
             </NavSection>

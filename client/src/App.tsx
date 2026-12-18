@@ -569,6 +569,9 @@ function AppRoutes() {
           <Route element={<RequirePermission permission="reports-meter-records.read" />}>
             <Route path="/reports/meter-records" element={<ReportsPage key="meter-record-report" mode="meterRecord" />} />
           </Route>
+          <Route element={<RequirePermission permission={['reports-invoices.read', 'billing-charge-types.read']} />}>
+            <Route path="/reports/charge-types" element={<ReportsPage key="charge-type-report" mode="chargeType" />} />
+          </Route>
 
           {/* Module 6.1 — Mall */}
           <Route element={<RequirePermission permission="mall-dashboard.read" />}>

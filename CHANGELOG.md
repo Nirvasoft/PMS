@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.15 - 2026-12-18
+- Added Reports,lease: Charge type report, lease form template, and export toolbar
+
 ## v2.17.14 - 2026-12-17
 - Fixed Security,billing,parking: Harden route guards, sanitization, and server sorting
 

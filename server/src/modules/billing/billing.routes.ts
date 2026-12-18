@@ -69,6 +69,21 @@ chargeTypesRouter.get('/', asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
+chargeTypesRouter.get('/report', asyncHandler(async (req, res) => {
+  const rawFloor = req.query.floorNumber as string | undefined;
+  const parsedFloor = rawFloor !== undefined && rawFloor.trim() !== '' ? Number(rawFloor) : undefined;
+  const floorNumber = parsedFloor !== undefined && Number.isInteger(parsedFloor) ? parsedFloor : undefined;
+  const data = await chargeTypesService.getReport(req.user!.companyId, {
+    propertyId: req.query.propertyId as string,
+    floorNumber,
+    category: req.query.category as string,
+    chargeTypeId: req.query.chargeTypeId as string,
+    taxStatus: req.query.taxStatus as string,
+    status: req.query.status as string,
+  });
+  res.json({ success: true, data });
+}));
+
 chargeTypesRouter.post('/', validateRequest(createChargeTypeSchema), asyncHandler(async (req, res) => {
   const data = await chargeTypesService.create(req.user!.companyId, req.body);
   res.status(201).json({ success: true, data });

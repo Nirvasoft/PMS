@@ -373,6 +373,36 @@ export const leasesApi = createApi({
       invalidatesTags: ['LeaseTemplates'],
     }),
 
+    getLeaseFormPrintTemplate: builder.query<
+      ApiResponse<{ id?: string; html: string | null; updatedAt: string | null; isCustom: boolean; scope: string }>,
+      { propertyId?: string | null } | void
+    >({
+      query: (arg) => {
+        const pid = arg && arg.propertyId ? `?propertyId=${encodeURIComponent(arg.propertyId)}` : '';
+        return `/lease-templates/print-form${pid}`;
+      },
+      providesTags: ['LeaseTemplates'],
+    }),
+
+    saveLeaseFormPrintTemplate: builder.mutation<
+      ApiResponse<{ id: string; html: string; updatedAt: string; isCustom: boolean; scope: string }>,
+      { propertyId?: string | null; html: string }
+    >({
+      query: (body) => ({ url: '/lease-templates/print-form', method: 'PUT', body }),
+      invalidatesTags: ['LeaseTemplates'],
+    }),
+
+    resetLeaseFormPrintTemplate: builder.mutation<
+      ApiResponse<{ reset: boolean }>,
+      { propertyId?: string | null } | void
+    >({
+      query: (arg) => {
+        const pid = arg && arg.propertyId ? `?propertyId=${encodeURIComponent(arg.propertyId)}` : '';
+        return { url: `/lease-templates/print-form${pid}`, method: 'DELETE' };
+      },
+      invalidatesTags: ['LeaseTemplates'],
+    }),
+
     getLeaseClauses: builder.query<ApiResponse<LeaseClause[]>, void>({
       query: () => '/lease-clauses',
       providesTags: ['LeaseClauses'],
@@ -413,6 +443,10 @@ export const {
   useGetEsignStatusQuery,
   useGetLeaseTemplatesQuery,
   useCreateLeaseTemplateMutation,
+  useGetLeaseFormPrintTemplateQuery,
+  useLazyGetLeaseFormPrintTemplateQuery,
+  useSaveLeaseFormPrintTemplateMutation,
+  useResetLeaseFormPrintTemplateMutation,
   useGetLeaseClausesQuery,
   useCreateLeaseClauseMutation,
   useDeleteLeaseClauseMutation,
