@@ -1,13 +1,21 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useGetReceiptQuery, useReverseReceiptMutation } from '../../../store/api/arApi';
 import { skipToken } from '@reduxjs/toolkit/query/react';
 import { useGetPaymentMethodsQuery } from '../../../store/api/glApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { X } from 'lucide-react';
+import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+
+const REVERSAL_REASON_PRESETS = [
+  'Duplicate Payment',
+  'Wrong Amount',
+  'Wrong Tenant / Unit',
+  'Returned / Bounced Cheque',
+  'Wrong Payment Method',
+];
 
 const formatCurrency = (amount: string | number, _currency?: string) =>
   (Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -22,6 +30,9 @@ export default function ReceiptDetailDrawer({ receiptId, onClose }: Props) {
     (receipt?.property?.id || selectedPropertyId) ? { propertyId: receipt?.property?.id || selectedPropertyId } : skipToken,
   );
   const [reverseReceipt, { isLoading: reversing }] = useReverseReceiptMutation();
+  const [showReverseModal, setShowReverseModal] = useState(false);
+  const [reverseReason, setReverseReason] = useState('');
+  const [reverseError, setReverseError] = useState('');
   const paymentMethodLabel = receipt
     ? paymentMethods.find((pm) => pm.code.toLowerCase() === (receipt.paymentMethod || '').toLowerCase())?.name ||
       (receipt.paymentMethod || '').replace(/_/g, ' ')
@@ -29,21 +40,38 @@ export default function ReceiptDetailDrawer({ receiptId, onClose }: Props) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (showReverseModal) {
+          if (!reversing) setShowReverseModal(false);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose, showReverseModal, reversing]);
 
-  const handleReverse = async () => {
-    const reason = prompt('Enter reason for reversal:');
-    if (!reason) return;
+  const openReverseModal = () => {
+    setReverseReason('');
+    setReverseError('');
+    setShowReverseModal(true);
+  };
+
+  const handleConfirmReverse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = reverseReason.trim();
+    if (!trimmed) {
+      setReverseError('Please enter or select a reason for reversal.');
+      return;
+    }
     try {
-      await reverseReceipt({ id: receiptId, reason }).unwrap();
+      await reverseReceipt({ id: receiptId, reason: trimmed }).unwrap();
       toast.success('Receipt reversed');
+      setShowReverseModal(false);
       onClose();
     } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to reverse');
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to reverse receipt');
     }
   };
 
@@ -155,7 +183,7 @@ export default function ReceiptDetailDrawer({ receiptId, onClose }: Props) {
               <button
                 type="button"
                 className="pms-act-btn pms-act-btn--danger"
-                onClick={handleReverse}
+                onClick={openReverseModal}
                 disabled={reversing}
               >
                 {reversing ? 'Reversing…' : 'Reverse Receipt'}
@@ -167,6 +195,134 @@ export default function ReceiptDetailDrawer({ receiptId, onClose }: Props) {
           </button>
         </div>
       </div>
+
+      {showReverseModal && receipt && (
+        <div
+          className="ud-modal-overlay ar-reverse-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reverse Receipt Confirmation"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!reversing) setShowReverseModal(false);
+          }}
+        >
+          <div className="ud-modal-box ar-reverse-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="ud-modal-head">
+              <div className="ar-reverse-title-wrap">
+                <span className="ar-reverse-icon">
+                  <RotateCcw size={16} />
+                </span>
+                <h2>Reverse Receipt</h2>
+              </div>
+              <button
+                type="button"
+                className="ud-modal-close"
+                onClick={() => !reversing && setShowReverseModal(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmReverse}>
+              <div className="ud-modal-body ar-reverse-body">
+                <div className="ar-reverse-warning">
+                  <AlertTriangle size={16} className="ar-reverse-warn-ico" />
+                  <div>
+                    <strong>This action cannot be undone.</strong> Reversing this receipt will mark it as reversed
+                    {receipt.allocations && receipt.allocations.length > 0
+                      ? ` and unallocate ${receipt.allocations.length} linked invoice${receipt.allocations.length > 1 ? 's' : ''}, reopening their balances.`
+                      : '.'}
+                  </div>
+                </div>
+
+                <div className="ar-reverse-summary">
+                  <div className="ar-rs-item">
+                    <span className="ar-rs-label">Receipt #</span>
+                    <span className="ar-rs-value">{receipt.receiptNumber}</span>
+                  </div>
+                  <div className="ar-rs-item">
+                    <span className="ar-rs-label">Amount</span>
+                    <span className="ar-rs-value ar-rs-amount">
+                      {formatCurrency(receipt.amount, receipt.currency)} {receipt.currency || ''}
+                    </span>
+                  </div>
+                  <div className="ar-rs-item">
+                    <span className="ar-rs-label">Allocations</span>
+                    <span className="ar-rs-value">
+                      {receipt.allocations?.length || 0} invoice{(receipt.allocations?.length || 0) === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="ar-reverse-field">
+                  <label className="ar-reverse-label">Quick Reason</label>
+                  <div className="ar-reverse-chips">
+                    {REVERSAL_REASON_PRESETS.map((preset) => {
+                      const active = reverseReason.trim() === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          className={`ar-reverse-chip${active ? ' active' : ''}`}
+                          onClick={() => {
+                            setReverseReason(preset);
+                            setReverseError('');
+                          }}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="ar-reverse-field">
+                  <div className="ar-reverse-label-row">
+                    <label htmlFor="ar-reverse-reason-input" className="ar-reverse-label">
+                      Reason for Reversal <span className="ar-reverse-req">*</span>
+                    </label>
+                    <span className="ar-reverse-count">{reverseReason.length}/500</span>
+                  </div>
+                  <textarea
+                    id="ar-reverse-reason-input"
+                    className={`ar-reverse-textarea${reverseError ? ' has-error' : ''}`}
+                    rows={3}
+                    maxLength={500}
+                    autoFocus
+                    placeholder="Enter detailed reason for reversing this receipt…"
+                    value={reverseReason}
+                    onChange={(e) => {
+                      setReverseReason(e.target.value);
+                      if (reverseError) setReverseError('');
+                    }}
+                  />
+                  {reverseError && <div className="ar-reverse-error">{reverseError}</div>}
+                </div>
+              </div>
+
+              <div className="ud-modal-footer">
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--outline"
+                  onClick={() => setShowReverseModal(false)}
+                  disabled={reversing}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="pms-act-btn pms-act-btn--danger"
+                  disabled={reversing || !reverseReason.trim()}
+                >
+                  {reversing ? 'Reversing…' : 'Confirm Reverse'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

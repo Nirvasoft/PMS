@@ -595,7 +595,8 @@ export default function TenantCreditsPage() {
 
 function getTenantName(item: TenantCreditWithTenant) {
   if (!item.tenant) return '—';
-  return item.tenant.tenantType !== 'individual'
-    ? item.tenant.companyName || ''
-    : `${item.tenant.firstName || ''} ${item.tenant.lastName || ''}`.trim();
+  if (item.tenant.tenantType && item.tenant.tenantType !== 'individual') {
+    return item.tenant.companyName || '—';
+  }
+  return item.tenant.lastName || item.tenant.firstName || '—';
 }

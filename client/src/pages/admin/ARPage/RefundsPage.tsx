@@ -1,21 +1,24 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useGetRefundsQuery, useCreateRefundMutation,
   useApproveRefundMutation, useRejectRefundMutation, useMarkRefundPaidMutation,
 } from '../../../store/api/arApi';
+import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import TenantComboBox from '../../../components/TenantComboBox';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
   RotateCcw,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   X,
   Check,
   XCircle,
   Banknote,
   Shield,
   AlertTriangle,
+  Landmark,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -74,9 +77,10 @@ export default function RefundsPage() {
 
   const getTenantName = (r: any) => {
     if (!r.tenant) return '—';
-    return r.tenant.tenantType === 'corporate'
-      ? r.tenant.companyName || ''
-      : `${r.tenant.firstName || ''} ${r.tenant.lastName || ''}`.trim();
+    if (r.tenant.tenantType && r.tenant.tenantType !== 'individual') {
+      return r.tenant.companyName || '—';
+    }
+    return r.tenant.lastName || r.tenant.firstName || '—';
   };
 
   const filtered = useMemo(() => {
@@ -505,26 +509,58 @@ function RefundActionModal({
 // ═══════ Inline Create Refund Modal ═══════
 
 function CreateRefundModal({ onClose }: { onClose: () => void }) {
+  const propertyId = useSelectedPropertyFilter();
+  const { data: currencyRatesResp } = useGetCurrencyRatesQuery(
+    propertyId ? { propertyId } : undefined,
+  );
+  const currencyRates = currencyRatesResp?.data ?? [];
+  const baseCurrency = useMemo(
+    () => currencyRates.find((r) => r.isBaseCurrency)?.currency || 'MMK',
+    [currencyRates],
+  );
+  const currencyOptions = useMemo(() => {
+    const codes = new Set<string>();
+    if (baseCurrency) codes.add(baseCurrency);
+    for (const r of currencyRates) {
+      if (r.currency) codes.add(r.currency);
+    }
+    if (codes.size === 0) {
+      ['MMK', 'USD', 'SGD'].forEach((c) => codes.add(c));
+    }
+    return Array.from(codes);
+  }, [currencyRates, baseCurrency]);
+
   const [tenantId, setTenantId] = useState('');
   const [tenantLabel, setTenantLabel] = useState('');
   const [refundType, setRefundType] = useState('overpayment');
   const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState<string>('');
   const [reason, setReason] = useState('');
+  const [showBankDetails, setShowBankDetails] = useState(false);
   const [bankName, setBankName] = useState('');
   const [bankAccountNo, setBankAccountNo] = useState('');
   const [bankAccountName, setBankAccountName] = useState('');
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
-  const propertyId = useSelectedPropertyFilter();
   const [createRefund, { isLoading }] = useCreateRefundMutation();
+
+  const effectiveCurrency = currency || baseCurrency;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isLoading) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, isLoading]);
 
   const amtNum = parseFloat(amount);
   const isTenantInvalid = !tenantId;
   const isAmountInvalid = !amount.trim() || isNaN(amtNum) || amtNum <= 0;
   const isReasonInvalid = !reason.trim();
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setHasAttemptedSubmit(true);
     if (isTenantInvalid || isAmountInvalid || isReasonInvalid) {
       toast.error('Please fill required fields');
@@ -532,114 +568,206 @@ function CreateRefundModal({ onClose }: { onClose: () => void }) {
     }
     try {
       await createRefund({
-        tenantId, refundType, amount: amtNum, currency, reason: reason.trim(),
-        bankName: bankName || undefined,
-        bankAccountNo: bankAccountNo || undefined,
-        bankAccountName: bankAccountName || undefined,
+        tenantId,
+        refundType,
+        amount: amtNum,
+        currency: effectiveCurrency,
+        reason: reason.trim(),
+        bankName: bankName.trim() || undefined,
+        bankAccountNo: bankAccountNo.trim() || undefined,
+        bankAccountName: bankAccountName.trim() || undefined,
       }).unwrap();
       toast.success('Refund request created');
       onClose();
     } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed');
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to create refund request');
     }
   };
 
   return (
-    <div className="ar-modal-backdrop">
-      <div className="ar-modal">
-        <h2>
-          <span className="modal-icon" style={{ background: 'rgba(139,92,246,0.12)', color: '#a78bfa' }}>
-            <RotateCcw size={18} />
-          </span>
-          New Refund Request
-          <button className="btn-icon" onClick={onClose} style={{ marginLeft: 'auto' }}><X size={18} /></button>
-        </h2>
-
-        <div className="ar-form-grid">
-          <div className="ar-field" style={{ gridColumn: '1 / -1' }}>
-            <label>Tenant <span className="req">*</span></label>
-            <TenantComboBox
-              id="refund-tenant"
-              value={tenantId}
-              selectedLabel={tenantLabel}
-              propertyId={propertyId || undefined}
-              invalid={hasAttemptedSubmit && isTenantInvalid}
-              onChange={(id, label) => { setTenantId(id); setTenantLabel(label); }}
-            />
-            {hasAttemptedSubmit && isTenantInvalid && (
-              <span className="ar-error-text">Tenant is required</span>
-            )}
-          </div>
-        </div>
-
-        <div className="ar-form-grid cols-3">
-          <div className="ar-field">
-            <label>Refund Type <span className="req">*</span></label>
-            <select value={refundType} onChange={e => setRefundType(e.target.value)}>
-              <option value="overpayment">Overpayment</option>
-              <option value="deposit">Deposit</option>
-              <option value="adjustment">Adjustment</option>
-            </select>
-          </div>
-          <div className="ar-field">
-            <label>Amount <span className="req">*</span></label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="0.00"
-              value={amount}
-              onChange={e => setAmount(e.target.value)}
-              className={hasAttemptedSubmit && isAmountInvalid ? 'ar-input-error' : ''}
-            />
-            {hasAttemptedSubmit && isAmountInvalid && (
-              <span className="ar-error-text">Valid amount is required</span>
-            )}
-          </div>
-          <div className="ar-field">
-            <label>Currency</label>
-            <select value={currency} onChange={e => setCurrency(e.target.value)}>
-              {['USD', 'SGD', 'MYR', 'MMK', 'EUR', 'GBP'].map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
-        </div>
-
-        <div className="ar-form-grid cols-1">
-          <div className="ar-field">
-            <label>Reason <span className="req">*</span></label>
-            <textarea
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-              placeholder="Reason for refund…"
-              className={hasAttemptedSubmit && isReasonInvalid ? 'ar-input-error' : ''}
-            />
-            {hasAttemptedSubmit && isReasonInvalid && (
-              <span className="ar-error-text">Reason is required</span>
-            )}
-          </div>
-        </div>
-
-        <div className="ar-form-grid cols-3">
-          <div className="ar-field">
-            <label>Bank Name</label>
-            <input type="text" value={bankName} onChange={e => setBankName(e.target.value)} placeholder="e.g. DBS Bank" />
-          </div>
-          <div className="ar-field">
-            <label>Bank Account No</label>
-            <input type="text" value={bankAccountNo} onChange={e => setBankAccountNo(e.target.value)} placeholder="e.g. 001-123456-7" />
-          </div>
-          <div className="ar-field">
-            <label>Account Name</label>
-            <input type="text" value={bankAccountName} onChange={e => setBankAccountName(e.target.value)} placeholder="Account holder name" />
-          </div>
-        </div>
-
-        <div className="ar-modal-actions">
-          <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" onClick={handleSubmit} disabled={isLoading}>
-            {isLoading ? 'Creating…' : 'Submit Request'}
+    <div
+      className="ud-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="New Refund Request"
+      onClick={() => !isLoading && onClose()}
+    >
+      <div className="ud-modal-box ar-create-refund-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="ud-modal-head">
+          <h2>New Refund Request</h2>
+          <button
+            type="button"
+            className="ud-modal-close"
+            onClick={() => !isLoading && onClose()}
+            aria-label="Close"
+          >
+            <X size={16} />
           </button>
         </div>
+
+        <form onSubmit={handleSubmit}>
+          <div className="ud-modal-body ar-rf-body">
+            <div className="ar-rf-section-title">Refund Details</div>
+
+            <div className="ar-rf-grid">
+              <div className="ar-field ar-rf-span-2">
+                <label htmlFor="refund-tenant">
+                  Tenant <span className="req">*</span>
+                </label>
+                <TenantComboBox
+                  id="refund-tenant"
+                  value={tenantId}
+                  selectedLabel={tenantLabel}
+                  propertyId={propertyId || undefined}
+                  invalid={hasAttemptedSubmit && isTenantInvalid}
+                  onChange={(id, label) => { setTenantId(id); setTenantLabel(label); }}
+                />
+                {hasAttemptedSubmit && isTenantInvalid && (
+                  <span className="ar-error-text">Tenant is required</span>
+                )}
+              </div>
+
+              <div className="ar-field">
+                <label htmlFor="refund-type">
+                  Refund Type <span className="req">*</span>
+                </label>
+                <select id="refund-type" value={refundType} onChange={(e) => setRefundType(e.target.value)}>
+                  <option value="overpayment">Overpayment</option>
+                  <option value="deposit">Security Deposit</option>
+                  <option value="adjustment">Adjustment</option>
+                </select>
+              </div>
+
+              <div className="ar-field">
+                <label htmlFor="refund-currency">Currency</label>
+                <select
+                  id="refund-currency"
+                  value={effectiveCurrency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                >
+                  {currencyOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}{c === baseCurrency ? ' (Base)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="ar-field ar-rf-span-2">
+                <label htmlFor="refund-amount">
+                  Refund Amount <span className="req">*</span>
+                </label>
+                <div className={`ar-rf-amount-wrap${hasAttemptedSubmit && isAmountInvalid ? ' has-error' : ''}`}>
+                  <span className="ar-rf-amount-cur">{effectiveCurrency}</span>
+                  <input
+                    id="refund-amount"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                  />
+                </div>
+                {hasAttemptedSubmit && isAmountInvalid && (
+                  <span className="ar-error-text">Valid amount is required</span>
+                )}
+              </div>
+
+              <div className="ar-field ar-rf-span-2">
+                <div className="ar-rf-label-row">
+                  <label htmlFor="refund-reason">
+                    Reason <span className="req">*</span>
+                  </label>
+                  <span className="ar-rf-char-count">{reason.length}/500</span>
+                </div>
+                <textarea
+                  id="refund-reason"
+                  rows={3}
+                  maxLength={500}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Describe the reason for this refund request…"
+                  className={hasAttemptedSubmit && isReasonInvalid ? 'ar-input-error' : ''}
+                />
+                {hasAttemptedSubmit && isReasonInvalid && (
+                  <span className="ar-error-text">Reason is required</span>
+                )}
+              </div>
+            </div>
+
+            <div className="ar-rf-bank-box">
+              <button
+                type="button"
+                className="ar-rf-bank-toggle"
+                onClick={() => setShowBankDetails((v) => !v)}
+                aria-expanded={showBankDetails}
+              >
+                <span className="ar-rf-bank-toggle-left">
+                  <Landmark size={14} />
+                  <span>Bank Transfer Details</span>
+                  <span className="ar-rf-opt-tag">Optional</span>
+                </span>
+                {showBankDetails ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+              </button>
+
+              {showBankDetails && (
+                <div className="ar-rf-bank-body">
+                  <div className="ar-rf-grid">
+                    <div className="ar-field">
+                      <label htmlFor="refund-bank-name">Bank Name</label>
+                      <input
+                        id="refund-bank-name"
+                        type="text"
+                        value={bankName}
+                        onChange={(e) => setBankName(e.target.value)}
+                        placeholder="e.g. KBZ Bank, CB Bank, AYA Bank"
+                      />
+                    </div>
+                    <div className="ar-field">
+                      <label htmlFor="refund-bank-no">Account Number</label>
+                      <input
+                        id="refund-bank-no"
+                        type="text"
+                        value={bankAccountNo}
+                        onChange={(e) => setBankAccountNo(e.target.value)}
+                        placeholder="e.g. 001-123456-7"
+                      />
+                    </div>
+                    <div className="ar-field ar-rf-span-2">
+                      <label htmlFor="refund-bank-holder">Account Holder Name</label>
+                      <input
+                        id="refund-bank-holder"
+                        type="text"
+                        value={bankAccountName}
+                        onChange={(e) => setBankAccountName(e.target.value)}
+                        placeholder="Recipient account holder name"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="ud-modal-footer">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--outline"
+              onClick={onClose}
+              disabled={isLoading}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="pms-act-btn pms-act-btn--primary"
+              disabled={isLoading}
+            >
+              {isLoading ? 'Submitting…' : 'Submit Request'}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

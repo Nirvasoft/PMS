@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.17 - 2026-12-21
+- Added AR: Refine refunds and receipt drawer
+
 ## v2.17.16 - 2026-12-18
 - Added AR,AP,UI: Modernize AR/AP tables, lease templates, and nav groups
 
