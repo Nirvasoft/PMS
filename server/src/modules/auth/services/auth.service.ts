@@ -566,7 +566,7 @@ export class AuthService {
       companyId: user.companyId,
       userId: user.id,
       sessionId: mfaSessionId,
-      fingerprint: dto.deviceFingerprint || null,
+      fingerprint: deviceInfo?.deviceFingerprint || null,
       userAgent: context.userAgent,
       ipAddress: context.ipAddress,
       eventType: 'login',

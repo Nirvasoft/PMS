@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.19 - 2026-12-22
+- Fixed Auth: Use deviceInfo fingerprint on MFA login
+
 ## v2.17.18 - 2026-12-22
 - Added Security,lease: User activity trace map
 
