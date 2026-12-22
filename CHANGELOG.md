@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.23 - 2026-12-22
+- Fixed Roles,search: Allow own-role edit and simplify search
+
 ## v2.17.22 - 2026-12-22
 - Added Security: Enhance user trace map panel
 

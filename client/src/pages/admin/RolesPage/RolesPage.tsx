@@ -242,7 +242,7 @@ export default function RolesPage() {
                               </Link>
                               {role.isSystem && <span className="role-chip system">System</span>}
                               {!role.isSystem && role.isOwnRole && (
-                                <span className="role-chip" title="Assigned to your account — managed by Super Admin">Your Role</span>
+                                <span className="role-chip" title="Assigned to your account">Your Role</span>
                               )}
                               {!role.isSystem && !role.isOwnRole && role.canManage === false && (
                                 <span className="role-chip" title="Contains permissions beyond your role">Locked</span>
@@ -273,7 +273,7 @@ export default function RolesPage() {
                             </button>
                           </PermissionGuard>
                         )}
-                        {!role.isSystem && role.canManage !== false && (
+                        {!role.isSystem && !role.isOwnRole && role.canManage !== false && (
                           <PermissionGuard permission="roles.manage">
                             <button
                               type="button"

@@ -89,7 +89,7 @@ export class RolesService {
         .map((rp) => rp.permission.code);
       const isOwnRole = isRestricted && ownRoleIds.has(r.id);
       const withinCeiling = !isRestricted || activeCodes.every((c) => callerPerms.has(c));
-      const canManage = !r.isSystem && !isOwnRole && withinCeiling;
+      const canManage = !r.isSystem && withinCeiling;
       const canAssign = !isSuperAdminRoleName(r.name) ? withinCeiling : !isRestricted;
 
       const base = {
@@ -144,7 +144,7 @@ export class RolesService {
     const callerPerms = callerScope?.effectivePermissions ?? new Set<string>();
     const isOwnRole = isRestricted && Boolean(callerScope?.ownRoleIds?.has(role.id));
     const withinCeiling = !isRestricted || activeCodes.every((c) => callerPerms.has(c));
-    const canManage = !role.isSystem && !isOwnRole && withinCeiling;
+    const canManage = !role.isSystem && withinCeiling;
     const canAssign = !isSuperAdminRoleName(role.name) ? withinCeiling : !isRestricted;
 
     return {
@@ -267,9 +267,6 @@ export class RolesService {
     if (isRestricted) {
       if (isSuperAdminRoleName(role.name) || (dto.name && isSuperAdminRoleName(dto.name))) {
         throw AppError.forbidden('Cannot modify or rename a role to Super Admin');
-      }
-      if (callerScope!.ownRoleIds?.has(roleId)) {
-        throw AppError.forbidden('You cannot modify your own role. Please contact Super Admin.');
       }
       const callerPerms = callerScope!.effectivePermissions ?? new Set<string>();
       const existingActiveCodes = role.rolePermissions

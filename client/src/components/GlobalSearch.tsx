@@ -8,13 +8,11 @@ import {
   CreditCard, Scale, PieChart, Landmark, Box, Zap, Inbox, Workflow, Wrench,
   Calendar, Shield, CalendarDays, Package, Store, Sparkles, MapPin, ClipboardCheck,
   QrCode, DoorOpen, FolderOpen, Bell, TrendingUp, ShoppingCart, Palette, Gavel,
-  Plug, Webhook, Server, User, ChevronRight, Loader2, type LucideIcon,
+  Plug, Webhook, Server, User, type LucideIcon,
 } from 'lucide-react';
 import { useAppSelector } from '../store';
 import { isAdminRole } from '../utils/permissions';
 import { useFeatureFlags, type FeatureFlagKey } from '../hooks/useFeatureFlags';
-import { useSelectedPropertyFilter } from '../hooks/useSelectedPropertyId';
-import { useGlobalSearchQuery, type GlobalSearchGroup } from '../store/api/dashboardApi';
 import './GlobalSearch.css';
 
 interface GlobalSearchItem {
@@ -1359,41 +1357,19 @@ const GLOBAL_SEARCH_ITEMS: GlobalSearchItem[] = [
   },
 ];
 
-const ENTITY_ICONS: Record<GlobalSearchGroup['entity'], LucideIcon> = {
-  tenants: Users2,
-  leases: ClipboardList,
-  invoices: Receipt,
-  units: Building2,
-  users: User,
-};
-
-const ENTITY_CODES: Record<GlobalSearchGroup['entity'], string> = {
-  tenants: 'TENANT',
-  leases: 'LEASE',
-  invoices: 'INV',
-  units: 'UNIT',
-  users: 'USER',
-};
-
 const MAX_RECENT_ITEMS = 5;
-const MAX_RECENT_QUERIES = 5;
 
 interface RecentSearchItem {
-  kind: 'app' | 'record';
+  kind: 'app';
   id: string;
   title: string;
   subtitle: string;
   path: string;
   moduleCode?: string;
-  entity?: GlobalSearchGroup['entity'];
 }
 
 function getRecentItemsKey(userId?: string): string {
   return `pms_gs_recent_items_${userId || 'anon'}`;
-}
-
-function getRecentQueriesKey(userId?: string): string {
-  return `pms_gs_recent_queries_${userId || 'anon'}`;
 }
 
 function loadRecentItems(userId?: string): RecentSearchItem[] {
@@ -1407,7 +1383,7 @@ function loadRecentItems(userId?: string): RecentSearchItem[] {
         (x): x is RecentSearchItem =>
           x &&
           typeof x === 'object' &&
-          (x.kind === 'app' || x.kind === 'record') &&
+          x.kind === 'app' &&
           typeof x.id === 'string' &&
           typeof x.title === 'string' &&
           typeof x.path === 'string',
@@ -1418,33 +1394,16 @@ function loadRecentItems(userId?: string): RecentSearchItem[] {
   }
 }
 
-function loadRecentQueries(userId?: string): string[] {
-  try {
-    const raw = localStorage.getItem(getRecentQueriesKey(userId));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
-      .slice(0, MAX_RECENT_QUERIES);
-  } catch {
-    return [];
-  }
-}
-
 interface NavigableEntry {
   key: string;
   path: string;
   recentItem?: RecentSearchItem;
-  saveQuery?: boolean;
 }
 
 export default function GlobalSearch() {
   const navigate = useNavigate();
-  const activePropertyId = useSelectedPropertyFilter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1458,12 +1417,10 @@ export default function GlobalSearch() {
   const admin = isAdminRole(roles);
 
   const [recentItems, setRecentItems] = useState<RecentSearchItem[]>(() => loadRecentItems(userId));
-  const [recentQueries, setRecentQueries] = useState<string[]>(() => loadRecentQueries(userId));
 
   // Reload per-user recent history when signed-in user changes
   useEffect(() => {
     setRecentItems(loadRecentItems(userId));
-    setRecentQueries(loadRecentQueries(userId));
   }, [userId]);
 
   const recordRecentItem = useCallback(
@@ -1472,22 +1429,6 @@ export default function GlobalSearch() {
         const next = [item, ...prev.filter((r) => r.path !== item.path)].slice(0, MAX_RECENT_ITEMS);
         try {
           localStorage.setItem(getRecentItemsKey(userId), JSON.stringify(next));
-        } catch { /* ignore storage quota errors */ }
-        return next;
-      });
-    },
-    [userId],
-  );
-
-  const recordRecentQuery = useCallback(
-    (rawQuery: string) => {
-      const cleaned = rawQuery.trim();
-      if (cleaned.length < 2) return;
-      const lower = cleaned.toLowerCase();
-      setRecentQueries((prev) => {
-        const next = [cleaned, ...prev.filter((q) => q.toLowerCase() !== lower)].slice(0, MAX_RECENT_QUERIES);
-        try {
-          localStorage.setItem(getRecentQueriesKey(userId), JSON.stringify(next));
         } catch { /* ignore storage quota errors */ }
         return next;
       });
@@ -1508,47 +1449,12 @@ export default function GlobalSearch() {
     [userId],
   );
 
-  const removeRecentQuery = useCallback(
-    (kw: string) => {
-      const lower = kw.toLowerCase();
-      setRecentQueries((prev) => {
-        const next = prev.filter((q) => q.toLowerCase() !== lower);
-        try {
-          localStorage.setItem(getRecentQueriesKey(userId), JSON.stringify(next));
-        } catch { /* ignore */ }
-        return next;
-      });
-    },
-    [userId],
-  );
-
   const clearAllRecent = useCallback(() => {
     setRecentItems([]);
-    setRecentQueries([]);
     try {
       localStorage.removeItem(getRecentItemsKey(userId));
-      localStorage.removeItem(getRecentQueriesKey(userId));
     } catch { /* ignore */ }
   }, [userId]);
-
-  // Debounce live record search (220ms)
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (!open || trimmed.length < 2) {
-      setDebouncedQuery('');
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setDebouncedQuery(trimmed);
-    }, 220);
-    return () => window.clearTimeout(timer);
-  }, [query, open]);
-
-  const { data: searchRes, isFetching: isSearchingRecords } = useGlobalSearchQuery(
-    { q: debouncedQuery, propertyId: activePropertyId || undefined },
-    { skip: !open || debouncedQuery.length < 2 },
-  );
-  const recordGroups = debouncedQuery.length >= 2 ? (searchRes?.data?.groups ?? []) : [];
 
   // Filter catalog strictly by user's permissions & enabled feature flags
   const accessibleItems = useMemo(() => {
@@ -1568,16 +1474,13 @@ export default function GlobalSearch() {
 
   const trimmedQuery = query.trim();
 
-  // Only show accessible apps + saved records in Recent section when search input is empty
+  // Only show accessible apps in Recent section when search input is empty
   const visibleRecentItems = useMemo(() => {
     if (trimmedQuery) return [];
-    return recentItems.filter((item) => {
-      if (item.kind === 'app') return accessibleById.has(item.id);
-      return true;
-    });
+    return recentItems.filter((item) => accessibleById.has(item.id));
   }, [trimmedQuery, recentItems, accessibleById]);
 
-  const showRecentSection = !trimmedQuery && (recentQueries.length > 0 || visibleRecentItems.length > 0);
+  const showRecentSection = !trimmedQuery && visibleRecentItems.length > 0;
 
   const filteredItems = useMemo(() => {
     const trimmed = trimmedQuery.toLowerCase();
@@ -1611,9 +1514,9 @@ export default function GlobalSearch() {
     return scored.map((s) => s.item);
   }, [accessibleItems, trimmedQuery]);
 
-  const displayedAppItems = trimmedQuery ? filteredItems.slice(0, 6) : filteredItems;
+  const displayedAppItems = trimmedQuery ? filteredItems.slice(0, 12) : filteredItems;
 
-  // Unified flat list for keyboard navigation across recent items + matching apps + record groups + "Search in ..." actions
+  // Unified flat list for keyboard navigation across recent items + matching apps
   const { navigableEntries, indexByKey } = useMemo(() => {
     const entries: NavigableEntry[] = [];
     const map = new Map<string, number>();
@@ -1637,43 +1540,18 @@ export default function GlobalSearch() {
           path: item.path,
           moduleCode: item.moduleCode,
         },
-        saveQuery: true,
       });
     }
-    for (const group of recordGroups) {
-      for (const rec of group.items) {
-        const key = `rec:${group.entity}:${rec.id}`;
-        map.set(key, entries.length);
-        entries.push({
-          key,
-          path: rec.path,
-          recentItem: {
-            kind: 'record',
-            id: rec.id,
-            title: rec.title,
-            subtitle: rec.subtitle,
-            path: rec.path,
-            moduleCode: ENTITY_CODES[group.entity],
-            entity: group.entity,
-          },
-          saveQuery: true,
-        });
-      }
-      const allKey = `all:${group.entity}`;
-      map.set(allKey, entries.length);
-      entries.push({ key: allKey, path: group.searchAllPath, saveQuery: true });
-    }
     return { navigableEntries: entries, indexByKey: map };
-  }, [visibleRecentItems, displayedAppItems, recordGroups]);
+  }, [visibleRecentItems, displayedAppItems]);
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query, open, recordGroups.length]);
+  }, [query, open]);
 
   const closeSearch = useCallback(() => {
     setOpen(false);
     setQuery('');
-    setDebouncedQuery('');
     setActiveIndex(0);
   }, []);
 
@@ -1683,28 +1561,14 @@ export default function GlobalSearch() {
   }, []);
 
   const handleNavigate = useCallback(
-    (path: string, options?: { recentItem?: RecentSearchItem; saveQuery?: boolean }) => {
+    (path: string, options?: { recentItem?: RecentSearchItem }) => {
       if (options?.recentItem) {
         recordRecentItem(options.recentItem);
-      }
-      if (options?.saveQuery && trimmedQuery.length >= 2) {
-        recordRecentQuery(trimmedQuery);
       }
       navigate(path);
       closeSearch();
     },
-    [navigate, closeSearch, recordRecentItem, recordRecentQuery, trimmedQuery],
-  );
-
-  const handleSelectRecentQuery = useCallback(
-    (kw: string) => {
-      setQuery(kw);
-      setDebouncedQuery(kw.trim());
-      setActiveIndex(0);
-      recordRecentQuery(kw);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    },
-    [recordRecentQuery],
+    [navigate, closeSearch, recordRecentItem],
   );
 
   // Global Ctrl+K / Cmd+K shortcut + Escape
@@ -1763,7 +1627,6 @@ export default function GlobalSearch() {
       if (target) {
         handleNavigate(target.path, {
           recentItem: target.recentItem,
-          saveQuery: target.saveQuery,
         });
       }
     }
@@ -1776,8 +1639,8 @@ export default function GlobalSearch() {
           type="button"
           className="gs-trigger-btn"
           onClick={openSearch}
-          title="Search apps & records (Ctrl+K)"
-          aria-label="Search apps and records"
+          title="Search menus & pages (Ctrl+K)"
+          aria-label="Search menus and pages"
         >
           <Search size={18} />
         </button>
@@ -1789,13 +1652,13 @@ export default function GlobalSearch() {
               ref={inputRef}
               type="text"
               className="gs-input"
-              placeholder="Search apps, tenants, invoices, units…"
+              placeholder="Search menus & pages…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleInputKeyDown}
               autoComplete="off"
               spellCheck={false}
-              aria-label="Search apps and records"
+              aria-label="Search menus and pages"
               aria-expanded={open}
               aria-controls="global-search-listbox"
             />
@@ -1805,7 +1668,6 @@ export default function GlobalSearch() {
               onClick={() => {
                 if (query) {
                   setQuery('');
-                  setDebouncedQuery('');
                   inputRef.current?.focus();
                 } else {
                   closeSearch();
@@ -1824,7 +1686,7 @@ export default function GlobalSearch() {
             role="listbox"
             ref={listRef}
           >
-            {/* Section 0: Recent Keywords + Recent Visited Items (when input is empty) */}
+            {/* Section 0: Recent Visited Items (when input is empty) */}
             {showRecentSection && (
               <>
                 <div className="gs-section-header">
@@ -1838,48 +1700,12 @@ export default function GlobalSearch() {
                   </button>
                 </div>
 
-                {recentQueries.length > 0 && (
-                  <div className="gs-recent-chips" role="group" aria-label="Recent searches">
-                    {recentQueries.map((kw) => (
-                      <div key={kw} className="gs-recent-chip">
-                        <button
-                          type="button"
-                          className="gs-recent-chip-btn"
-                          onClick={() => handleSelectRecentQuery(kw)}
-                          title={`Search "${kw}"`}
-                        >
-                          <Clock size={12} className="gs-recent-chip-icon" />
-                          <span className="gs-recent-chip-text">{kw}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="gs-recent-chip-remove"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeRecentQuery(kw);
-                          }}
-                          title={`Remove "${kw}"`}
-                          aria-label={`Remove recent search ${kw}`}
-                        >
-                          <X size={11} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
                 {visibleRecentItems.map((recItem) => {
-                  const catalogItem = recItem.kind === 'app' ? accessibleById.get(recItem.id) : undefined;
-                  const Icon = catalogItem
-                    ? catalogItem.icon
-                    : recItem.entity
-                      ? ENTITY_ICONS[recItem.entity] || Clock
-                      : Clock;
+                  const catalogItem = accessibleById.get(recItem.id);
+                  const Icon = catalogItem ? catalogItem.icon : Clock;
                   const title = catalogItem ? catalogItem.title : recItem.title;
                   const subtitle = catalogItem ? catalogItem.description : recItem.subtitle;
-                  const code = catalogItem
-                    ? catalogItem.moduleCode
-                    : recItem.moduleCode || (recItem.entity ? ENTITY_CODES[recItem.entity] : undefined);
+                  const code = catalogItem ? catalogItem.moduleCode : recItem.moduleCode;
                   const idx = indexByKey.get(`recent:${recItem.kind}:${recItem.path}`) ?? -1;
                   const isActive = idx === activeIndex;
 
@@ -1897,7 +1723,7 @@ export default function GlobalSearch() {
                         className={`gs-item gs-item--recent${isActive ? ' gs-item--active' : ''}`}
                         onClick={() => handleNavigate(recItem.path, { recentItem: recItem })}
                       >
-                        <span className={`gs-item-icon${recItem.kind === 'record' ? ' gs-item-icon--record' : ''}`}>
+                        <span className="gs-item-icon">
                           <Icon size={17} />
                         </span>
                         <span className="gs-item-body">
@@ -1961,7 +1787,6 @@ export default function GlobalSearch() {
                           path: item.path,
                           moduleCode: item.moduleCode,
                         },
-                        saveQuery: true,
                       })
                     }
                   >
@@ -1978,96 +1803,6 @@ export default function GlobalSearch() {
                   </button>
                 );
               })
-            )}
-
-            {/* Section 2+: Separated Live Record Groups (Tenants, Leases, Invoices, Units, Users) */}
-            {trimmedQuery.length >= 2 && (
-              <>
-                {isSearchingRecords && recordGroups.length === 0 && (
-                  <>
-                    <div className="gs-section-divider" />
-                    <div className="gs-loading-row">
-                      <Loader2 size={14} className="spin" />
-                      <span>Searching records…</span>
-                    </div>
-                  </>
-                )}
-
-                {!isSearchingRecords && debouncedQuery.length >= 2 && recordGroups.length === 0 && (
-                  <>
-                    <div className="gs-section-divider" />
-                    <div className="gs-section-title">Records</div>
-                    <div className="gs-no-match">
-                      No records match &ldquo;{trimmedQuery}&rdquo;.
-                    </div>
-                  </>
-                )}
-
-                {recordGroups.map((group) => {
-                  const EntityIcon = ENTITY_ICONS[group.entity] || Search;
-                  const allIdx = indexByKey.get(`all:${group.entity}`) ?? -1;
-                  const isAllActive = allIdx === activeIndex;
-
-                  return (
-                    <div key={group.entity} className="gs-record-group">
-                      <div className="gs-section-divider" />
-                      <div className="gs-section-title">{group.label}</div>
-
-                      {group.items.map((rec) => {
-                        const idx = indexByKey.get(`rec:${group.entity}:${rec.id}`) ?? -1;
-                        const isActive = idx === activeIndex;
-                        return (
-                          <button
-                            key={rec.id}
-                            type="button"
-                            role="option"
-                            aria-selected={isActive}
-                            data-gs-idx={idx}
-                            className={`gs-item gs-item--record${isActive ? ' gs-item--active' : ''}`}
-                            onMouseEnter={() => setActiveIndex(idx)}
-                            onClick={() =>
-                              handleNavigate(rec.path, {
-                                recentItem: {
-                                  kind: 'record',
-                                  id: rec.id,
-                                  title: rec.title,
-                                  subtitle: rec.subtitle,
-                                  path: rec.path,
-                                  moduleCode: ENTITY_CODES[group.entity],
-                                  entity: group.entity,
-                                },
-                                saveQuery: true,
-                              })
-                            }
-                          >
-                            <span className="gs-item-icon gs-item-icon--record">
-                              <EntityIcon size={17} />
-                            </span>
-                            <span className="gs-item-body">
-                              <span className="gs-item-title">{rec.title}</span>
-                              <span className="gs-item-desc">{rec.subtitle}</span>
-                            </span>
-                          </button>
-                        );
-                      })}
-
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={isAllActive}
-                        data-gs-idx={allIdx}
-                        className={`gs-search-all${isAllActive ? ' gs-item--active' : ''}`}
-                        onMouseEnter={() => setActiveIndex(allIdx)}
-                        onClick={() => handleNavigate(group.searchAllPath, { saveQuery: true })}
-                      >
-                        <Search size={14} className="gs-search-all-icon" />
-                        <span className="gs-search-all-label">{group.searchAllLabel}</span>
-                        <ChevronRight size={14} className="gs-search-all-arrow" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </>
             )}
           </div>
         </>

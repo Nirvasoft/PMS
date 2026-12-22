@@ -397,10 +397,10 @@ export default function AssignPermissionPage() {
               <h2 className="ud-name">{selectedRoleData?.name ?? '—'}</h2>
               {isSystemRole ? (
                 <span className="role-chip system">System</span>
-              ) : isOwnRole ? (
-                <span className="role-chip">Your Role (Read-Only)</span>
               ) : !canManageRole ? (
                 <span className="role-chip">Locked (Read-Only)</span>
+              ) : isOwnRole ? (
+                <span className="role-chip">Your Role</span>
               ) : (
                 <span className="status-badge active">Custom Role</span>
               )}
@@ -442,8 +442,8 @@ export default function AssignPermissionPage() {
           const safeActiveTab = allTabKeys.includes(activeTab) ? activeTab : allTabKeys[0];
 
           const renderTabContent = () => {
-            // In view-only mode all properties are always shown as checked
-            const effectivePropertyIds = isViewOnly
+            // System roles always show all properties as checked
+            const effectivePropertyIds = isSystemRole
               ? new Set(properties.map((p) => p.id))
               : selectedPropertyIds;
 
