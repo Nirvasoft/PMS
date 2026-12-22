@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.20 - 2026-12-22
+- Fixed Security: Exempt super admin from lockout
+
 ## v2.17.19 - 2026-12-22
 - Fixed Auth: Use deviceInfo fingerprint on MFA login
 

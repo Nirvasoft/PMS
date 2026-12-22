@@ -116,42 +116,56 @@ export class AuthService {
       throw AppError.accountInactive();
     }
 
-    // Check account lockout
+    const isSuperAdmin = Boolean(
+      await prisma.userRole.findFirst({
+        where: { userId: user.id, role: { name: 'Super Admin', isActive: true } },
+        select: { id: true },
+      }),
+    );
+
+    // Check account lockout (Super Admin accounts are exempt from lockout)
     if (user.isLocked) {
-      // Manual administrator locks never auto-unlock — require explicit admin unlock
-      if (user.manualLock) {
-        const reasonSuffix = user.lockedReason ? ` (${user.lockedReason})` : '';
-        throw new AppError(
-          423,
-          'ACCOUNT_LOCKED',
-          `Your account has been locked by an administrator${reasonSuffix}. Please contact your Super Admin.`,
-        );
+      if (isSuperAdmin) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
+        });
+      } else {
+        // Manual administrator locks never auto-unlock — require explicit admin unlock
+        if (user.manualLock) {
+          const reasonSuffix = user.lockedReason ? ` (${user.lockedReason})` : '';
+          throw new AppError(
+            423,
+            'ACCOUNT_LOCKED',
+            `Your account has been locked by an administrator${reasonSuffix}. Please contact your Super Admin.`,
+          );
+        }
+
+        const policy = await prisma.passwordPolicy.findUnique({
+          where: { companyId: user.companyId },
+        });
+        const lockoutMins = policy?.lockoutDurationMins ?? 30;
+        const unlockAt = new Date((user.lockedAt?.getTime() ?? 0) + lockoutMins * 60 * 1000);
+
+        if (new Date() < unlockAt) {
+          throw AppError.accountLocked(unlockAt);
+        }
+
+        // Auto-unlock: lockout period has expired
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
+        });
+        await auditService.log({
+          userId: user.id,
+          email,
+          companyId: user.companyId,
+          eventType: AuthEventType.ACCOUNT_UNLOCKED,
+          status: 'success',
+          context,
+          metadata: { reason: 'lockout_expired' },
+        });
       }
-
-      const policy = await prisma.passwordPolicy.findUnique({
-        where: { companyId: user.companyId },
-      });
-      const lockoutMins = policy?.lockoutDurationMins ?? 30;
-      const unlockAt = new Date((user.lockedAt?.getTime() ?? 0) + lockoutMins * 60 * 1000);
-
-      if (new Date() < unlockAt) {
-        throw AppError.accountLocked(unlockAt);
-      }
-
-      // Auto-unlock: lockout period has expired
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
-      });
-      await auditService.log({
-        userId: user.id,
-        email,
-        companyId: user.companyId,
-        eventType: AuthEventType.ACCOUNT_UNLOCKED,
-        status: 'success',
-        context,
-        metadata: { reason: 'lockout_expired' },
-      });
     }
 
     // Verify password
@@ -161,11 +175,35 @@ export class AuthService {
 
     const passwordValid = await passwordService.compare(dto.password, user.passwordHash);
     if (!passwordValid) {
-      const newAttempts = user.failedAttempts + 1;
       const policy = await prisma.passwordPolicy.findUnique({
         where: { companyId: user.companyId },
       });
       const maxAttempts = policy?.maxFailedAttempts ?? 5;
+
+      // Super Admin accounts are exempt from failed-login auto-lockout,
+      // but we still log the audit event and alert Super Admins.
+      if (isSuperAdmin) {
+        await auditService.log({
+          userId: user.id,
+          email,
+          companyId: user.companyId,
+          eventType: AuthEventType.LOGIN_FAILURE,
+          status: 'failure',
+          context,
+          metadata: { superAdminLockoutExempt: true },
+        });
+        emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
+        const failedActorLabel = await this.formatUserLabel(user.id, user.email);
+        await this.notifySuperAdminsSecurityAlert(
+          user.companyId,
+          'security_login_failed',
+          'Failed Login Attempt (Super Admin)',
+          `${failedActorLabel} failed to sign in from IP ${context.ipAddress} (Super Admin lockout exempt).`,
+        );
+        throw AppError.invalidCredentials();
+      }
+
+      const newAttempts = user.failedAttempts + 1;
 
       if (newAttempts >= maxAttempts) {
         // Lock account
@@ -247,12 +285,6 @@ export class AuthService {
     });
     const maxDevices = loginPolicy?.maxConcurrentDevices ?? 0;
     if (maxDevices > 0) {
-      const isSuperAdmin = Boolean(
-        await prisma.userRole.findFirst({
-          where: { userId: user.id, role: { name: 'Super Admin', isActive: true } },
-          select: { id: true },
-        }),
-      );
       if (!isSuperAdmin) {
         const limitCheck = await deviceService.checkConcurrentDeviceLimit(
           user.id,

@@ -969,6 +969,11 @@ authRouter.get('/lockable-users', superAdminOnly, asyncHandler(async (req: Reque
       isLocked: false,
       deletedAt: null,
       id: { not: req.user!.sub },
+      NOT: {
+        userRoles: {
+          some: { role: { name: 'Super Admin', isActive: true } },
+        },
+      },
     },
     select: {
       id: true,
@@ -1015,10 +1020,21 @@ authRouter.post('/locked-accounts/lock', superAdminOnly, validateRequest(lockAcc
       id: true,
       email: true,
       profile: { select: { firstName: true, lastName: true } },
+      userRoles: {
+        where: { role: { name: 'Super Admin', isActive: true } },
+        select: { id: true },
+      },
     },
   });
   if (!targetUser) {
     res.status(404).json({ success: false, errors: [{ code: 'NOT_FOUND', message: 'User not found' }] });
+    return;
+  }
+  if (targetUser.userRoles.length > 0) {
+    res.status(400).json({
+      success: false,
+      errors: [{ code: 'SUPER_ADMIN_LOCK_FORBIDDEN', message: 'Super Admin accounts cannot be locked.' }],
+    });
     return;
   }
 
