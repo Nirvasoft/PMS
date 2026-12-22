@@ -82,8 +82,8 @@ export async function propertyAccessGuard(req: Request, _res: Response, next: Ne
   const propertyId = (req.params.propertyId || req.params.id) as string | undefined;
   if (!propertyId || !req.user) return next();
 
-  // Admin role bypasses property scoping
-  if (req.user.roles.includes('Admin') || req.user.roles.includes('admin') || req.user.roles.includes('Super Admin')) {
+  // Only Super Admin bypasses property scoping
+  if (req.user.roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin')) {
     return next();
   }
 
@@ -108,7 +108,7 @@ export function createPropertyAccessGuard(paramKey: string) {
     const propertyId = req.params[paramKey] as string | undefined;
     if (!propertyId || !req.user) return next();
 
-    if (req.user.roles.includes('Admin') || req.user.roles.includes('admin') || req.user.roles.includes('Super Admin')) {
+    if (req.user.roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin')) {
       return next();
     }
 

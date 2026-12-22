@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.21 - 2026-12-22
+- Added Security: 3-tier permission delegation
+
 ## v2.17.20 - 2026-12-22
 - Fixed Security: Exempt super admin from lockout
 

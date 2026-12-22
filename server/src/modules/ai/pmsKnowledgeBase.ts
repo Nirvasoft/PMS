@@ -751,10 +751,7 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
 export const AI_USE_PERMISSION = 'ai-assistant.use';
 
 export function isAdminRoles(roles: string[]): boolean {
-  return roles.some((r) => {
-    const normalized = r.toLowerCase().replace(/\s+/g, '_');
-    return normalized === 'admin' || normalized === 'super_admin';
-  });
+  return isSuperAdminRoles(roles);
 }
 
 export function isSuperAdminRoles(roles: string[]): boolean {

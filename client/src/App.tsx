@@ -342,13 +342,19 @@ function AppRoutes() {
             <Route path="/hub/:groupId" element={<MenuHubPage />} />
           </Route>
 
-          {/* User & Role Management — requires users.read */}
+          {/* User, Role, Division & Position Management — gated 1-to-1 */}
           <Route element={<RequirePermission permission="users.read" />}>
             <Route path="/admin/users" element={<UsersPage />} />
             <Route path="/admin/users/:id" element={<UserDetailPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="roles.read" />}>
             <Route path="/admin/roles" element={<RolesPage />} />
             <Route path="/admin/roles/assign-permission" element={<AssignPermissionPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="departments.read" />}>
             <Route path="/admin/departments" element={<DepartmentsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="positions.read" />}>
             <Route path="/admin/positions" element={<PositionsPage />} />
           </Route>
 
@@ -356,6 +362,8 @@ function AppRoutes() {
           <Route element={<RequirePermission permission={['company.manage', 'company.read']} />}>
             <Route path="/admin/company" element={<CompanyPage />} />
             <Route path="/admin/sso" element={<SsoConfigPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="prefix-setup.read" />}>
             <Route path="/admin/prefix-setup" element={<PrefixSetupPage />} />
           </Route>
 
@@ -375,14 +383,16 @@ function AppRoutes() {
             <Route path="/admin/tenants/:id" element={<TenantDetailPage />} />
           </Route>
 
-          {/* Leases — requires leases.read */}
+          {/* Leases & General Import — gated independently */}
           <Route element={<RequirePermission permission="leases.read" />}>
             <Route path="/admin/leases" element={<LeaseListPage />} />
             <Route path="/admin/leases/new" element={<CreateLeasePage />} />
             <Route path="/admin/leases/templates" element={<LeaseTemplatesPage />} />
             <Route path="/admin/leases/clauses" element={<LeaseClausesPage />} />
-            <Route path="/admin/leases/general-import" element={<GeneralImportPage />} />
             <Route path="/admin/leases/:id" element={<LeaseDetailPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="general-import.read" />}>
+            <Route path="/admin/leases/general-import" element={<GeneralImportPage />} />
           </Route>
 
           {/* CRM — leads and campaigns are gated independently */}
@@ -395,97 +405,186 @@ function AppRoutes() {
             <Route path="/admin/crm/campaigns" element={<CampaignsPage />} />
           </Route>
 
-          {/* Parking — requires any parking sub-menu read permission */}
-          <Route element={<RequirePermission permission={['parking-overview.read', 'parking-allocations.read', 'parking-visitors.read', 'parking-gate-logs.read', 'parking-vehicles.read']} />}>
+          {/* Parking — gated 1-to-1 per sub-menu */}
+          <Route element={<RequirePermission permission="parking-overview.read" />}>
             <Route path="/admin/parking" element={<ParkingOverviewPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="parking-allocations.read" />}>
             <Route path="/admin/parking/allocations" element={<AllocationManager />} />
+          </Route>
+          <Route element={<RequirePermission permission="parking-visitors.read" />}>
             <Route path="/admin/parking/visitors" element={<VisitorParkingPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="parking-gate-logs.read" />}>
             <Route path="/admin/parking/gate-logs" element={<GateAccessLogsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="parking-vehicles.read" />}>
             <Route path="/admin/parking/vehicles" element={<VehicleRegistryPage />} />
           </Route>
 
-          {/* Billing & Finance — requires any billing/AR/AP/finance sub-menu read permission */}
-          <Route element={<RequirePermission permission={[
-            'billing-dashboard.read', 'billing-invoices.read', 'billing-schedules.read', 'charge-category.read', 'billing-charge-types.read', 'currency-rate.read', 'meter.read', 'billing-settings.read',
-            'ar-receipts.read', 'ar-aging.read', 'ar-collections.read', 'ar-refunds.read', 'ar-statements.read', 'ar-credits.read',
-            'ap-invoices.read', 'ap-vouchers.read', 'ap-expenses.read',
-            'finance-coa.read', 'finance-departments.read', 'finance-cost-centers.read', 'finance-payment-methods.read', 'finance-journal.read', 'finance-fiscal-periods.read', 'finance-trial-balance.read', 'finance-pnl.read', 'finance-balance-sheet.read', 'finance-cash-flow.read', 'finance-budgets.read', 'finance-assets.read', 'finance-banking.read', 'finance-gateway.read',
-          ]} />}>
+          {/* Billing, AR, AP & Finance — gated 1-to-1 per sub-menu */}
+          <Route element={<RequirePermission permission="billing-invoices.read" />}>
             <Route path="/admin/billing/invoices" element={<InvoiceListPage />} />
             <Route path="/admin/billing/invoices/new" element={<CreateInvoicePage />} />
             <Route path="/admin/billing/invoices/:id/edit" element={<CreateInvoicePage />} />
             <Route path="/admin/billing/invoices/:id" element={<InvoiceDetailPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="billing-schedules.read" />}>
             <Route path="/admin/billing/schedules" element={<BillingSchedulesPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="billing-dashboard.read" />}>
             <Route path="/admin/billing/dashboard" element={<BillingDashboardPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="charge-category.read" />}>
             <Route path="/admin/billing/charge-categories" element={<ChargeCategoriesPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="billing-charge-types.read" />}>
             <Route path="/admin/billing/charge-types" element={<ChargeTypesPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="currency-rate.read" />}>
             <Route path="/admin/billing/currency-rates" element={<CurrencyRatesPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="meter.read" />}>
             <Route path="/admin/billing/meter-setup" element={<MeterSetupPage />} />
             <Route path="/admin/billing/meter-records" element={<MeterRecordsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="billing-settings.read" />}>
             <Route path="/admin/billing/penalty-configs" element={<PenaltyConfigPage />} />
             <Route path="/admin/billing/tax-configs" element={<TaxConfigPage />} />
             <Route path="/admin/billing/settings" element={<BillingSettingsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="ar-receipts.read" />}>
             <Route path="/admin/ar/receipts" element={<ReceiptsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="ar-aging.read" />}>
             <Route path="/admin/ar/aging" element={<AgingReportPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="ar-collections.read" />}>
             <Route path="/admin/ar/collections" element={<CollectionDashboard />} />
+          </Route>
+          <Route element={<RequirePermission permission="ar-refunds.read" />}>
             <Route path="/admin/ar/refunds" element={<RefundsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="ar-statements.read" />}>
             <Route path="/admin/ar/statements" element={<TenantStatementPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="ar-credits.read" />}>
             <Route path="/admin/ar/credits" element={<TenantCreditsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="ap-invoices.read" />}>
             <Route path="/admin/ap/invoices" element={<ApInvoiceListPage />} />
             <Route path="/admin/ap/invoices/:id" element={<ApInvoiceDetailPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="ap-vouchers.read" />}>
             <Route path="/admin/ap/vouchers" element={<PaymentVouchersPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="ap-expenses.read" />}>
             <Route path="/admin/ap/expenses" element={<ExpensesPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-coa.read" />}>
             <Route path="/admin/gl/accounts" element={<ChartOfAccountsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-departments.read" />}>
             <Route path="/admin/gl/department-centers" element={<DepartmentCentersPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-cost-centers.read" />}>
             <Route path="/admin/gl/cost-centers" element={<CostCentersPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-payment-methods.read" />}>
             <Route path="/admin/gl/payment-methods" element={<PaymentMethodSetupPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-journal.read" />}>
             <Route path="/admin/gl/journal-entries" element={<JournalEntriesPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-fiscal-periods.read" />}>
             <Route path="/admin/gl/fiscal-periods" element={<FiscalPeriodsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-trial-balance.read" />}>
             <Route path="/admin/gl/trial-balance" element={<TrialBalancePage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-detailed-trial.read" />}>
             <Route path="/admin/gl/detailed-trial-balance" element={<DetailedTrialBalancePage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-pnl.read" />}>
             <Route path="/admin/gl/pnl" element={<ProfitAndLossPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-balance-sheet.read" />}>
             <Route path="/admin/gl/balance-sheet" element={<BalanceSheetPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-cash-flow.read" />}>
             <Route path="/admin/gl/cash-flow" element={<CashFlowPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-budgets.read" />}>
             <Route path="/admin/budgets" element={<BudgetsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-assets.read" />}>
             <Route path="/admin/assets" element={<AssetsListPage />} />
             <Route path="/admin/assets/:id" element={<AssetDetailPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-banking.read" />}>
             <Route path="/admin/banking" element={<BankAccountsPage />} />
             <Route path="/admin/banking/reconcile/:bankAccountId" element={<ReconciliationPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="finance-gateway.read" />}>
             <Route path="/admin/banking/gateway-transactions" element={<GatewayTransactionsPage />} />
           </Route>
 
-          {/* Maintenance — requires any maintenance sub-menu read permission */}
-          <Route element={<RequirePermission permission={['maintenance-dashboard.read', 'maintenance-tickets.read', 'maintenance-technicians.read', 'maintenance-sla.read', 'maintenance-pm.read', 'maintenance-pm-calendar.read']} />}>
+          {/* Maintenance — gated 1-to-1 per sub-menu */}
+          <Route element={<RequirePermission permission="maintenance-dashboard.read" />}>
             <Route path="/admin/maintenance" element={<MaintenanceDashboard />} />
+          </Route>
+          <Route element={<RequirePermission permission="maintenance-tickets.read" />}>
             <Route path="/admin/maintenance/tickets" element={<TicketListPage />} />
             <Route path="/admin/maintenance/tickets/:id" element={<TicketDetailPage />} />
+            <Route path="/admin/maintenance/categories" element={<CategoriesPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="maintenance-technicians.read" />}>
             <Route path="/admin/maintenance/technicians" element={<TechnicianSchedulePage />} />
+          </Route>
+          <Route element={<RequirePermission permission="maintenance-sla.read" />}>
             <Route path="/admin/maintenance/sla-config" element={<SlaConfigPage />} />
             <Route path="/admin/maintenance/sla-report" element={<SlaReportPage />} />
-            <Route path="/admin/maintenance/categories" element={<CategoriesPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="maintenance-pm.read" />}>
             <Route path="/admin/maintenance/pm" element={<PmScheduleListPage />} />
-            <Route path="/admin/maintenance/pm/calendar" element={<PmCalendarPage />} />
             <Route path="/admin/maintenance/pm/work-orders" element={<PmWorkOrderListPage />} />
             <Route path="/admin/maintenance/pm/:id" element={<PmScheduleDetailPage />} />
           </Route>
+          <Route element={<RequirePermission permission="maintenance-pm-calendar.read" />}>
+            <Route path="/admin/maintenance/pm/calendar" element={<PmCalendarPage />} />
+          </Route>
 
-          {/* Facility — requires any facility sub-menu read permission */}
-          <Route element={<RequirePermission permission={['facility-assets.read', 'facility-cam.read', 'facility-schedule.read']} />}>
+          {/* Facility — gated 1-to-1 per sub-menu */}
+          <Route element={<RequirePermission permission="facility-assets.read" />}>
             <Route path="/admin/facility/assets" element={<AssetRegistryPage />} />
             <Route path="/admin/facility/assets/:id/scan" element={<QrScanLandingPage />} />
             <Route path="/admin/facility/assets/:id" element={<FacilityAssetDetailPage />} />
-            <Route path="/admin/facility/cam-costs" element={<CamCostPage />} />
             <Route path="/admin/facility/utility-systems" element={<UtilitySystemsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="facility-cam.read" />}>
+            <Route path="/admin/facility/cam-costs" element={<CamCostPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="facility-schedule.read" />}>
             <Route path="/admin/facility/schedule" element={<FacilitySchedulePage />} />
           </Route>
 
-          {/* Inventory — requires any inventory sub-menu read permission */}
-          <Route element={<RequirePermission permission={['inventory-dashboard.read', 'inventory-items.read', 'inventory-stock.read', 'inventory-stores.read', 'inventory-movements.read', 'inventory-purchase-req.read']} />}>
+          {/* Inventory — gated 1-to-1 per sub-menu */}
+          <Route element={<RequirePermission permission="inventory-dashboard.read" />}>
             <Route path="/admin/inventory/dashboard" element={<InventoryDashboard />} />
+          </Route>
+          <Route element={<RequirePermission permission="inventory-items.read" />}>
             <Route path="/admin/inventory/items" element={<ItemCatalogPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="inventory-stock.read" />}>
             <Route path="/admin/inventory/stock" element={<StockLevelsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="inventory-stores.read" />}>
             <Route path="/admin/inventory/stores" element={<StoreManagementPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="inventory-movements.read" />}>
             <Route path="/admin/inventory/movements" element={<MovementsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="inventory-purchase-req.read" />}>
             <Route path="/admin/inventory/purchase-requisitions" element={<PurchaseRequisitionsPage />} />
           </Route>
 
@@ -541,10 +640,16 @@ function AppRoutes() {
           </Route>
 
           {/* Personal Settings & Notifications */}
-          <Route path="/settings/security" element={<SecuritySettingsPage />} />
-          <Route path="/settings/notifications" element={<NotificationPreferencesPage />} />
+          <Route element={<RequirePermission permission="settings-security.read" />}>
+            <Route path="/settings/security" element={<SecuritySettingsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="settings-notifications.read" />}>
+            <Route path="/settings/notifications" element={<NotificationPreferencesPage />} />
+          </Route>
           <Route path="/settings/profile" element={<ProfilePage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route element={<RequirePermission permission="notifications.read" />}>
+            <Route path="/notifications" element={<NotificationsPage />} />
+          </Route>
 
           {/* Documents */}
           <Route element={<RequirePermission permission="documents.read" />}>

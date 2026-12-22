@@ -194,10 +194,14 @@ export default function AssignPermissionPage() {
   const { data: propertiesData } = useGetPropertiesQuery({ page: 1, limit: 200 });
   const properties = propertiesData?.data ?? [];
 
-  // System roles are shown in view-only mode; non-system roles can be edited.
+  // System roles, caller's own role, and out-of-scope roles are shown in view-only mode.
   const allRoles = rolesData?.data ?? [];
   const selectedRoleData = allRoles.find((r) => r.id === roleId);
-  const isViewOnly = selectedRoleData?.isSystem ?? false;
+  const { data: roleDetail } = useGetRoleQuery(roleId, { skip: !roleId });
+  const isSystemRole = Boolean(roleDetail?.data?.isSystem ?? selectedRoleData?.isSystem);
+  const isOwnRole = Boolean(roleDetail?.data?.isOwnRole ?? selectedRoleData?.isOwnRole);
+  const canManageRole = (roleDetail?.data?.canManage ?? selectedRoleData?.canManage) !== false;
+  const isViewOnly = isSystemRole || !canManageRole;
 
   const permsByModule: PermissionsByModule = permsData?.data ?? {};
   const modules = sortByMenuOrder(Object.keys(permsByModule).filter((m) => permsByModule[m]?.length > 0));
@@ -210,13 +214,11 @@ export default function AssignPermissionPage() {
     return sortMode === 'az' ? sortPermsAlphabetically(perms, module) : perms;
   };
 
-  const { data: roleDetail } = useGetRoleQuery(roleId, { skip: !roleId });
-
   // Pre-tag whatever the selected role already has, once per role selection.
   // If the role has no property scoping yet, default to the first property — at least
   // one must always stay checked, so wait for properties to load before initializing.
   if (roleId && roleDetail && initializedFor !== roleId) {
-    if (isViewOnly) {
+    if (isSystemRole) {
       // System role: show all permissions checked but disabled — expand all modules
       setSelectedPerms(new Set(allCodes));
       setSelectedPropertyIds(new Set(properties.map((p) => p.id)));
@@ -393,8 +395,12 @@ export default function AssignPermissionPage() {
           <div className="ap-role-main">
             <div className="ud-title-row" style={{ marginBottom: selectedRoleData?.description ? 2 : 0 }}>
               <h2 className="ud-name">{selectedRoleData?.name ?? '—'}</h2>
-              {isViewOnly ? (
+              {isSystemRole ? (
                 <span className="role-chip system">System</span>
+              ) : isOwnRole ? (
+                <span className="role-chip">Your Role (Read-Only)</span>
+              ) : !canManageRole ? (
+                <span className="role-chip">Locked (Read-Only)</span>
               ) : (
                 <span className="status-badge active">Custom Role</span>
               )}
@@ -409,10 +415,10 @@ export default function AssignPermissionPage() {
                 {selectedPerms.size} / {allCodes.length} Permissions
               </span>
               <span className="ud-code">
-                {isViewOnly ? properties.length : selectedPropertyIds.size} / {properties.length} Properties
+                {isSystemRole ? properties.length : selectedPropertyIds.size} / {properties.length} Properties
               </span>
               <span className="ud-code">
-                {isViewOnly || selectedFloorNumbers.size === 0 ? 'All Floors' : `${selectedFloorNumbers.size} Floors`}
+                {isSystemRole || selectedFloorNumbers.size === 0 ? 'All Floors' : `${selectedFloorNumbers.size} Floors`}
               </span>
             </div>
           )}

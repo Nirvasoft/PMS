@@ -241,6 +241,12 @@ export default function RolesPage() {
                                 {role.name}
                               </Link>
                               {role.isSystem && <span className="role-chip system">System</span>}
+                              {!role.isSystem && role.isOwnRole && (
+                                <span className="role-chip" title="Assigned to your account — managed by Super Admin">Your Role</span>
+                              )}
+                              {!role.isSystem && !role.isOwnRole && role.canManage === false && (
+                                <span className="role-chip" title="Contains permissions beyond your role">Locked</span>
+                              )}
                             </div>
                           </td>
                         );
@@ -255,7 +261,7 @@ export default function RolesPage() {
                     })}
                     <td style={{ textAlign: 'center' }}>
                       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                        {!role.isSystem && (
+                        {!role.isSystem && role.canManage !== false && (
                           <PermissionGuard permission="roles.manage">
                             <button
                               type="button"
@@ -267,7 +273,7 @@ export default function RolesPage() {
                             </button>
                           </PermissionGuard>
                         )}
-                        {!role.isSystem && (
+                        {!role.isSystem && role.canManage !== false && (
                           <PermissionGuard permission="roles.manage">
                             <button
                               type="button"

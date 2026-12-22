@@ -8,10 +8,7 @@ export const searchRouter = Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isAdminUser(roles: string[] = []): boolean {
-  return roles.some((r) => {
-    const norm = r.toLowerCase().replace(/\s+/g, '_');
-    return norm === 'admin' || norm === 'super_admin';
-  });
+  return roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin');
 }
 
 function formatTenantName(t: {

@@ -1,20 +1,98 @@
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
+import { getUserPropertyScope } from '../../../middleware/propertyAccessGuard';
 import { permissionResolver } from '../helpers/permission-resolver';
 
+export interface RoleCallerScope {
+  userId: string;
+  isSuperAdmin: boolean;
+  effectivePermissions?: Set<string>;
+  ownRoleIds?: Set<string>;
+  allowedPropertyIds?: string[] | null;
+}
+
+const isSuperAdminRoleName = (name: string): boolean =>
+  name.toLowerCase().replace(/\s+/g, '_') === 'super_admin';
+
 export class RolesService {
+  /** Resolve caller's permission ceiling, own role IDs, and property scope for 3-tier delegation */
+  async resolveCallerScope(userId: string, isSuperAdmin: boolean): Promise<RoleCallerScope> {
+    if (isSuperAdmin) {
+      return { userId, isSuperAdmin: true };
+    }
+
+    const [effectivePerms, userRoles, allowedPropertyIds] = await Promise.all([
+      permissionResolver.getEffectivePermissions(userId),
+      prisma.userRole.findMany({ where: { userId }, select: { roleId: true } }),
+      getUserPropertyScope(userId),
+    ]);
+
+    return {
+      userId,
+      isSuperAdmin: false,
+      effectivePermissions: new Set(effectivePerms),
+      ownRoleIds: new Set(userRoles.map((ur) => ur.roleId)),
+      allowedPropertyIds,
+    };
+  }
+
+  /** Assert that a non-Super-Admin caller is allowed to assign/remove all specified roleIds */
+  async assertRolesAssignable(roleIds: string[], scope: RoleCallerScope): Promise<void> {
+    if (scope.isSuperAdmin) return;
+    const clean = roleIds.filter(Boolean);
+    if (clean.length === 0) return;
+
+    const roles = await prisma.role.findMany({
+      where: { id: { in: clean } },
+      include: { rolePermissions: { include: { permission: { select: { code: true, isActive: true } } } } },
+    });
+
+    const callerPerms = scope.effectivePermissions ?? new Set<string>();
+    for (const role of roles) {
+      if (isSuperAdminRoleName(role.name)) {
+        throw AppError.forbidden('Only Super Admin can assign the Super Admin role');
+      }
+      const activeCodes = role.rolePermissions
+        .filter((rp) => rp.permission.isActive)
+        .map((rp) => rp.permission.code);
+      const outOfScope = activeCodes.some((c) => !callerPerms.has(c));
+      if (outOfScope) {
+        throw AppError.forbidden(
+          `You cannot assign role "${role.name}" because it has permissions beyond your own`,
+        );
+      }
+    }
+  }
+
   /** List roles for a company */
-  async findAll(companyId: string, includePermissions = false) {
-    if (includePermissions) {
-      const roles = await prisma.role.findMany({
-        where: { companyId },
-        include: {
-          rolePermissions: { include: { permission: true } },
-          _count: { select: { userRoles: true } },
-        },
-        orderBy: { name: 'asc' },
-      });
-      return roles.map((r) => ({
+  async findAll(companyId: string, includePermissions = false, callerScope?: RoleCallerScope) {
+    const isRestricted = Boolean(callerScope && !callerScope.isSuperAdmin);
+    const callerPerms = callerScope?.effectivePermissions ?? new Set<string>();
+    const ownRoleIds = callerScope?.ownRoleIds ?? new Set<string>();
+
+    const roles = await prisma.role.findMany({
+      where: { companyId },
+      include: {
+        rolePermissions: { include: { permission: true } },
+        _count: { select: { userRoles: true } },
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    const visibleRoles = isRestricted
+      ? roles.filter((r) => !isSuperAdminRoleName(r.name))
+      : roles;
+
+    return visibleRoles.map((r) => {
+      const activeCodes = r.rolePermissions
+        .filter((rp) => rp.permission.isActive)
+        .map((rp) => rp.permission.code);
+      const isOwnRole = isRestricted && ownRoleIds.has(r.id);
+      const withinCeiling = !isRestricted || activeCodes.every((c) => callerPerms.has(c));
+      const canManage = !r.isSystem && !isOwnRole && withinCeiling;
+      const canAssign = !isSuperAdminRoleName(r.name) ? withinCeiling : !isRestricted;
+
+      const base = {
         id: r.id,
         name: r.name,
         description: r.description,
@@ -22,33 +100,28 @@ export class RolesService {
         isActive: r.isActive,
         userCount: r._count.userRoles,
         permissionCount: r.rolePermissions.length,
-        permissions: r.rolePermissions.map((rp) => ({
-          code: rp.permission.code,
-          name: rp.permission.name,
-          module: rp.permission.module,
-          action: rp.permission.action,
-        })),
-      }));
-    }
+        isOwnRole,
+        canManage,
+        canAssign,
+      };
 
-    const roles = await prisma.role.findMany({
-      where: { companyId },
-      include: { _count: { select: { userRoles: true, rolePermissions: true } } },
-      orderBy: { name: 'asc' },
+      if (includePermissions) {
+        return {
+          ...base,
+          permissions: r.rolePermissions.map((rp) => ({
+            code: rp.permission.code,
+            name: rp.permission.name,
+            module: rp.permission.module,
+            action: rp.permission.action,
+          })),
+        };
+      }
+      return base;
     });
-    return roles.map((r) => ({
-      id: r.id,
-      name: r.name,
-      description: r.description,
-      isSystem: r.isSystem,
-      isActive: r.isActive,
-      userCount: r._count.userRoles,
-      permissionCount: r._count.rolePermissions,
-    }));
   }
 
   /** Get single role with permissions and property/floor scope */
-  async findById(roleId: string) {
+  async findById(roleId: string, callerScope?: RoleCallerScope) {
     const role = await prisma.role.findUnique({
       where: { id: roleId },
       include: {
@@ -59,6 +132,21 @@ export class RolesService {
       },
     });
     if (!role) throw AppError.notFound('Role');
+
+    const isRestricted = Boolean(callerScope && !callerScope.isSuperAdmin);
+    if (isRestricted && isSuperAdminRoleName(role.name)) {
+      throw AppError.notFound('Role');
+    }
+
+    const activeCodes = role.rolePermissions
+      .filter((rp) => rp.permission.isActive)
+      .map((rp) => rp.permission.code);
+    const callerPerms = callerScope?.effectivePermissions ?? new Set<string>();
+    const isOwnRole = isRestricted && Boolean(callerScope?.ownRoleIds?.has(role.id));
+    const withinCeiling = !isRestricted || activeCodes.every((c) => callerPerms.has(c));
+    const canManage = !role.isSystem && !isOwnRole && withinCeiling;
+    const canAssign = !isSuperAdminRoleName(role.name) ? withinCeiling : !isRestricted;
+
     return {
       ...role,
       permissions: role.rolePermissions.map((rp) => rp.permission),
@@ -66,6 +154,9 @@ export class RolesService {
       propertyIds: role.roleProperties.map((rp) => rp.propertyId),
       floorNumbers: role.roleFloors.map((rf) => rf.floorNumber).sort((a, b) => a - b),
       userCount: role._count.userRoles,
+      isOwnRole,
+      canManage,
+      canAssign,
     };
   }
 
@@ -88,12 +179,36 @@ export class RolesService {
     dto: { name: string; description?: string; permissionCodes: string[]; propertyIds?: string[]; floorNumbers?: number[] },
     companyId: string,
     createdBy: string,
+    callerScope?: RoleCallerScope,
   ) {
+    const isRestricted = Boolean(callerScope && !callerScope.isSuperAdmin);
+    if (isRestricted) {
+      if (isSuperAdminRoleName(dto.name)) {
+        throw AppError.forbidden('Cannot create a role named Super Admin');
+      }
+      const callerPerms = callerScope!.effectivePermissions ?? new Set<string>();
+      const disallowed = (dto.permissionCodes ?? []).filter((c) => !callerPerms.has(c));
+      if (disallowed.length > 0) {
+        throw AppError.forbidden('You can only grant permissions that you possess');
+      }
+    }
+
     // Find permission IDs from codes
     const permissions = await prisma.permission.findMany({
       where: { code: { in: dto.permissionCodes }, isActive: true },
     });
-    const propertyIds = dto.propertyIds ? await this.resolveCompanyPropertyIds(dto.propertyIds, companyId) : [];
+    let propertyIds = dto.propertyIds ? await this.resolveCompanyPropertyIds(dto.propertyIds, companyId) : [];
+
+    // If caller is scoped to specific properties, enforce property scope ceiling
+    if (isRestricted && callerScope?.allowedPropertyIds && callerScope.allowedPropertyIds.length > 0) {
+      const allowedSet = new Set(callerScope.allowedPropertyIds);
+      if (propertyIds.length === 0) {
+        propertyIds = [...callerScope.allowedPropertyIds];
+      } else if (propertyIds.some((id) => !allowedSet.has(id))) {
+        throw AppError.forbidden('You can only scope roles to properties you have access to');
+      }
+    }
+
     const floorNumbers = dto.floorNumbers ? this.normalizeFloorNumbers(dto.floorNumbers) : [];
 
     const role = await prisma.$transaction(async (tx) => {
@@ -131,7 +246,7 @@ export class RolesService {
       return r;
     });
 
-    return this.findById(role.id);
+    return this.findById(role.id, callerScope);
   }
 
   /** Update role name/description, permissions, and property/floor scope */
@@ -139,12 +254,45 @@ export class RolesService {
     roleId: string,
     dto: { name?: string; description?: string; permissionCodes?: string[]; propertyIds?: string[]; floorNumbers?: number[] },
     updatedBy: string,
+    callerScope?: RoleCallerScope,
   ) {
-    const role = await prisma.role.findUnique({ where: { id: roleId } });
+    const role = await prisma.role.findUnique({
+      where: { id: roleId },
+      include: { rolePermissions: { include: { permission: { select: { code: true, isActive: true } } } } },
+    });
     if (!role) throw AppError.notFound('Role');
     if (role.isSystem) throw AppError.forbidden('Cannot modify a system role');
 
+    const isRestricted = Boolean(callerScope && !callerScope.isSuperAdmin);
+    if (isRestricted) {
+      if (isSuperAdminRoleName(role.name) || (dto.name && isSuperAdminRoleName(dto.name))) {
+        throw AppError.forbidden('Cannot modify or rename a role to Super Admin');
+      }
+      if (callerScope!.ownRoleIds?.has(roleId)) {
+        throw AppError.forbidden('You cannot modify your own role. Please contact Super Admin.');
+      }
+      const callerPerms = callerScope!.effectivePermissions ?? new Set<string>();
+      const existingActiveCodes = role.rolePermissions
+        .filter((rp) => rp.permission.isActive)
+        .map((rp) => rp.permission.code);
+      if (existingActiveCodes.some((c) => !callerPerms.has(c))) {
+        throw AppError.forbidden('You cannot modify a role that has permissions beyond your own');
+      }
+      if (dto.permissionCodes) {
+        const disallowed = dto.permissionCodes.filter((c) => !callerPerms.has(c));
+        if (disallowed.length > 0) {
+          throw AppError.forbidden('You can only grant permissions that you possess');
+        }
+      }
+    }
+
     const propertyIds = dto.propertyIds ? await this.resolveCompanyPropertyIds(dto.propertyIds, role.companyId) : undefined;
+    if (isRestricted && propertyIds !== undefined && callerScope?.allowedPropertyIds && callerScope.allowedPropertyIds.length > 0) {
+      const allowedSet = new Set(callerScope.allowedPropertyIds);
+      if (propertyIds.length === 0 || propertyIds.some((id) => !allowedSet.has(id))) {
+        throw AppError.forbidden('You can only scope roles to properties you have access to');
+      }
+    }
     const floorNumbers = dto.floorNumbers ? this.normalizeFloorNumbers(dto.floorNumbers) : undefined;
 
     await prisma.$transaction(async (tx) => {
@@ -203,17 +351,38 @@ export class RolesService {
       await permissionResolver.invalidateCacheForRole(roleId);
     }
 
-    return this.findById(roleId);
+    return this.findById(roleId, callerScope);
   }
 
-  /** Delete a role (guard: not system, no active users) */
-  async delete(roleId: string) {
+  /** Delete a role (guard: not system, no active users, respects 3-tier ceiling) */
+  async delete(roleId: string, callerScope?: RoleCallerScope) {
     const role = await prisma.role.findUnique({
       where: { id: roleId },
-      include: { _count: { select: { userRoles: true } } },
+      include: {
+        _count: { select: { userRoles: true } },
+        rolePermissions: { include: { permission: { select: { code: true, isActive: true } } } },
+      },
     });
     if (!role) throw AppError.notFound('Role');
     if (role.isSystem) throw AppError.forbidden('Cannot delete a system role');
+
+    const isRestricted = Boolean(callerScope && !callerScope.isSuperAdmin);
+    if (isRestricted) {
+      if (isSuperAdminRoleName(role.name)) {
+        throw AppError.forbidden('Cannot delete the Super Admin role');
+      }
+      if (callerScope!.ownRoleIds?.has(roleId)) {
+        throw AppError.forbidden('You cannot delete your own role');
+      }
+      const callerPerms = callerScope!.effectivePermissions ?? new Set<string>();
+      const existingActiveCodes = role.rolePermissions
+        .filter((rp) => rp.permission.isActive)
+        .map((rp) => rp.permission.code);
+      if (existingActiveCodes.some((c) => !callerPerms.has(c))) {
+        throw AppError.forbidden('You cannot delete a role that has permissions beyond your own');
+      }
+    }
+
     if (role._count.userRoles > 0) {
       throw AppError.conflict(
         `Cannot delete role. ${role._count.userRoles} user(s) are assigned to this role.`,
@@ -225,15 +394,27 @@ export class RolesService {
     await prisma.role.delete({ where: { id: roleId } });
   }
 
-  /** Create role from template */
-  async createFromTemplate(templateId: string, name: string, companyId: string, createdBy: string) {
+  /** Create role from template (intersects with caller's ceiling for non-Super-Admin) */
+  async createFromTemplate(
+    templateId: string,
+    name: string,
+    companyId: string,
+    createdBy: string,
+    callerScope?: RoleCallerScope,
+  ) {
     const template = await prisma.roleTemplate.findUnique({ where: { id: templateId } });
     if (!template) throw AppError.notFound('Role template');
 
+    const permissionCodes =
+      callerScope && !callerScope.isSuperAdmin && callerScope.effectivePermissions
+        ? template.permissions.filter((c) => callerScope.effectivePermissions!.has(c))
+        : template.permissions;
+
     return this.create(
-      { name, description: template.description || undefined, permissionCodes: template.permissions },
+      { name, description: template.description || undefined, permissionCodes },
       companyId,
       createdBy,
+      callerScope,
     );
   }
 

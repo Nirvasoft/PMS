@@ -429,7 +429,7 @@ function CreateUserModal({ onClose }: { onClose: () => void }) {
   const { data: rolesData } = useGetRolesQuery();
   const assignableRoles = useMemo(() => {
     const all = rolesData?.data ?? [];
-    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin');
+    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin' && r.canAssign !== false);
   }, [rolesData?.data, isSuperAdmin]);
   const { data: positionsData } = useGetPositionsQuery();
   const positions = positionsData?.data || [];
@@ -595,7 +595,7 @@ function InviteUserModal({
   const [sendInvite, { isLoading: sending }] = useSendInvitationMutation();
   const roles = useMemo(() => {
     const all = rolesData?.data || [];
-    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin');
+    return isSuperAdmin ? all : all.filter((r) => r.name !== 'Super Admin' && r.canAssign !== false);
   }, [rolesData?.data, isSuperAdmin]);
 
   const [form, setForm] = useState({ email: '', roleId: '', message: '' });

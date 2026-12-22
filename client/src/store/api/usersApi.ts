@@ -78,6 +78,9 @@ export interface RoleItem {
   isActive: boolean;
   userCount: number;
   permissionCount?: number;
+  isOwnRole?: boolean;
+  canManage?: boolean;
+  canAssign?: boolean;
   permissions?: { code: string; name: string; module: string; action: string }[];
   properties?: { id: string; name: string }[];
   propertyIds?: string[];

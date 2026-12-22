@@ -320,8 +320,8 @@ export class PermissionsService {
     }
   }
 
-  /** Get all permissions grouped by module */
-  async findAllGrouped(moduleFilter?: string) {
+  /** Get all permissions grouped by module (optionally filtered to a caller's allowed codes) */
+  async findAllGrouped(moduleFilter?: string, allowedCodes?: Set<string>) {
     await Promise.all([
       this.ensureApVoucherPermissions(),
       this.ensureFinanceSetupPermissions(),
@@ -336,6 +336,7 @@ export class PermissionsService {
     // Group by module
     const grouped: Record<string, Array<{ code: string; name: string; action: string; description: string | null }>> = {};
     for (const p of permissions) {
+      if (allowedCodes && !allowedCodes.has(p.code)) continue;
       if (!grouped[p.module]) grouped[p.module] = [];
       grouped[p.module].push({
         code: p.code,

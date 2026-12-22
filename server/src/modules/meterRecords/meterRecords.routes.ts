@@ -10,7 +10,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 
 
 function isAdminUser(req: Request): boolean {
   const roles = req.user?.roles ?? [];
-  return roles.some((r) => r === 'Admin' || r === 'admin' || r === 'Super Admin');
+  return roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin');
 }
 
 async function resolveEffectiveFloorScope(req: Request): Promise<number[] | null> {

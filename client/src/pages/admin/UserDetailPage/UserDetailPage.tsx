@@ -401,7 +401,7 @@ function RolesTab({ user, onRefresh }: { user: UserDetail; onRefresh: () => void
   const allRoles = rolesData?.data ?? [];
   const assignedIds = new Set(user.roles.map(r => r.id));
   const availableRoles = allRoles.filter(
-    (r) => !assignedIds.has(r.id) && (isSuperAdmin || r.name !== 'Super Admin'),
+    (r) => !assignedIds.has(r.id) && (isSuperAdmin || (r.name !== 'Super Admin' && r.canAssign !== false)),
   );
 
   const handleAssign = async () => {

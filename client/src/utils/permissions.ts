@@ -1,13 +1,13 @@
 /**
- * True if any of the user's role names is an admin/super-admin role.
- * Normalizes "Super Admin" -> "super_admin" before comparing so the check
- * doesn't depend on exact capitalization/spacing.
+ * True only for Super Admin ("Super Admin" / "super_admin").
+ *
+ * 3-Tier Delegation Model:
+ *   Super Admin (software seller) -> full bypass
+ *   Customer Admin (delegated)    -> strictly filtered by permissions granted by Super Admin
+ *   Staff Users                   -> strictly filtered by permissions granted by Customer Admin
  */
 export function isAdminRole(roles: string[]): boolean {
-  return roles.some((r) => {
-    const normalized = r.toLowerCase().replace(/\s+/g, '_');
-    return normalized === 'admin' || normalized === 'super_admin';
-  });
+  return isSuperAdminRole(roles);
 }
 
 /**

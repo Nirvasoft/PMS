@@ -14,7 +14,7 @@ import { AppError } from '../../common/errors';
 const param = (req: Request, name: string): string => req.params[name] as string;
 
 const isCallerSuperAdmin = (req: Request): boolean =>
-  Boolean(req.user?.roles?.includes('Super Admin'));
+  Boolean(req.user?.roles?.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin'));
 
 async function assertCanAccessUser(req: Request, targetId: string, mode: 'read' | 'write'): Promise<void> {
   if (isCallerSuperAdmin(req) || req.user?.sub === targetId) return;
@@ -58,10 +58,9 @@ usersRouter.get('/:id', asyncHandler(async (req: Request, res: Response) => {
 }));
 
 usersRouter.post('/', requirePermission('users.create'), asyncHandler(async (req: Request, res: Response) => {
-  if (!isCallerSuperAdmin(req) && Array.isArray(req.body.roleIds)) {
-    if (await usersService.containsSuperAdminRole(req.body.roleIds)) {
-      throw AppError.forbidden('Only Super Admin can assign the Super Admin role');
-    }
+  if (!isCallerSuperAdmin(req) && Array.isArray(req.body.roleIds) && req.body.roleIds.length > 0) {
+    const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
+    await rolesService.assertRolesAssignable(req.body.roleIds.map(String), callerScope);
   }
   const user = await usersService.create(req.body, req.user!.companyId);
   res.status(201).json({ success: true, data: { id: user.id, email: user.email } });
@@ -126,7 +125,8 @@ usersRouter.post('/import', requirePermission('users.create'), csvUpload.single(
   const results: { email: string; status: string; error?: string }[] = [];
   let created = 0, skipped = 0, errors = 0;
 
-  const companyRoles = await rolesService.findAll(req.user!.companyId, false);
+  const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
+  const companyRoles = await rolesService.findAll(req.user!.companyId, false, callerScope);
   const roleByName = new Map(companyRoles.map(r => [r.name.trim().toLowerCase(), r]));
 
   for (const line of lines.slice(1)) {
@@ -145,9 +145,9 @@ usersRouter.post('/import', requirePermission('users.create'), csvUpload.single(
         results.push({ email: row['email'], status: 'error', error: `Unknown role "${roleName}" — does not match any role in Roles & Permissions` });
         continue;
       }
-      if (!isCallerSuperAdmin(req) && matchedRole.name === 'Super Admin') {
+      if (!isCallerSuperAdmin(req) && !matchedRole.canAssign) {
         errors++;
-        results.push({ email: row['email'], status: 'error', error: 'Only Super Admin can assign the Super Admin role' });
+        results.push({ email: row['email'], status: 'error', error: `You cannot assign role "${matchedRole.name}" (permissions exceed your own)` });
         continue;
       }
     }
@@ -198,9 +198,13 @@ usersRouter.post('/import', requirePermission('users.create'), csvUpload.single(
 usersRouter.post('/:id/roles', requirePermission('users.manage-roles'), asyncHandler(async (req: Request, res: Response) => {
   const targetId = param(req, 'id');
   await assertCanAccessUser(req, targetId, 'write');
-  if (!isCallerSuperAdmin(req) && req.body.roleId) {
-    if (await usersService.containsSuperAdminRole([String(req.body.roleId)])) {
-      throw AppError.forbidden('Only Super Admin can assign the Super Admin role');
+  if (!isCallerSuperAdmin(req)) {
+    if (targetId === req.user!.sub) {
+      throw AppError.forbidden('You cannot modify your own role assignments');
+    }
+    if (req.body.roleId) {
+      const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
+      await rolesService.assertRolesAssignable([String(req.body.roleId)], callerScope);
     }
   }
   await usersService.assignRole(targetId, req.body, req.user!.sub);
@@ -209,8 +213,16 @@ usersRouter.post('/:id/roles', requirePermission('users.manage-roles'), asyncHan
 
 usersRouter.delete('/:id/roles/:roleId', requirePermission('users.manage-roles'), asyncHandler(async (req: Request, res: Response) => {
   const targetId = param(req, 'id');
+  const roleId = param(req, 'roleId');
   await assertCanAccessUser(req, targetId, 'write');
-  await usersService.removeRole(targetId, param(req, 'roleId'));
+  if (!isCallerSuperAdmin(req)) {
+    if (targetId === req.user!.sub) {
+      throw AppError.forbidden('You cannot modify your own role assignments');
+    }
+    const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
+    await rolesService.assertRolesAssignable([roleId], callerScope);
+  }
+  await usersService.removeRole(targetId, roleId);
   res.status(204).send();
 }));
 
@@ -226,6 +238,16 @@ usersRouter.get('/:id/permission-overrides', requirePermission('users.manage-per
 usersRouter.post('/:id/permission-overrides', requirePermission('users.manage-permissions'), asyncHandler(async (req: Request, res: Response) => {
   const targetId = param(req, 'id');
   await assertCanAccessUser(req, targetId, 'write');
+  if (!isCallerSuperAdmin(req)) {
+    if (targetId === req.user!.sub) {
+      throw AppError.forbidden('You cannot modify your own permission overrides');
+    }
+    const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
+    const code = String(req.body.permissionCode || '');
+    if (!callerScope.effectivePermissions?.has(code)) {
+      throw AppError.forbidden('You can only manage permission overrides for permissions you possess');
+    }
+  }
   await usersService.setPermissionOverride(targetId, req.body, req.user!.sub);
   res.status(201).json({ success: true });
 }));
@@ -233,6 +255,9 @@ usersRouter.post('/:id/permission-overrides', requirePermission('users.manage-pe
 usersRouter.delete('/:id/permission-overrides/:overrideId', requirePermission('users.manage-permissions'), asyncHandler(async (req: Request, res: Response) => {
   const targetId = param(req, 'id');
   await assertCanAccessUser(req, targetId, 'write');
+  if (!isCallerSuperAdmin(req) && targetId === req.user!.sub) {
+    throw AppError.forbidden('You cannot modify your own permission overrides');
+  }
   await usersService.removePermissionOverride(targetId, param(req, 'overrideId'));
   res.status(204).send();
 }));
@@ -243,33 +268,39 @@ export const rolesRouter = Router();
 
 rolesRouter.get('/', requirePermission('roles.read'), asyncHandler(async (req: Request, res: Response) => {
   const includePermissions = req.query.includePermissions === 'true';
-  const data = await rolesService.findAll(req.user!.companyId, includePermissions);
+  const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
+  const data = await rolesService.findAll(req.user!.companyId, includePermissions, callerScope);
   res.json({ success: true, data });
 }));
 
 rolesRouter.get('/:id', requirePermission('roles.read'), asyncHandler(async (req: Request, res: Response) => {
-  const data = await rolesService.findById(param(req, 'id'));
+  const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
+  const data = await rolesService.findById(param(req, 'id'), callerScope);
   res.json({ success: true, data });
 }));
 
 rolesRouter.post('/', requirePermission('roles.create'), asyncHandler(async (req: Request, res: Response) => {
-  const data = await rolesService.create(req.body, req.user!.companyId, req.user!.sub);
+  const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
+  const data = await rolesService.create(req.body, req.user!.companyId, req.user!.sub, callerScope);
   res.status(201).json({ success: true, data });
 }));
 
 rolesRouter.put('/:id', requirePermission('roles.manage'), asyncHandler(async (req: Request, res: Response) => {
-  const data = await rolesService.update(param(req, 'id'), req.body, req.user!.sub);
+  const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
+  const data = await rolesService.update(param(req, 'id'), req.body, req.user!.sub, callerScope);
   res.json({ success: true, data });
 }));
 
 rolesRouter.delete('/:id', requirePermission('roles.manage'), asyncHandler(async (req: Request, res: Response) => {
-  await rolesService.delete(param(req, 'id'));
+  const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
+  await rolesService.delete(param(req, 'id'), callerScope);
   res.status(204).send();
 }));
 
 rolesRouter.post('/from-template', requirePermission('roles.create'), asyncHandler(async (req: Request, res: Response) => {
+  const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
   const data = await rolesService.createFromTemplate(
-    req.body.templateId, req.body.name, req.user!.companyId, req.user!.sub,
+    req.body.templateId, req.body.name, req.user!.companyId, req.user!.sub, callerScope,
   );
   res.status(201).json({ success: true, data });
 }));
@@ -288,7 +319,11 @@ roleTemplatesRouter.get('/', requirePermission('roles.read'), asyncHandler(async
 export const permissionsRouter = Router();
 
 permissionsRouter.get('/', requirePermission('roles.read'), asyncHandler(async (req: Request, res: Response) => {
-  const data = await permissionsService.findAllGrouped(req.query.module as string);
+  const isSuperAdmin = isCallerSuperAdmin(req);
+  const allowedCodes = isSuperAdmin
+    ? undefined
+    : (await rolesService.resolveCallerScope(req.user!.sub, false)).effectivePermissions;
+  const data = await permissionsService.findAllGrouped(req.query.module as string, allowedCodes);
   res.json({ success: true, data });
 }));
 
