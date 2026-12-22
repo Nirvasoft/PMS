@@ -1,6 +1,7 @@
 import UAParser from 'ua-parser-js';
 import { prisma } from '../../../common/database';
 import { logger } from '../../../common/logger';
+import { detectServerAutomationSignals } from '../helpers/automation-detector';
 
 export type ActivityTraceEventType =
   | 'login'
@@ -199,6 +200,12 @@ class ActivityTraceService {
       const eventType = VALID_EVENT_TYPES.has(e.eventType) ? e.eventType : 'click';
       const ts = e.timestamp ? new Date(e.timestamp) : new Date();
       const validDate = !isNaN(ts.getTime()) ? ts : new Date();
+      const rawDetail = (e.detail && typeof e.detail === 'object' ? { ...e.detail } : {}) as Record<string, unknown>;
+      const signals = detectServerAutomationSignals(params.userAgent, rawDetail.automationSignals);
+      if (signals.length > 0) {
+        rawDetail.automationSuspected = true;
+        rawDetail.automationSignals = signals;
+      }
       return {
         companyId: params.companyId,
         userId: params.userId,
@@ -210,7 +217,7 @@ class ActivityTraceService {
         module: (e.module || (e.path ? inferModuleFromPath(e.path) : 'App')).slice(0, 60),
         path: e.path ? String(e.path).slice(0, 300) : null,
         label: e.label.trim().slice(0, 255),
-        detail: (e.detail ?? undefined) as any,
+        detail: (Object.keys(rawDetail).length > 0 ? rawDetail : undefined) as any,
         status: e.status === 'failure' ? 'failure' : 'success',
         createdAt: validDate,
       };
@@ -354,6 +361,7 @@ class ActivityTraceService {
         eventType: true,
         module: true,
         label: true,
+        detail: true,
         createdAt: true,
       },
     });
@@ -392,6 +400,7 @@ class ActivityTraceService {
         lastActivityAt: Date;
         lastLabel: string;
         modules: Set<string>;
+        automationSignals: Set<string>;
         counts: { auth: number; page_view: number; search: number; click: number; api: number };
       }
     >();
@@ -419,6 +428,7 @@ class ActivityTraceService {
           lastActivityAt: row.createdAt,
           lastLabel: row.label,
           modules: new Set<string>(),
+          automationSignals: new Set<string>(),
           counts: { auth: 0, page_view: 0, search: 0, click: 0, api: 0 },
         };
         sessionMap.set(sessionKey, entry);
@@ -433,6 +443,12 @@ class ActivityTraceService {
       if (!entry.deviceName || entry.deviceName === 'Unknown Device') entry.deviceName = devName;
       if (!entry.ipAddress && row.ipAddress) entry.ipAddress = row.ipAddress;
       if (row.module) entry.modules.add(row.module);
+      const rowDetail = row.detail as Record<string, unknown> | null;
+      if (rowDetail?.automationSuspected === true && Array.isArray(rowDetail.automationSignals)) {
+        for (const sig of rowDetail.automationSignals) {
+          if (typeof sig === 'string') entry.automationSignals.add(sig);
+        }
+      }
 
       if (row.eventType === 'login' || row.eventType === 'logout') entry.counts.auth += 1;
       else if (row.eventType === 'page_view') entry.counts.page_view += 1;
@@ -470,6 +486,8 @@ class ActivityTraceService {
       lastActivityAt: s.lastActivityAt,
       lastLabel: s.lastLabel,
       modules: Array.from(s.modules).slice(0, 6),
+      automationSuspected: s.automationSignals.size > 0,
+      automationSignals: Array.from(s.automationSignals),
       counts: s.counts,
     }));
   }

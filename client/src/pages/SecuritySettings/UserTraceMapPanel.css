@@ -360,6 +360,27 @@
   flex-shrink: 0;
 }
 
+.utm-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #f87171;
+  white-space: nowrap;
+}
+
+[data-theme="light"] .utm-ai-badge {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
 /* ── Right Pane: Visual Dot Map Timeline ── */
 .utm-map-summary {
   padding: 12px 16px;

@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.26 - 2026-12-22
+- Added Security: Automation signal detection
+
 ## v2.17.25 - 2026-12-22
 - Fixed Auth: Prevent login hangs on redis timeout
 

@@ -3,6 +3,7 @@ import { format, isToday, isYesterday } from 'date-fns';
 import {
   Activity,
   ArrowDownUp,
+  Bot,
   Clock,
   Download,
   Globe,
@@ -17,6 +18,7 @@ import {
   useGetActivityTraceSessionsQuery,
   useGetActivityTraceTimelineQuery,
 } from '../../store/api/authApi';
+import { formatAutomationSignals } from '../../utils/automationDetector';
 import './UserTraceMapPanel.css';
 
 type QuickFilter = 'all' | 'writes' | 'deletes' | 'errors';
@@ -399,7 +401,17 @@ export function UserTraceMapPanel() {
                             {isOnline && <span className="utm-online-dot-inline" title="Active in last 5 min" />}
                             <span>{s.deviceName}</span>
                           </div>
-                          <span className="utm-sc-steps">{s.eventCount} steps</span>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                            {s.automationSuspected && (
+                              <span
+                                className="utm-ai-badge"
+                                title={`AI / Automation detected: ${formatAutomationSignals(s.automationSignals)}`}
+                              >
+                                <Bot size={10} /> AI
+                              </span>
+                            )}
+                            <span className="utm-sc-steps">{s.eventCount} steps</span>
+                          </div>
                         </div>
                       </button>
                     );
@@ -425,7 +437,17 @@ export function UserTraceMapPanel() {
             <>
               <div className="utm-map-summary">
                 <div className="utm-ms-who">
-                  <div className="utm-ms-name">{selectedSession.user.fullName}</div>
+                  <div className="utm-ms-name" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span>{selectedSession.user.fullName}</span>
+                    {selectedSession.automationSuspected && (
+                      <span
+                        className="utm-ai-badge"
+                        title={`Signals: ${formatAutomationSignals(selectedSession.automationSignals)}`}
+                      >
+                        <Bot size={11} /> AI / Automation Detected
+                      </span>
+                    )}
+                  </div>
                   <div className="utm-ms-sub">
                     <span>{selectedSession.user.email}</span>
                     <span>•</span>
@@ -544,6 +566,14 @@ export function UserTraceMapPanel() {
                                 </span>
                                 <span className="utm-node-label">{ev.label}</span>
                                 <div className="utm-node-right">
+                                  {ev.detail?.automationSuspected === true && (
+                                    <span
+                                      className="utm-ai-badge"
+                                      title={`Signals: ${formatAutomationSignals(ev.detail.automationSignals as string[] | undefined)}`}
+                                    >
+                                      <Bot size={10} /> AI
+                                    </span>
+                                  )}
                                   {ev.module && <span className="utm-node-module">{ev.module}</span>}
                                   <span className="utm-node-rel" title={format(dt, 'MMM d, yyyy HH:mm:ss')}>
                                     {formatRelativeTime(dt, nowMs)}

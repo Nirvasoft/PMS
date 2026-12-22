@@ -10,6 +10,7 @@ interface LoginRequest {
   rememberMe?: boolean;
   deviceFingerprint?: string;
   deviceName?: string;
+  automationSignals?: string[];
 }
 
 interface LoginSuccessData {
@@ -40,6 +41,7 @@ interface MfaVerifyRequest {
   code: string;
   deviceFingerprint?: string;
   deviceName?: string;
+  automationSignals?: string[];
 }
 
 interface ApiResponse<T> {
@@ -324,6 +326,8 @@ export const authApi = createApi({
         lastActivityAt: string;
         lastLabel: string;
         modules: string[];
+        automationSuspected?: boolean;
+        automationSignals?: string[];
         counts: { auth: number; page_view: number; search: number; click: number; api: number };
       }>;
     }, { days?: number; from?: string; to?: string; userId?: string; search?: string; eventType?: string; limit?: number } | void>({

@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import AuthLayout from '../../components/AuthLayout';
 import { getDefaultRoute } from '../../utils/defaultRoute';
 import { getDeviceFingerprint, getDeviceName } from '../../utils/deviceFingerprint';
+import { detectAutomationSignals } from '../../utils/automationDetector';
 
 interface LoginApiError {
   status?: number | string;
@@ -171,6 +172,7 @@ export default function LoginPage() {
 
     setFieldErrors({});
     try {
+      const autoSignals = detectAutomationSignals();
       const result = await login({
         companyCode: trimmedCode,
         email: trimmedEmail,
@@ -178,6 +180,7 @@ export default function LoginPage() {
         rememberMe,
         deviceFingerprint: getDeviceFingerprint(),
         deviceName: getDeviceName(),
+        ...(autoSignals.length > 0 ? { automationSignals: autoSignals } : {}),
       }).unwrap();
       if ('mfaRequired' in result.data && result.data.mfaRequired) {
         navigate('/login/mfa', { replace: true });

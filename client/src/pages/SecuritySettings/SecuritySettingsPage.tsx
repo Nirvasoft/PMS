@@ -31,7 +31,9 @@ import {
   RotateCcw,
   Activity,
   Search,
+  Bot,
 } from 'lucide-react';
+import { formatAutomationSignals } from '../../utils/automationDetector';
 import { UserTraceMapPanel } from './UserTraceMapPanel';
 import toast from 'react-hot-toast';
 import {
@@ -2147,6 +2149,11 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
                       const u = log.user as SecurityUserRef | null | undefined;
                       const displayName = u?.fullName || (log.email as string) || '';
                       const displayEmail = u?.email && u.email !== displayName ? u.email : '';
+                      const metaObj = log.metadata as Record<string, unknown> | null | undefined;
+                      const isAutomation = metaObj?.automationSuspected === true;
+                      const autoSignals = Array.isArray(metaObj?.automationSignals)
+                        ? (metaObj.automationSignals as string[])
+                        : [];
                       return (
                         <tr
                           key={log.id as string}
@@ -2164,9 +2171,19 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
                             )}
                           </td>
                           <td data-label="Event">
-                            <span className={`event-badge ${log.eventType as string}`}>
-                              {(log.eventType as string).replace(/_/g, ' ')}
-                            </span>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span className={`event-badge ${log.eventType as string}`}>
+                                {(log.eventType as string).replace(/_/g, ' ')}
+                              </span>
+                              {isAutomation && (
+                                <span
+                                  className="utm-ai-badge"
+                                  title={`AI / Automation detected: ${formatAutomationSignals(autoSignals) || 'Automated browser'}`}
+                                >
+                                  <Bot size={11} /> AI / Bot
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td data-label="Status">
                             {log.status === 'success' ? (

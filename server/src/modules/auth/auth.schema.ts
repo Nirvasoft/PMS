@@ -11,6 +11,7 @@ export const loginSchema = z.object({
     rememberMe: z.boolean().optional(),
     deviceFingerprint: z.string().max(255).optional(),
     deviceName: z.string().max(255).optional(),
+    automationSignals: z.array(z.string().max(40)).max(10).optional(),
   }),
 });
 
@@ -22,6 +23,7 @@ export const mfaVerifySchema = z.object({
     code: z.string().trim().min(6).max(12, 'Code must be 6-12 characters'),
     deviceFingerprint: z.string().max(255).optional(),
     deviceName: z.string().max(255).optional(),
+    automationSignals: z.array(z.string().max(40)).max(10).optional(),
   }),
 });
 

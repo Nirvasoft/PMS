@@ -9,6 +9,7 @@ import { mfaService } from './mfa.service';
 import { ipPolicyService } from './ip-policy.service';
 import { auditService, AuthEventType } from './audit.service';
 import { activityTraceService } from './activity-trace.service';
+import { detectServerAutomationSignals } from '../helpers/automation-detector';
 import { deviceService } from './device.service';
 import { permissionResolver } from '../../users/helpers/permission-resolver';
 import type { AuthTokens, MfaChallengeResponse, RequestContext } from '../interfaces/auth.interfaces';
@@ -20,7 +21,7 @@ export class AuthService {
    * IP check → credential validation → lockout check → MFA challenge or token issuance
    */
   async login(
-    dto: { companyCode: string; email: string; password: string; rememberMe?: boolean; deviceFingerprint?: string; deviceName?: string },
+    dto: { companyCode: string; email: string; password: string; rememberMe?: boolean; deviceFingerprint?: string; deviceName?: string; automationSignals?: string[] },
     context: RequestContext,
   ): Promise<{ tokens?: AuthTokens; mfa?: MfaChallengeResponse; user?: Record<string, unknown> }> {
     const email = dto.email.toLowerCase().trim();
@@ -416,6 +417,9 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
 
+    const automationSignals = detectServerAutomationSignals(context.userAgent, dto.automationSignals);
+    const automationSuspected = automationSignals.length > 0;
+
     await auditService.log({
       userId: user.id,
       email,
@@ -424,7 +428,17 @@ export class AuthService {
       status: 'success',
       context,
       deviceId,
+      metadata: automationSuspected ? { automationSuspected: true, automationSignals } : undefined,
     });
+
+    if (automationSuspected) {
+      void this.notifySuperAdminsSecurityAlert(
+        user.companyId,
+        'security_new_device_login',
+        'AI / Automation Access Detected',
+        `${actorLabel} signed in using an automated browser / AI agent (${automationSignals.join(', ')}) on ${deviceLabel} (IP ${context.ipAddress}).`,
+      );
+    }
 
     const loginSessionId = (() => {
       try { return tokenService.verifyAccessToken(tokens.accessToken).sessionId; } catch { return null; }
@@ -439,8 +453,12 @@ export class AuthService {
       eventType: 'login',
       module: 'Security',
       path: '/login',
-      label: `Signed in (${deviceLabel})`,
-      detail: { ipAddress: context.ipAddress, deviceName: deviceLabel },
+      label: automationSuspected ? `Signed in (${deviceLabel}) · AI / Automation` : `Signed in (${deviceLabel})`,
+      detail: {
+        ipAddress: context.ipAddress,
+        deviceName: deviceLabel,
+        ...(automationSuspected ? { automationSuspected: true, automationSignals } : {}),
+      },
     });
 
     emitToUser(user.id, 'devices:updated', { action: 'login', deviceId });

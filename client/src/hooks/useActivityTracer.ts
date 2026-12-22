@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAppSelector } from '../store';
 import { getDeviceFingerprint } from '../utils/deviceFingerprint';
+import { detectAutomationSignals } from '../utils/automationDetector';
 
 interface QueuedTraceEvent {
   eventType: 'page_view' | 'search' | 'click' | 'form_submit';
@@ -82,6 +83,7 @@ export function ActivityTracer() {
   const tokenRef = useRef<string | null>(accessToken);
   const pathRef = useRef<string>(location.pathname);
   const lastClickRef = useRef<{ key: string; ts: number }>({ key: '', ts: 0 });
+  const recentTimestampsRef = useRef<number[]>([]);
   const searchTimersRef = useRef<Map<HTMLInputElement, number>>(new Map());
 
   tokenRef.current = accessToken;
@@ -109,11 +111,31 @@ export function ActivityTracer() {
     });
   };
 
-  const enqueue = (ev: Omit<QueuedTraceEvent, 'timestamp'>) => {
+  const enqueue = (ev: Omit<QueuedTraceEvent, 'timestamp'>, extraSignals?: string[]) => {
     if (!tokenRef.current) return;
+    const nowMs = Date.now();
+    // Detect inhuman burst speed (>= 12 tracked actions within 2 seconds)
+    const recent = recentTimestampsRef.current.filter((t) => nowMs - t <= 2000);
+    recent.push(nowMs);
+    recentTimestampsRef.current = recent;
+
+    const baseSignals = detectAutomationSignals();
+    const combined = new Set<string>(baseSignals);
+    if (extraSignals) {
+      for (const s of extraSignals) combined.add(s);
+    }
+    if (recent.length >= 12) {
+      combined.add('burst_speed');
+    }
+
+    const detail = combined.size > 0
+      ? { ...(ev.detail || {}), automationSuspected: true, automationSignals: Array.from(combined) }
+      : ev.detail;
+
     queueRef.current.push({
       ...ev,
-      timestamp: new Date().toISOString(),
+      detail,
+      timestamp: new Date(nowMs).toISOString(),
     });
     if (queueRef.current.length >= MAX_BATCH_SIZE) {
       flush(false);
@@ -157,13 +179,16 @@ export function ActivityTracer() {
       const tag = clickable.tagName.toLowerCase();
       const role = clickable.getAttribute('role');
       const verb = role === 'tab' ? 'Switched tab' : tag === 'a' ? 'Clicked link' : 'Clicked';
-      enqueue({
-        eventType: 'click',
-        module,
-        path: pathRef.current,
-        label: `${verb} "${text}"`,
-        detail: { element: role || tag, text },
-      });
+      enqueue(
+        {
+          eventType: 'click',
+          module,
+          path: pathRef.current,
+          label: `${verb} "${text}"`,
+          detail: { element: role || tag, text },
+        },
+        e.isTrusted === false ? ['untrusted_click'] : undefined,
+      );
     };
 
     const onInput = (e: Event) => {
