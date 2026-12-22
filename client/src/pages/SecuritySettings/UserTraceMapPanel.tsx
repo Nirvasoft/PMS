@@ -78,7 +78,9 @@ function escapeCsvCell(val: unknown): string {
 }
 
 export function UserTraceMapPanel() {
-  const [days, setDays] = useState(7);
+  const [traceMode, setTraceMode] = useState<'current' | 'archive'>('current');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [eventType, setEventType] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedSessionKey, setSelectedSessionKey] = useState<string | null>(null);
@@ -87,7 +89,18 @@ export function UserTraceMapPanel() {
   const [liveMode, setLiveMode] = useState(false);
   const [sessionsCollapsed, setSessionsCollapsed] = useState(false);
 
-  const pollingInterval = liveMode ? 15000 : 0;
+  const isArchiveWaitingForDates = traceMode === 'archive' && !dateFrom && !dateTo;
+  const pollingInterval = liveMode && !isArchiveWaitingForDates ? 15000 : 0;
+
+  const dateQueryArgs = useMemo(() => {
+    if (traceMode === 'archive') {
+      return {
+        from: dateFrom ? new Date(dateFrom).toISOString() : undefined,
+        to: dateTo ? new Date(dateTo + 'T23:59:59').toISOString() : undefined,
+      };
+    }
+    return { days: 7 };
+  }, [traceMode, dateFrom, dateTo]);
 
   const {
     data: sessionsResp,
@@ -95,19 +108,20 @@ export function UserTraceMapPanel() {
     refetch: refetchSessions,
   } = useGetActivityTraceSessionsQuery(
     {
-      days,
+      ...dateQueryArgs,
       eventType: eventType !== 'all' ? eventType : undefined,
       search: search.trim() || undefined,
       limit: 50,
     },
     {
+      skip: isArchiveWaitingForDates,
       refetchOnMountOrArgChange: true,
       pollingInterval,
       skipPollingIfUnfocused: true,
     },
   );
 
-  const sessions = sessionsResp?.data ?? [];
+  const sessions = isArchiveWaitingForDates ? [] : (sessionsResp?.data ?? []);
 
   useEffect(() => {
     if (sessions.length === 0) {
@@ -132,19 +146,19 @@ export function UserTraceMapPanel() {
     {
       sessionId: selectedSession?.sessionId || undefined,
       userId: !selectedSession?.sessionId ? selectedSession?.userId : undefined,
-      days,
+      ...dateQueryArgs,
       eventType: eventType !== 'all' ? eventType : undefined,
       limit: 300,
     },
     {
-      skip: !selectedSession,
+      skip: !selectedSession || isArchiveWaitingForDates,
       refetchOnMountOrArgChange: true,
       pollingInterval,
       skipPollingIfUnfocused: true,
     },
   );
 
-  const events = timelineResp?.data ?? [];
+  const events = isArchiveWaitingForDates ? [] : (timelineResp?.data ?? []);
 
   // Pure client-side counts & quick filtering — zero extra network requests
   const quickCounts = useMemo(() => {
@@ -196,6 +210,7 @@ export function UserTraceMapPanel() {
   const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 
   const handleRefresh = () => {
+    if (isArchiveWaitingForDates) return;
     void refetchSessions();
     if (selectedSession) void refetchTimeline();
   };
@@ -243,14 +258,39 @@ export function UserTraceMapPanel() {
 
           <select
             className="utm-select"
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            aria-label="Date range"
+            value={traceMode}
+            onChange={(e) => {
+              const next = e.target.value as 'current' | 'archive';
+              setTraceMode(next);
+              setDateFrom('');
+              setDateTo('');
+              setSelectedSessionKey(null);
+            }}
+            aria-label="Trace range mode"
           >
-            <option value={1}>Today (24h)</option>
-            <option value={7}>Last 7 Days</option>
-            <option value={30}>Last 30 Days</option>
+            <option value="current">Current (Last 7 Days)</option>
+            <option value="archive">Archive</option>
           </select>
+
+          {traceMode === 'archive' && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="date"
+                className="utm-select"
+                value={dateFrom}
+                aria-label="Archive from date"
+                onChange={(e) => setDateFrom(e.target.value)}
+              />
+              <span className="text-muted text-small">to</span>
+              <input
+                type="date"
+                className="utm-select"
+                value={dateTo}
+                aria-label="Archive to date"
+                onChange={(e) => setDateTo(e.target.value)}
+              />
+            </div>
+          )}
 
           <select
             className="utm-select"
@@ -328,10 +368,15 @@ export function UserTraceMapPanel() {
 
               {loadingSessions && sessions.length === 0 ? (
                 <div className="utm-empty">Loading user sessions…</div>
+              ) : isArchiveWaitingForDates ? (
+                <div className="utm-empty">
+                  <Activity size={24} />
+                  <div>Select a date range (From / To) to view archived traces.</div>
+                </div>
               ) : sessions.length === 0 ? (
                 <div className="utm-empty">
                   <Activity size={24} />
-                  <div>No user activity traces recorded yet for this range.</div>
+                  <div>No user activity traces recorded for this range.</div>
                 </div>
               ) : (
                 <div className="utm-sessions-list">
@@ -370,7 +415,11 @@ export function UserTraceMapPanel() {
           {!selectedSession ? (
             <div className="utm-empty">
               <Activity size={28} />
-              <div>Select a user session on the left to inspect their visual activity map.</div>
+              <div>
+                {isArchiveWaitingForDates
+                  ? 'Select a date range (From / To) above to view archived activity traces.'
+                  : 'Select a user session on the left to inspect their visual activity map.'}
+              </div>
             </div>
           ) : (
             <>

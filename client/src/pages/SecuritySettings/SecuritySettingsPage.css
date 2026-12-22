@@ -640,6 +640,40 @@
   transform: translateX(16px);
 }
 
+/* ── Lock Account Timer Preset Chips (no animation / no transform) ── */
+.sec-timer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.sec-timer-chip {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(143, 181, 162, 0.28));
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transform: none;
+  transition: none;
+}
+
+.sec-timer-chip:hover {
+  border-color: var(--accent, #10b981);
+  color: var(--text-primary);
+}
+
+.sec-timer-chip.is-active {
+  background: var(--accent, #10b981);
+  border-color: var(--accent, #10b981);
+  color: #ffffff;
+}
+
 [data-theme="light"] .sec-switch {
   background: #cbd5e1;
 }

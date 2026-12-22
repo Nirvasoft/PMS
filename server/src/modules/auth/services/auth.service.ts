@@ -128,43 +128,72 @@ export class AuthService {
       if (isSuperAdmin) {
         await prisma.user.update({
           where: { id: user.id },
-          data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
+          data: { isLocked: false, manualLock: false, lockedAt: null, lockedUntil: null, lockedReason: null, failedAttempts: 0 },
         });
       } else {
-        // Manual administrator locks never auto-unlock — require explicit admin unlock
         if (user.manualLock) {
-          const reasonSuffix = user.lockedReason ? ` (${user.lockedReason})` : '';
-          throw new AppError(
-            423,
-            'ACCOUNT_LOCKED',
-            `Your account has been locked by an administrator${reasonSuffix}. Please contact your Super Admin.`,
-          );
+          // Timed manual lock: auto-unlock if timer has expired; otherwise show remaining time
+          if (user.lockedUntil) {
+            const now = new Date();
+            if (now < user.lockedUntil) {
+              const minsLeft = Math.max(1, Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 60000));
+              const reasonSuffix = user.lockedReason ? ` (${user.lockedReason})` : '';
+              throw new AppError(
+                423,
+                'ACCOUNT_LOCKED',
+                `Your account has been locked by an administrator${reasonSuffix}. Try again in ${minsLeft} minute${minsLeft === 1 ? '' : 's'}.`,
+              );
+            }
+            await prisma.user.update({
+              where: { id: user.id },
+              data: { isLocked: false, manualLock: false, lockedAt: null, lockedUntil: null, lockedReason: null, failedAttempts: 0 },
+            });
+            await auditService.log({
+              userId: user.id,
+              email,
+              companyId: user.companyId,
+              eventType: AuthEventType.ACCOUNT_UNLOCKED,
+              status: 'success',
+              context,
+              metadata: { reason: 'manual_lock_expired' },
+            });
+          } else {
+            // Indefinite manual administrator lock — requires explicit admin unlock
+            const reasonSuffix = user.lockedReason ? ` (${user.lockedReason})` : '';
+            throw new AppError(
+              423,
+              'ACCOUNT_LOCKED',
+              `Your account has been locked by an administrator${reasonSuffix}. Please contact your Super Admin.`,
+            );
+          }
+        } else {
+          const policy = await prisma.passwordPolicy.findUnique({
+            where: { companyId: user.companyId },
+          });
+          const lockoutMins = policy?.lockoutDurationMins ?? 30;
+          const unlockAt = user.lockedUntil
+            ? user.lockedUntil
+            : new Date((user.lockedAt?.getTime() ?? 0) + lockoutMins * 60 * 1000);
+
+          if (new Date() < unlockAt) {
+            throw AppError.accountLocked(unlockAt);
+          }
+
+          // Auto-unlock: lockout period has expired
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { isLocked: false, manualLock: false, lockedAt: null, lockedUntil: null, lockedReason: null, failedAttempts: 0 },
+          });
+          await auditService.log({
+            userId: user.id,
+            email,
+            companyId: user.companyId,
+            eventType: AuthEventType.ACCOUNT_UNLOCKED,
+            status: 'success',
+            context,
+            metadata: { reason: 'lockout_expired' },
+          });
         }
-
-        const policy = await prisma.passwordPolicy.findUnique({
-          where: { companyId: user.companyId },
-        });
-        const lockoutMins = policy?.lockoutDurationMins ?? 30;
-        const unlockAt = new Date((user.lockedAt?.getTime() ?? 0) + lockoutMins * 60 * 1000);
-
-        if (new Date() < unlockAt) {
-          throw AppError.accountLocked(unlockAt);
-        }
-
-        // Auto-unlock: lockout period has expired
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
-        });
-        await auditService.log({
-          userId: user.id,
-          email,
-          companyId: user.companyId,
-          eventType: AuthEventType.ACCOUNT_UNLOCKED,
-          status: 'success',
-          context,
-          metadata: { reason: 'lockout_expired' },
-        });
       }
     }
 

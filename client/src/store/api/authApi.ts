@@ -326,7 +326,7 @@ export const authApi = createApi({
         modules: string[];
         counts: { auth: number; page_view: number; search: number; click: number; api: number };
       }>;
-    }, { days?: number; userId?: string; search?: string; eventType?: string; limit?: number } | void>({
+    }, { days?: number; from?: string; to?: string; userId?: string; search?: string; eventType?: string; limit?: number } | void>({
       query: (params) => ({ url: '/auth/activity-trace/sessions', params: params || {} }),
       providesTags: ['AuditLogs'],
     }),
@@ -348,7 +348,7 @@ export const authApi = createApi({
         status: string;
         createdAt: string;
       }>;
-    }, { sessionId?: string; userId?: string; days?: number; eventType?: string; search?: string; limit?: number }>({
+    }, { sessionId?: string; userId?: string; days?: number; from?: string; to?: string; eventType?: string; search?: string; limit?: number }>({
       query: (params) => ({ url: '/auth/activity-trace/timeline', params }),
       providesTags: ['AuditLogs'],
     }),
@@ -396,8 +396,8 @@ export const authApi = createApi({
     }),
 
     lockAccount: builder.mutation<
-      ApiResponse<{ id: string; isLocked: boolean; isManualLock: boolean }>,
-      { userId: string; reason?: string }
+      ApiResponse<{ id: string; isLocked: boolean; isManualLock: boolean; autoUnlockAt?: string | null }>,
+      { userId: string; reason?: string; durationMinutes?: number | null }
     >({
       query: (body) => ({ url: '/auth/locked-accounts/lock', method: 'POST', body }),
       invalidatesTags: ['LockedAccounts', 'Devices', 'AuditLogs', 'MfaUsers'],

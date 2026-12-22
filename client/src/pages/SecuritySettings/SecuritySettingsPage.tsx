@@ -30,6 +30,7 @@ import {
   Pencil,
   RotateCcw,
   Activity,
+  Search,
 } from 'lucide-react';
 import { UserTraceMapPanel } from './UserTraceMapPanel';
 import toast from 'react-hot-toast';
@@ -1905,6 +1906,7 @@ const AUDIT_FILTER_FIELDS: FilterFieldDef[] = [
 ];
 
 function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | null) => void }) {
+  const [auditMode, setAuditMode] = useState<'current' | 'archive'>('current');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -1921,35 +1923,55 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
     return () => window.clearTimeout(t);
   }, [search]);
 
+  const isArchiveWaitingForDates = auditMode === 'archive' && !dateFrom && !dateTo;
+
   const filterParams = useMemo(() => {
     const p: Record<string, string> = {};
     if (scope === 'mine') p.scope = 'mine';
     if (debouncedSearch) p.search = debouncedSearch;
     if (eventType) p.eventType = eventType;
     if (status) p.status = status;
-    if (dateFrom) p.from = new Date(dateFrom).toISOString();
-    if (dateTo) p.to = new Date(dateTo + 'T23:59:59').toISOString();
+
+    if (auditMode === 'current') {
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      sevenDaysAgo.setHours(0, 0, 0, 0);
+      const effectiveFrom = dateFrom
+        ? new Date(Math.max(new Date(dateFrom).getTime(), sevenDaysAgo.getTime()))
+        : sevenDaysAgo;
+      p.from = effectiveFrom.toISOString();
+      if (dateTo) p.to = new Date(dateTo + 'T23:59:59').toISOString();
+    } else {
+      if (dateFrom) p.from = new Date(dateFrom).toISOString();
+      if (dateTo) p.to = new Date(dateTo + 'T23:59:59').toISOString();
+    }
     return p;
-  }, [scope, debouncedSearch, eventType, status, dateFrom, dateTo]);
+  }, [auditMode, scope, debouncedSearch, eventType, status, dateFrom, dateTo]);
 
   const queryParams = useMemo(
     () => ({ page: String(page), limit: String(PAGE_SIZE), ...filterParams }),
     [page, filterParams],
   );
 
-  const { data, isLoading } = useGetAuditLogsQuery(queryParams);
+  const { data, isLoading } = useGetAuditLogsQuery(queryParams, { skip: isArchiveWaitingForDates });
   const [fetchLogsForExport] = useLazyGetAuditLogsQuery();
 
-  const logs = data?.data ?? [];
-  const meta = data?.meta ?? { total: 0, totalPages: 0, page: 1 };
+  const logs = isArchiveWaitingForDates ? [] : (data?.data ?? []);
+  const meta = isArchiveWaitingForDates
+    ? { total: 0, totalPages: 0, page: 1 }
+    : (data?.meta ?? { total: 0, totalPages: 0, page: 1 });
   const totalCount = meta.total ?? logs.length;
   const totalPages = Math.max(1, meta.totalPages || Math.ceil(totalCount / PAGE_SIZE));
   const startItem = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const endItem = Math.min(page * PAGE_SIZE, totalCount);
 
   useEffect(() => {
-    onTotalChange(isLoading && !data ? null : totalCount);
-  }, [isLoading, data, totalCount, onTotalChange]);
+    if (isArchiveWaitingForDates) {
+      onTotalChange(0);
+    } else {
+      onTotalChange(isLoading && !data ? null : totalCount);
+    }
+  }, [isArchiveWaitingForDates, isLoading, data, totalCount, onTotalChange]);
 
   const hasFilters = Boolean(scope || debouncedSearch || eventType || status || dateFrom || dateTo);
 
@@ -1993,56 +2015,104 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
 
   return (
     <>
-      <div className="users-toolbar">
-        <SearchInput
-          id="audit-log-search"
-          value={search}
-          onChange={(val) => {
-            setSearch(val);
-            setPage(1);
-          }}
-        />
-        <AddFilterBar
-          fields={AUDIT_FILTER_FIELDS}
-          values={{
-            scope,
-            eventType,
-            status,
-            dateFrom,
-            dateTo,
-          }}
-          onChange={(key, value) => {
-            if (key === 'scope') setScope(value);
-            else if (key === 'eventType') setEventType(value);
-            else if (key === 'status') setStatus(value);
-            else if (key === 'dateFrom') setDateFrom(value);
-            else if (key === 'dateTo') setDateTo(value);
-            setPage(1);
-          }}
-          onClearAll={() => {
-            setScope('');
-            setEventType('');
-            setStatus('');
-            setDateFrom('');
-            setDateTo('');
-            setPage(1);
-          }}
-        />
-        <div className="sec-toolbar-actions">
+      <div className="utm-toolbar" style={{ marginBottom: 14 }}>
+        <div className="utm-toolbar-left">
+          <div className="utm-search-wrap">
+            <Search size={14} className="utm-search-ico" />
+            <input
+              type="text"
+              id="audit-log-search"
+              className="utm-search-input"
+              placeholder="Search user, email, event, IP…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          <select
+            className="utm-select"
+            value={auditMode}
+            aria-label="Audit log range mode"
+            onChange={(e) => {
+              const next = e.target.value as 'current' | 'archive';
+              setAuditMode(next);
+              setDateFrom('');
+              setDateTo('');
+              setPage(1);
+            }}
+          >
+            <option value="current">Current (Last 7 Days)</option>
+            <option value="archive">Archive</option>
+          </select>
+          {auditMode === 'archive' && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="date"
+                className="utm-select"
+                value={dateFrom}
+                aria-label="Archive from date"
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  setPage(1);
+                }}
+              />
+              <span className="text-muted text-small">to</span>
+              <input
+                type="date"
+                className="utm-select"
+                value={dateTo}
+                aria-label="Archive to date"
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+          )}
+          <AddFilterBar
+            fields={auditMode === 'archive' ? AUDIT_FILTER_FIELDS.filter((f) => f.key !== 'dateRange') : AUDIT_FILTER_FIELDS}
+            values={{
+              scope,
+              eventType,
+              status,
+              dateFrom,
+              dateTo,
+            }}
+            onChange={(key, value) => {
+              if (key === 'scope') setScope(value);
+              else if (key === 'eventType') setEventType(value);
+              else if (key === 'status') setStatus(value);
+              else if (key === 'dateFrom') setDateFrom(value);
+              else if (key === 'dateTo') setDateTo(value);
+              setPage(1);
+            }}
+            onClearAll={() => {
+              setScope('');
+              setEventType('');
+              setStatus('');
+              setDateFrom('');
+              setDateTo('');
+              setPage(1);
+            }}
+          />
+        </div>
+        <div className="utm-toolbar-right">
           <button
             type="button"
-            className="sec-toolbar-btn"
-            disabled={exporting || totalCount === 0}
+            className="utm-refresh-btn"
+            disabled={exporting || totalCount === 0 || isArchiveWaitingForDates}
             onClick={handleExportCsv}
             title="Export filtered audit logs as CSV"
           >
-            {exporting ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+            {exporting ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
             <span>Export CSV</span>
           </button>
         </div>
       </div>
 
-      {isLoading ? (
+      {!isArchiveWaitingForDates && isLoading ? (
         <TableSkeleton columns={7} rows={5} />
       ) : (
         <>
@@ -2064,7 +2134,11 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
                   {logs.length === 0 ? (
                     <tr>
                       <td colSpan={7} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
-                        {hasFilters ? 'No events match your search or filters.' : 'No audit logs found.'}
+                        {isArchiveWaitingForDates
+                          ? 'Select a date range (From / To) to view archived audit logs.'
+                          : hasFilters
+                            ? 'No audit logs match your filters.'
+                            : 'No audit logs in the last 7 days.'}
                       </td>
                     </tr>
                   ) : (
@@ -3320,7 +3394,21 @@ function LockedAccountsSection({
 
   const [selectedLockUserId, setSelectedLockUserId] = useState('');
   const [lockReason, setLockReason] = useState('');
+  const [lockDurationPreset, setLockDurationPreset] = useState<'15' | '30' | '60' | '1440' | 'custom' | 'indefinite'>('30');
+  const [customLockMins, setCustomLockMins] = useState('45');
   const [lockSubmitted, setLockSubmitted] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  // Refresh countdown display every 30s only when there is at least one active timed lock
+  const hasActiveTimedLock = useMemo(
+    () => (data?.data ?? []).some((a) => Boolean(a.autoUnlockAt) && !a.isExpired),
+    [data?.data],
+  );
+  useEffect(() => {
+    if (!hasActiveTimedLock) return;
+    const id = window.setInterval(() => setNowTick(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, [hasActiveTimedLock]);
 
   const lockedAccounts = useMemo(() => data?.data ?? [], [data?.data]);
   const lockableUsers = useMemo(() => lockableData?.data ?? [], [lockableData?.data]);
@@ -3351,21 +3439,48 @@ function LockedAccountsSection({
   const handleCloseLockModal = () => {
     setSelectedLockUserId('');
     setLockReason('');
+    setLockDurationPreset('30');
+    setCustomLockMins('45');
     setLockSubmitted(false);
     onCloseLockModal();
+  };
+
+  const resolvedDurationMinutes: number | null = useMemo(() => {
+    if (lockDurationPreset === 'indefinite') return null;
+    if (lockDurationPreset === 'custom') {
+      const parsed = Math.round(Number(customLockMins));
+      return Number.isFinite(parsed) && parsed >= 1 && parsed <= 43200 ? parsed : NaN;
+    }
+    return Number(lockDurationPreset);
+  }, [lockDurationPreset, customLockMins]);
+
+  const formatLockDuration = (mins: number): string => {
+    const days = Math.floor(mins / 1440);
+    const hours = Math.floor((mins % 1440) / 60);
+    const remMins = mins % 60;
+    const parts: string[] = [];
+    if (days > 0) parts.push(`${days}d`);
+    if (hours > 0) parts.push(`${hours}h`);
+    if (remMins > 0 || parts.length === 0) parts.push(`${remMins}m`);
+    return parts.join(' ');
   };
 
   const handleSubmitLock = async (e: React.FormEvent) => {
     e.preventDefault();
     setLockSubmitted(true);
     if (!selectedLockUserId) return;
+    if (resolvedDurationMinutes !== null && Number.isNaN(resolvedDurationMinutes)) return;
     try {
       await lockAccount({
         userId: selectedLockUserId,
         reason: lockReason.trim() || undefined,
+        durationMinutes: resolvedDurationMinutes,
       }).unwrap();
       const lockedUser = lockableUsers.find((u) => u.id === selectedLockUserId);
-      toast.success(`Locked ${lockedUser?.fullName || 'account'} and signed out all sessions`);
+      const timerNote = resolvedDurationMinutes
+        ? ` for ${formatLockDuration(resolvedDurationMinutes)}`
+        : ' (manual unlock required)';
+      toast.success(`Locked ${lockedUser?.fullName || 'account'}${timerNote} and signed out all sessions`);
       handleCloseLockModal();
     } catch (err: unknown) {
       toast.error(extractError(err, 'Failed to lock account'));
@@ -3494,15 +3609,22 @@ function LockedAccountsSection({
                           {acc.lockedAt ? new Date(acc.lockedAt).toLocaleString() : <span className="text-muted">—</span>}
                         </td>
                         <td>
-                          {acc.isManualLock ? (
-                            <span className="status-badge warning">Manual Lock</span>
-                          ) : acc.isExpired ? (
-                            <span className="status-badge active">Expired</span>
-                          ) : (
-                            <span className="text-small">
-                              {formatRemainingUnlock(acc.autoUnlockAt, acc.isExpired)}
-                            </span>
-                          )}
+                          {(() => {
+                            const unlockMs = acc.autoUnlockAt ? new Date(acc.autoUnlockAt).getTime() : null;
+                            const expiredNow = acc.isExpired || (unlockMs !== null && nowTick >= unlockMs);
+                            if (acc.isManualLock && !acc.autoUnlockAt) {
+                              return <span className="status-badge warning">Manual Lock</span>;
+                            }
+                            if (expiredNow) {
+                              return <span className="status-badge active">Expired</span>;
+                            }
+                            return (
+                              <span className="text-small">
+                                {acc.isManualLock ? 'Timed · ' : ''}
+                                {formatRemainingUnlock(acc.autoUnlockAt, expiredNow)}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           <button
@@ -3563,7 +3685,7 @@ function LockedAccountsSection({
 
       {showLockModal && (
         <div className="modal-overlay" onClick={handleCloseLockModal}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 480 }}>
             <div className="modal-header">
               <h2>Lock User Account</h2>
               <button type="button" className="btn-icon" onClick={handleCloseLockModal} aria-label="Close">
@@ -3571,11 +3693,15 @@ function LockedAccountsSection({
               </button>
             </div>
             <form onSubmit={handleSubmitLock} className="modal-body" noValidate>
-              <div className="sec-alert-banner is-warning" style={{ marginBottom: 16 }}>
+              <div className="sec-alert-banner is-warning" style={{ marginBottom: 16, minHeight: 54, alignItems: 'center' }}>
                 <div className="sec-alert-banner-left">
                   <AlertTriangle size={16} style={{ flexShrink: 0 }} />
                   <span>
-                    The user will be signed out of all active devices immediately and will remain locked until an administrator manually unlocks the account.
+                    {lockDurationPreset === 'indefinite'
+                      ? 'Signed out immediately from all devices. Remains locked until manually unlocked.'
+                      : resolvedDurationMinutes !== null && !Number.isNaN(resolvedDurationMinutes)
+                        ? `Signed out immediately from all devices. Auto-unlocks in ${formatLockDuration(resolvedDurationMinutes)} (${new Date(Date.now() + resolvedDurationMinutes * 60000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}).`
+                        : 'Signed out immediately from all devices. Auto-unlocks after the set duration.'}
                   </span>
                 </div>
               </div>
@@ -3593,13 +3719,62 @@ function LockedAccountsSection({
                   </option>
                   {lockableUsers.map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.fullName !== u.email ? `${u.fullName} (${u.email})` : u.email}
-                      {u.roles.length > 0 ? ` — ${u.roles.join(', ')}` : ''}
+                      {u.fullName}
+                      {u.roles.length > 0 ? ` (${u.roles.join(', ')})` : ''}
                     </option>
                   ))}
                 </select>
                 {lockSubmitted && !selectedLockUserId && (
                   <span className="field-error-text">Please select a user to lock</span>
+                )}
+              </div>
+
+              <div className="form-group">
+                <label>Lock Timer</label>
+                <div className="sec-timer-chips">
+                  {(
+                    [
+                      { key: '15', label: '15 min' },
+                      { key: '30', label: '30 min' },
+                      { key: '60', label: '1 hour' },
+                      { key: '1440', label: '24 hours' },
+                      { key: 'custom', label: 'Custom' },
+                      { key: 'indefinite', label: 'Indefinite' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      className={`sec-timer-chip${lockDurationPreset === opt.key ? ' is-active' : ''}`}
+                      onClick={() => setLockDurationPreset(opt.key)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {lockDurationPreset === 'custom' && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+                    <input
+                      type="number"
+                      min={1}
+                      max={43200}
+                      className={`input-full${lockSubmitted && Number.isNaN(resolvedDurationMinutes) ? ' input-error' : ''}`}
+                      value={customLockMins}
+                      onChange={(e) => setCustomLockMins(e.target.value)}
+                      placeholder="Minutes"
+                      style={{ width: 110, flexShrink: 0 }}
+                    />
+                    <span className="sec-hint-text" style={{ whiteSpace: 'nowrap', margin: 0 }}>
+                      min
+                      {resolvedDurationMinutes !== null && !Number.isNaN(resolvedDurationMinutes)
+                        ? ` = ${formatLockDuration(resolvedDurationMinutes)}`
+                        : ''}
+                      {' · max 30d'}
+                    </span>
+                  </div>
+                )}
+                {lockSubmitted && lockDurationPreset === 'custom' && Number.isNaN(resolvedDurationMinutes) && (
+                  <span className="field-error-text">Enter a valid duration between 1 and 43,200 minutes</span>
                 )}
               </div>
 

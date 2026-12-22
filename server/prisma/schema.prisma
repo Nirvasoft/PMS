@@ -275,6 +275,7 @@ model User {
   isLocked           Boolean   @default(false) @map("is_locked")
   manualLock         Boolean   @default(false) @map("manual_lock")
   lockedAt           DateTime? @map("locked_at") @db.Timestamptz
+  lockedUntil        DateTime? @map("locked_until") @db.Timestamptz
   lockedReason       String?   @map("locked_reason") @db.VarChar(255)
   failedAttempts     Int       @default(0) @map("failed_attempts") @db.SmallInt
   lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz

@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.24 - 2026-12-22
+- Added Security: Timed lock and trace date range
+
 ## v2.17.23 - 2026-12-22
 - Fixed Roles,search: Allow own-role edit and simplify search
 

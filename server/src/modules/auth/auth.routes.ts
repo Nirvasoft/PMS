@@ -736,9 +736,13 @@ authRouter.post('/activity-trace/batch', asyncHandler(async (req: Request, res: 
 }));
 
 authRouter.get('/activity-trace/sessions', superAdminOnly, asyncHandler(async (req: Request, res: Response) => {
-  const { days, userId, search, eventType, limit } = req.query;
+  const { days, from, to, userId, search, eventType, limit } = req.query;
+  const fromDate = typeof from === 'string' && from.trim() ? new Date(from) : undefined;
+  const toDate = typeof to === 'string' && to.trim() ? new Date(to) : undefined;
   const data = await activityTraceService.getSessions(req.user!.companyId, {
     days: days ? parseInt(days as string, 10) : 7,
+    from: fromDate && !isNaN(fromDate.getTime()) ? fromDate : undefined,
+    to: toDate && !isNaN(toDate.getTime()) ? toDate : undefined,
     userId: typeof userId === 'string' && userId.trim() ? userId.trim() : undefined,
     search: typeof search === 'string' && search.trim() ? search.trim() : undefined,
     eventType: typeof eventType === 'string' && eventType.trim() ? eventType.trim() : undefined,
@@ -748,11 +752,15 @@ authRouter.get('/activity-trace/sessions', superAdminOnly, asyncHandler(async (r
 }));
 
 authRouter.get('/activity-trace/timeline', superAdminOnly, asyncHandler(async (req: Request, res: Response) => {
-  const { sessionId, userId, days, eventType, search, limit } = req.query;
+  const { sessionId, userId, days, from, to, eventType, search, limit } = req.query;
+  const fromDate = typeof from === 'string' && from.trim() ? new Date(from) : undefined;
+  const toDate = typeof to === 'string' && to.trim() ? new Date(to) : undefined;
   const data = await activityTraceService.getTimeline(req.user!.companyId, {
     sessionId: typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : undefined,
     userId: typeof userId === 'string' && userId.trim() ? userId.trim() : undefined,
     days: days ? parseInt(days as string, 10) : 7,
+    from: fromDate && !isNaN(fromDate.getTime()) ? fromDate : undefined,
+    to: toDate && !isNaN(toDate.getTime()) ? toDate : undefined,
     eventType: typeof eventType === 'string' && eventType.trim() ? eventType.trim() : undefined,
     search: typeof search === 'string' && search.trim() ? search.trim() : undefined,
     limit: limit ? parseInt(limit as string, 10) : 300,
@@ -925,6 +933,7 @@ authRouter.get('/locked-accounts', adminOnly, asyncHandler(async (req: Request, 
         manualLock: true,
         failedAttempts: true,
         lockedAt: true,
+        lockedUntil: true,
         lockedReason: true,
         profile: { select: { firstName: true, lastName: true } },
       },
@@ -942,8 +951,11 @@ authRouter.get('/locked-accounts', adminOnly, asyncHandler(async (req: Request, 
     const fullName = u.profile
       ? `${u.profile.firstName} ${u.profile.lastName}`.trim()
       : u.email;
-    const autoUnlockMs =
-      !u.manualLock && u.lockedAt ? u.lockedAt.getTime() + lockoutMins * 60 * 1000 : null;
+    const autoUnlockMs = u.lockedUntil
+      ? u.lockedUntil.getTime()
+      : !u.manualLock && u.lockedAt
+        ? u.lockedAt.getTime() + lockoutMins * 60 * 1000
+        : null;
     const autoUnlockAt = autoUnlockMs ? new Date(autoUnlockMs).toISOString() : null;
     return {
       id: u.id,
@@ -1038,22 +1050,32 @@ authRouter.post('/locked-accounts/lock', superAdminOnly, validateRequest(lockAcc
     return;
   }
 
+  const rawDuration = req.body.durationMinutes;
+  const durationMinutes =
+    typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration > 0
+      ? Math.round(rawDuration)
+      : null;
+  const now = new Date();
+  const lockedUntil = durationMinutes ? new Date(now.getTime() + durationMinutes * 60 * 1000) : null;
+
   await prisma.user.update({
     where: { id: targetUser.id },
     data: {
       isLocked: true,
       manualLock: true,
-      lockedAt: new Date(),
+      lockedAt: now,
+      lockedUntil,
       lockedReason: reason,
     },
   });
 
   // Immediately revoke all sessions and disconnect live sockets of the locked user
+  const durationText = durationMinutes ? ` for ${durationMinutes} minute${durationMinutes === 1 ? '' : 's'}` : '';
   await tokenService.revokeAllUserTokens(targetUser.id);
   await forceLogoutUserSockets(
     targetUser.id,
     'ACCOUNT_LOCKED',
-    `Your account has been locked by an administrator: ${reason}`,
+    `Your account has been locked by an administrator${durationText}: ${reason}`,
   );
 
   await auditService.log({
@@ -1063,7 +1085,13 @@ authRouter.post('/locked-accounts/lock', superAdminOnly, validateRequest(lockAcc
     eventType: AuthEventType.ACCOUNT_LOCKED,
     status: 'success',
     context: getContext(req),
-    metadata: { manual: true, reason, lockedBy: req.user!.sub },
+    metadata: {
+      manual: true,
+      reason,
+      durationMinutes,
+      lockedUntil: lockedUntil ? lockedUntil.toISOString() : null,
+      lockedBy: req.user!.sub,
+    },
   });
 
   const targetName = targetUser.profile
@@ -1074,13 +1102,21 @@ authRouter.post('/locked-accounts/lock', superAdminOnly, validateRequest(lockAcc
     req.user!.companyId,
     'security_account_locked',
     'Account Manually Locked',
-    `${targetLabel} was manually locked by an administrator (${reason}).`,
+    `${targetLabel} was manually locked by an administrator${durationText} (${reason}).`,
   );
 
   emitToCompany(req.user!.companyId, 'security:updated', {
     tags: ['LockedAccounts', 'Devices', 'AuditLogs', 'MfaUsers'],
   });
-  res.json({ success: true, data: { id: targetUser.id, isLocked: true, isManualLock: true } });
+  res.json({
+    success: true,
+    data: {
+      id: targetUser.id,
+      isLocked: true,
+      isManualLock: true,
+      autoUnlockAt: lockedUntil ? lockedUntil.toISOString() : null,
+    },
+  });
 }));
 
 authRouter.post('/locked-accounts/unlock-all', adminOnly, asyncHandler(async (req: Request, res: Response) => {
@@ -1097,7 +1133,7 @@ authRouter.post('/locked-accounts/unlock-all', adminOnly, asyncHandler(async (re
   const ids = lockedUsers.map((u) => u.id);
   await prisma.user.updateMany({
     where: { id: { in: ids }, companyId: req.user!.companyId },
-    data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
+    data: { isLocked: false, manualLock: false, lockedAt: null, lockedUntil: null, lockedReason: null, failedAttempts: 0 },
   });
 
   const ctx = getContext(req);
@@ -1135,7 +1171,7 @@ authRouter.post('/locked-accounts/:id/unlock', adminOnly, validateRequest(uuidPa
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { isLocked: false, manualLock: false, lockedAt: null, lockedReason: null, failedAttempts: 0 },
+    data: { isLocked: false, manualLock: false, lockedAt: null, lockedUntil: null, lockedReason: null, failedAttempts: 0 },
   });
 
   await auditService.log({

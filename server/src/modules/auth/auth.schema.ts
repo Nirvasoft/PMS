@@ -248,5 +248,6 @@ export const lockAccountSchema = z.object({
   body: z.object({
     userId: z.string().uuid('Valid user is required'),
     reason: z.string().trim().max(255, 'Reason is too long').optional(),
+    durationMinutes: z.number().int().min(1, 'Duration must be at least 1 minute').max(43200, 'Maximum lock duration is 30 days (43,200 minutes)').nullable().optional(),
   }),
 });

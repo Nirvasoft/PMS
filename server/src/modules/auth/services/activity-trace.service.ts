@@ -303,6 +303,8 @@ class ActivityTraceService {
     companyId: string,
     params: {
       days?: number;
+      from?: Date;
+      to?: Date;
       userId?: string;
       search?: string;
       eventType?: string;
@@ -313,9 +315,17 @@ class ActivityTraceService {
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const limit = Math.min(Math.max(params.limit ?? 40, 1), 100);
 
+    const createdAtFilter: Record<string, Date> = {};
+    if (params.from || params.to) {
+      if (params.from) createdAtFilter.gte = params.from;
+      if (params.to) createdAtFilter.lte = params.to;
+    } else {
+      createdAtFilter.gte = since;
+    }
+
     const where: Record<string, unknown> = {
       companyId,
-      createdAt: { gte: since },
+      createdAt: createdAtFilter,
     };
     if (params.userId) where.userId = params.userId;
     if (params.eventType && params.eventType !== 'all') {
@@ -470,6 +480,8 @@ class ActivityTraceService {
       sessionId?: string;
       userId?: string;
       days?: number;
+      from?: Date;
+      to?: Date;
       eventType?: string;
       search?: string;
       limit?: number;
@@ -479,9 +491,17 @@ class ActivityTraceService {
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const limit = Math.min(Math.max(params.limit ?? 300, 1), 500);
 
+    const createdAtFilter: Record<string, Date> = {};
+    if (params.from || params.to) {
+      if (params.from) createdAtFilter.gte = params.from;
+      if (params.to) createdAtFilter.lte = params.to;
+    } else {
+      createdAtFilter.gte = since;
+    }
+
     const where: Record<string, unknown> = {
       companyId,
-      createdAt: { gte: since },
+      createdAt: createdAtFilter,
     };
     if (params.sessionId) where.sessionId = params.sessionId;
     else if (params.userId) where.userId = params.userId;
