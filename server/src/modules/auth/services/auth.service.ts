@@ -382,7 +382,7 @@ export class AuthService {
       : isNewIp
         ? `${actorLabel} signed in from a new IP (${context.ipAddress}, previous: ${existingDevice?.lastIp}) on ${deviceLabel}.`
         : `${actorLabel} signed in on ${deviceLabel} (IP ${context.ipAddress}).`;
-    await this.notifySuperAdminsSecurityAlert(
+    void this.notifySuperAdminsSecurityAlert(
       user.companyId,
       'security_new_device_login',
       loginAlertTitle,

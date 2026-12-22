@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.25 - 2026-12-22
+- Fixed Auth: Prevent login hangs on redis timeout
+
 ## v2.17.24 - 2026-12-22
 - Added Security: Timed lock and trace date range
 

@@ -63,13 +63,17 @@ export class TokenService {
       },
     });
 
-    // Store in Redis (primary lookup for speed)
-    await redis.set(
-      `refresh:${user.id}:${family}`,
-      JSON.stringify({ tokenHash, deviceId }),
-      'EX',
-      ttl,
-    );
+    // Store in Redis (primary lookup for speed — non-fatal if Redis is temporarily unavailable)
+    try {
+      await redis.set(
+        `refresh:${user.id}:${family}`,
+        JSON.stringify({ tokenHash, deviceId }),
+        'EX',
+        ttl,
+      );
+    } catch (err) {
+      logger.warn(`Redis refresh token cache write failed: ${(err as Error).message}`);
+    }
 
     return {
       accessToken,

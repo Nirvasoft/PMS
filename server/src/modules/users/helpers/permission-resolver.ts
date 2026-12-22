@@ -21,8 +21,12 @@ const KEY_PREFIX = config.redis.prefix || '';
 export class PermissionResolver {
   async getEffectivePermissions(userId: string, propertyId?: string): Promise<string[]> {
     const cacheKey = `perms:${userId}:${propertyId ?? 'all'}`;
-    const cached = await redis.get(cacheKey);
-    if (cached) return JSON.parse(cached);
+    try {
+      const cached = await redis.get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch (err) {
+      logger.warn(`Permission cache read failed for ${userId}: ${(err as Error).message}`);
+    }
 
     const now = new Date();
 
@@ -93,7 +97,11 @@ export class PermissionResolver {
     }
 
     const result = Array.from(permSet);
-    await redis.set(cacheKey, JSON.stringify(result), 'EX', 300);
+    try {
+      await redis.set(cacheKey, JSON.stringify(result), 'EX', 300);
+    } catch (err) {
+      logger.warn(`Permission cache write failed for ${userId}: ${(err as Error).message}`);
+    }
     return result;
   }
 

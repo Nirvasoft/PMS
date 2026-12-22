@@ -95,7 +95,10 @@ let redis: RedisLike;
 if (useRedis) {
   const ioredis = new Redis(config.redis.url, {
     keyPrefix: config.redis.prefix,
-    maxRetriesPerRequest: 3,
+    connectTimeout: 3000,
+    commandTimeout: 3000,
+    maxRetriesPerRequest: 1,
+    enableOfflineQueue: false,
     retryStrategy: (times: number) => {
       if (times > 5) {
         logger.error('Redis connection failed after 5 retries');

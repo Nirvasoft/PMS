@@ -132,7 +132,7 @@ export const authApi = createApi({
   tagTypes: ['Devices', 'AuditLogs', 'IpPolicies', 'PasswordPolicy', 'Me', 'SsoConfigs', 'SecurityAlerts', 'LockedAccounts', 'MfaUsers'],
   endpoints: (builder) => ({
     login: builder.mutation<ApiResponse<LoginSuccessData | MfaChallengeData>, LoginRequest>({
-      query: (body) => ({ url: '/auth/login', method: 'POST', body }),
+      query: (body) => ({ url: '/auth/login', method: 'POST', body, timeout: 20000 }),
       async onQueryStarted(_, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
