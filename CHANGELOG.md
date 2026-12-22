@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.27 - 2026-12-22
+- Added Security: Expand AI bot detection and current trace tag
+
 ## v2.17.26 - 2026-12-22
 - Added Security: Automation signal detection
 

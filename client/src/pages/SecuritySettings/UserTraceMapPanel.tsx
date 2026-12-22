@@ -402,12 +402,15 @@ export function UserTraceMapPanel() {
                             <span>{s.deviceName}</span>
                           </div>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                            {s.isCurrentDevice && (
+                              <span className="utm-current-badge">Current Device</span>
+                            )}
                             {s.automationSuspected && (
                               <span
                                 className="utm-ai-badge"
                                 title={`AI / Automation detected: ${formatAutomationSignals(s.automationSignals)}`}
                               >
-                                <Bot size={10} /> AI
+                                <Bot size={11} /> AI / Bot
                               </span>
                             )}
                             <span className="utm-sc-steps">{s.eventCount} steps</span>
@@ -439,12 +442,15 @@ export function UserTraceMapPanel() {
                 <div className="utm-ms-who">
                   <div className="utm-ms-name" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span>{selectedSession.user.fullName}</span>
+                    {selectedSession.isCurrentDevice && (
+                      <span className="utm-current-badge">Current Device</span>
+                    )}
                     {selectedSession.automationSuspected && (
                       <span
                         className="utm-ai-badge"
                         title={`Signals: ${formatAutomationSignals(selectedSession.automationSignals)}`}
                       >
-                        <Bot size={11} /> AI / Automation Detected
+                        <Bot size={11} /> AI / Bot
                       </span>
                     )}
                   </div>
@@ -566,14 +572,17 @@ export function UserTraceMapPanel() {
                                 </span>
                                 <span className="utm-node-label">{ev.label}</span>
                                 <div className="utm-node-right">
-                                  {ev.detail?.automationSuspected === true && (
+                                  {(ev.detail?.automationSuspected === true || selectedSession.automationSuspected) && (
                                     <span
                                       className="utm-ai-badge"
-                                      title={`Signals: ${formatAutomationSignals(ev.detail.automationSignals as string[] | undefined)}`}
+                                      title={`AI / Automation detected: ${formatAutomationSignals((ev.detail?.automationSignals as string[] | undefined) || selectedSession.automationSignals)}`}
                                     >
-                                      <Bot size={10} /> AI
+                                      <Bot size={11} /> AI / Bot
                                     </span>
                                   )}
+                                  <span className="utm-node-module" title="Current device">
+                                    {selectedSession.deviceName}
+                                  </span>
                                   {ev.module && <span className="utm-node-module">{ev.module}</span>}
                                   <span className="utm-node-rel" title={format(dt, 'MMM d, yyyy HH:mm:ss')}>
                                     {formatRelativeTime(dt, nowMs)}

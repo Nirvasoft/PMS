@@ -4,7 +4,7 @@
  */
 
 const BOT_UA_RE =
-  /HeadlessChrome|Playwright|Puppeteer|Selenium|PhantomJS|curl\/|python-requests|python-urllib|axios\/|node-fetch|PostmanRuntime|Insomnia|GPTBot|ClaudeBot|PerplexityBot|OAI-SearchBot|ChatGPT-User|Anthropic|Scrapy|HttpClient|Go-http-client/i;
+  /Antigravity|HeadlessChrome|Playwright|Puppeteer|Selenium|PhantomJS|BrowserUse|Stagehand|Comet\/|Cursor\/|ChatGPTAtlas|OpenAI-Operator|GPTBot|ClaudeBot|Claude-User|PerplexityBot|OAI-SearchBot|ChatGPT-User|Anthropic|Manus|curl\/|python-requests|python-urllib|axios\/|node-fetch|PostmanRuntime|Insomnia|Scrapy|HttpClient|Go-http-client/i;
 
 const ALLOWED_CLIENT_SIGNALS = new Set([
   'webdriver',

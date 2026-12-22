@@ -739,6 +739,10 @@ authRouter.get('/activity-trace/sessions', superAdminOnly, asyncHandler(async (r
   const { days, from, to, userId, search, eventType, limit } = req.query;
   const fromDate = typeof from === 'string' && from.trim() ? new Date(from) : undefined;
   const toDate = typeof to === 'string' && to.trim() ? new Date(to) : undefined;
+  const currentFingerprint =
+    typeof req.headers['x-device-fingerprint'] === 'string'
+      ? req.headers['x-device-fingerprint'].trim()
+      : undefined;
   const data = await activityTraceService.getSessions(req.user!.companyId, {
     days: days ? parseInt(days as string, 10) : 7,
     from: fromDate && !isNaN(fromDate.getTime()) ? fromDate : undefined,
@@ -747,6 +751,9 @@ authRouter.get('/activity-trace/sessions', superAdminOnly, asyncHandler(async (r
     search: typeof search === 'string' && search.trim() ? search.trim() : undefined,
     eventType: typeof eventType === 'string' && eventType.trim() ? eventType.trim() : undefined,
     limit: limit ? parseInt(limit as string, 10) : 40,
+    currentUserId: req.user!.sub,
+    currentSessionId: req.user!.sessionId,
+    currentFingerprint,
   });
   res.json({ success: true, data });
 }));

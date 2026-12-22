@@ -33,7 +33,7 @@ import {
   Search,
   Bot,
 } from 'lucide-react';
-import { formatAutomationSignals } from '../../utils/automationDetector';
+import { AI_BOT_UA_RE, formatAutomationSignals } from '../../utils/automationDetector';
 import { UserTraceMapPanel } from './UserTraceMapPanel';
 import toast from 'react-hot-toast';
 import {
@@ -2150,10 +2150,13 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
                       const displayName = u?.fullName || (log.email as string) || '';
                       const displayEmail = u?.email && u.email !== displayName ? u.email : '';
                       const metaObj = log.metadata as Record<string, unknown> | null | undefined;
-                      const isAutomation = metaObj?.automationSuspected === true;
+                      const uaMatchedBot = AI_BOT_UA_RE.test(ua);
+                      const isAutomation = metaObj?.automationSuspected === true || uaMatchedBot;
                       const autoSignals = Array.isArray(metaObj?.automationSignals)
                         ? (metaObj.automationSignals as string[])
-                        : [];
+                        : uaMatchedBot
+                          ? ['bot_user_agent']
+                          : [];
                       return (
                         <tr
                           key={log.id as string}

@@ -5,6 +5,9 @@
 
 let cachedSignals: string[] | null = null;
 
+export const AI_BOT_UA_RE =
+  /Antigravity|HeadlessChrome|Playwright|Puppeteer|Selenium|PhantomJS|SlimerJS|BrowserUse|Stagehand|Comet\/|Cursor\/|ChatGPTAtlas|OpenAI-Operator|GPTBot|ClaudeBot|Claude-User|PerplexityBot|OAI-SearchBot|ChatGPT-User|Anthropic|Manus|curl\/|python-requests|PostmanRuntime|Insomnia/i;
+
 export function detectAutomationSignals(): string[] {
   if (cachedSignals !== null) return cachedSignals;
 
@@ -19,8 +22,8 @@ export function detectAutomationSignals(): string[] {
       signals.push('webdriver');
     }
 
-    // 2. Headless / automation User-Agent tokens
-    if (/HeadlessChrome|Playwright|Puppeteer|Selenium|PhantomJS|SlimerJS/i.test(nav.userAgent || '')) {
+    // 2. AI Browser / Headless / Automation User-Agent tokens
+    if (AI_BOT_UA_RE.test(nav.userAgent || '')) {
       signals.push('headless_ua');
     }
 

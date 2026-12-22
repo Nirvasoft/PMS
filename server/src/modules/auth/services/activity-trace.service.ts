@@ -316,6 +316,9 @@ class ActivityTraceService {
       search?: string;
       eventType?: string;
       limit?: number;
+      currentUserId?: string;
+      currentSessionId?: string;
+      currentFingerprint?: string;
     },
   ) {
     const days = Math.min(Math.max(params.days ?? 7, 1), 30);
@@ -367,9 +370,10 @@ class ActivityTraceService {
     });
 
     const userIds = Array.from(new Set(recentTraces.map((t) => t.userId)));
-    const users =
+    const deviceIds = Array.from(new Set(recentTraces.map((t) => t.deviceId).filter((id): id is string => Boolean(id))));
+    const [users, devices] = await Promise.all([
       userIds.length > 0
-        ? await prisma.user.findMany({
+        ? prisma.user.findMany({
             where: { id: { in: userIds } },
             select: {
               id: true,
@@ -377,7 +381,29 @@ class ActivityTraceService {
               profile: { select: { firstName: true, lastName: true } },
             },
           })
-        : [];
+        : Promise.resolve([]),
+      deviceIds.length > 0
+        ? prisma.userDevice.findMany({
+            where: { id: { in: deviceIds } },
+            select: { id: true, deviceName: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const currentDeviceNameById = new Map(devices.map((d) => [d.id, d.deviceName]));
+
+    let currentDeviceId: string | null = null;
+    if (params.currentUserId && params.currentFingerprint) {
+      const curDev = await prisma.userDevice.findUnique({
+        where: {
+          uq_device_fingerprint_user: {
+            fingerprint: params.currentFingerprint,
+            userId: params.currentUserId,
+          },
+        },
+        select: { id: true },
+      });
+      currentDeviceId = curDev?.id ?? null;
+    }
     const userMap = new Map(
       users.map((u) => {
         const fullName = u.profile ? `${u.profile.firstName} ${u.profile.lastName}`.trim() : '';
@@ -411,7 +437,10 @@ class ActivityTraceService {
       const dayStr = row.createdAt.toISOString().slice(0, 10);
       const sessionKey = row.sessionId ? `sess:${row.sessionId}` : `user:${row.userId}:${dayStr}`;
       const uInfo = userMap.get(row.userId) || { id: row.userId, email: 'Unknown', fullName: 'Unknown User' };
-      const devName = row.deviceName || 'Unknown Device';
+      const devName =
+        (row.deviceId ? currentDeviceNameById.get(row.deviceId) : undefined) ||
+        row.deviceName ||
+        'Unknown Device';
 
       let entry = sessionMap.get(sessionKey);
       if (!entry) {
@@ -440,7 +469,12 @@ class ActivityTraceService {
         entry.lastActivityAt = row.createdAt;
         entry.lastLabel = row.label;
       }
-      if (!entry.deviceName || entry.deviceName === 'Unknown Device') entry.deviceName = devName;
+      if (row.deviceId && currentDeviceNameById.has(row.deviceId)) {
+        entry.deviceId = row.deviceId;
+        entry.deviceName = currentDeviceNameById.get(row.deviceId)!;
+      } else if (!entry.deviceName || entry.deviceName === 'Unknown Device') {
+        entry.deviceName = devName;
+      }
       if (!entry.ipAddress && row.ipAddress) entry.ipAddress = row.ipAddress;
       if (row.module) entry.modules.add(row.module);
       const rowDetail = row.detail as Record<string, unknown> | null;
@@ -488,6 +522,10 @@ class ActivityTraceService {
       modules: Array.from(s.modules).slice(0, 6),
       automationSuspected: s.automationSignals.size > 0,
       automationSignals: Array.from(s.automationSignals),
+      isCurrentDevice: Boolean(
+        (params.currentSessionId && s.sessionId === params.currentSessionId) ||
+          (currentDeviceId && s.deviceId === currentDeviceId && s.userId === params.currentUserId),
+      ),
       counts: s.counts,
     }));
   }

@@ -328,6 +328,7 @@ export const authApi = createApi({
         modules: string[];
         automationSuspected?: boolean;
         automationSignals?: string[];
+        isCurrentDevice?: boolean;
         counts: { auth: number; page_view: number; search: number; click: number; api: number };
       }>;
     }, { days?: number; from?: string; to?: string; userId?: string; search?: string; eventType?: string; limit?: number } | void>({
