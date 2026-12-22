@@ -3,6 +3,7 @@ import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 import { tokenService } from '../modules/auth/services/token.service';
 import { ipPolicyService } from '../modules/auth/services/ip-policy.service';
+import { activityTraceService } from '../modules/auth/services/activity-trace.service';
 import { AppError } from '../common/errors';
 import type { JwtPayload } from '../modules/auth/interfaces/auth.interfaces';
 
@@ -98,6 +99,24 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
       return next(new AppError(423, 'SESSION_LOCKED', 'Your session is locked. Enter your password to continue.'));
     }
     req.user = payload;
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+      res.on('finish', () => {
+        const fp =
+          (typeof req.headers['x-device-fingerprint'] === 'string' && req.headers['x-device-fingerprint']) ||
+          null;
+        activityTraceService.recordApiRequest({
+          companyId: payload.companyId,
+          userId: payload.sub,
+          sessionId: payload.sessionId,
+          fingerprint: fp,
+          userAgent: req.requestContext?.userAgent || req.headers['user-agent'] || null,
+          ipAddress: clientIp,
+          method: req.method,
+          path: req.originalUrl || req.path,
+          statusCode: res.statusCode,
+        });
+      });
+    }
     next();
   }).catch(next);
 }

@@ -8,6 +8,7 @@ import { tokenService } from './token.service';
 import { mfaService } from './mfa.service';
 import { ipPolicyService } from './ip-policy.service';
 import { auditService, AuthEventType } from './audit.service';
+import { activityTraceService } from './activity-trace.service';
 import { deviceService } from './device.service';
 import { permissionResolver } from '../../users/helpers/permission-resolver';
 import type { AuthTokens, MfaChallengeResponse, RequestContext } from '../interfaces/auth.interfaces';
@@ -364,6 +365,23 @@ export class AuthService {
       deviceId,
     });
 
+    const loginSessionId = (() => {
+      try { return tokenService.verifyAccessToken(tokens.accessToken).sessionId; } catch { return null; }
+    })();
+    activityTraceService.recordSingleFireAndForget({
+      companyId: user.companyId,
+      userId: user.id,
+      sessionId: loginSessionId,
+      fingerprint: dto.deviceFingerprint || null,
+      userAgent: context.userAgent,
+      ipAddress: context.ipAddress,
+      eventType: 'login',
+      module: 'Security',
+      path: '/login',
+      label: `Signed in (${deviceLabel})`,
+      detail: { ipAddress: context.ipAddress, deviceName: deviceLabel },
+    });
+
     emitToUser(user.id, 'devices:updated', { action: 'login', deviceId });
     emitToCompany(user.companyId, 'security:updated', { tags: ['Devices', 'AuditLogs'] });
 
@@ -539,6 +557,23 @@ export class AuthService {
     await prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
+    });
+
+    const mfaSessionId = (() => {
+      try { return tokenService.verifyAccessToken(tokens.accessToken).sessionId; } catch { return null; }
+    })();
+    activityTraceService.recordSingleFireAndForget({
+      companyId: user.companyId,
+      userId: user.id,
+      sessionId: mfaSessionId,
+      fingerprint: dto.deviceFingerprint || null,
+      userAgent: context.userAgent,
+      ipAddress: context.ipAddress,
+      eventType: 'login',
+      module: 'Security',
+      path: '/login',
+      label: `Signed in with MFA (${mfaDeviceLabel})`,
+      detail: { ipAddress: context.ipAddress, deviceName: mfaDeviceLabel, mfa: true },
     });
 
     emitToUser(user.id, 'devices:updated', { action: 'login', deviceId: mfaDeviceId });

@@ -7,6 +7,7 @@ import { deviceService } from './services/device.service';
 import { tokenService } from './services/token.service';
 import { passwordService } from './services/password.service';
 import { auditService, AuthEventType } from './services/audit.service';
+import { activityTraceService } from './services/activity-trace.service';
 import { ipPolicyService } from './services/ip-policy.service';
 import {
   emitToCompany,
@@ -296,7 +297,21 @@ authRouter.post('/password/reset', validateRequest(passwordResetSchema), asyncHa
 
 authRouter.post('/logout', validateRequest(logoutSchema), asyncHandler(async (req: Request, res: Response) => {
   const refreshToken = req.cookies?.refreshToken;
-  await authService.logout(req.user!.sub, refreshToken, req.body.allDevices || false, getContext(req));
+  const ctx = getContext(req);
+  const fp = (typeof req.headers['x-device-fingerprint'] === 'string' && req.headers['x-device-fingerprint']) || null;
+  activityTraceService.recordSingleFireAndForget({
+    companyId: req.user!.companyId,
+    userId: req.user!.sub,
+    sessionId: req.user!.sessionId,
+    fingerprint: fp,
+    userAgent: ctx.userAgent,
+    ipAddress: ctx.ipAddress,
+    eventType: 'logout',
+    module: 'Security',
+    path: '/logout',
+    label: req.body.allDevices ? 'Signed out from all devices' : 'Signed out',
+  });
+  await authService.logout(req.user!.sub, refreshToken, req.body.allDevices || false, ctx);
   await tokenService.unlockSession(req.user!.sessionId);
   res.clearCookie('refreshToken', { path: '/api/v1/auth' });
   res.status(204).send();
@@ -698,6 +713,51 @@ authRouter.get('/audit-logs', asyncHandler(async (req: Request, res: Response) =
     limit: parseInt(limit as string),
   });
   res.json({ success: true, ...result });
+}));
+
+// ─── User Activity Trace Map (Visual Journey) ──
+
+authRouter.post('/activity-trace/batch', asyncHandler(async (req: Request, res: Response) => {
+  const events = Array.isArray(req.body?.events) ? req.body.events : [];
+  const ctx = getContext(req);
+  const fp =
+    (typeof req.headers['x-device-fingerprint'] === 'string' && req.headers['x-device-fingerprint']) ||
+    (typeof req.body?.deviceFingerprint === 'string' ? req.body.deviceFingerprint : null);
+  const count = await activityTraceService.recordBatch({
+    companyId: req.user!.companyId,
+    userId: req.user!.sub,
+    sessionId: req.user!.sessionId,
+    fingerprint: fp,
+    userAgent: ctx.userAgent,
+    ipAddress: ctx.ipAddress,
+    events,
+  });
+  res.json({ success: true, data: { recorded: count } });
+}));
+
+authRouter.get('/activity-trace/sessions', superAdminOnly, asyncHandler(async (req: Request, res: Response) => {
+  const { days, userId, search, eventType, limit } = req.query;
+  const data = await activityTraceService.getSessions(req.user!.companyId, {
+    days: days ? parseInt(days as string, 10) : 7,
+    userId: typeof userId === 'string' && userId.trim() ? userId.trim() : undefined,
+    search: typeof search === 'string' && search.trim() ? search.trim() : undefined,
+    eventType: typeof eventType === 'string' && eventType.trim() ? eventType.trim() : undefined,
+    limit: limit ? parseInt(limit as string, 10) : 40,
+  });
+  res.json({ success: true, data });
+}));
+
+authRouter.get('/activity-trace/timeline', superAdminOnly, asyncHandler(async (req: Request, res: Response) => {
+  const { sessionId, userId, days, eventType, search, limit } = req.query;
+  const data = await activityTraceService.getTimeline(req.user!.companyId, {
+    sessionId: typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : undefined,
+    userId: typeof userId === 'string' && userId.trim() ? userId.trim() : undefined,
+    days: days ? parseInt(days as string, 10) : 7,
+    eventType: typeof eventType === 'string' && eventType.trim() ? eventType.trim() : undefined,
+    search: typeof search === 'string' && search.trim() ? search.trim() : undefined,
+    limit: limit ? parseInt(limit as string, 10) : 300,
+  });
+  res.json({ success: true, data });
 }));
 
 // ─── IP Policies (Admin) ──────────────────────

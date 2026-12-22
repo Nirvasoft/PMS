@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.18 - 2026-12-22
+- Added Security,lease: User activity trace map
+
 ## v2.17.17 - 2026-12-21
 - Added AR: Refine refunds and receipt drawer
 

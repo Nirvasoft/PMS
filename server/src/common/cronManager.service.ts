@@ -453,6 +453,68 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
       return `Expired ${totalExpired} parking allocations and freed slots`;
     },
   },
+  {
+    key: 'auth_audit_log_cleanup',
+    name: 'Auth Audit Log Retention Cleanup',
+    category: 'System',
+    description: 'Prunes security authentication audit logs older than 90 days to keep queries fast and database size bounded',
+    defaultCron: '30 2 * * *', // Daily 2:30 AM
+    supportsManualTrigger: true,
+    runner: async () => {
+      const RETENTION_DAYS = 90;
+      const cutoff = new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
+      const companies = await prisma.company.findMany({
+        where: { isActive: true },
+        select: { id: true, code: true },
+      });
+      let totalDeleted = 0;
+
+      try {
+        for (const company of companies) {
+          try {
+            await setTenantContext(company.id);
+            const res = await prisma.authAuditLog.deleteMany({
+              where: {
+                companyId: company.id,
+                createdAt: { lt: cutoff },
+              },
+            });
+            totalDeleted += res.count;
+          } catch (err: any) {
+            logger.error(`Auth audit log cleanup error for company ${company.code}: ${err.message}`);
+          }
+        }
+        // Also prune orphaned logs (e.g. failed logins for unknown emails with null companyId)
+        await resetTenantSession();
+        const orphanRes = await prisma.authAuditLog.deleteMany({
+          where: {
+            companyId: null,
+            createdAt: { lt: cutoff },
+          },
+        }).catch(() => ({ count: 0 }));
+        totalDeleted += orphanRes.count;
+      } finally {
+        await resetTenantSession();
+      }
+      return `Pruned ${totalDeleted} auth audit log(s) older than ${RETENTION_DAYS} days (before ${cutoff.toISOString().slice(0, 10)})`;
+    },
+  },
+  {
+    key: 'user_activity_trace_cleanup',
+    name: 'User Activity Trace Cleanup',
+    category: 'System',
+    description: 'Prunes user UI & API activity trace records older than 30 days to keep trace queries fast',
+    defaultCron: '45 2 * * *', // Daily 2:45 AM
+    supportsManualTrigger: true,
+    runner: async () => {
+      const RETENTION_DAYS = 30;
+      const cutoff = new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
+      const res = await prisma.userActivityTrace.deleteMany({
+        where: { createdAt: { lt: cutoff } },
+      });
+      return `Pruned ${res.count} user activity trace(s) older than ${RETENTION_DAYS} days (before ${cutoff.toISOString().slice(0, 10)})`;
+    },
+  },
 ];
 
 class CronManagerService {

@@ -1,7 +1,7 @@
 {
   "name": "client",
   "private": true,
-  "version": "2.17.17",
+  "version": "2.17.18",
   "type": "module",
   "engines": {
     "node": "24.x"

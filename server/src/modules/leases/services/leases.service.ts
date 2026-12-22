@@ -896,7 +896,46 @@ export class LeasesService {
     const lease = await prisma.lease.findFirst({ where: { id, companyId, deletedAt: null } });
     if (!lease) throw AppError.notFound('Lease');
     if (lease.status === 'active') throw new AppError(409, 'ACTIVE_LEASE', 'Cannot delete an active lease. Terminate first.');
-    await prisma.lease.update({ where: { id }, data: { deletedAt: new Date() } });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "units" WHERE "id" = ${lease.unitId}::uuid FOR UPDATE`;
+
+      await tx.lease.update({ where: { id }, data: { deletedAt: new Date() } });
+
+      // Cancel any draft/pending billing schedules attached to this deleted lease
+      await tx.billingSchedule.updateMany({
+        where: { leaseId: id, status: { in: ['draft', 'active', 'confirmed', 'paused'] } },
+        data: { status: 'cancelled', nextBillingDate: null },
+      });
+
+      // Recompute unit status from remaining non-deleted leases so the room isn't stuck in 'reserved'
+      const remaining = await tx.lease.findMany({
+        where: {
+          unitId: lease.unitId,
+          deletedAt: null,
+          status: { in: ['active', 'approved', 'pending_approval', 'draft'] },
+        },
+        select: { status: true, handoverDate: true, startDate: true },
+      });
+
+      let nextUnitStatus: 'occupied' | 'reserved' | 'available' = 'available';
+      if (remaining.length > 0) {
+        const now = new Date();
+        const hasOccupiedActive = remaining.some((l) => {
+          if (l.status !== 'active') return false;
+          const effectiveHandover = l.handoverDate ? new Date(l.handoverDate) : new Date(l.startDate);
+          return effectiveHandover <= now;
+        });
+        nextUnitStatus = hasOccupiedActive ? 'occupied' : 'reserved';
+      }
+
+      await tx.unit.update({
+        where: { id: lease.unitId },
+        data: { status: nextUnitStatus },
+      });
+    });
+
+    await unitsService.invalidateStatsCache(lease.propertyId);
   }
 }
 

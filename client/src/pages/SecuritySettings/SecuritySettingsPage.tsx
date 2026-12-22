@@ -29,7 +29,9 @@ import {
   Lock,
   Pencil,
   RotateCcw,
+  Activity,
 } from 'lucide-react';
+import { UserTraceMapPanel } from './UserTraceMapPanel';
 import toast from 'react-hot-toast';
 import {
   useGetDevicesQuery,
@@ -138,6 +140,7 @@ export default function SecuritySettingsPage() {
     return meRoles.length > 0 ? meRoles : (authUser?.roles ?? []);
   }, [meData?.data?.roles, authUser?.roles]);
 
+  const [auditSubTab, setAuditSubTab] = useState<'trace-map' | 'auth-logs'>('trace-map');
   const isSuperAdmin = roles.includes('Super Admin');
   const mfaEnabled = Boolean(meData?.data?.mfaEnabled);
   const mfaRequired = Boolean(meData?.data?.mfaRequired);
@@ -379,7 +382,35 @@ export default function SecuritySettingsPage() {
           </>
         )}
         {effectiveTab === 'devices' && isSuperAdmin && <DevicesSection onTotalChange={setDevicesHeaderTotal} />}
-        {effectiveTab === 'audit' && isSuperAdmin && <AuditLogSection onTotalChange={setAuditHeaderTotal} />}
+        {effectiveTab === 'audit' && isSuperAdmin && (
+          <div>
+            <div className="utm-subtabs" role="tablist" aria-label="Audit Log Views">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={auditSubTab === 'trace-map'}
+                className={`utm-subtab-btn${auditSubTab === 'trace-map' ? ' active' : ''}`}
+                onClick={() => setAuditSubTab('trace-map')}
+              >
+                <Activity size={14} /> User Trace Map
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={auditSubTab === 'auth-logs'}
+                className={`utm-subtab-btn${auditSubTab === 'auth-logs' ? ' active' : ''}`}
+                onClick={() => setAuditSubTab('auth-logs')}
+              >
+                <Shield size={14} /> Auth Audit Log
+              </button>
+            </div>
+            {auditSubTab === 'trace-map' ? (
+              <UserTraceMapPanel />
+            ) : (
+              <AuditLogSection onTotalChange={setAuditHeaderTotal} />
+            )}
+          </div>
+        )}
         {effectiveTab === 'alerts' && isSuperAdmin && <SecurityAlertsSection />}
         {effectiveTab === 'ip-policy' && isSuperAdmin && (
           <IpPolicySection

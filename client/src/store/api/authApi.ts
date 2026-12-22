@@ -308,6 +308,51 @@ export const authApi = createApi({
       providesTags: ['AuditLogs'],
     }),
 
+    // User Activity Trace Map (Super Admin)
+    getActivityTraceSessions: builder.query<{
+      success: boolean;
+      data: Array<{
+        sessionKey: string;
+        sessionId: string | null;
+        userId: string;
+        user: { id: string; email: string; fullName: string };
+        deviceId: string | null;
+        deviceName: string;
+        ipAddress: string | null;
+        eventCount: number;
+        startedAt: string;
+        lastActivityAt: string;
+        lastLabel: string;
+        modules: string[];
+        counts: { auth: number; page_view: number; search: number; click: number; api: number };
+      }>;
+    }, { days?: number; userId?: string; search?: string; eventType?: string; limit?: number } | void>({
+      query: (params) => ({ url: '/auth/activity-trace/sessions', params: params || {} }),
+      providesTags: ['AuditLogs'],
+    }),
+
+    getActivityTraceTimeline: builder.query<{
+      success: boolean;
+      data: Array<{
+        id: string;
+        userId: string;
+        sessionId: string | null;
+        deviceId: string | null;
+        deviceName: string | null;
+        ipAddress: string | null;
+        eventType: string;
+        module: string | null;
+        path: string | null;
+        label: string;
+        detail: Record<string, unknown> | null;
+        status: string;
+        createdAt: string;
+      }>;
+    }, { sessionId?: string; userId?: string; days?: number; eventType?: string; search?: string; limit?: number }>({
+      query: (params) => ({ url: '/auth/activity-trace/timeline', params }),
+      providesTags: ['AuditLogs'],
+    }),
+
     // IP Policies
     getIpPolicies: builder.query<{
       success: boolean;
@@ -464,6 +509,8 @@ export const {
   useRevokeOtherDevicesMutation,
   useGetAuditLogsQuery,
   useLazyGetAuditLogsQuery,
+  useGetActivityTraceSessionsQuery,
+  useGetActivityTraceTimelineQuery,
   useGetIpPoliciesQuery,
   useCreateIpPolicyMutation,
   useToggleIpPolicyMutation,
