@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.22 - 2026-12-22
+- Added Security: Enhance user trace map panel
+
 ## v2.17.21 - 2026-12-22
 - Added Security: 3-tier permission delegation
 

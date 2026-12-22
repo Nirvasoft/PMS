@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
-import { format } from 'date-fns';
+import { format, isToday, isYesterday } from 'date-fns';
 import {
   Activity,
+  ArrowDownUp,
+  Clock,
+  Download,
+  Globe,
   Monitor,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Radio,
   RefreshCw,
   Search,
-  Smartphone,
-  Clock,
-  Globe,
 } from 'lucide-react';
 import {
   useGetActivityTraceSessionsQuery,
   useGetActivityTraceTimelineQuery,
 } from '../../store/api/authApi';
 import './UserTraceMapPanel.css';
+
+type QuickFilter = 'all' | 'writes' | 'deletes' | 'errors';
+type SortOrder = 'newest' | 'oldest';
 
 function getDotColor(eventType: string, status: string): 'green' | 'blue' | 'purple' | 'amber' | 'red' {
   if (status === 'failure' || eventType === 'logout' || eventType === 'api_delete') return 'red';
@@ -39,14 +46,35 @@ function getTypeLabel(eventType: string): string {
   return map[eventType] || eventType;
 }
 
-function getInitials(name: string): string {
-  const parts = (name || 'U').trim().split(/\s+/);
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  return name.slice(0, 2).toUpperCase();
+function formatDayHeader(date: Date): string {
+  if (isToday(date)) return `Today · ${format(date, 'MMM d, yyyy')}`;
+  if (isYesterday(date)) return `Yesterday · ${format(date, 'MMM d, yyyy')}`;
+  return format(date, 'EEE, MMM d, yyyy');
 }
 
-function isMobileDeviceName(name: string): boolean {
-  return /iphone|android|mobile|ipad|tablet|ios/i.test(name || '');
+function formatIdleGap(ms: number): string {
+  const mins = Math.round(ms / 60000);
+  if (mins < 60) return `${mins}m idle`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h ${rem}m idle` : `${hrs}h idle`;
+}
+
+function formatRelativeTime(dt: Date, nowMs: number): string {
+  const diffSec = Math.max(0, Math.floor((nowMs - dt.getTime()) / 1000));
+  if (diffSec < 60) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d ago`;
+}
+
+function escapeCsvCell(val: unknown): string {
+  const str = String(val ?? '');
+  if (/[",\r\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+  return str;
 }
 
 export function UserTraceMapPanel() {
@@ -54,18 +82,30 @@ export function UserTraceMapPanel() {
   const [eventType, setEventType] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedSessionKey, setSelectedSessionKey] = useState<string | null>(null);
-  const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
+  const [liveMode, setLiveMode] = useState(false);
+  const [sessionsCollapsed, setSessionsCollapsed] = useState(false);
+
+  const pollingInterval = liveMode ? 15000 : 0;
 
   const {
     data: sessionsResp,
     isFetching: loadingSessions,
     refetch: refetchSessions,
-  } = useGetActivityTraceSessionsQuery({
-    days,
-    eventType: eventType !== 'all' ? eventType : undefined,
-    search: search.trim() || undefined,
-    limit: 50,
-  });
+  } = useGetActivityTraceSessionsQuery(
+    {
+      days,
+      eventType: eventType !== 'all' ? eventType : undefined,
+      search: search.trim() || undefined,
+      limit: 50,
+    },
+    {
+      refetchOnMountOrArgChange: true,
+      pollingInterval,
+      skipPollingIfUnfocused: true,
+    },
+  );
 
   const sessions = sessionsResp?.data ?? [];
 
@@ -96,14 +136,94 @@ export function UserTraceMapPanel() {
       eventType: eventType !== 'all' ? eventType : undefined,
       limit: 300,
     },
-    { skip: !selectedSession },
+    {
+      skip: !selectedSession,
+      refetchOnMountOrArgChange: true,
+      pollingInterval,
+      skipPollingIfUnfocused: true,
+    },
   );
 
   const events = timelineResp?.data ?? [];
 
+  // Pure client-side counts & quick filtering — zero extra network requests
+  const quickCounts = useMemo(() => {
+    let writes = 0;
+    let deletes = 0;
+    let errors = 0;
+    for (const ev of events) {
+      if (ev.eventType === 'api_create' || ev.eventType === 'api_update' || ev.eventType === 'form_submit') writes++;
+      if (ev.eventType === 'api_delete') deletes++;
+      if (ev.status === 'failure') errors++;
+    }
+    return { all: events.length, writes, deletes, errors };
+  }, [events]);
+
+  const visibleEvents = useMemo(() => {
+    const filtered = quickFilter === 'all'
+      ? events
+      : quickFilter === 'writes'
+        ? events.filter(
+            (ev) => ev.eventType === 'api_create' || ev.eventType === 'api_update' || ev.eventType === 'form_submit',
+          )
+        : quickFilter === 'deletes'
+          ? events.filter((ev) => ev.eventType === 'api_delete')
+          : events.filter((ev) => ev.status === 'failure');
+
+    return sortOrder === 'newest' ? [...filtered].reverse() : filtered;
+  }, [events, quickFilter, sortOrder]);
+
+  // Pre-compute day dividers & idle gaps (>= 5 min) once per filter change
+  const timelineRows = useMemo(() => {
+    const IDLE_THRESHOLD_MS = 5 * 60 * 1000;
+    let prevDay = '';
+    let prevTs: number | null = null;
+    return visibleEvents.map((ev) => {
+      const dt = new Date(ev.createdAt);
+      const ts = dt.getTime();
+      const dayKey = format(dt, 'yyyy-MM-dd');
+      const dayHeader = dayKey !== prevDay ? formatDayHeader(dt) : null;
+      const idleLabel = !dayHeader && prevTs !== null && Math.abs(ts - prevTs) >= IDLE_THRESHOLD_MS
+        ? formatIdleGap(Math.abs(ts - prevTs))
+        : null;
+      prevDay = dayKey;
+      prevTs = ts;
+      return { ev, dt, dayHeader, idleLabel };
+    });
+  }, [visibleEvents]);
+
+  const nowMs = Date.now();
+  const ONLINE_WINDOW_MS = 5 * 60 * 1000;
+
   const handleRefresh = () => {
     void refetchSessions();
     if (selectedSession) void refetchTimeline();
+  };
+
+  const handleExportCsv = () => {
+    if (!selectedSession || visibleEvents.length === 0) return;
+    const headers = ['Timestamp', 'User', 'Email', 'Device', 'IP', 'Type', 'Action', 'Module', 'Path', 'Status'];
+    const rows = visibleEvents.map((ev) => [
+      format(new Date(ev.createdAt), 'yyyy-MM-dd HH:mm:ss'),
+      selectedSession.user.fullName,
+      selectedSession.user.email,
+      ev.deviceName || selectedSession.deviceName,
+      ev.ipAddress || selectedSession.ipAddress || '',
+      getTypeLabel(ev.eventType),
+      ev.label,
+      ev.module || '',
+      ev.path || '',
+      ev.status,
+    ]);
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeName = (selectedSession.user.fullName || 'user').replace(/[^a-z0-9_-]+/gi, '_');
+    a.download = `trace_${safeName}_${format(new Date(), 'yyyyMMdd_HHmm')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -147,9 +267,19 @@ export function UserTraceMapPanel() {
           </select>
         </div>
 
-        <button type="button" className="utm-refresh-btn" onClick={handleRefresh} disabled={loadingSessions}>
-          <RefreshCw size={13} /> Refresh
-        </button>
+        <div className="utm-toolbar-right">
+          <button
+            type="button"
+            className={`utm-live-btn${liveMode ? ' active' : ''}`}
+            onClick={() => setLiveMode((v) => !v)}
+            title="Auto-refresh every 15 seconds while this tab is open"
+          >
+            <Radio size={13} /> {liveMode ? 'Live (15s)' : 'Live Off'}
+          </button>
+          <button type="button" className="utm-refresh-btn" onClick={handleRefresh} disabled={loadingSessions}>
+            <RefreshCw size={13} /> Refresh
+          </button>
+        </div>
       </div>
 
       <div className="utm-legend">
@@ -160,63 +290,82 @@ export function UserTraceMapPanel() {
         <span className="utm-legend-item"><span className="utm-dot-sample" style={{ background: '#ef4444' }} /> Delete / Logout / Error</span>
       </div>
 
-      <div className="utm-split">
-        {/* Left Pane: User + Device Sessions */}
-        <div className="utm-sessions-pane">
-          <div className="utm-pane-head">
-            <span className="utm-pane-title">User &amp; Device Sessions</span>
-            <span className="utm-pane-count">{sessions.length} session{sessions.length === 1 ? '' : 's'}</span>
-          </div>
-
-          {loadingSessions && sessions.length === 0 ? (
-            <div className="utm-empty">Loading user sessions…</div>
-          ) : sessions.length === 0 ? (
-            <div className="utm-empty">
-              <Activity size={24} />
-              <div>No user activity traces recorded yet for this range.</div>
+      <div className={`utm-split${sessionsCollapsed ? ' sessions-collapsed' : ''}`}>
+        {/* Left Pane: Collapsible User + Device Sessions */}
+        <div className={`utm-sessions-pane${sessionsCollapsed ? ' collapsed' : ''}`}>
+          {sessionsCollapsed ? (
+            <div className="utm-collapsed-rail">
+              <button
+                type="button"
+                className="utm-collapse-btn"
+                onClick={() => setSessionsCollapsed(false)}
+                title="Expand User & Device Sessions"
+                aria-label="Expand User & Device Sessions"
+              >
+                <PanelLeftOpen size={15} />
+              </button>
+              <span className="utm-rail-count" title={`${sessions.length} session(s)`}>
+                {sessions.length}
+              </span>
             </div>
           ) : (
-            <div className="utm-sessions-list">
-              {sessions.map((s) => {
-                const isSelected = s.sessionKey === selectedSessionKey;
-                const MobileIcon = isMobileDeviceName(s.deviceName) ? Smartphone : Monitor;
-                return (
+            <>
+              <div className="utm-pane-head">
+                <span className="utm-pane-title">User &amp; Device Sessions</span>
+                <div className="utm-pane-head-right">
+                  <span className="utm-pane-count">{sessions.length} session{sessions.length === 1 ? '' : 's'}</span>
                   <button
-                    key={s.sessionKey}
                     type="button"
-                    className={`utm-session-card${isSelected ? ' selected' : ''}`}
-                    onClick={() => {
-                      setSelectedSessionKey(s.sessionKey);
-                      setExpandedNodeId(null);
-                    }}
+                    className="utm-collapse-btn"
+                    onClick={() => setSessionsCollapsed(true)}
+                    title="Collapse sessions sidebar"
+                    aria-label="Collapse sessions sidebar"
                   >
-                    <div className="utm-sc-top">
-                      <div className="utm-sc-user">
-                        <span className="utm-avatar">{getInitials(s.user.fullName)}</span>
-                        <span className="utm-sc-name" title={s.user.email}>{s.user.fullName}</span>
-                      </div>
-                      <span className="utm-sc-steps">{s.eventCount} steps</span>
-                    </div>
-
-                    <div className="utm-sc-device" title={s.deviceName}>
-                      <MobileIcon size={12} />
-                      <span>{s.deviceName}</span>
-                    </div>
-
-                    <div className="utm-sc-last" title={s.lastLabel}>{s.lastLabel}</div>
-
-                    <div className="utm-sc-meta">
-                      <span>{s.ipAddress || '—'}</span>
-                      <span>{format(new Date(s.lastActivityAt), 'MMM d, HH:mm')}</span>
-                    </div>
+                    <PanelLeftClose size={14} />
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              </div>
+
+              {loadingSessions && sessions.length === 0 ? (
+                <div className="utm-empty">Loading user sessions…</div>
+              ) : sessions.length === 0 ? (
+                <div className="utm-empty">
+                  <Activity size={24} />
+                  <div>No user activity traces recorded yet for this range.</div>
+                </div>
+              ) : (
+                <div className="utm-sessions-list">
+                  {sessions.map((s) => {
+                    const isSelected = s.sessionKey === selectedSessionKey;
+                    const isOnline = nowMs - new Date(s.lastActivityAt).getTime() <= ONLINE_WINDOW_MS;
+                    return (
+                      <button
+                        key={s.sessionKey}
+                        type="button"
+                        className={`utm-session-card${isSelected ? ' selected' : ''}`}
+                        title={`${s.user.fullName} (${s.user.email}) — ${s.deviceName}`}
+                        onClick={() => {
+                          setSelectedSessionKey(s.sessionKey);
+                          setQuickFilter('all');
+                        }}
+                      >
+                        <div className="utm-sc-top">
+                          <div className="utm-sc-device">
+                            {isOnline && <span className="utm-online-dot-inline" title="Active in last 5 min" />}
+                            <span>{s.deviceName}</span>
+                          </div>
+                          <span className="utm-sc-steps">{s.eventCount} steps</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </div>
 
-        {/* Right Pane: Connected Visual Dot Timeline */}
+        {/* Right Pane: Connected Visual Dot Timeline / Flow Map */}
         <div className="utm-map-pane">
           {!selectedSession ? (
             <div className="utm-empty">
@@ -258,63 +407,102 @@ export function UserTraceMapPanel() {
                 </div>
               </div>
 
+              {/* Compact sub-bar: Quick Filter Chips + View Mode Toggle + Export CSV */}
+              <div className="utm-subbar">
+                <div className="utm-quick-chips">
+                  <button
+                    type="button"
+                    className={`utm-chip${quickFilter === 'all' ? ' active' : ''}`}
+                    onClick={() => setQuickFilter('all')}
+                  >
+                    All ({quickCounts.all})
+                  </button>
+                  <button
+                    type="button"
+                    className={`utm-chip${quickFilter === 'writes' ? ' active' : ''}`}
+                    onClick={() => setQuickFilter('writes')}
+                  >
+                    Creates / Edits ({quickCounts.writes})
+                  </button>
+                  <button
+                    type="button"
+                    className={`utm-chip utm-chip--danger${quickFilter === 'deletes' ? ' active' : ''}`}
+                    onClick={() => setQuickFilter('deletes')}
+                  >
+                    Deletes ({quickCounts.deletes})
+                  </button>
+                  <button
+                    type="button"
+                    className={`utm-chip utm-chip--danger${quickFilter === 'errors' ? ' active' : ''}`}
+                    onClick={() => setQuickFilter('errors')}
+                  >
+                    Errors ({quickCounts.errors})
+                  </button>
+                </div>
+
+                <div className="utm-subbar-right">
+                  <button
+                    type="button"
+                    className="utm-export-btn"
+                    onClick={() => setSortOrder((o) => (o === 'newest' ? 'oldest' : 'newest'))}
+                    title="Toggle timeline sort order"
+                  >
+                    <ArrowDownUp size={13} /> {sortOrder === 'newest' ? 'Newest First' : 'Oldest First'}
+                  </button>
+                  <button
+                    type="button"
+                    className="utm-export-btn"
+                    onClick={handleExportCsv}
+                    disabled={visibleEvents.length === 0}
+                    title="Export visible trace steps as CSV"
+                  >
+                    <Download size={13} /> CSV
+                  </button>
+                </div>
+              </div>
+
               <div className="utm-timeline-scroll">
                 {loadingTimeline ? (
                   <div className="utm-empty">Loading trace map…</div>
-                ) : events.length === 0 ? (
+                ) : visibleEvents.length === 0 ? (
                   <div className="utm-empty">No steps match the current filter.</div>
                 ) : (
                   <div className="utm-timeline">
-                    {events.map((ev) => {
+                    {timelineRows.map(({ ev, dt, dayHeader, idleLabel }) => {
                       const color = getDotColor(ev.eventType, ev.status);
-                      const isExpanded = expandedNodeId === ev.id;
-                      const detailEntries = ev.detail
-                        ? Object.entries(ev.detail).filter(([, v]) => v !== undefined && v !== null && v !== '')
-                        : [];
 
                       return (
-                        <div key={ev.id} className="utm-node">
-                          <span className={`utm-dot utm-dot--${color}`} />
-                          <button
-                            type="button"
-                            className="utm-node-card"
-                            onClick={() => setExpandedNodeId(isExpanded ? null : ev.id)}
-                          >
-                            <div className="utm-node-row">
-                              <span className="utm-node-time">
-                                {format(new Date(ev.createdAt), 'HH:mm:ss')}
-                              </span>
-                              <span className={`utm-type-badge utm-type-badge--${color}`}>
-                                {getTypeLabel(ev.eventType)}
-                              </span>
-                              <span className="utm-node-label">{ev.label}</span>
-                              {ev.module && <span className="utm-node-module">{ev.module}</span>}
+                        <div key={ev.id} className="utm-node-wrap">
+                          {dayHeader && (
+                            <div className="utm-day-divider">
+                              <span>{dayHeader}</span>
                             </div>
-
-                            {isExpanded && (
-                              <div className="utm-node-detail">
-                                <div className="utm-detail-kv">
-                                  <strong>Device:</strong> {ev.deviceName || selectedSession.deviceName}
+                          )}
+                          {idleLabel && (
+                            <div className="utm-idle-divider">
+                              <span>{idleLabel}</span>
+                            </div>
+                          )}
+                          <div className="utm-node">
+                            <span className={`utm-dot utm-dot--${color}`} />
+                            <div className="utm-node-card" title={ev.path || ev.label}>
+                              <div className="utm-node-row">
+                                <span className="utm-node-time">
+                                  {format(dt, 'HH:mm:ss')}
+                                </span>
+                                <span className={`utm-type-badge utm-type-badge--${color}`}>
+                                  {getTypeLabel(ev.eventType)}
+                                </span>
+                                <span className="utm-node-label">{ev.label}</span>
+                                <div className="utm-node-right">
+                                  {ev.module && <span className="utm-node-module">{ev.module}</span>}
+                                  <span className="utm-node-rel" title={format(dt, 'MMM d, yyyy HH:mm:ss')}>
+                                    {formatRelativeTime(dt, nowMs)}
+                                  </span>
                                 </div>
-                                <div className="utm-detail-kv">
-                                  <strong>IP:</strong> {ev.ipAddress || '—'}
-                                </div>
-                                {ev.path && (
-                                  <div className="utm-detail-kv">
-                                    <strong>Path:</strong> {ev.path}
-                                  </div>
-                                )}
-                                <div className="utm-detail-kv">
-                                  <strong>Status:</strong> {ev.status}
-                                </div>
-                                {detailEntries.map(([k, v]) => (
-                                  <div key={k} className="utm-detail-kv">
-                                    <strong>{k}:</strong> {typeof v === 'object' ? JSON.stringify(v) : String(v)}
-                                  </div>
-                                ))}
                               </div>
-                            )}
-                          </button>
+                            </div>
+                          </div>
                         </div>
                       );
                     })}
