@@ -100,8 +100,15 @@ export interface SecurityAlertPrefs {
 
 export interface LockedAccountItem {
   id: string;
+  targetType?: 'user' | 'device';
   email: string;
   fullName: string;
+  deviceId?: string | null;
+  deviceName?: string | null;
+  deviceType?: string | null;
+  os?: string | null;
+  browser?: string | null;
+  lastIp?: string | null;
   isManualLock?: boolean;
   failedAttempts: number;
   lockedAt: string | null;
@@ -413,9 +420,22 @@ export const authApi = createApi({
       invalidatesTags: ['LockedAccounts', 'AuditLogs', 'MfaUsers'],
     }),
 
+    lockDevice: builder.mutation<
+      ApiResponse<{ id: string; targetType: 'device'; isLocked: boolean; autoUnlockAt?: string | null }>,
+      { deviceId: string; reason?: string; durationMinutes?: number | null }
+    >({
+      query: ({ deviceId, ...body }) => ({ url: `/auth/devices/${deviceId}/lock`, method: 'POST', body }),
+      invalidatesTags: ['LockedAccounts', 'Devices', 'AuditLogs'],
+    }),
+
+    unlockDevice: builder.mutation<ApiResponse<{ id: string; unlocked: boolean }>, string>({
+      query: (deviceId) => ({ url: `/auth/devices/${deviceId}/unlock`, method: 'POST' }),
+      invalidatesTags: ['LockedAccounts', 'Devices', 'AuditLogs'],
+    }),
+
     unlockAllAccounts: builder.mutation<ApiResponse<{ unlockedCount: number }>, void>({
       query: () => ({ url: '/auth/locked-accounts/unlock-all', method: 'POST' }),
-      invalidatesTags: ['LockedAccounts', 'AuditLogs', 'MfaUsers'],
+      invalidatesTags: ['LockedAccounts', 'Devices', 'AuditLogs', 'MfaUsers'],
     }),
 
     // Password Policy
@@ -524,6 +544,8 @@ export const {
   useGetLockableUsersQuery,
   useLockAccountMutation,
   useUnlockAccountMutation,
+  useLockDeviceMutation,
+  useUnlockDeviceMutation,
   useUnlockAllAccountsMutation,
   useGetPasswordRequirementsQuery,
   useGetPasswordPolicyQuery,

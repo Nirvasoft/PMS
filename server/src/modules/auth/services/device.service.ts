@@ -67,9 +67,63 @@ export class DeviceService {
   async isDeviceRevoked(deviceId: string, userId: string): Promise<boolean> {
     const dev = await prisma.userDevice.findFirst({
       where: { id: deviceId, userId },
-      select: { revokedAt: true },
+      select: { id: true, revokedAt: true, isLocked: true, lockedUntil: true },
     });
-    return Boolean(dev?.revokedAt);
+    if (!dev) return false;
+    if (dev.revokedAt) return true;
+    if (dev.isLocked) {
+      if (dev.lockedUntil && new Date() >= dev.lockedUntil) {
+        await prisma.userDevice.update({
+          where: { id: dev.id },
+          data: { isLocked: false, lockedAt: null, lockedUntil: null, lockedReason: null },
+        });
+        return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  async checkDeviceLock(
+    userId: string,
+    fingerprint?: string,
+    userAgent?: string,
+  ): Promise<{
+    locked: boolean;
+    autoUnlocked: boolean;
+    deviceId?: string;
+    deviceName?: string | null;
+    lockedReason?: string | null;
+    lockedUntil?: Date | null;
+  }> {
+    const cleanFp = (fingerprint || '').trim() || this.deriveFallbackFingerprint(userAgent || '');
+    const existing = await prisma.userDevice.findUnique({
+      where: { uq_device_fingerprint_user: { fingerprint: cleanFp, userId } },
+      select: { id: true, deviceName: true, isLocked: true, lockedUntil: true, lockedReason: true },
+    });
+    if (!existing || !existing.isLocked) {
+      return { locked: false, autoUnlocked: false };
+    }
+    if (existing.lockedUntil && new Date() >= existing.lockedUntil) {
+      await prisma.userDevice.update({
+        where: { id: existing.id },
+        data: { isLocked: false, lockedAt: null, lockedUntil: null, lockedReason: null },
+      });
+      return {
+        locked: false,
+        autoUnlocked: true,
+        deviceId: existing.id,
+        deviceName: existing.deviceName,
+      };
+    }
+    return {
+      locked: true,
+      autoUnlocked: false,
+      deviceId: existing.id,
+      deviceName: existing.deviceName,
+      lockedReason: existing.lockedReason,
+      lockedUntil: existing.lockedUntil,
+    };
   }
 
   async getUserDevices(userId: string, currentSessionId?: string, currentFingerprint?: string) {
@@ -82,6 +136,10 @@ export class DeviceService {
               id: true,
               email: true,
               profile: { select: { firstName: true, lastName: true } },
+              userRoles: {
+                where: { role: { name: 'Super Admin', isActive: true } },
+                select: { id: true },
+              },
             },
           },
         },
@@ -106,7 +164,12 @@ export class DeviceService {
       return {
         ...d,
         user: d.user
-          ? { id: d.user.id, email: d.user.email, fullName: fullName || d.user.email }
+          ? {
+              id: d.user.id,
+              email: d.user.email,
+              fullName: fullName || d.user.email,
+              isSuperAdmin: (d.user.userRoles?.length ?? 0) > 0,
+            }
           : null,
         isCurrent: Boolean(
           (currentDeviceId && d.id === currentDeviceId) ||
@@ -135,6 +198,10 @@ export class DeviceService {
               id: true,
               email: true,
               profile: { select: { firstName: true, lastName: true } },
+              userRoles: {
+                where: { role: { name: 'Super Admin', isActive: true } },
+                select: { id: true },
+              },
             },
           },
         },
@@ -160,7 +227,12 @@ export class DeviceService {
       return {
         ...d,
         user: d.user
-          ? { id: d.user.id, email: d.user.email, fullName: fullName || d.user.email }
+          ? {
+              id: d.user.id,
+              email: d.user.email,
+              fullName: fullName || d.user.email,
+              isSuperAdmin: (d.user.userRoles?.length ?? 0) > 0,
+            }
           : null,
         isCurrent: Boolean(
           isSelf &&

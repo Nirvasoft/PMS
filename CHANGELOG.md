@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.28 - 2026-12-23
+- Added Security: Device lock and i18n
+
 ## v2.17.27 - 2026-12-22
 - Added Security: Expand AI bot detection and current trace tag
 

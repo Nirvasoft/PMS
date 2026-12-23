@@ -28,7 +28,7 @@ import {
   createIpPolicySchema, toggleIpPolicySchema, updatePasswordPolicySchema,
   updateSecurityAlertsSchema,
   createSsoConfigSchema, updateSsoConfigSchema, toggleSsoConfigSchema,
-  uuidParamSchema, deviceIdParamSchema, renameDeviceSchema, lockAccountSchema,
+  uuidParamSchema, deviceIdParamSchema, renameDeviceSchema, lockAccountSchema, lockDeviceSchema,
 } from './auth.schema';
 
 export const authRouter = Router();
@@ -931,7 +931,7 @@ authRouter.delete('/ip-policies/:id', adminOnly, validateRequest(uuidParamSchema
 // ─── Locked Accounts (Admin) ──────────────────
 
 authRouter.get('/locked-accounts', adminOnly, asyncHandler(async (req: Request, res: Response) => {
-  const [users, policy] = await Promise.all([
+  const [users, lockedDevices, policy] = await Promise.all([
     prisma.user.findMany({
       where: { companyId: req.user!.companyId, isLocked: true, deletedAt: null },
       select: {
@@ -946,6 +946,33 @@ authRouter.get('/locked-accounts', adminOnly, asyncHandler(async (req: Request, 
       },
       orderBy: { lockedAt: 'desc' },
     }),
+    prisma.userDevice.findMany({
+      where: {
+        isLocked: true,
+        revokedAt: null,
+        user: { companyId: req.user!.companyId, deletedAt: null },
+      },
+      select: {
+        id: true,
+        userId: true,
+        deviceName: true,
+        deviceType: true,
+        os: true,
+        browser: true,
+        lastIp: true,
+        lockedAt: true,
+        lockedUntil: true,
+        lockedReason: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            profile: { select: { firstName: true, lastName: true } },
+          },
+        },
+      },
+      orderBy: { lockedAt: 'desc' },
+    }),
     prisma.passwordPolicy.findUnique({
       where: { companyId: req.user!.companyId },
       select: { lockoutDurationMins: true },
@@ -954,7 +981,7 @@ authRouter.get('/locked-accounts', adminOnly, asyncHandler(async (req: Request, 
 
   const lockoutMins = policy?.lockoutDurationMins ?? 30;
   const now = Date.now();
-  const data = users.map((u) => {
+  const userRows = users.map((u) => {
     const fullName = u.profile
       ? `${u.profile.firstName} ${u.profile.lastName}`.trim()
       : u.email;
@@ -966,8 +993,15 @@ authRouter.get('/locked-accounts', adminOnly, asyncHandler(async (req: Request, 
     const autoUnlockAt = autoUnlockMs ? new Date(autoUnlockMs).toISOString() : null;
     return {
       id: u.id,
+      targetType: 'user' as const,
       email: u.email,
       fullName: fullName || u.email,
+      deviceId: null as string | null,
+      deviceName: null as string | null,
+      deviceType: null as string | null,
+      os: null as string | null,
+      browser: null as string | null,
+      lastIp: null as string | null,
       isManualLock: u.manualLock,
       failedAttempts: u.failedAttempts,
       lockedAt: u.lockedAt ? u.lockedAt.toISOString() : null,
@@ -975,6 +1009,38 @@ authRouter.get('/locked-accounts', adminOnly, asyncHandler(async (req: Request, 
       autoUnlockAt,
       isExpired: autoUnlockMs !== null ? now >= autoUnlockMs : false,
     };
+  });
+
+  const deviceRows = lockedDevices.map((d) => {
+    const fullName = d.user?.profile
+      ? `${d.user.profile.firstName} ${d.user.profile.lastName}`.trim()
+      : d.user?.email || '';
+    const autoUnlockMs = d.lockedUntil ? d.lockedUntil.getTime() : null;
+    const autoUnlockAt = autoUnlockMs ? new Date(autoUnlockMs).toISOString() : null;
+    return {
+      id: d.id,
+      targetType: 'device' as const,
+      email: d.user?.email || '',
+      fullName: fullName || d.user?.email || 'Unknown User',
+      deviceId: d.id,
+      deviceName: d.deviceName || 'Unknown Device',
+      deviceType: d.deviceType || 'desktop',
+      os: d.os || null,
+      browser: d.browser || null,
+      lastIp: d.lastIp || null,
+      isManualLock: true,
+      failedAttempts: 0,
+      lockedAt: d.lockedAt ? d.lockedAt.toISOString() : null,
+      lockedReason: d.lockedReason || 'Device locked by administrator',
+      autoUnlockAt,
+      isExpired: autoUnlockMs !== null ? now >= autoUnlockMs : false,
+    };
+  });
+
+  const data = [...userRows, ...deviceRows].sort((a, b) => {
+    const ta = a.lockedAt ? new Date(a.lockedAt).getTime() : 0;
+    const tb = b.lockedAt ? new Date(b.lockedAt).getTime() : 0;
+    return tb - ta;
   });
 
   res.json({ success: true, data });
@@ -1126,26 +1192,179 @@ authRouter.post('/locked-accounts/lock', superAdminOnly, validateRequest(lockAcc
   });
 }));
 
-authRouter.post('/locked-accounts/unlock-all', adminOnly, asyncHandler(async (req: Request, res: Response) => {
-  const lockedUsers = await prisma.user.findMany({
-    where: { companyId: req.user!.companyId, isLocked: true, deletedAt: null },
-    select: { id: true, email: true },
+authRouter.post('/devices/:deviceId/lock', superAdminOnly, validateRequest(lockDeviceSchema), asyncHandler(async (req: Request, res: Response) => {
+  const deviceId = String(req.params.deviceId);
+  const reason = typeof req.body.reason === 'string' && req.body.reason.trim()
+    ? req.body.reason.trim()
+    : 'Device locked by administrator';
+
+  const device = await prisma.userDevice.findFirst({
+    where: { id: deviceId, revokedAt: null, user: { companyId: req.user!.companyId, deletedAt: null } },
+    select: {
+      id: true,
+      userId: true,
+      deviceName: true,
+      fingerprint: true,
+      user: {
+        select: {
+          id: true,
+          email: true,
+          profile: { select: { firstName: true, lastName: true } },
+          userRoles: {
+            where: { role: { name: 'Super Admin', isActive: true } },
+            select: { id: true },
+          },
+        },
+      },
+    },
   });
 
-  if (lockedUsers.length === 0) {
+  if (!device) {
+    res.status(404).json({ success: false, errors: [{ code: 'NOT_FOUND', message: 'Device not found' }] });
+    return;
+  }
+  if (device.userId === req.user!.sub || (device.user?.userRoles?.length ?? 0) > 0) {
+    res.status(400).json({
+      success: false,
+      errors: [{ code: 'SUPER_ADMIN_DEVICE_LOCK_FORBIDDEN', message: 'Super Admin or your own devices cannot be locked.' }],
+    });
+    return;
+  }
+
+  const rawDuration = req.body.durationMinutes;
+  const durationMinutes =
+    typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration > 0
+      ? Math.round(rawDuration)
+      : null;
+  const now = new Date();
+  const lockedUntil = durationMinutes ? new Date(now.getTime() + durationMinutes * 60 * 1000) : null;
+
+  await prisma.userDevice.update({
+    where: { id: device.id },
+    data: {
+      isLocked: true,
+      lockedAt: now,
+      lockedUntil,
+      lockedReason: reason,
+    },
+  });
+
+  const durationText = durationMinutes ? ` for ${durationMinutes} minute${durationMinutes === 1 ? '' : 's'}` : '';
+  const revokedSessionIds = await tokenService.revokeDeviceTokens(device.userId, device.id);
+  await forceLogoutDeviceSockets(device.userId, {
+    fingerprints: device.fingerprint ? [device.fingerprint] : [],
+    sessionIds: revokedSessionIds,
+    message: `This device has been locked by an administrator${durationText}: ${reason}`,
+  });
+  emitToUser(device.userId, 'devices:updated', { action: 'locked' });
+
+  await auditService.log({
+    userId: device.userId,
+    email: device.user?.email,
+    companyId: req.user!.companyId,
+    eventType: AuthEventType.ACCOUNT_LOCKED,
+    status: 'success',
+    context: getContext(req),
+    metadata: {
+      targetType: 'device',
+      deviceId: device.id,
+      deviceName: device.deviceName || 'Unknown Device',
+      manual: true,
+      reason,
+      durationMinutes,
+      lockedUntil: lockedUntil ? lockedUntil.toISOString() : null,
+      lockedBy: req.user!.sub,
+    },
+  });
+
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['LockedAccounts', 'Devices', 'AuditLogs'],
+  });
+  res.json({
+    success: true,
+    data: {
+      id: device.id,
+      targetType: 'device',
+      isLocked: true,
+      autoUnlockAt: lockedUntil ? lockedUntil.toISOString() : null,
+    },
+  });
+}));
+
+authRouter.post('/devices/:deviceId/unlock', adminOnly, validateRequest(deviceIdParamSchema), asyncHandler(async (req: Request, res: Response) => {
+  const deviceId = String(req.params.deviceId);
+  const device = await prisma.userDevice.findFirst({
+    where: { id: deviceId, user: { companyId: req.user!.companyId, deletedAt: null } },
+    select: { id: true, userId: true, deviceName: true, user: { select: { email: true } } },
+  });
+
+  if (!device) {
+    res.status(404).json({ success: false, errors: [{ code: 'NOT_FOUND', message: 'Device not found' }] });
+    return;
+  }
+
+  await prisma.userDevice.update({
+    where: { id: device.id },
+    data: { isLocked: false, lockedAt: null, lockedUntil: null, lockedReason: null },
+  });
+
+  await auditService.log({
+    userId: device.userId,
+    email: device.user?.email,
+    companyId: req.user!.companyId,
+    eventType: AuthEventType.ACCOUNT_UNLOCKED,
+    status: 'success',
+    context: getContext(req),
+    metadata: {
+      targetType: 'device',
+      deviceId: device.id,
+      deviceName: device.deviceName || 'Unknown Device',
+      reason: 'admin_manual_unlock',
+      unlockedBy: req.user!.sub,
+    },
+  });
+
+  emitToCompany(req.user!.companyId, 'security:updated', {
+    tags: ['LockedAccounts', 'Devices', 'AuditLogs'],
+  });
+  res.json({ success: true, data: { id: device.id, unlocked: true } });
+}));
+
+authRouter.post('/locked-accounts/unlock-all', adminOnly, asyncHandler(async (req: Request, res: Response) => {
+  const [lockedUsers, lockedDevices] = await Promise.all([
+    prisma.user.findMany({
+      where: { companyId: req.user!.companyId, isLocked: true, deletedAt: null },
+      select: { id: true, email: true },
+    }),
+    prisma.userDevice.findMany({
+      where: { isLocked: true, revokedAt: null, user: { companyId: req.user!.companyId, deletedAt: null } },
+      select: { id: true, userId: true, deviceName: true, user: { select: { email: true } } },
+    }),
+  ]);
+
+  if (lockedUsers.length === 0 && lockedDevices.length === 0) {
     res.json({ success: true, data: { unlockedCount: 0 } });
     return;
   }
 
-  const ids = lockedUsers.map((u) => u.id);
-  await prisma.user.updateMany({
-    where: { id: { in: ids }, companyId: req.user!.companyId },
-    data: { isLocked: false, manualLock: false, lockedAt: null, lockedUntil: null, lockedReason: null, failedAttempts: 0 },
-  });
+  if (lockedUsers.length > 0) {
+    const ids = lockedUsers.map((u) => u.id);
+    await prisma.user.updateMany({
+      where: { id: { in: ids }, companyId: req.user!.companyId },
+      data: { isLocked: false, manualLock: false, lockedAt: null, lockedUntil: null, lockedReason: null, failedAttempts: 0 },
+    });
+  }
+  if (lockedDevices.length > 0) {
+    const devIds = lockedDevices.map((d) => d.id);
+    await prisma.userDevice.updateMany({
+      where: { id: { in: devIds } },
+      data: { isLocked: false, lockedAt: null, lockedUntil: null, lockedReason: null },
+    });
+  }
 
   const ctx = getContext(req);
-  await Promise.all(
-    lockedUsers.map((u) =>
+  await Promise.all([
+    ...lockedUsers.map((u) =>
       auditService.log({
         userId: u.id,
         email: u.email,
@@ -1153,15 +1372,32 @@ authRouter.post('/locked-accounts/unlock-all', adminOnly, asyncHandler(async (re
         eventType: AuthEventType.ACCOUNT_UNLOCKED,
         status: 'success',
         context: ctx,
-        metadata: { reason: 'admin_unlock_all', unlockedBy: req.user!.sub },
+        metadata: { targetType: 'user', reason: 'admin_unlock_all', unlockedBy: req.user!.sub },
       }),
     ),
-  );
+    ...lockedDevices.map((d) =>
+      auditService.log({
+        userId: d.userId,
+        email: d.user?.email,
+        companyId: req.user!.companyId,
+        eventType: AuthEventType.ACCOUNT_UNLOCKED,
+        status: 'success',
+        context: ctx,
+        metadata: {
+          targetType: 'device',
+          deviceId: d.id,
+          deviceName: d.deviceName || 'Unknown Device',
+          reason: 'admin_unlock_all',
+          unlockedBy: req.user!.sub,
+        },
+      }),
+    ),
+  ]);
 
   emitToCompany(req.user!.companyId, 'security:updated', {
-    tags: ['LockedAccounts', 'AuditLogs', 'MfaUsers'],
+    tags: ['LockedAccounts', 'Devices', 'AuditLogs', 'MfaUsers'],
   });
-  res.json({ success: true, data: { unlockedCount: lockedUsers.length } });
+  res.json({ success: true, data: { unlockedCount: lockedUsers.length + lockedDevices.length } });
 }));
 
 authRouter.post('/locked-accounts/:id/unlock', adminOnly, validateRequest(uuidParamSchema), asyncHandler(async (req: Request, res: Response) => {

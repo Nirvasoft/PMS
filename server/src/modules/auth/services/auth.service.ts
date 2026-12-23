@@ -308,6 +308,47 @@ export class AuthService {
       });
     }
 
+    // Check if this specific device is locked by an administrator
+    if (!isSuperAdmin) {
+      const devLock = await deviceService.checkDeviceLock(user.id, dto.deviceFingerprint, context.userAgent);
+      if (devLock.autoUnlocked) {
+        await auditService.log({
+          userId: user.id,
+          email,
+          companyId: user.companyId,
+          eventType: AuthEventType.ACCOUNT_UNLOCKED,
+          status: 'success',
+          context,
+          metadata: {
+            targetType: 'device',
+            deviceId: devLock.deviceId,
+            deviceName: devLock.deviceName,
+            reason: 'timer_expired',
+          },
+        });
+      } else if (devLock.locked) {
+        const reasonSuffix = devLock.lockedReason ? ` (${devLock.lockedReason})` : '';
+        const msg = devLock.lockedUntil
+          ? `This device is temporarily locked by an administrator${reasonSuffix}. Try again in ${Math.max(1, Math.ceil((devLock.lockedUntil.getTime() - Date.now()) / 60000))} minute(s) or contact your administrator.`
+          : `This device has been locked by an administrator${reasonSuffix}. Please contact your administrator to unlock it.`;
+        await auditService.log({
+          userId: user.id,
+          email,
+          companyId: user.companyId,
+          eventType: AuthEventType.LOGIN_FAILURE,
+          status: 'failure',
+          context,
+          metadata: {
+            reason: 'device_locked',
+            deviceId: devLock.deviceId,
+            deviceName: devLock.deviceName,
+          },
+        });
+        emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
+        throw new AppError(423, 'DEVICE_LOCKED', msg);
+      }
+    }
+
     // Enforce concurrent active device limit for non-Super Admin users (block new device when limit reached)
     const loginPolicy = await prisma.passwordPolicy.findUnique({
       where: { companyId: user.companyId },
@@ -562,6 +603,18 @@ export class AuthService {
             `Maximum active devices (${limitCheck.limit}) reached. Please sign out or revoke an existing device before signing in.`,
           );
         }
+      }
+    }
+
+    // Check if this specific device is locked by an administrator (MFA completion)
+    if (!isSuperAdmin) {
+      const devLock = await deviceService.checkDeviceLock(user.id, deviceInfo?.deviceFingerprint, context.userAgent);
+      if (devLock.locked) {
+        const reasonSuffix = devLock.lockedReason ? ` (${devLock.lockedReason})` : '';
+        const msg = devLock.lockedUntil
+          ? `This device is temporarily locked by an administrator${reasonSuffix}. Try again in ${Math.max(1, Math.ceil((devLock.lockedUntil.getTime() - Date.now()) / 60000))} minute(s) or contact your administrator.`
+          : `This device has been locked by an administrator${reasonSuffix}. Please contact your administrator to unlock it.`;
+        throw new AppError(423, 'DEVICE_LOCKED', msg);
       }
     }
 

@@ -253,3 +253,13 @@ export const lockAccountSchema = z.object({
     durationMinutes: z.number().int().min(1, 'Duration must be at least 1 minute').max(43200, 'Maximum lock duration is 30 days (43,200 minutes)').nullable().optional(),
   }),
 });
+
+export const lockDeviceSchema = z.object({
+  params: z.object({
+    deviceId: z.string().uuid('Invalid device ID'),
+  }),
+  body: z.object({
+    reason: z.string().trim().max(255, 'Reason is too long').optional(),
+    durationMinutes: z.number().int().min(1, 'Duration must be at least 1 minute').max(43200, 'Maximum lock duration is 30 days (43,200 minutes)').nullable().optional(),
+  }),
+});

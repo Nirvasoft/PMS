@@ -529,9 +529,13 @@ model UserDevice {
   isTrusted   Boolean   @default(false) @map("is_trusted")
   trustedAt   DateTime? @map("trusted_at") @db.Timestamptz
   lastSeenAt  DateTime? @map("last_seen_at") @db.Timestamptz
-  lastIp      String?   @map("last_ip") @db.VarChar(45)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz
+  lastIp       String?   @map("last_ip") @db.VarChar(45)
+  isLocked     Boolean   @default(false) @map("is_locked")
+  lockedAt     DateTime? @map("locked_at") @db.Timestamptz
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz
+  lockedReason String?   @map("locked_reason") @db.VarChar(255)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

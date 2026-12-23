@@ -58,6 +58,8 @@ import {
   useGetLockableUsersQuery,
   useLockAccountMutation,
   useUnlockAccountMutation,
+  useLockDeviceMutation,
+  useUnlockDeviceMutation,
   useUnlockAllAccountsMutation,
   useGetPasswordRequirementsQuery,
   useGetPasswordPolicyQuery,
@@ -151,6 +153,7 @@ export default function SecuritySettingsPage() {
   const [activeTab, setActiveTab] = useState<TabId>('password');
   const [showAddIpModal, setShowAddIpModal] = useState(false);
   const [showLockAccountModal, setShowLockAccountModal] = useState(false);
+  const [preselectedLockDeviceId, setPreselectedLockDeviceId] = useState<string | null>(null);
 
   // Non-Super Admin users only see Password and MFA
   const allowedForNonSuperAdmin: TabId[] = ['password', 'mfa'];
@@ -169,16 +172,11 @@ export default function SecuritySettingsPage() {
   });
   const lockedAccountsCount = lockedHeaderData?.data?.length ?? 0;
   const [devicesHeaderTotal, setDevicesHeaderTotal] = useState<number | null>(null);
-  const [auditHeaderTotal, setAuditHeaderTotal] = useState<number | null>(null);
 
   const headerCountText = (() => {
     if (effectiveTab === 'devices') {
       if (devicesHeaderTotal === null) return null;
       return `${devicesHeaderTotal} total`;
-    }
-    if (effectiveTab === 'audit') {
-      if (auditHeaderTotal === null) return null;
-      return `${auditHeaderTotal} total`;
     }
     if (effectiveTab === 'ip-policy') {
       if (ipHeaderLoading && !ipPoliciesHeaderData) return null;
@@ -193,7 +191,6 @@ export default function SecuritySettingsPage() {
 
   const isListTab =
     effectiveTab === 'devices' ||
-    effectiveTab === 'audit' ||
     effectiveTab === 'ip-policy' ||
     effectiveTab === 'locked-accounts';
 
@@ -384,7 +381,16 @@ export default function SecuritySettingsPage() {
             {isSuperAdmin && <OrganizationMfaSection />}
           </>
         )}
-        {effectiveTab === 'devices' && isSuperAdmin && <DevicesSection onTotalChange={setDevicesHeaderTotal} />}
+        {effectiveTab === 'devices' && isSuperAdmin && (
+          <DevicesSection
+            onTotalChange={setDevicesHeaderTotal}
+            onRequestLockDevice={(deviceId) => {
+              setPreselectedLockDeviceId(deviceId);
+              setActiveTab('locked-accounts');
+              setShowLockAccountModal(true);
+            }}
+          />
+        )}
         {effectiveTab === 'audit' && isSuperAdmin && (
           <div>
             <div className="utm-subtabs" role="tablist" aria-label="Audit Log Views">
@@ -410,7 +416,7 @@ export default function SecuritySettingsPage() {
             {auditSubTab === 'trace-map' ? (
               <UserTraceMapPanel />
             ) : (
-              <AuditLogSection onTotalChange={setAuditHeaderTotal} />
+              <AuditLogSection />
             )}
           </div>
         )}
@@ -425,7 +431,11 @@ export default function SecuritySettingsPage() {
         {effectiveTab === 'locked-accounts' && isSuperAdmin && (
           <LockedAccountsSection
             showLockModal={showLockAccountModal}
-            onCloseLockModal={() => setShowLockAccountModal(false)}
+            preselectedDeviceId={preselectedLockDeviceId}
+            onCloseLockModal={() => {
+              setShowLockAccountModal(false);
+              setPreselectedLockDeviceId(null);
+            }}
           />
         )}
       </div>
@@ -1389,15 +1399,24 @@ interface SecurityUserRef {
   id: string;
   email: string;
   fullName: string;
+  isSuperAdmin?: boolean;
 }
 
-function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | null) => void }) {
+function DevicesSection({
+  onTotalChange,
+  onRequestLockDevice,
+}: {
+  onTotalChange: (total: number | null) => void;
+  onRequestLockDevice: (deviceId: string) => void;
+}) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const confirmDialog = useConfirm();
   const currentUserId = useAppSelector((s) => s.auth.user?.id);
 
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [unlockingDeviceId, setUnlockingDeviceId] = useState<string | null>(null);
+  const [unlockDevice] = useUnlockDeviceMutation();
   const [renamingDevice, setRenamingDevice] = useState<{ id: string; deviceName: string } | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [renameSubmitted, setRenameSubmitted] = useState(false);
@@ -1664,7 +1683,7 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
                     <th style={{ minWidth: 170 }}>OS / Browser</th>
                     <th style={{ width: 145 }}>IP Address</th>
                     <th style={{ width: 175 }}>Last Seen</th>
-                    <th style={{ width: 96, textAlign: 'right' }}>Actions</th>
+                    <th style={{ width: 128, textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1682,9 +1701,14 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
                       const deviceName = (d.deviceName as string) || 'Unknown Device';
                       const deviceType = ((d.deviceType as string) || 'desktop').toLowerCase();
                       const isCurrent = Boolean(d.isCurrent);
+                      const isLockedRaw = Boolean(d.isLocked);
+                      const lockedUntilStr = (d.lockedUntil as string | null) || null;
+                      const isDeviceLocked =
+                        isLockedRaw && (!lockedUntilStr || new Date(lockedUntilStr).getTime() > Date.now());
                       const u = d.user as SecurityUserRef | undefined;
                       const ownerId = (d.userId as string) || u?.id;
                       const isOwnDevice = Boolean(currentUserId && ownerId === currentUserId);
+                      const canLockDevice = !isCurrent && !isOwnDevice && !u?.isSuperAdmin;
                       const ownerLabel = u?.fullName || u?.email || '';
                       const osBrowser = [d.os as string | null, d.browser as string | null]
                         .filter(Boolean)
@@ -1716,6 +1740,7 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
                               <div className="sec-device-name-wrap">
                                 <span className="sec-device-name">{deviceName}</span>
                                 {isCurrent && <span className="status-badge active">Current</span>}
+                                {isDeviceLocked && <span className="status-badge danger">Locked</span>}
                               </div>
                             </div>
                           </td>
@@ -1743,6 +1768,51 @@ function DevicesSection({ onTotalChange }: { onTotalChange: (total: number | nul
                               >
                                 <Pencil size={14} />
                               </button>
+                              {canLockDevice && (
+                                isDeviceLocked ? (
+                                  <button
+                                    type="button"
+                                    className="sec-row-action-btn"
+                                    disabled={unlockingDeviceId === id}
+                                    onClick={async () => {
+                                      if (
+                                        !(await confirmDialog(`Unlock device "${deviceName}" for ${ownerLabel}?`, {
+                                          confirmText: 'Unlock',
+                                        }))
+                                      ) {
+                                        return;
+                                      }
+                                      setUnlockingDeviceId(id);
+                                      try {
+                                        await unlockDevice(id).unwrap();
+                                        toast.success(`Unlocked ${deviceName}`);
+                                      } catch (err: unknown) {
+                                        toast.error(extractError(err, 'Failed to unlock device'));
+                                      } finally {
+                                        setUnlockingDeviceId(null);
+                                      }
+                                    }}
+                                    title="Unlock device"
+                                    aria-label={`Unlock ${deviceName}`}
+                                  >
+                                    {unlockingDeviceId === id ? (
+                                      <Loader2 size={14} className="spin" />
+                                    ) : (
+                                      <Unlock size={14} />
+                                    )}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="sec-row-action-btn is-danger"
+                                    onClick={() => onRequestLockDevice(id)}
+                                    title="Lock device"
+                                    aria-label={`Lock ${deviceName}`}
+                                  >
+                                    <Lock size={14} />
+                                  </button>
+                                )
+                              )}
                               <button
                                 type="button"
                                 className="sec-row-action-btn is-danger"
@@ -1907,7 +1977,7 @@ const AUDIT_FILTER_FIELDS: FilterFieldDef[] = [
   },
 ];
 
-function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | null) => void }) {
+function AuditLogSection() {
   const [auditMode, setAuditMode] = useState<'current' | 'archive'>('current');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -1966,14 +2036,6 @@ function AuditLogSection({ onTotalChange }: { onTotalChange: (total: number | nu
   const totalPages = Math.max(1, meta.totalPages || Math.ceil(totalCount / PAGE_SIZE));
   const startItem = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const endItem = Math.min(page * PAGE_SIZE, totalCount);
-
-  useEffect(() => {
-    if (isArchiveWaitingForDates) {
-      onTotalChange(0);
-    } else {
-      onTotalChange(isLoading && !data ? null : totalCount);
-    }
-  }, [isArchiveWaitingForDates, isLoading, data, totalCount, onTotalChange]);
 
   const hasFilters = Boolean(scope || debouncedSearch || eventType || status || dateFrom || dateTo);
 
@@ -3378,6 +3440,14 @@ const LOCKED_ACCOUNT_FILTER_FIELDS: FilterFieldDef[] = [
       { value: 'expired', label: 'Expired (Auto-unlocks on login)' },
     ],
   },
+  {
+    key: 'targetType',
+    label: 'Target',
+    options: [
+      { value: 'user', label: 'User Account' },
+      { value: 'device', label: 'Device' },
+    ],
+  },
 ];
 
 function formatRemainingUnlock(autoUnlockAt: string | null, isExpired: boolean): string {
@@ -3392,32 +3462,52 @@ function formatRemainingUnlock(autoUnlockAt: string | null, isExpired: boolean):
 
 function LockedAccountsSection({
   showLockModal,
+  preselectedDeviceId,
   onCloseLockModal,
 }: {
   showLockModal: boolean;
+  preselectedDeviceId?: string | null;
   onCloseLockModal: () => void;
 }) {
   const confirmDialog = useConfirm();
+  const currentUserId = useAppSelector((s) => s.auth.user?.id);
   const { data, isLoading } = useGetLockedAccountsQuery();
   const { data: lockableData, isLoading: loadingLockable } = useGetLockableUsersQuery(undefined, {
     skip: !showLockModal,
   });
-  const [lockAccount, { isLoading: locking }] = useLockAccountMutation();
+  const { data: allDevicesData, isLoading: loadingDevices } = useGetDevicesQuery(
+    { scope: 'all' },
+    { skip: !showLockModal },
+  );
+  const [lockAccount, { isLoading: lockingUser }] = useLockAccountMutation();
+  const [lockDevice, { isLoading: lockingDevice }] = useLockDeviceMutation();
+  const locking = lockingUser || lockingDevice;
   const [unlockAccount] = useUnlockAccountMutation();
+  const [unlockDevice] = useUnlockDeviceMutation();
   const [unlockAllAccounts, { isLoading: unlockingAll }] = useUnlockAllAccountsMutation();
 
   const [search, setSearch] = useState('');
   const [lockTypeFilter, setLockTypeFilter] = useState('');
   const [lockStatusFilter, setLockStatusFilter] = useState('');
+  const [targetTypeFilter, setTargetTypeFilter] = useState('');
   const [unlockingId, setUnlockingId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
 
+  const [lockTargetType, setLockTargetType] = useState<'user' | 'device'>('user');
   const [selectedLockUserId, setSelectedLockUserId] = useState('');
+  const [selectedLockDeviceId, setSelectedLockDeviceId] = useState('');
   const [lockReason, setLockReason] = useState('');
   const [lockDurationPreset, setLockDurationPreset] = useState<'15' | '30' | '60' | '1440' | 'custom' | 'indefinite'>('30');
   const [customLockMins, setCustomLockMins] = useState('45');
   const [lockSubmitted, setLockSubmitted] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (showLockModal && preselectedDeviceId) {
+      setLockTargetType('device');
+      setSelectedLockDeviceId(preselectedDeviceId);
+    }
+  }, [showLockModal, preselectedDeviceId]);
 
   // Refresh countdown display every 30s only when there is at least one active timed lock
   const hasActiveTimedLock = useMemo(
@@ -3432,21 +3522,37 @@ function LockedAccountsSection({
 
   const lockedAccounts = useMemo(() => data?.data ?? [], [data?.data]);
   const lockableUsers = useMemo(() => lockableData?.data ?? [], [lockableData?.data]);
+  const lockableDevices = useMemo(() => {
+    const raw = allDevicesData?.data ?? [];
+    return raw.filter((d) => {
+      const u = d.user as SecurityUserRef | undefined;
+      const ownerId = (d.userId as string) || u?.id;
+      const isOwn = Boolean(currentUserId && ownerId === currentUserId);
+      const isCurrent = Boolean(d.isCurrent);
+      const isLockedRaw = Boolean(d.isLocked);
+      const lockedUntilStr = (d.lockedUntil as string | null) || null;
+      const isLockedActive =
+        isLockedRaw && (!lockedUntilStr || new Date(lockedUntilStr).getTime() > Date.now());
+      return !isCurrent && !isOwn && !u?.isSuperAdmin && !isLockedActive;
+    });
+  }, [allDevicesData?.data, currentUserId]);
 
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return lockedAccounts.filter((acc) => {
+      const rowTarget = acc.targetType ?? 'user';
+      if (targetTypeFilter && rowTarget !== targetTypeFilter) return false;
       if (lockTypeFilter === 'manual' && !acc.isManualLock) return false;
       if (lockTypeFilter === 'auto' && acc.isManualLock) return false;
       if (lockStatusFilter === 'active' && acc.isExpired) return false;
       if (lockStatusFilter === 'expired' && !acc.isExpired) return false;
       if (q) {
-        const hay = `${acc.fullName} ${acc.email} ${acc.lockedReason}`.toLowerCase();
+        const hay = `${acc.fullName} ${acc.email} ${acc.deviceName || ''} ${acc.lockedReason}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [lockedAccounts, search, lockTypeFilter, lockStatusFilter]);
+  }, [lockedAccounts, search, targetTypeFilter, lockTypeFilter, lockStatusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAccounts.length / PAGE_SIZE));
   useEffect(() => {
@@ -3457,7 +3563,9 @@ function LockedAccountsSection({
   const pagedAccounts = filteredAccounts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const handleCloseLockModal = () => {
+    setLockTargetType('user');
     setSelectedLockUserId('');
+    setSelectedLockDeviceId('');
     setLockReason('');
     setLockDurationPreset('30');
     setCustomLockMins('45');
@@ -3488,39 +3596,56 @@ function LockedAccountsSection({
   const handleSubmitLock = async (e: React.FormEvent) => {
     e.preventDefault();
     setLockSubmitted(true);
-    if (!selectedLockUserId) return;
+    if (lockTargetType === 'user' && !selectedLockUserId) return;
+    if (lockTargetType === 'device' && !selectedLockDeviceId) return;
     if (resolvedDurationMinutes !== null && Number.isNaN(resolvedDurationMinutes)) return;
+    const timerNote = resolvedDurationMinutes
+      ? ` for ${formatLockDuration(resolvedDurationMinutes)}`
+      : ' (manual unlock required)';
     try {
-      await lockAccount({
-        userId: selectedLockUserId,
-        reason: lockReason.trim() || undefined,
-        durationMinutes: resolvedDurationMinutes,
-      }).unwrap();
-      const lockedUser = lockableUsers.find((u) => u.id === selectedLockUserId);
-      const timerNote = resolvedDurationMinutes
-        ? ` for ${formatLockDuration(resolvedDurationMinutes)}`
-        : ' (manual unlock required)';
-      toast.success(`Locked ${lockedUser?.fullName || 'account'}${timerNote} and signed out all sessions`);
+      if (lockTargetType === 'device') {
+        await lockDevice({
+          deviceId: selectedLockDeviceId,
+          reason: lockReason.trim() || undefined,
+          durationMinutes: resolvedDurationMinutes,
+        }).unwrap();
+        const lockedDev = lockableDevices.find((d) => (d.id as string) === selectedLockDeviceId);
+        const devLabel = (lockedDev?.deviceName as string) || 'device';
+        toast.success(`Locked ${devLabel}${timerNote} and signed out its session`);
+      } else {
+        await lockAccount({
+          userId: selectedLockUserId,
+          reason: lockReason.trim() || undefined,
+          durationMinutes: resolvedDurationMinutes,
+        }).unwrap();
+        const lockedUser = lockableUsers.find((u) => u.id === selectedLockUserId);
+        toast.success(`Locked ${lockedUser?.fullName || 'account'}${timerNote} and signed out all sessions`);
+      }
       handleCloseLockModal();
     } catch (err: unknown) {
-      toast.error(extractError(err, 'Failed to lock account'));
+      toast.error(extractError(err, lockTargetType === 'device' ? 'Failed to lock device' : 'Failed to lock account'));
     }
   };
 
-  const handleUnlock = async (id: string, displayName: string) => {
-    if (
-      !(await confirmDialog(`Unlock account for "${displayName}"? Failed login attempts will be reset to 0.`, {
-        confirmText: 'Unlock',
-      }))
-    ) {
+  const handleUnlock = async (acc: { id: string; targetType?: 'user' | 'device'; fullName: string; deviceName?: string | null }) => {
+    const isDevice = acc.targetType === 'device';
+    const label = isDevice ? `${acc.deviceName || 'Device'} (${acc.fullName})` : acc.fullName;
+    const prompt = isDevice
+      ? `Unlock device "${acc.deviceName || 'Unknown Device'}" for "${acc.fullName}"?`
+      : `Unlock account for "${acc.fullName}"? Failed login attempts will be reset to 0.`;
+    if (!(await confirmDialog(prompt, { confirmText: 'Unlock' }))) {
       return;
     }
-    setUnlockingId(id);
+    setUnlockingId(acc.id);
     try {
-      await unlockAccount(id).unwrap();
-      toast.success(`Unlocked ${displayName}`);
+      if (isDevice) {
+        await unlockDevice(acc.id).unwrap();
+      } else {
+        await unlockAccount(acc.id).unwrap();
+      }
+      toast.success(`Unlocked ${label}`);
     } catch (err: unknown) {
-      toast.error(extractError(err, 'Failed to unlock account'));
+      toast.error(extractError(err, isDevice ? 'Failed to unlock device' : 'Failed to unlock account'));
     } finally {
       setUnlockingId(null);
     }
@@ -3529,7 +3654,7 @@ function LockedAccountsSection({
   const handleUnlockAll = async () => {
     if (
       !(await confirmDialog(
-        `Unlock all ${lockedAccounts.length} locked account${lockedAccounts.length === 1 ? '' : 's'}?`,
+        `Unlock all ${lockedAccounts.length} locked item${lockedAccounts.length === 1 ? '' : 's'}?`,
         { confirmText: 'Unlock All' },
       ))
     ) {
@@ -3538,7 +3663,7 @@ function LockedAccountsSection({
     try {
       const res = await unlockAllAccounts().unwrap();
       const count = res.data?.unlockedCount ?? 0;
-      toast.success(`Unlocked ${count} account${count === 1 ? '' : 's'}`);
+      toast.success(`Unlocked ${count} item${count === 1 ? '' : 's'}`);
     } catch (err: unknown) {
       toast.error(extractError(err, 'Failed to unlock accounts'));
     }
@@ -3557,15 +3682,17 @@ function LockedAccountsSection({
         />
         <AddFilterBar
           fields={LOCKED_ACCOUNT_FILTER_FIELDS}
-          values={{ lockType: lockTypeFilter, lockStatus: lockStatusFilter }}
+          values={{ lockType: lockTypeFilter, lockStatus: lockStatusFilter, targetType: targetTypeFilter }}
           onChange={(key, value) => {
             if (key === 'lockType') setLockTypeFilter(value);
             else if (key === 'lockStatus') setLockStatusFilter(value);
+            else if (key === 'targetType') setTargetTypeFilter(value);
             setPage(1);
           }}
           onClearAll={() => {
             setLockTypeFilter('');
             setLockStatusFilter('');
+            setTargetTypeFilter('');
             setPage(1);
           }}
         />
@@ -3593,7 +3720,7 @@ function LockedAccountsSection({
               <table className="audit-table billing-table users-table" id="locked-accounts-table">
                 <thead>
                   <tr>
-                    <th style={{ minWidth: 220 }}>User</th>
+                    <th style={{ minWidth: 240 }}>User / Device</th>
                     <th style={{ minWidth: 200 }}>Reason</th>
                     <th style={{ width: 130, textAlign: 'right' }}>Failed Attempts</th>
                     <th style={{ width: 175 }}>Locked At</th>
@@ -3606,24 +3733,39 @@ function LockedAccountsSection({
                     <tr>
                       <td colSpan={6} style={{ textAlign: 'center', padding: '44px 16px' }} className="text-muted">
                         {lockedAccounts.length === 0
-                          ? 'No accounts are currently locked.'
-                          : 'No locked accounts match your search or filters.'}
+                          ? 'No accounts or devices are currently locked.'
+                          : 'No locked items match your search or filters.'}
                       </td>
                     </tr>
                   ) : (
-                    pagedAccounts.map((acc) => (
-                      <tr key={acc.id}>
+                    pagedAccounts.map((acc) => {
+                      const isDevice = acc.targetType === 'device';
+                      return (
+                      <tr key={`${acc.targetType ?? 'user'}-${acc.id}`}>
                         <td>
                           <div className="sec-locked-user-cell">
-                            <span className="sec-locked-user-name">{acc.fullName}</span>
-                            {acc.fullName !== acc.email && (
-                              <span className="sec-locked-user-email">{acc.email}</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span className="sec-locked-user-name">
+                                {isDevice ? (acc.deviceName || 'Unknown Device') : acc.fullName}
+                              </span>
+                              <span className={`status-badge ${isDevice ? 'info' : 'warning'}`} style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
+                                {isDevice ? 'Device' : 'User Account'}
+                              </span>
+                            </div>
+                            {isDevice ? (
+                              <span className="sec-locked-user-email">
+                                {acc.fullName}{acc.fullName !== acc.email ? ` · ${acc.email}` : ''}
+                              </span>
+                            ) : (
+                              acc.fullName !== acc.email && (
+                                <span className="sec-locked-user-email">{acc.email}</span>
+                              )
                             )}
                           </div>
                         </td>
                         <td>{acc.lockedReason}</td>
                         <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
-                          {acc.failedAttempts}
+                          {isDevice ? <span className="text-muted">—</span> : acc.failedAttempts}
                         </td>
                         <td>
                           {acc.lockedAt ? new Date(acc.lockedAt).toLocaleString() : <span className="text-muted">—</span>}
@@ -3651,7 +3793,7 @@ function LockedAccountsSection({
                             type="button"
                             className="sec-unlock-btn"
                             disabled={unlockingId === acc.id}
-                            onClick={() => handleUnlock(acc.id, acc.fullName)}
+                            onClick={() => handleUnlock(acc)}
                           >
                             {unlockingId === acc.id ? (
                               <Loader2 size={13} className="spin" />
@@ -3662,7 +3804,8 @@ function LockedAccountsSection({
                           </button>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -3707,7 +3850,7 @@ function LockedAccountsSection({
         <div className="modal-overlay" onClick={handleCloseLockModal}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 480 }}>
             <div className="modal-header">
-              <h2>Lock User Account</h2>
+              <h2>Lock Account / Device</h2>
               <button type="button" className="btn-icon" onClick={handleCloseLockModal} aria-label="Close">
                 <X size={16} />
               </button>
@@ -3717,37 +3860,99 @@ function LockedAccountsSection({
                 <div className="sec-alert-banner-left">
                   <AlertTriangle size={16} style={{ flexShrink: 0 }} />
                   <span>
-                    {lockDurationPreset === 'indefinite'
-                      ? 'Signed out immediately from all devices. Remains locked until manually unlocked.'
-                      : resolvedDurationMinutes !== null && !Number.isNaN(resolvedDurationMinutes)
-                        ? `Signed out immediately from all devices. Auto-unlocks in ${formatLockDuration(resolvedDurationMinutes)} (${new Date(Date.now() + resolvedDurationMinutes * 60000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}).`
-                        : 'Signed out immediately from all devices. Auto-unlocks after the set duration.'}
+                    {lockTargetType === 'device'
+                      ? lockDurationPreset === 'indefinite'
+                        ? 'This device is signed out immediately and blocked from signing in until manually unlocked.'
+                        : resolvedDurationMinutes !== null && !Number.isNaN(resolvedDurationMinutes)
+                          ? `This device is signed out immediately. Auto-unlocks in ${formatLockDuration(resolvedDurationMinutes)} (${new Date(Date.now() + resolvedDurationMinutes * 60000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}).`
+                          : 'This device is signed out immediately. Auto-unlocks after the set duration.'
+                      : lockDurationPreset === 'indefinite'
+                        ? 'Signed out immediately from all devices. Remains locked until manually unlocked.'
+                        : resolvedDurationMinutes !== null && !Number.isNaN(resolvedDurationMinutes)
+                          ? `Signed out immediately from all devices. Auto-unlocks in ${formatLockDuration(resolvedDurationMinutes)} (${new Date(Date.now() + resolvedDurationMinutes * 60000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}).`
+                          : 'Signed out immediately from all devices. Auto-unlocks after the set duration.'}
                   </span>
                 </div>
               </div>
 
               <div className="form-group">
-                <label>User *</label>
-                <select
-                  className={`input-full${lockSubmitted && !selectedLockUserId ? ' input-error' : ''}`}
-                  value={selectedLockUserId}
-                  disabled={loadingLockable}
-                  onChange={(e) => setSelectedLockUserId(e.target.value)}
-                >
-                  <option value="">
-                    {loadingLockable ? 'Loading users...' : 'Select a user to lock'}
-                  </option>
-                  {lockableUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.fullName}
-                      {u.roles.length > 0 ? ` (${u.roles.join(', ')})` : ''}
-                    </option>
-                  ))}
-                </select>
-                {lockSubmitted && !selectedLockUserId && (
-                  <span className="field-error-text">Please select a user to lock</span>
-                )}
+                <label>Lock Target</label>
+                <div className="sec-timer-chips">
+                  <button
+                    type="button"
+                    className={`sec-timer-chip${lockTargetType === 'user' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setLockTargetType('user');
+                      setLockSubmitted(false);
+                    }}
+                  >
+                    User Account
+                  </button>
+                  <button
+                    type="button"
+                    className={`sec-timer-chip${lockTargetType === 'device' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setLockTargetType('device');
+                      setLockSubmitted(false);
+                    }}
+                  >
+                    Device
+                  </button>
+                </div>
               </div>
+
+              {lockTargetType === 'user' ? (
+                <div className="form-group">
+                  <label>User *</label>
+                  <select
+                    className={`input-full${lockSubmitted && !selectedLockUserId ? ' input-error' : ''}`}
+                    value={selectedLockUserId}
+                    disabled={loadingLockable}
+                    onChange={(e) => setSelectedLockUserId(e.target.value)}
+                  >
+                    <option value="">
+                      {loadingLockable ? 'Loading users...' : 'Select a user to lock'}
+                    </option>
+                    {lockableUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.fullName}
+                        {u.roles.length > 0 ? ` (${u.roles.join(', ')})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {lockSubmitted && !selectedLockUserId && (
+                    <span className="field-error-text">Please select a user to lock</span>
+                  )}
+                </div>
+              ) : (
+                <div className="form-group">
+                  <label>Device *</label>
+                  <select
+                    className={`input-full${lockSubmitted && !selectedLockDeviceId ? ' input-error' : ''}`}
+                    value={selectedLockDeviceId}
+                    disabled={loadingDevices}
+                    onChange={(e) => setSelectedLockDeviceId(e.target.value)}
+                  >
+                    <option value="">
+                      {loadingDevices ? 'Loading devices...' : 'Select a device to lock'}
+                    </option>
+                    {lockableDevices.map((d) => {
+                      const devId = d.id as string;
+                      const devName = (d.deviceName as string) || 'Unknown Device';
+                      const u = d.user as SecurityUserRef | undefined;
+                      const owner = u?.fullName || u?.email || 'Unknown User';
+                      return (
+                        <option key={devId} value={devId}>
+                          {devName} — {owner}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {lockSubmitted && !selectedLockDeviceId && (
+                    <span className="field-error-text">Please select a device to lock</span>
+                  )}
+                </div>
+              )}
 
               <div className="form-group">
                 <label>Lock Timer</label>
@@ -3818,7 +4023,11 @@ function LockedAccountsSection({
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-danger" disabled={locking}>
-                  {locking ? 'Locking...' : 'Lock Account'}
+                  {locking
+                    ? 'Locking...'
+                    : lockTargetType === 'device'
+                      ? 'Lock Device'
+                      : 'Lock Account'}
                 </button>
               </div>
             </form>
