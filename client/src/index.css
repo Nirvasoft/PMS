@@ -1863,6 +1863,13 @@ input.input-full:focus {
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+.combobox-list--portal {
+  position: fixed;
+  z-index: 10050;
+  top: auto;
+  left: auto;
+  right: auto;
+}
 .combobox-option {
   display: flex;
   flex-direction: column;
