@@ -562,52 +562,15 @@ export class AuthService {
       throw AppError.invalidMfaCode();
     }
 
-    // Re-check concurrent device limit on MFA completion (Super Admin is exempt)
-    const mfaPolicy = await prisma.passwordPolicy.findUnique({
-      where: { companyId: user.companyId },
-      select: { maxConcurrentDevices: true },
-    });
-    const mfaMaxDevices = mfaPolicy?.maxConcurrentDevices ?? 0;
-    if (mfaMaxDevices > 0) {
-      const isSuperAdmin = Boolean(
-        await prisma.userRole.findFirst({
-          where: { userId: user.id, role: { name: 'Super Admin', isActive: true } },
-          select: { id: true },
-        }),
-      );
-      if (!isSuperAdmin) {
-        const limitCheck = await deviceService.checkConcurrentDeviceLimit(
-          user.id,
-          mfaMaxDevices,
-          deviceInfo?.deviceFingerprint,
-          context.userAgent,
-        );
-        if (!limitCheck.allowed) {
-          await auditService.log({
-            userId: user.id,
-            email: user.email,
-            companyId: user.companyId,
-            eventType: AuthEventType.LOGIN_FAILURE,
-            status: 'failure',
-            context,
-            metadata: {
-              reason: 'max_concurrent_devices',
-              activeCount: limitCheck.activeCount,
-              limit: limitCheck.limit,
-            },
-          });
-          emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
-          throw new AppError(
-            403,
-            'MAX_DEVICES_REACHED',
-            `Maximum active devices (${limitCheck.limit}) reached. Please sign out or revoke an existing device before signing in.`,
-          );
-        }
-      }
-    }
+    const isMfaSuperAdmin = Boolean(
+      await prisma.userRole.findFirst({
+        where: { userId: user.id, role: { name: 'Super Admin', isActive: true } },
+        select: { id: true },
+      }),
+    );
 
     // Check if this specific device is locked by an administrator (MFA completion)
-    if (!isSuperAdmin) {
+    if (!isMfaSuperAdmin) {
       const devLock = await deviceService.checkDeviceLock(user.id, deviceInfo?.deviceFingerprint, context.userAgent);
       if (devLock.locked) {
         const reasonSuffix = devLock.lockedReason ? ` (${devLock.lockedReason})` : '';
@@ -615,6 +578,42 @@ export class AuthService {
           ? `This device is temporarily locked by an administrator${reasonSuffix}. Try again in ${Math.max(1, Math.ceil((devLock.lockedUntil.getTime() - Date.now()) / 60000))} minute(s) or contact your administrator.`
           : `This device has been locked by an administrator${reasonSuffix}. Please contact your administrator to unlock it.`;
         throw new AppError(423, 'DEVICE_LOCKED', msg);
+      }
+    }
+
+    // Re-check concurrent device limit on MFA completion (Super Admin is exempt)
+    const mfaPolicy = await prisma.passwordPolicy.findUnique({
+      where: { companyId: user.companyId },
+      select: { maxConcurrentDevices: true },
+    });
+    const mfaMaxDevices = mfaPolicy?.maxConcurrentDevices ?? 0;
+    if (mfaMaxDevices > 0 && !isMfaSuperAdmin) {
+      const limitCheck = await deviceService.checkConcurrentDeviceLimit(
+        user.id,
+        mfaMaxDevices,
+        deviceInfo?.deviceFingerprint,
+        context.userAgent,
+      );
+      if (!limitCheck.allowed) {
+        await auditService.log({
+          userId: user.id,
+          email: user.email,
+          companyId: user.companyId,
+          eventType: AuthEventType.LOGIN_FAILURE,
+          status: 'failure',
+          context,
+          metadata: {
+            reason: 'max_concurrent_devices',
+            activeCount: limitCheck.activeCount,
+            limit: limitCheck.limit,
+          },
+        });
+        emitToCompany(user.companyId, 'security:updated', { tags: ['AuditLogs'] });
+        throw new AppError(
+          403,
+          'MAX_DEVICES_REACHED',
+          `Maximum active devices (${limitCheck.limit}) reached. Please sign out or revoke an existing device before signing in.`,
+        );
       }
     }
 

@@ -237,6 +237,45 @@ export class PropertiesService {
       await currencyRatesService.seedBaseCurrency(companyId, property.id, property.currency);
     }
 
+    // If the creator is property-scoped via their role's `role_properties` (and does not
+    // already have company-wide access), automatically grant the newly created property to
+    // those scoped roles so the creator immediately sees and can manage the property they created.
+    const creatorRoles = await prisma.userRole.findMany({
+      where: { userId },
+      select: {
+        roleId: true,
+        propertyId: true,
+        role: {
+          select: {
+            name: true,
+            isActive: true,
+            roleProperties: { select: { propertyId: true } },
+          },
+        },
+      },
+    });
+    const activeCreatorRoles = creatorRoles.filter((ur) => ur.role.isActive);
+    const hasCompanyWideAccess = activeCreatorRoles.some(
+      (ur) =>
+        ur.role.name.toLowerCase().replace(/\s+/g, '_') === 'super_admin' ||
+        (!ur.propertyId && ur.role.roleProperties.length === 0),
+    );
+    if (!hasCompanyWideAccess) {
+      const scopedRoleIds = Array.from(
+        new Set(
+          activeCreatorRoles
+            .filter((ur) => !ur.propertyId && ur.role.roleProperties.length > 0)
+            .map((ur) => ur.roleId),
+        ),
+      );
+      if (scopedRoleIds.length > 0) {
+        await prisma.roleProperty.createMany({
+          data: scopedRoleIds.map((roleId) => ({ roleId, propertyId: property.id })),
+          skipDuplicates: true,
+        });
+      }
+    }
+
     return property;
   }
 

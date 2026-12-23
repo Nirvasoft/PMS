@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.29 - 2026-12-23
+- Fixed Auth,property: MFA lock check and property scope
+
 ## v2.17.28 - 2026-12-23
 - Added Security: Device lock and i18n
 
