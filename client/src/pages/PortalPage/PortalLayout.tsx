@@ -6,6 +6,7 @@ import { useLogoutMutation } from '../../store/api/authApi';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import NotificationBell from '../../components/notifications/NotificationBell';
 import UserAvatarMenu, { type NavLayoutMode } from '../../components/UserAvatarMenu';
+import PortalInstallBanner from './PortalInstallBanner';
 import toast from 'react-hot-toast';
 import {
   Building2,
@@ -518,6 +519,7 @@ export default function PortalLayout() {
           </>
         )}
         <div className="portal-pms-content">
+          <PortalInstallBanner />
           <Outlet />
         </div>
       </main>

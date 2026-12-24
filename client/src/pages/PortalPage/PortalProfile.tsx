@@ -7,7 +7,6 @@ import {
   useGetPortalPushVapidKeyQuery,
   useSubscribePortalPushMutation,
   useUnsubscribePortalPushMutation,
-  useSendPortalTestPushMutation,
 } from '../../store/api/portalApi';
 import {
   isPushSupported,
@@ -18,7 +17,7 @@ import {
   unsubscribeBrowserPush,
 } from '../../utils/portalPush';
 import toast from 'react-hot-toast';
-import { User, Shield, BellRing, BellOff, Send } from 'lucide-react';
+import { User, Shield, BellRing, BellOff } from 'lucide-react';
 import '../admin/BillingPage/BillingPage.css';
 
 const TIMEZONES = [
@@ -60,7 +59,6 @@ export default function PortalProfile() {
   const { data: vapidData } = useGetPortalPushVapidKeyQuery();
   const [subscribePush, { isLoading: subscribingPush }] = useSubscribePortalPushMutation();
   const [unsubscribePush, { isLoading: unsubscribingPush }] = useUnsubscribePortalPushMutation();
-  const [sendTestPush, { isLoading: testingPush }] = useSendPortalTestPushMutation();
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [checkingPush, setCheckingPush] = useState(true);
 
@@ -115,19 +113,6 @@ export default function PortalProfile() {
       toast.success('Phone notifications disabled');
     } catch {
       toast.error('Failed to disable notifications');
-    }
-  };
-
-  const handleTestPush = async () => {
-    try {
-      const res = await sendTestPush().unwrap();
-      if (res.sent > 0) {
-        toast.success('Test notification sent to your device');
-      } else {
-        toast.error('No active push subscription found. Please re-enable notifications.');
-      }
-    } catch {
-      toast.error('Failed to send test notification');
     }
   };
 
@@ -341,26 +326,15 @@ export default function PortalProfile() {
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               {pushSubscribed ? (
-                <>
-                  <button
-                    type="button"
-                    className="pms-act-btn pms-act-btn--primary"
-                    disabled={testingPush}
-                    onClick={handleTestPush}
-                  >
-                    <Send size={13} />
-                    <span>{testingPush ? 'Sending…' : 'Send Test Notification'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="pms-act-btn pms-act-btn--danger"
-                    disabled={unsubscribingPush}
-                    onClick={handleDisablePush}
-                  >
-                    <BellOff size={13} />
-                    <span>{unsubscribingPush ? 'Disabling…' : 'Disable'}</span>
-                  </button>
-                </>
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--danger"
+                  disabled={unsubscribingPush}
+                  onClick={handleDisablePush}
+                >
+                  <BellOff size={13} />
+                  <span>{unsubscribingPush ? 'Disabling…' : 'Disable'}</span>
+                </button>
               ) : (
                 <button
                   type="button"

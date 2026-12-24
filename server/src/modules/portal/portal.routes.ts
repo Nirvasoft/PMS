@@ -74,17 +74,6 @@ portalRouter.post('/push/unsubscribe', asyncHandler(async (req, res) => {
   res.json({ success: true, data: { unsubscribed: true } });
 }));
 
-/** POST /portal/push/test */
-portalRouter.post('/push/test', asyncHandler(async (req, res) => {
-  const sent = await webPushService.sendToPortalUser(req.user!.sub, {
-    title: 'Tenant Portal',
-    body: 'Phone notifications are working! You will receive alerts here for invoices, maintenance, and announcements.',
-    url: '/portal',
-    tag: 'pms-portal-test',
-  });
-  res.json({ success: true, data: { sent } });
-}));
-
 // ────────────────────────────────────────────────
 // INVOICES
 // ────────────────────────────────────────────────

@@ -1,6 +1,45 @@
 /**
- * Tenant Portal Web Push helper (PWA Service Worker + PushManager).
+ * Tenant Portal Web Push & PWA Install helper (Service Worker + PushManager).
  */
+
+export interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+const installListeners = new Set<(e: BeforeInstallPromptEvent | null) => void>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e as BeforeInstallPromptEvent;
+    installListeners.forEach((cb) => cb(deferredInstallPrompt));
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    installListeners.forEach((cb) => cb(null));
+  });
+}
+
+export function getDeferredInstallPrompt(): BeforeInstallPromptEvent | null {
+  return deferredInstallPrompt;
+}
+
+export function clearDeferredInstallPrompt(): void {
+  deferredInstallPrompt = null;
+  installListeners.forEach((cb) => cb(null));
+}
+
+export function onDeferredInstallPromptChange(
+  cb: (e: BeforeInstallPromptEvent | null) => void,
+): () => void {
+  installListeners.add(cb);
+  return () => {
+    installListeners.delete(cb);
+  };
+}
 
 export function isPushSupported(): boolean {
   return (

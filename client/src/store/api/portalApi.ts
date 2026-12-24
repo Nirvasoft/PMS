@@ -180,11 +180,6 @@ export const portalApi = createApi({
       transformResponse: (r: any) => r.data,
     }),
 
-    sendPortalTestPush: builder.mutation<{ sent: number }, void>({
-      query: () => ({ url: '/portal/push/test', method: 'POST' }),
-      transformResponse: (r: any) => r.data,
-    }),
-
     // Dashboard
     getPortalDashboard: builder.query<PortalDashboardData, void>({
       query: () => '/portal/dashboard',
@@ -470,7 +465,6 @@ export const {
   useGetPortalPushVapidKeyQuery,
   useSubscribePortalPushMutation,
   useUnsubscribePortalPushMutation,
-  useSendPortalTestPushMutation,
   useGetPortalInvoicesQuery,
   useLazyGetPortalInvoicePdfQuery,
   useGetPortalPaymentHistoryQuery,

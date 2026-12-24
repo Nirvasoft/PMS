@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.35 - 2026-12-25
+- Added Portal: Install banner and refresh PWA icons
+
 ## v2.17.34 - 2026-12-24
 - Fixed Portal: Ensure push_subscriptions table exists
 
