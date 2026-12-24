@@ -1010,6 +1010,7 @@ export const UI_DICTIONARY: Record<string, TranslationEntry> = {
   'Install Tenant Portal App': { my: 'Tenant Portal အက်ပ် ထည့်သွင်းရန်', th: 'ติดตั้งแอป Tenant Portal' },
   'Add to your Home Screen for 1-tap access and instant phone notifications.': { my: 'တစ်ချက်နှိပ် ဝင်ရောက်နိုင်ရန်နှင့် ဖုန်းအသိပေးချက်များ ချက်ချင်းရယူရန် Home Screen ပေါ် ထည့်သွင်းပါ။', th: 'เพิ่มไปยังหน้าจอหลักเพื่อเข้าใช้งานได้ทันทีและรับการแจ้งเตือนบนโทรศัพท์' },
   'Install': { my: 'ထည့်သွင်းရန်', th: 'ติดตั้ง' },
+  'Get instant alerts on your phone screen for new invoices, maintenance updates, and announcements.': { my: 'ငွေတောင်းခံလွှာအသစ်များ၊ ပြုပြင်ထိန်းသိမ်းရေး အပ်ဒိတ်များနှင့် ကြေညာချက်များကို ဖုန်းမျက်နှာပြင်ပေါ်တွင် ချက်ချင်းလက်ခံရယူပါ။', th: 'รับการแจ้งเตือนทันทีบนหน้าจอโทรศัพท์สำหรับใบแจ้งหนี้ใหม่ งานซ่อมบำรุง และประกาศ' },
   'Enable Phone Notifications': { my: 'ဖုန်းအသိပေးချက် ဖွင့်ရန်', th: 'เปิดการแจ้งเตือนบนโทรศัพท์' },
   'Disable Notifications': { my: 'အသိပေးချက် ပိတ်ရန်', th: 'ปิดการแจ้งเตือน' },
   'Receive real-time alerts on your phone screen for invoices, maintenance updates, and announcements — even when the browser is closed.': { my: 'ငွေတောင်းခံလွှာများ၊ ပြုပြင်ထိန်းသိမ်းရေး အပ်ဒိတ်များနှင့် ကြေညာချက်များကို browser ပိတ်ထားလျှင်ပင် ဖုန်းမျက်နှာပြင်ပေါ်တွင် အချိန်နှင့်တပြေးညီ လက်ခံရယူပါ။', th: 'รับการแจ้งเตือนแบบเรียลไทม์บนหน้าจอโทรศัพท์สำหรับใบแจ้งหนี้ งานซ่อมบำรุง และประกาศ แม้ปิดเบราว์เซอร์แล้ว' },

@@ -18,6 +18,7 @@ import {
 } from '../../utils/portalPush';
 import toast from 'react-hot-toast';
 import { User, Shield, BellRing, BellOff } from 'lucide-react';
+import { PUSH_OPT_OUT_KEY } from './PortalInstallBanner';
 import '../admin/BillingPage/BillingPage.css';
 
 const TIMEZONES = [
@@ -98,6 +99,11 @@ export default function PortalProfile() {
     try {
       const sub = await subscribeBrowserPush(vapidData.publicKey);
       await subscribePush(sub).unwrap();
+      try {
+        localStorage.removeItem(PUSH_OPT_OUT_KEY);
+      } catch {
+        // ignore
+      }
       setPushSubscribed(true);
       toast.success('Phone notifications enabled!');
     } catch (err: any) {
@@ -109,6 +115,11 @@ export default function PortalProfile() {
     try {
       const endpoint = await unsubscribeBrowserPush();
       await unsubscribePush({ endpoint: endpoint || undefined }).unwrap();
+      try {
+        localStorage.setItem(PUSH_OPT_OUT_KEY, '1');
+      } catch {
+        // ignore
+      }
       setPushSubscribed(false);
       toast.success('Phone notifications disabled');
     } catch {

@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.36 - 2026-12-25
+- Added Portal: Refine PWA install banner and icons
+
 ## v2.17.35 - 2026-12-25
 - Added Portal: Install banner and refresh PWA icons
 
