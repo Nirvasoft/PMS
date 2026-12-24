@@ -283,7 +283,7 @@ export default function PortalBookings() {
       {tab === 'my_bookings' && (
         <div className="billing-table-wrap">
           <TableScrollWrapper>
-            <table className="billing-table">
+            <table className="billing-table portal-mobile-cards">
               <thead>
                 <tr>
                   <th>Facility</th>
@@ -306,27 +306,27 @@ export default function PortalBookings() {
                 ) : (
                   myBookings.map((b) => (
                     <tr key={b.id}>
-                      <td>
+                      <td className="pmc-primary">
                         <div className="cell-primary">{b.facility?.name || 'Facility'}</div>
                         {b.purpose && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{b.purpose}</div>}
                       </td>
-                      <td>
+                      <td data-label="Date">
                         <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                           {b.bookingDate ? format(new Date(b.bookingDate), 'yyyy-MM-dd') : '—'}
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Time">
                         <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                           {b.startTime}–{b.endTime}
                         </div>
                       </td>
-                      <td className="text-right">{b.paxCount || 1}</td>
-                      <td className="text-center">
+                      <td className="text-right" data-label="Guests">{b.paxCount || 1}</td>
+                      <td className="text-center pmc-status">
                         <span className={`inv-status inv-status--${mapBookingStatusClass(b.status)}`}>
                           {b.status}
                         </span>
                       </td>
-                      <td className="text-right">
+                      <td className="text-right pmc-actions">
                         {['confirmed', 'pending'].includes(b.status) ? (
                           <button
                             type="button"

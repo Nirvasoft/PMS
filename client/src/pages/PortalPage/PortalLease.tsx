@@ -284,7 +284,7 @@ export default function PortalLease() {
             </div>
           </div>
           <TableScrollWrapper>
-            <table className="billing-table">
+            <table className="billing-table portal-mobile-cards">
               <thead>
                 <tr>
                   <th>Effective Date</th>
@@ -296,20 +296,20 @@ export default function PortalLease() {
               <tbody>
                 {lease.escalationSchedule.map((e: any, i: number) => (
                   <tr key={i}>
-                    <td>{format(new Date(e.effectiveDate), 'yyyy-MM-dd')}</td>
-                    <td className="text-right">
+                    <td className="pmc-primary">{format(new Date(e.effectiveDate), 'yyyy-MM-dd')}</td>
+                    <td className="text-right" data-label="New Rent">
                       <span className="cell-amount">
                         {currency} {formatFullAmount(e.newRentAmount)}
                       </span>
                     </td>
-                    <td className="text-right">
+                    <td className="text-right" data-label="Increase">
                       <span className="cell-amount">
                         {e.increaseType === 'percentage'
                           ? `${Number(e.increaseValue)}%`
                           : `${currency} ${formatFullAmount(e.increaseValue)}`}
                       </span>
                     </td>
-                    <td className="text-center">
+                    <td className="text-center pmc-status">
                       <span className={`inv-status inv-status--${e.status === 'applied' ? 'paid' : 'issued'}`}>
                         {e.status}
                       </span>

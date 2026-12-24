@@ -159,7 +159,7 @@ export default function PortalMoveRequests() {
       {/* Table */}
       <div className="billing-table-wrap">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="billing-table portal-mobile-cards">
             <thead>
               <tr>
                 <th style={{ width: 130 }}>Type</th>
@@ -182,18 +182,18 @@ export default function PortalMoveRequests() {
               ) : (
                 filtered.map((r) => (
                   <tr key={r.id}>
-                    <td>
+                    <td className="pmc-primary">
                       <span className="cell-primary">
                         {r.requestType === 'move_in' ? 'Move In' : 'Move Out'}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Requested Date">
                       <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                         {r.requestedDate ? format(new Date(r.requestedDate), 'yyyy-MM-dd') : '—'}
                       </div>
                     </td>
-                    <td>{r.preferredTime || <span className="text-muted">—</span>}</td>
-                    <td className="text-right">
+                    <td data-label="Preferred Time">{r.preferredTime || <span className="text-muted">—</span>}</td>
+                    <td className="text-right" data-label="Deposit">
                       {r.depositAmount ? (
                         <span className="cell-amount">
                           {Number(r.depositAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -202,12 +202,12 @@ export default function PortalMoveRequests() {
                         <span className="text-muted">—</span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Notes">
                       <span className="portal-cell-ellipsis" title={r.notes || ''}>
                         {r.notes || <span className="text-muted">—</span>}
                       </span>
                     </td>
-                    <td className="text-center">
+                    <td className="text-center pmc-status">
                       <span className={`inv-status inv-status--${mapMoveStatusClass(r.status)}`}>
                         {r.status}
                       </span>

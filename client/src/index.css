@@ -7077,6 +7077,22 @@ select.input-full:focus {
   text-align: center;
 }
 
+@media (max-width: 768px) {
+  .notification-dropdown {
+    position: fixed;
+    top: 60px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 84px);
+  }
+
+  .notification-dropdown-list {
+    max-height: calc(100vh - 180px);
+  }
+}
+
 .btn-link {
   background: none; border: none;
   color: var(--accent);

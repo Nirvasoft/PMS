@@ -249,7 +249,7 @@ export default function PortalMaintenance() {
       {/* Standard PMS Table */}
       <div className="billing-table-wrap" id="portal-ticket-list">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="billing-table portal-mobile-cards">
             <thead>
               <tr>
                 <th
@@ -332,7 +332,7 @@ export default function PortalMaintenance() {
                     style={{ cursor: 'pointer' }}
                     onClick={() => setSelectedTicket(t)}
                   >
-                    <td>
+                    <td className="pmc-primary">
                       <span
                         className="user-name-link"
                         onClick={(e) => {
@@ -343,27 +343,27 @@ export default function PortalMaintenance() {
                         {t.ticketNumber}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Title">
                       <div className="cell-primary portal-cell-ellipsis" title={t.title}>
                         {t.title}
                       </div>
                     </td>
-                    <td className="text-center">
+                    <td className="text-center" data-label="Priority">
                       <span className={`inv-status inv-status--${mapPriorityClass(t.priority)}`}>
                         {PRIORITY_LABELS[t.priority] || t.priority}
                       </span>
                     </td>
-                    <td className="text-center">
+                    <td className="text-center pmc-status">
                       <span className={`inv-status inv-status--${mapStatusClass(t.status)}`}>
                         {(t.status || '').replace(/_/g, ' ')}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Created">
                       <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                         {t.createdAt ? format(new Date(t.createdAt), 'yyyy-MM-dd') : '—'}
                       </div>
                     </td>
-                    <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="text-right" data-label="Rating" onClick={(e) => e.stopPropagation()}>
                       {t.rating ? (
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
                           {Array.from({ length: 5 }).map((_, i) => (

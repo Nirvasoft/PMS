@@ -140,6 +140,17 @@ export class BillingNotifications {
       const recipientIds = await this.resolveRecipientUserIds(invoice.companyId, invoice.tenantId);
       if (recipientIds.length === 0) return;
 
+      const formattedAmount = Number(invoice.totalAmount).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      const periodFromStr = invoice.periodFrom
+        ? new Date(invoice.periodFrom).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        : '';
+      const periodToStr = invoice.periodTo
+        ? new Date(invoice.periodTo).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+        : '';
+
       await notificationService.send({
         templateCode: 'invoice_issued',
         companyId: invoice.companyId,
@@ -147,11 +158,11 @@ export class BillingNotifications {
         channels: ['email', 'in_app'],
         variables: {
           invoiceNumber: invoice.invoiceNumber,
-          totalAmount: Number(invoice.totalAmount).toFixed(2),
+          totalAmount: formattedAmount,
           currency: invoice.currency,
           dueDate: new Date(invoice.dueDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
-          periodFrom: invoice.periodFrom ? new Date(invoice.periodFrom).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '',
-          periodTo: invoice.periodTo ? new Date(invoice.periodTo).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '',
+          periodFrom: periodFromStr || 'N/A',
+          periodTo: periodToStr || 'N/A',
           tenantName,
         },
         entityType: 'invoice',

@@ -219,7 +219,7 @@ export default function PortalResidents() {
       {/* Standard PMS Table */}
       <div className="billing-table-wrap" id="portal-resident-list">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="billing-table portal-mobile-cards">
             <thead>
               <tr>
                 <th style={{ minWidth: 180 }}>Name</th>
@@ -246,27 +246,27 @@ export default function PortalResidents() {
                   const fullName = formatName(r.firstName, r.lastName);
                   return (
                     <tr key={r.id}>
-                      <td>
+                      <td className="pmc-primary">
                         <div className="cell-primary">{fullName}</div>
                         {r.vehiclePlate && (
                           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Plate: {r.vehiclePlate}</div>
                         )}
                       </td>
-                      <td>{TYPE_LABELS[r.residentType] || r.residentType}</td>
-                      <td>{r.relationship ? (REL_LABELS[r.relationship] || r.relationship) : <span className="text-muted">—</span>}</td>
-                      <td>{r.mobile || <span className="text-muted">—</span>}</td>
-                      <td>{r.email || <span className="text-muted">—</span>}</td>
-                      <td>
+                      <td data-label="Type">{TYPE_LABELS[r.residentType] || r.residentType}</td>
+                      <td data-label="Relationship">{r.relationship ? (REL_LABELS[r.relationship] || r.relationship) : <span className="text-muted">—</span>}</td>
+                      <td data-label="Mobile">{r.mobile || <span className="text-muted">—</span>}</td>
+                      <td data-label="Email">{r.email || <span className="text-muted">—</span>}</td>
+                      <td data-label="Move-In">
                         <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                           {r.moveInDate ? format(new Date(r.moveInDate), 'yyyy-MM-dd') : '—'}
                         </div>
                       </td>
-                      <td className="text-center">
+                      <td className="text-center pmc-status">
                         <span className={`inv-status inv-status--${r.hasPortalAccess ? 'paid' : 'draft'}`}>
                           {r.hasPortalAccess ? 'Active' : 'None'}
                         </span>
                       </td>
-                      <td className="text-right">
+                      <td className="text-right pmc-actions">
                         {isPrimaryTenant && r.residentType !== 'primary_tenant' ? (
                           <div className="portal-row-actions">
                             {!r.hasPortalAccess && (

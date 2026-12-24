@@ -323,7 +323,7 @@ export default function PortalCommunity() {
       {tab === 'complaints' && (
         <div className="billing-table-wrap">
           <TableScrollWrapper>
-            <table className="billing-table">
+            <table className="billing-table portal-mobile-cards">
               <thead>
                 <tr>
                   <th style={{ width: 130 }}>Category</th>
@@ -342,12 +342,12 @@ export default function PortalCommunity() {
                 ) : (
                   complaintList.map((c) => (
                     <tr key={c.id}>
-                      <td>
+                      <td data-label="Category">
                         <span className="inv-status inv-status--issued" style={{ textTransform: 'capitalize' }}>
                           {c.category}
                         </span>
                       </td>
-                      <td>
+                      <td className="pmc-primary">
                         <div className="cell-primary">{c.title}</div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.description}</div>
                         {c.response && (
@@ -356,12 +356,12 @@ export default function PortalCommunity() {
                           </div>
                         )}
                       </td>
-                      <td className="text-center">
+                      <td className="text-center pmc-status">
                         <span className={`inv-status inv-status--${c.status === 'resolved' ? 'paid' : 'partially_paid'}`}>
                           {c.status}
                         </span>
                       </td>
-                      <td className="text-right">
+                      <td className="text-right" data-label="Rating">
                         {c.satisfactionScore ? (
                           <div style={{ display: 'inline-flex', gap: 2 }}>
                             {Array.from({ length: 5 }).map((_, i) => (

@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.32 - 2026-12-24
+- Added Portal,UI: Mobile card tables and alert formatting
+
 ## v2.17.31 - 2026-12-24
 - Added Portal: PWA web push notifications
 

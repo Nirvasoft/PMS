@@ -247,7 +247,7 @@ export default function PortalInvoices() {
           {/* Table — clean PMS Invoices table without Description column; click row or Invoice # for Detail */}
           <div className="billing-table-wrap" id="portal-invoice-list">
             <TableScrollWrapper>
-              <table className="billing-table">
+              <table className="billing-table portal-mobile-cards">
                 <thead>
                   <tr>
                     <th
@@ -350,7 +350,7 @@ export default function PortalInvoices() {
                           style={{ cursor: 'pointer' }}
                           onClick={() => setSelectedInvoice(inv)}
                         >
-                          <td>
+                          <td className="pmc-primary">
                             <span
                               className="user-name-link"
                               onClick={(e) => {
@@ -361,17 +361,17 @@ export default function PortalInvoices() {
                               {inv.invoiceNumber}
                             </span>
                           </td>
-                          <td>
+                          <td data-label="Invoice Date">
                             <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                               {inv.invoiceDate ? format(new Date(inv.invoiceDate), 'yyyy-MM-dd') : '—'}
                             </div>
                           </td>
-                          <td className="text-right">
+                          <td className="text-right" data-label="Total">
                             <span className="cell-amount" title={formatWithCurrency(inv.currency, totalNum)}>
                               {formatNum(totalNum)}
                             </span>
                           </td>
-                          <td className="text-right">
+                          <td className="text-right" data-label="Paid">
                             <span
                               className={`cell-amount ${paidNum > 0 ? (paidNum >= totalNum ? 'paid' : '') : 'zero'}`}
                               title={formatWithCurrency(inv.currency, paidNum)}
@@ -379,17 +379,17 @@ export default function PortalInvoices() {
                               {formatNum(paidNum)}
                             </span>
                           </td>
-                          <td className="text-center">
+                          <td className="text-center pmc-status">
                             <span className={`inv-status inv-status--${inv.status}`}>
                               {(inv.status || '').replace('_', ' ')}
                             </span>
                           </td>
-                          <td>
+                          <td data-label="Due Date">
                             <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                               {inv.dueDate ? format(new Date(inv.dueDate), 'yyyy-MM-dd') : '—'}
                             </div>
                           </td>
-                          <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                          <td className="text-right pmc-actions" onClick={(e) => e.stopPropagation()}>
                             <div className="portal-row-actions">
                               <button
                                 type="button"
@@ -465,7 +465,7 @@ export default function PortalInvoices() {
 
           <div className="billing-table-wrap" id="portal-payment-list">
             <TableScrollWrapper>
-              <table className="billing-table">
+              <table className="billing-table portal-mobile-cards">
                 <thead>
                   <tr>
                     <th style={{ width: 165 }}>Receipt #</th>
@@ -487,22 +487,22 @@ export default function PortalInvoices() {
                   ) : (
                     filteredPayments.map((p) => (
                       <tr key={p.id}>
-                        <td>
+                        <td className="pmc-primary">
                           <span className="user-name-link" style={{ cursor: 'default' }}>
                             {p.receiptNumber}
                           </span>
                         </td>
-                        <td>
+                        <td data-label="Receipt Date">
                           <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                             {p.receiptDate ? format(new Date(p.receiptDate), 'yyyy-MM-dd') : '—'}
                           </div>
                         </td>
-                        <td>
+                        <td className="pmc-status">
                           <span className="inv-status inv-status--sent" style={{ textTransform: 'capitalize' }}>
                             {(p.paymentMethod || '—').replace(/_/g, ' ')}
                           </span>
                         </td>
-                        <td>
+                        <td data-label="Allocated Invoices">
                           {p.allocations && p.allocations.length > 0 ? (
                             <div className="portal-alloc-pills">
                               {p.allocations.map((a, i) => (
@@ -515,7 +515,7 @@ export default function PortalInvoices() {
                             <span className="text-muted">—</span>
                           )}
                         </td>
-                        <td className="text-right">
+                        <td className="text-right" data-label="Amount">
                           <span className="cell-amount paid" title={formatWithCurrency(p.currency, Number(p.amount || 0))}>
                             {formatNum(Number(p.amount || 0))}
                           </span>

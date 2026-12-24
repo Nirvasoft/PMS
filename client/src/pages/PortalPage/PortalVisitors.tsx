@@ -208,7 +208,7 @@ export default function PortalVisitors() {
       {/* Table */}
       <div className="billing-table-wrap">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="billing-table portal-mobile-cards">
             <thead>
               <tr>
                 <th style={{ minWidth: 170 }}>Visitor</th>
@@ -232,30 +232,30 @@ export default function PortalVisitors() {
               ) : (
                 visitors.map((v) => (
                   <tr key={v.id}>
-                    <td>
+                    <td className="pmc-primary">
                       <div className="cell-primary">{v.visitorName}</div>
                       {v.visitorCompany && (
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{v.visitorCompany}</div>
                       )}
                     </td>
-                    <td>{v.visitorMobile || <span className="text-muted">—</span>}</td>
-                    <td>
+                    <td data-label="Mobile">{v.visitorMobile || <span className="text-muted">—</span>}</td>
+                    <td data-label="Valid From">
                       <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                         {v.validFrom ? format(new Date(v.validFrom), 'yyyy-MM-dd HH:mm') : '—'}
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Valid To">
                       <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                         {v.validTo ? format(new Date(v.validTo), 'yyyy-MM-dd HH:mm') : '—'}
                       </div>
                     </td>
-                    <td>{v.vehiclePlate || <span className="text-muted">—</span>}</td>
-                    <td className="text-center">
+                    <td data-label="Vehicle">{v.vehiclePlate || <span className="text-muted">—</span>}</td>
+                    <td className="text-center pmc-status">
                       <span className={`inv-status inv-status--${mapVisitorStatusClass(v.status)}`}>
                         {(v.status || 'pending').replace('_', ' ')}
                       </span>
                     </td>
-                    <td className="text-right">
+                    <td className="text-right pmc-actions">
                       {['approved', 'pending'].includes(v.status) ? (
                         <div className="portal-row-actions">
                           <button

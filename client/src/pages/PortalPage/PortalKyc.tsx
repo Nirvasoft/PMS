@@ -171,7 +171,7 @@ export default function PortalKyc() {
       {/* Documents Checklist Table */}
       <div className="billing-table-wrap" id="kyc-documents-list">
         <TableScrollWrapper>
-          <table className="billing-table">
+          <table className="billing-table portal-mobile-cards">
             <thead>
               <tr>
                 <th>Document</th>
@@ -196,7 +196,7 @@ export default function PortalKyc() {
                   const canUpload = doc.status === 'pending' || doc.status === 'rejected';
                   return (
                     <tr key={doc.id}>
-                      <td>
+                      <td className="pmc-primary">
                         <div className="cell-primary">{docTitle}</div>
                         {doc.requirement?.description && (
                           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -209,22 +209,22 @@ export default function PortalKyc() {
                           </div>
                         )}
                       </td>
-                      <td className="text-center">
+                      <td className="text-center" data-label="Required">
                         <span className={`inv-status inv-status--${doc.isRequired ? 'overdue' : 'draft'}`}>
                           {doc.isRequired ? 'Required' : 'Optional'}
                         </span>
                       </td>
-                      <td className="text-center">
+                      <td className="text-center pmc-status">
                         <span className={`inv-status inv-status--${mapKycStatusClass(doc.status)}`}>
                           {(doc.status || 'pending').replace('_', ' ')}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Reviewed">
                         <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                           {doc.reviewedAt ? format(new Date(doc.reviewedAt), 'yyyy-MM-dd') : '—'}
                         </div>
                       </td>
-                      <td className="text-right">
+                      <td className="text-right pmc-actions">
                         {canUpload ? (
                           <button
                             type="button"

@@ -380,7 +380,7 @@ export default function NotificationPreferencesPage() {
                 <div className="users-table-wrap billing-table-wrap">
                   <TableScrollWrapper>
                     <table
-                      className="audit-table billing-table users-table np-table"
+                      className="audit-table billing-table users-table np-table portal-mobile-cards"
                       id="notification-preferences-table"
                     >
                       <thead>
@@ -404,16 +404,16 @@ export default function NotificationPreferencesPage() {
                         ) : (
                           pagedPrefs.map((p) => (
                             <tr key={p.templateCode}>
-                              <td title={p.templateCode}>
+                              <td className="pmc-primary" title={p.templateCode}>
                                 <div className="np-item-cell">
                                   <span className="np-item-name">{p.name}</span>
                                   {p.description && <span className="np-item-desc">{p.description}</span>}
                                 </div>
                               </td>
-                              <td>
+                              <td data-label="Category">
                                 <span className="np-category-text">{guessCategory(p.templateCode)}</span>
                               </td>
-                              <td>
+                              <td className="pmc-status">
                                 {p.isCritical ? (
                                   <span className="status-badge warning">Critical</span>
                                 ) : (
@@ -424,7 +424,7 @@ export default function NotificationPreferencesPage() {
                                 const supported = p.channels.includes(ch.channelKey);
                                 const enabled = p[ch.key];
                                 return (
-                                  <td key={ch.key} className="np-ch-td">
+                                  <td key={ch.key} className="np-ch-td" data-label={ch.label}>
                                     {supported ? (
                                       <PrefSwitch
                                         checked={enabled}
