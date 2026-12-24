@@ -1,4 +1,6 @@
+import crypto from 'crypto';
 import { prisma } from '../../common/database';
+import { passwordService } from '../auth/services/password.service';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { sequenceService, parseStoredPrefix } from '../../common/sequence.service';
@@ -804,8 +806,268 @@ export class TenantNotesService {
   }
 }
 
+// ══════════════════════════════════════════════
+// TENANT PORTAL ACCESS
+// ══════════════════════════════════════════════
+function generatePortalPassword(): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const special = '@#$!%*';
+  const all = upper + lower + digits + special;
+  const pick = (chars: string) => chars[crypto.randomInt(chars.length)];
+  const raw = [pick(upper), pick(lower), pick(digits), pick(special)];
+  for (let i = 0; i < 8; i++) raw.push(pick(all));
+  return raw.sort(() => crypto.randomInt(3) - 1).join('');
+}
+
+export class TenantPortalAccessService {
+  async getStatus(tenantId: string, companyId: string) {
+    const [tenant, company, resident, activeLease] = await Promise.all([
+      prisma.tenant.findFirst({
+        where: { id: tenantId, companyId, deletedAt: null },
+        select: {
+          id: true,
+          tenantType: true,
+          firstName: true,
+          lastName: true,
+          companyName: true,
+          email: true,
+          contactPersonEmail: true,
+          mobile: true,
+          phone: true,
+        },
+      }),
+      prisma.company.findUnique({
+        where: { id: companyId },
+        select: { code: true, name: true },
+      }),
+      prisma.resident.findFirst({
+        where: { companyId, tenantId, isActive: true, hasPortalAccess: true, userId: { not: null } },
+        include: {
+          user: { select: { id: true, email: true, isActive: true, lastLoginAt: true } },
+          unit: { select: { id: true, unitNumber: true } },
+          property: { select: { id: true, name: true } },
+          lease: { select: { id: true, leaseNumber: true, status: true } },
+        },
+      }),
+      prisma.lease.findFirst({
+        where: { companyId, tenantId, status: { in: ['active', 'pending_approval', 'draft'] } },
+        orderBy: [{ status: 'asc' }, { startDate: 'desc' }],
+        include: {
+          unit: { select: { id: true, unitNumber: true } },
+          property: { select: { id: true, name: true } },
+        },
+      }),
+    ]);
+
+    if (!tenant) throw AppError.notFound('Tenant');
+
+    return {
+      enabled: Boolean(resident?.user && resident.user.isActive),
+      email: resident?.user?.email || tenant.email || tenant.contactPersonEmail || '',
+      companyCode: company?.code || '',
+      lastLoginAt: resident?.user?.lastLoginAt ? resident.user.lastLoginAt.toISOString() : null,
+      residentId: resident?.id || null,
+      userId: resident?.userId || null,
+      unitNumber: resident?.unit?.unitNumber || activeLease?.unit?.unitNumber || null,
+      propertyName: resident?.property?.name || activeLease?.property?.name || null,
+      leaseNumber: resident?.lease?.leaseNumber || activeLease?.leaseNumber || null,
+      hasEligibleLease: Boolean(activeLease || resident?.unitId),
+    };
+  }
+
+  async enable(
+    tenantId: string,
+    companyId: string,
+    actorUserId: string,
+    dto: { email?: string; password?: string },
+  ) {
+    const tenant = await prisma.tenant.findFirst({
+      where: { id: tenantId, companyId, deletedAt: null },
+      select: {
+        id: true,
+        tenantType: true,
+        firstName: true,
+        lastName: true,
+        companyName: true,
+        email: true,
+        contactPersonEmail: true,
+        mobile: true,
+        phone: true,
+      },
+    });
+    if (!tenant) throw AppError.notFound('Tenant');
+
+    const lease = await prisma.lease.findFirst({
+      where: { companyId, tenantId, status: { in: ['active', 'pending_approval', 'draft'] } },
+      orderBy: [{ status: 'asc' }, { startDate: 'desc' }],
+      include: {
+        unit: { select: { id: true, unitNumber: true } },
+        property: { select: { id: true, name: true } },
+      },
+    });
+    if (!lease || !lease.unitId || !lease.propertyId) {
+      throw new AppError(
+        400,
+        'NO_ACTIVE_LEASE',
+        'Tenant must have an active lease and unit before enabling Tenant Portal access.',
+      );
+    }
+
+    const email = String(dto.email || tenant.email || tenant.contactPersonEmail || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new AppError(400, 'INVALID_EMAIL', 'A valid email address is required for Tenant Portal login.');
+    }
+
+    const rawPassword = typeof dto.password === 'string' && dto.password.trim() ? dto.password.trim() : '';
+    if (rawPassword && rawPassword.length < 8) {
+      throw new AppError(400, 'WEAK_PASSWORD', 'Password must be at least 8 characters long.');
+    }
+
+    // Find or create the 'Tenant' role for this company
+    let tenantRole = await prisma.role.findFirst({
+      where: { companyId, name: { in: ['Tenant', 'Resident'] }, isActive: true },
+    });
+    if (!tenantRole) {
+      tenantRole = await prisma.role.create({
+        data: {
+          companyId,
+          name: 'Tenant',
+          description: 'Tenant Portal self-service access',
+          isSystem: true,
+          isActive: true,
+          createdBy: actorUserId,
+        },
+      });
+    }
+
+    const firstName =
+      (tenant.firstName || '').trim() ||
+      (tenant.companyName || '').trim().split(/\s+/)[0] ||
+      'Tenant';
+    const lastName =
+      (tenant.lastName || '').trim() ||
+      (tenant.companyName || '').trim().split(/\s+/).slice(1).join(' ') ||
+      'User';
+
+    let user = await prisma.user.findFirst({
+      where: { companyId, email, deletedAt: null },
+      select: { id: true, email: true, isActive: true },
+    });
+
+    let alreadyHadAccount = false;
+    let issuedPassword: string | null = null;
+
+    if (!user) {
+      issuedPassword = rawPassword || generatePortalPassword();
+      const passwordHash = await passwordService.hash(issuedPassword);
+      user = await prisma.user.create({
+        data: {
+          companyId,
+          email,
+          passwordHash,
+          emailVerified: true,
+          isActive: true,
+          mustChangePassword: false,
+          profile: {
+            create: {
+              firstName,
+              lastName,
+              mobile: tenant.mobile || tenant.phone || null,
+            },
+          },
+        },
+        select: { id: true, email: true, isActive: true },
+      });
+    } else {
+      alreadyHadAccount = true;
+      const updateData: Record<string, unknown> = { isActive: true };
+      if (rawPassword) {
+        issuedPassword = rawPassword;
+        updateData.passwordHash = await passwordService.hash(rawPassword);
+        updateData.passwordChangedAt = new Date();
+      }
+      await prisma.user.update({ where: { id: user.id }, data: updateData });
+    }
+
+    await prisma.userRole.upsert({
+      where: { uq_user_role: { userId: user.id, roleId: tenantRole.id } },
+      create: { userId: user.id, roleId: tenantRole.id, propertyId: lease.propertyId, grantedBy: actorUserId },
+      update: { propertyId: lease.propertyId },
+    });
+
+    const existingResident = await prisma.resident.findFirst({
+      where: { companyId, tenantId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const resident = existingResident
+      ? await prisma.resident.update({
+          where: { id: existingResident.id },
+          data: {
+            userId: user.id,
+            propertyId: lease.propertyId,
+            unitId: lease.unitId,
+            leaseId: lease.id,
+            residentType: 'primary_tenant',
+            firstName,
+            lastName,
+            email,
+            mobile: tenant.mobile || tenant.phone || existingResident.mobile,
+            hasPortalAccess: true,
+            isActive: true,
+          },
+        })
+      : await prisma.resident.create({
+          data: {
+            companyId,
+            propertyId: lease.propertyId,
+            unitId: lease.unitId,
+            leaseId: lease.id,
+            userId: user.id,
+            tenantId,
+            residentType: 'primary_tenant',
+            firstName,
+            lastName,
+            email,
+            mobile: tenant.mobile || tenant.phone || null,
+            hasPortalAccess: true,
+            isActive: true,
+          },
+        });
+
+    const company = await prisma.company.findUnique({
+      where: { id: companyId },
+      select: { code: true },
+    });
+
+    return {
+      enabled: true,
+      userId: user.id,
+      email: user.email,
+      companyCode: company?.code || '',
+      temporaryPassword: issuedPassword,
+      alreadyHadAccount,
+      residentId: resident.id,
+      unitNumber: lease.unit?.unitNumber || null,
+      propertyName: lease.property?.name || null,
+      leaseNumber: lease.leaseNumber || null,
+    };
+  }
+
+  async disable(tenantId: string, companyId: string) {
+    const result = await prisma.resident.updateMany({
+      where: { companyId, tenantId, hasPortalAccess: true },
+      data: { hasPortalAccess: false, isActive: false },
+    });
+    return { disabledCount: result.count };
+  }
+}
+
 export const tenantsService       = new TenantsService();
 export const kycService           = new KycService();
 export const blacklistService     = new BlacklistService();
 export const emergencyContactsService = new EmergencyContactsService();
 export const tenantNotesService   = new TenantNotesService();
+export const tenantPortalAccessService = new TenantPortalAccessService();

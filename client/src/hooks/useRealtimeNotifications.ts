@@ -5,6 +5,7 @@ import { clearAuth } from '../store/slices/authSlice';
 import { notificationsApi } from '../store/api/notificationsApi';
 import { authApi } from '../store/api/authApi';
 import { getDeviceFingerprint } from '../utils/deviceFingerprint';
+import { showIncomingNotificationToast } from '../components/notifications/notificationAlert';
 import toast from 'react-hot-toast';
 
 type AuthTag =
@@ -77,9 +78,9 @@ export function useRealtimeNotifications() {
       console.info('[WS] Connected');
     });
 
-    sock.on('notification', (payload: { id: string; title: string; body: string; icon?: string }) => {
+    sock.on('notification', (payload: { id: string; title: string; body?: string; icon?: string; actionUrl?: string | null }) => {
       dispatch(notificationsApi.util.invalidateTags(['InAppNotifications']));
-      toast(payload.title, { icon: payload.icon === 'warning' ? '⚠️' : '🔔', duration: 5000 });
+      showIncomingNotificationToast(payload);
     });
 
     sock.on('devices:updated', () => {

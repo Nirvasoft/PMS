@@ -1,12 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Building2, Monitor, Smartphone } from 'lucide-react';
+import { useAppSelector } from '../store';
+import { isPortalOnlyUser } from './RouteGuards';
 import './MobileDeviceGuard.css';
 
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.17.0';
 
-/** Mobile-friendly routes that remain accessible on phones */
+/** Mobile-friendly routes that remain accessible on phones (including auth & tenant portal) */
 const MOBILE_EXEMPT_PATTERNS: RegExp[] = [
+  /^\/$/,
+  /^\/login(\/|$)/i,
+  /^\/forgot-password(\/|$)/i,
+  /^\/reset-password(\/|$)/i,
+  /^\/accept-invite(\/|$)/i,
+  /^\/verify-email(\/|$)/i,
+  /^\/sso\/complete(\/|$)/i,
   /^\/mall\/navigate(\/|$)/i,
   /^\/shared\/documents(\/|$)/i,
   /^\/portal(\/|$)/i,
@@ -47,6 +56,7 @@ interface MobileDeviceGuardProps {
 
 export default function MobileDeviceGuard({ children }: MobileDeviceGuardProps) {
   const { pathname } = useLocation();
+  const { user, isLoading } = useAppSelector((s) => s.auth);
   const [isPhone, setIsPhone] = useState<boolean>(() => detectPhoneView());
 
   useEffect(() => {
@@ -63,7 +73,9 @@ export default function MobileDeviceGuard({ children }: MobileDeviceGuardProps) 
     };
   }, []);
 
-  if (!isPhone || isExemptPath(pathname)) {
+  const isTenantUser = Boolean(user && isPortalOnlyUser(user.roles ?? [], user.permissions ?? []));
+
+  if (!isPhone || isExemptPath(pathname) || isLoading || isTenantUser) {
     return <>{children}</>;
   }
 

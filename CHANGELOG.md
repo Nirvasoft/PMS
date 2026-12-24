@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.30 - 2026-12-24
+- Added Portal,tenant: Redesign portal and add portal access
+
 ## v2.17.29 - 2026-12-23
 - Fixed Auth,property: MFA lock check and property scope
 

@@ -3,6 +3,51 @@ import { Bell, X } from 'lucide-react';
 
 export const INCOMING_NOTIFICATION_EVENT = 'pms:notification:incoming';
 
+/**
+ * Resolves a notification's actionUrl so Tenant Portal users are never routed
+ * to /admin/* pages (which would show Access Denied) and instead land on the
+ * matching Tenant Portal page.
+ */
+export function resolveNotificationUrl(
+  actionUrl: string | null | undefined,
+  isPortalContext: boolean,
+  fallbackPath?: string,
+): string | null {
+  if (!actionUrl) return fallbackPath ?? null;
+  if (!isPortalContext) return actionUrl;
+  if (actionUrl.startsWith('/portal')) return actionUrl;
+
+  if (actionUrl.startsWith('/admin/billing/invoices') || actionUrl.startsWith('/admin/ar')) {
+    return '/portal/invoices';
+  }
+  if (actionUrl.startsWith('/admin/maintenance')) {
+    return '/portal/maintenance';
+  }
+  if (actionUrl.startsWith('/admin/leases')) {
+    return '/portal/lease';
+  }
+  if (actionUrl.startsWith('/admin/facility')) {
+    return '/portal/bookings';
+  }
+  if (actionUrl.startsWith('/admin/security/visitors') || actionUrl.startsWith('/admin/visitors')) {
+    return '/portal/visitors';
+  }
+  if (actionUrl.startsWith('/admin/community')) {
+    return '/portal/community';
+  }
+  if (actionUrl.startsWith('/settings/notifications')) {
+    return '/portal/settings/notifications';
+  }
+  if (actionUrl.startsWith('/notifications')) {
+    return '/portal/notifications';
+  }
+  // Never send a portal user to an /admin/* or staff-only route
+  if (actionUrl.startsWith('/admin') || actionUrl.startsWith('/tasks')) {
+    return fallbackPath ?? '/portal/notifications';
+  }
+  return actionUrl;
+}
+
 export interface IncomingNotificationPayload {
   id: string;
   title: string;

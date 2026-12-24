@@ -16,6 +16,7 @@ interface UserAvatarMenuProps {
   email?: string;
   avatarUrl?: string | null;
   canViewProfile?: boolean;
+  profilePath?: string;
   navLayout?: NavLayoutMode;
   onChangeNavLayout?: (mode: NavLayoutMode) => void;
   onLogout: () => void;
@@ -48,6 +49,7 @@ export default function UserAvatarMenu({
   email,
   avatarUrl,
   canViewProfile = true,
+  profilePath = '/settings/profile',
   navLayout,
   onChangeNavLayout,
   onLogout,
@@ -172,7 +174,7 @@ export default function UserAvatarMenu({
               role="menuitem"
               onClick={() => {
                 setOpen(false);
-                navigate('/settings/profile');
+                navigate(profilePath);
               }}
             >
               <span className="uam-item-icon">

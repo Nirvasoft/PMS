@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import {
   useGetInAppNotificationsQuery,
@@ -7,9 +7,11 @@ import {
   useMarkAllReadMutation,
 } from '../../store/api/notificationsApi';
 import { useAppSelector } from '../../store';
+import { isPortalOnlyUser } from '../RouteGuards';
 import {
   INCOMING_NOTIFICATION_EVENT,
   markNotificationAnnounced,
+  resolveNotificationUrl,
   showIncomingNotificationToast,
   type IncomingNotificationPayload,
 } from './notificationAlert';
@@ -23,7 +25,13 @@ export default function NotificationBell() {
   const knownIdsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
   const navigate = useNavigate();
-  const userId = useAppSelector((s) => s.auth.user?.id);
+  const location = useLocation();
+  const user = useAppSelector((s) => s.auth.user);
+  const userId = user?.id;
+  const isPortalContext =
+    location.pathname.startsWith('/portal') ||
+    isPortalOnlyUser(user?.roles ?? [], user?.permissions ?? []);
+  const notificationsPath = isPortalContext ? '/portal/notifications' : '/notifications';
 
   const { data } = useGetInAppNotificationsQuery(
     { limit: '10' },
@@ -80,10 +88,11 @@ export default function NotificationBell() {
         next.delete(item.id);
         return next;
       });
-      navigate(item.actionUrl || '/notifications');
+      const target = resolveNotificationUrl(item.actionUrl, isPortalContext, notificationsPath);
+      if (target) navigate(target);
       setOpen(false);
     },
-    [markAsRead, navigate],
+    [markAsRead, navigate, isPortalContext, notificationsPath],
   );
 
   // Detect newly arrived unread notifications from polling (or post-WS refetch)
@@ -151,8 +160,9 @@ export default function NotificationBell() {
       next.delete(n.id);
       return next;
     });
-    if (n.actionUrl) {
-      navigate(n.actionUrl);
+    const target = resolveNotificationUrl(n.actionUrl, isPortalContext);
+    if (target) {
+      navigate(target);
     }
     setOpen(false);
   };
@@ -232,7 +242,7 @@ export default function NotificationBell() {
           </div>
 
           <div className="notification-dropdown-footer">
-            <button className="btn-link" onClick={() => { navigate('/notifications'); setOpen(false); }}>
+            <button className="btn-link" onClick={() => { navigate(notificationsPath); setOpen(false); }}>
               View all notifications
             </button>
           </div>

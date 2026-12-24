@@ -1,11 +1,27 @@
+import { format } from 'date-fns';
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
 import { isSafeExternalUrl, isSafeInternalPath } from '../../utils/sanitize';
+import { formatCompactAmount, formatFullAmount } from '../../utils/formatCurrency';
 import { useGetPortalDashboardQuery } from '../../store/api/portalApi';
 import { useNavigate } from 'react-router-dom';
 import {
-  DollarSign, CalendarDays, Wrench, AlertTriangle,
-  ChevronRight, Megaphone, TrendingUp,
+  DollarSign,
+  CalendarDays,
+  Wrench,
+  AlertTriangle,
+  ChevronRight,
+  Phone,
+  TrendingUp,
+  CheckCircle2,
+  Plus,
 } from 'lucide-react';
+
+function formatResidentDisplayName(firstName?: string | null, lastName?: string | null): string {
+  const f = (firstName || '').trim();
+  const l = (lastName || '').trim();
+  if (f && l && /^\d+$/.test(f)) return l;
+  return [f, l].filter(Boolean).join(' ') || 'Tenant';
+}
 
 export default function PortalDashboard() {
   const { data, isLoading, error } = useGetPortalDashboardQuery();
@@ -14,7 +30,7 @@ export default function PortalDashboard() {
   if (isLoading) {
     return (
       <div className="page-content portal-page">
-        <TableSkeleton columns={5} rows={5} />
+        <TableSkeleton columns={4} rows={5} />
       </div>
     );
   }
@@ -23,7 +39,7 @@ export default function PortalDashboard() {
     return (
       <div className="page-content portal-page">
         <div className="portal-empty-state">
-          <AlertTriangle size={48} />
+          <AlertTriangle size={40} style={{ color: 'var(--warning)', marginBottom: 10 }} />
           <h2>Portal Not Available</h2>
           <p>No active residence found for your account. Please contact your property manager.</p>
         </div>
@@ -32,100 +48,158 @@ export default function PortalDashboard() {
   }
 
   const { resident, unit, property, lease, invoiceSummary, openTickets } = data;
+  const currency = lease?.currency || 'MMK';
+  const displayName = formatResidentDisplayName(resident.firstName, resident.lastName);
 
-  // Greeting based on time of day
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-  // Lease progress
   let leaseProgress = 0;
   if (lease) {
     const start = new Date(lease.startDate).getTime();
     const end = new Date(lease.endDate).getTime();
     const now = Date.now();
-    leaseProgress = Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
+    if (end > start) {
+      leaseProgress = Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
+    }
   }
 
   return (
-    <div className="page-content portal-page">
-      {/* Welcome Banner */}
-      <div className="portal-welcome-banner" id="portal-welcome-banner">
-        <div className="portal-welcome-text">
-          <h1>{greeting}, {resident.firstName}!</h1>
-          <p className="portal-welcome-sub">
-            {unit.unitNumber} · {property.name}
+    <div className="page-content portal-page portal-dash">
+      {/* Standard Compact PMS Header */}
+      <div className="portal-dash-header" id="portal-welcome-banner">
+        <div className="portal-dash-title-wrap">
+          <h1>
+            {greeting}, {displayName}
+          </h1>
+          <p className="portal-dash-sub">
+            <span>Unit {unit.unitNumber}</span>
+            <span className="portal-dash-dot">·</span>
+            <span>{property.name}</span>
+            {lease?.leaseNumber && (
+              <>
+                <span className="portal-dash-dot">·</span>
+                <span>{lease.leaseNumber}</span>
+              </>
+            )}
           </p>
         </div>
-        <div className="portal-welcome-accent" />
       </div>
 
-      {/* Stats Grid */}
-      <div className="portal-stats-grid">
-        {/* Outstanding Balance */}
-        <div
-          className="portal-stat-card portal-stat-balance"
+      {/* Responsive KPI Strip (auto-fit, never overflows horizontally) */}
+      <div className="portal-kpi-grid">
+        {/* 1. Outstanding Balance */}
+        <button
+          type="button"
+          className="portal-kpi-card is-clickable"
           id="portal-outstanding-balance"
           onClick={() => navigate('/portal/invoices')}
         >
-          <div className="portal-stat-icon-wrap balance-icon">
-            <DollarSign size={22} />
-          </div>
-          <div className="portal-stat-info">
-            <span className="portal-stat-label">Outstanding Balance</span>
-            <span className="portal-stat-value">
-              {lease?.currency || 'USD'} {invoiceSummary.outstanding.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+          <div className="portal-kpi-top">
+            <span className="portal-kpi-label">Outstanding Balance</span>
+            <span className={`portal-kpi-icon ${invoiceSummary.overdueCount > 0 ? 'is-danger' : 'is-accent'}`}>
+              <DollarSign size={15} />
             </span>
-            {invoiceSummary.overdueCount > 0 && (
-              <span className="portal-stat-alert">
-                <AlertTriangle size={12} /> {invoiceSummary.overdueCount} overdue
+          </div>
+          <div
+            className="portal-kpi-value"
+            title={`${currency} ${formatFullAmount(invoiceSummary.outstanding)}`}
+          >
+            {currency} {formatCompactAmount(invoiceSummary.outstanding)}
+          </div>
+          <div className="portal-kpi-foot">
+            {invoiceSummary.overdueCount > 0 ? (
+              <span className="portal-kpi-badge is-danger">
+                <AlertTriangle size={11} /> {invoiceSummary.overdueCount} overdue
+              </span>
+            ) : (
+              <span className="portal-kpi-badge is-success">
+                <CheckCircle2 size={11} /> Up to date
               </span>
             )}
             {invoiceSummary.nextDueDate && (
-              <span className="portal-stat-sub">
-                Next due: {new Date(invoiceSummary.nextDueDate).toLocaleDateString()}
+              <span className="portal-kpi-meta">
+                Due {format(new Date(invoiceSummary.nextDueDate), 'yyyy-MM-dd')}
               </span>
             )}
           </div>
-          <ChevronRight size={16} className="portal-stat-chevron" />
-        </div>
+        </button>
 
-        {/* Paid This Month */}
-        <div className="portal-stat-card portal-stat-paid">
-          <div className="portal-stat-icon-wrap paid-icon">
-            <TrendingUp size={22} />
-          </div>
-          <div className="portal-stat-info">
-            <span className="portal-stat-label">Paid This Month</span>
-            <span className="portal-stat-value">
-              {lease?.currency || 'USD'} {invoiceSummary.paidThisMonth.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+        {/* 2. Paid This Month */}
+        <div className="portal-kpi-card">
+          <div className="portal-kpi-top">
+            <span className="portal-kpi-label">Paid This Month</span>
+            <span className="portal-kpi-icon is-success">
+              <TrendingUp size={15} />
             </span>
           </div>
+          <div
+            className="portal-kpi-value"
+            title={`${currency} ${formatFullAmount(invoiceSummary.paidThisMonth)}`}
+          >
+            {currency} {formatCompactAmount(invoiceSummary.paidThisMonth)}
+          </div>
+          <div className="portal-kpi-foot">
+            <span className="portal-kpi-meta">Current billing month</span>
+          </div>
         </div>
 
-        {/* Open Tickets */}
-        <div
-          className="portal-stat-card portal-stat-tickets"
+        {/* 3. Open Requests */}
+        <button
+          type="button"
+          className="portal-kpi-card is-clickable"
           onClick={() => navigate('/portal/maintenance')}
         >
-          <div className="portal-stat-icon-wrap ticket-icon">
-            <Wrench size={22} />
+          <div className="portal-kpi-top">
+            <span className="portal-kpi-label">Open Requests</span>
+            <span className="portal-kpi-icon is-warning">
+              <Wrench size={15} />
+            </span>
           </div>
-          <div className="portal-stat-info">
-            <span className="portal-stat-label">Open Tickets</span>
-            <span className="portal-stat-value">{openTickets.length}</span>
+          <div className="portal-kpi-value">{openTickets.length}</div>
+          <div className="portal-kpi-foot">
+            <span className="portal-kpi-meta">
+              {openTickets.length === 0 ? 'No open requests' : 'View maintenance tickets'}
+            </span>
           </div>
-          <ChevronRight size={16} className="portal-stat-chevron" />
-        </div>
+        </button>
+
+        {/* 4. Lease Status */}
+        <button
+          type="button"
+          className="portal-kpi-card is-clickable"
+          onClick={() => navigate('/portal/lease')}
+        >
+          <div className="portal-kpi-top">
+            <span className="portal-kpi-label">Lease Status</span>
+            <span className="portal-kpi-icon is-accent">
+              <CalendarDays size={15} />
+            </span>
+          </div>
+          <div className="portal-kpi-value">
+            {lease
+              ? lease.daysUntilExpiry != null && lease.daysUntilExpiry > 0
+                ? `${lease.daysUntilExpiry} days left`
+                : lease.status.charAt(0).toUpperCase() + lease.status.slice(1)
+              : '—'}
+          </div>
+          <div className="portal-kpi-foot">
+            <span className="portal-kpi-meta">
+              {lease ? `Ends ${format(new Date(lease.endDate), 'yyyy-MM-dd')}` : 'No active lease'}
+            </span>
+          </div>
+        </button>
       </div>
 
-      {/* Quick Actions Grid */}
+      {/* Quick Actions (if configured) */}
       {data.quickActions && data.quickActions.length > 0 && (
-        <div className="portal-quick-actions" id="portal-quick-actions">
-          <h3 className="portal-section-title">Quick Actions</h3>
+        <div className="portal-dash-section" id="portal-quick-actions">
+          <h3 className="portal-dash-section-title">Quick Actions</h3>
           <div className="portal-quick-actions-grid">
             {data.quickActions.map((qa) => (
               <button
                 key={qa.id}
+                type="button"
                 className="portal-quick-action-btn"
                 onClick={() => {
                   if (qa.actionType === 'page' && qa.actionUrl && isSafeInternalPath(qa.actionUrl)) {
@@ -143,101 +217,152 @@ export default function PortalDashboard() {
         </div>
       )}
 
-      {/* Main Content Grid */}
-      <div className="portal-dashboard-grid">
-        {/* Lease Card */}
+      {/* 2-Column Main Content Grid */}
+      <div className="portal-dash-grid">
+        {/* Lease Summary Card */}
         {lease && (
-          <div className="portal-card portal-lease-summary" id="portal-lease-summary" onClick={() => navigate('/portal/lease')}>
-            <div className="portal-card-header">
-              <CalendarDays size={18} />
-              <h3>Lease Summary</h3>
-              <ChevronRight size={16} className="portal-card-chevron" />
-            </div>
-            <div className="portal-lease-details">
-              <div className="portal-lease-row">
-                <span className="portal-lease-label">Lease #</span>
-                <span className="portal-lease-val">{lease.leaseNumber}</span>
+          <div className="portal-dash-card" id="portal-lease-summary">
+            <div className="portal-dash-card-head">
+              <div className="portal-dash-card-title">
+                <CalendarDays size={15} />
+                <h3>Lease Summary</h3>
               </div>
-              <div className="portal-lease-row">
-                <span className="portal-lease-label">Period</span>
-                <span className="portal-lease-val">
-                  {new Date(lease.startDate).toLocaleDateString()} — {new Date(lease.endDate).toLocaleDateString()}
-                </span>
-              </div>
-              <div className="portal-lease-row">
-                <span className="portal-lease-label">Monthly Rent</span>
-                <span className="portal-lease-val portal-lease-rent">
-                  {lease.currency} {Number(lease.rentAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                </span>
-              </div>
-              <div className="portal-lease-progress-wrap">
-                <div className="portal-lease-progress-bar">
-                  <div className="portal-lease-progress-fill" style={{ width: `${leaseProgress}%` }} />
-                </div>
-                <span className="portal-lease-progress-text">
-                  {lease.daysUntilExpiry != null && lease.daysUntilExpiry > 0
-                    ? `${lease.daysUntilExpiry} days remaining`
-                    : lease.status === 'active' ? 'Expiring soon' : lease.status}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Open Tickets List */}
-        <div className="portal-card portal-tickets-widget" id="portal-open-tickets">
-          <div className="portal-card-header">
-            <Wrench size={18} />
-            <h3>Open Requests</h3>
-            <button className="portal-card-action" onClick={() => navigate('/portal/maintenance')}>
-              View All <ChevronRight size={14} />
-            </button>
-          </div>
-          {openTickets.length === 0 ? (
-            <div className="portal-card-empty">
-              <p>No open maintenance requests</p>
-              <button className="btn btn-sm btn-primary" onClick={() => navigate('/portal/maintenance', { state: { showForm: true } })}>
-                Submit a Request
+              <button
+                type="button"
+                className="portal-dash-link"
+                onClick={() => navigate('/portal/lease')}
+              >
+                <span>View Details</span>
+                <ChevronRight size={14} />
               </button>
             </div>
-          ) : (
-            <div className="portal-ticket-list">
-              {openTickets.map((t) => (
-                <div key={t.id} className="portal-ticket-item">
-                  <div className="portal-ticket-info">
-                    <span className="portal-ticket-title">{t.title}</span>
-                    <span className="portal-ticket-meta">
-                      {t.ticketNumber} · {new Date(t.createdAt).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <span className={`portal-status-badge status-${t.status.replace(/_/g, '-')}`}>
-                    {t.status.replace(/_/g, ' ')}
+
+            <div className="portal-dash-card-body">
+              <div className="portal-kv-list">
+                <div className="portal-kv-row">
+                  <span className="portal-kv-label">Lease Number</span>
+                  <span className="portal-kv-val">{lease.leaseNumber}</span>
+                </div>
+                <div className="portal-kv-row">
+                  <span className="portal-kv-label">Unit</span>
+                  <span className="portal-kv-val">Unit {unit.unitNumber}</span>
+                </div>
+                <div className="portal-kv-row">
+                  <span className="portal-kv-label">Lease Period</span>
+                  <span className="portal-kv-val">
+                    {format(new Date(lease.startDate), 'yyyy-MM-dd')} – {format(new Date(lease.endDate), 'yyyy-MM-dd')}
                   </span>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+                <div className="portal-kv-row">
+                  <span className="portal-kv-label">Monthly Rent</span>
+                  <span className="portal-kv-val is-accent">
+                    {lease.currency} {formatFullAmount(lease.rentAmount)}
+                  </span>
+                </div>
+                <div className="portal-kv-row">
+                  <span className="portal-kv-label">Status</span>
+                  <span className={`status-badge ${lease.status === 'active' ? 'active' : 'warning'}`}>
+                    {lease.status}
+                  </span>
+                </div>
+              </div>
 
-        {/* Property Contacts */}
-        {property.contacts.length > 0 && (
-          <div className="portal-card portal-contacts-widget">
-            <div className="portal-card-header">
-              <Megaphone size={18} />
+              <div className="portal-progress-block">
+                <div className="portal-progress-head">
+                  <span>Lease Progress</span>
+                  <span>
+                    {lease.daysUntilExpiry != null && lease.daysUntilExpiry > 0
+                      ? `${lease.daysUntilExpiry} days remaining`
+                      : lease.status === 'active'
+                        ? 'Expiring soon'
+                        : lease.status}
+                  </span>
+                </div>
+                <div className="portal-progress-track">
+                  <div className="portal-progress-fill" style={{ width: `${leaseProgress}%` }} />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Open Maintenance Requests Card */}
+        <div className="portal-dash-card" id="portal-open-tickets">
+          <div className="portal-dash-card-head">
+            <div className="portal-dash-card-title">
+              <Wrench size={15} />
+              <h3>Open Maintenance Requests</h3>
+            </div>
+            <button
+              type="button"
+              className="portal-dash-link"
+              onClick={() => navigate('/portal/maintenance')}
+            >
+              <span>View All</span>
+              <ChevronRight size={14} />
+            </button>
+          </div>
+
+          <div className="portal-dash-card-body">
+            {openTickets.length === 0 ? (
+              <div className="portal-dash-empty">
+                <p>No open maintenance requests.</p>
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--primary"
+                  onClick={() => navigate('/portal/maintenance', { state: { showForm: true } })}
+                >
+                  <Plus size={14} />
+                  <span>Submit a Request</span>
+                </button>
+              </div>
+            ) : (
+              <div className="portal-ticket-list">
+                {openTickets.map((t) => (
+                  <div
+                    key={t.id}
+                    className="portal-ticket-row"
+                    onClick={() => navigate('/portal/maintenance')}
+                  >
+                    <div className="portal-ticket-row-left">
+                      <span className="portal-ticket-row-title">{t.title}</span>
+                      <span className="portal-ticket-row-meta">
+                        {t.ticketNumber} · {format(new Date(t.createdAt), 'yyyy-MM-dd')}
+                      </span>
+                    </div>
+                    <span className={`portal-status-badge status-${t.status.replace(/_/g, '-')}`}>
+                      {t.status.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Property Contacts */}
+      {property.contacts.length > 0 && (
+        <div className="portal-dash-card" style={{ marginTop: 14 }}>
+          <div className="portal-dash-card-head">
+            <div className="portal-dash-card-title">
+              <Phone size={15} />
               <h3>Property Contacts</h3>
             </div>
-            <div className="portal-contacts-list">
+          </div>
+          <div className="portal-dash-card-body">
+            <div className="portal-contacts-grid">
               {property.contacts.map((c, i) => (
-                <div key={i} className="portal-contact-item">
-                  <span className="portal-contact-role">{c.role.replace(/_/g, ' ')}</span>
-                  <span className="portal-contact-name">{c.name}</span>
-                  <span className="portal-contact-phone">{c.phone}</span>
+                <div key={i} className="portal-contact-tile">
+                  <span className="portal-contact-tile-role">{c.role.replace(/_/g, ' ')}</span>
+                  <span className="portal-contact-tile-name">{c.name}</span>
+                  <span className="portal-contact-tile-phone">{c.phone}</span>
                 </div>
               ))}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

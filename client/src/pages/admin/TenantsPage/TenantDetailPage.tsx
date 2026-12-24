@@ -9,7 +9,9 @@ import {
   useAddTenantNoteMutation, useUpdateTenantNoteMutation,
   useDeleteTenantNoteMutation, useGetTenantKycQuery, useUploadAvatarMutation,
   useReviewKycDocumentMutation, useSubmitKycDocumentMutation, useGetLeaseHistoryQuery,
+  useGetTenantPortalAccessQuery, useEnableTenantPortalAccessMutation, useDisableTenantPortalAccessMutation,
   type TenantNote, type EmergencyContact, type KycDocumentItem, type LeaseHistoryItem,
+  type EnableTenantPortalAccessResult,
 } from '../../../store/api/tenantsApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
@@ -37,6 +39,9 @@ import {
   Camera,
   Pencil,
   CalendarClock,
+  Globe,
+  Copy,
+  KeyRound,
 } from 'lucide-react';
 import { useGetDocumentsQuery, useUploadDocumentMutation, useDeleteDocumentMutation, type DocumentItem } from '../../../store/api/documentsApi';
 import { useConfirm } from '../../../components/DialogProvider';
@@ -162,6 +167,7 @@ export default function TenantDetailPage() {
                 : <BlacklistButton tenantId={id!} />
               }
               <PermissionGuard permission="tenants.update">
+                <PortalAccessButton tenantId={id!} tenantEmail={tenant.email || tenant.contactPersonEmail || ''} />
                 <button
                   type="button"
                   className="pms-act-btn pms-act-btn--accent-soft"
@@ -450,6 +456,282 @@ function WhitelistButton({ tenantId }: { tenantId: string }) {
               <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={handleSubmit} disabled={isLoading}>
                 {isLoading ? 'Processing…' : 'Confirm Whitelist'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ── Tenant Portal Access Button & Modal ──────
+function PortalAccessButton({ tenantId, tenantEmail }: { tenantId: string; tenantEmail: string }) {
+  const confirmDialog = useConfirm();
+  const [open, setOpen] = useState(false);
+  const { data: statusRes, isFetching } = useGetTenantPortalAccessQuery(tenantId, { skip: !open });
+  const [enablePortal, { isLoading: enabling }] = useEnableTenantPortalAccessMutation();
+  const [disablePortal, { isLoading: disabling }] = useDisableTenantPortalAccessMutation();
+
+  const status = statusRes?.data;
+  const [email, setEmail] = useState(tenantEmail);
+  const [password, setPassword] = useState('');
+  const [issuedResult, setIssuedResult] = useState<EnableTenantPortalAccessResult | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (open && status?.email) {
+      setEmail(status.email);
+    } else if (open && !email && tenantEmail) {
+      setEmail(tenantEmail);
+    }
+  }, [open, status?.email, tenantEmail]);
+
+  const closeModal = () => {
+    setOpen(false);
+    setPassword('');
+    setSubmitted(false);
+    setIssuedResult(null);
+  };
+
+  const handleEnable = async () => {
+    setSubmitted(true);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) return;
+    if (password.trim() && password.trim().length < 8) return;
+    try {
+      const res = await enablePortal({
+        tenantId,
+        email: trimmedEmail,
+        password: password.trim() || undefined,
+      }).unwrap();
+      setIssuedResult(res.data);
+      setPassword('');
+      toast.success(status?.enabled ? 'Tenant Portal access updated' : 'Tenant Portal access enabled');
+    } catch (err: unknown) {
+      const e = err as { data?: { errors?: Array<{ message: string }>; message?: string } };
+      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Failed to enable portal access');
+    }
+  };
+
+  const handleDisable = async () => {
+    if (
+      !(await confirmDialog('Disable Tenant Portal access for this tenant? They will no longer be able to view portal data.', {
+        confirmText: 'Disable',
+      }))
+    ) {
+      return;
+    }
+    try {
+      await disablePortal(tenantId).unwrap();
+      setIssuedResult(null);
+      toast.success('Tenant Portal access disabled');
+    } catch {
+      toast.error('Failed to disable portal access');
+    }
+  };
+
+  const copyCredentials = () => {
+    if (!issuedResult) return;
+    const loginUrl = `${window.location.origin}/login`;
+    const lines = [
+      `Tenant Portal Login: ${loginUrl}`,
+      `Company Code: ${issuedResult.companyCode}`,
+      `Email: ${issuedResult.email}`,
+      ...(issuedResult.temporaryPassword ? [`Password: ${issuedResult.temporaryPassword}`] : []),
+    ];
+    navigator.clipboard.writeText(lines.join('\n'));
+    toast.success('Portal login details copied');
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className="pms-act-btn pms-act-btn--outline"
+        onClick={() => setOpen(true)}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+      >
+        <Globe size={14} />
+        <span>Portal Access</span>
+      </button>
+
+      {open && (
+        <div className="modal-overlay td-modal-overlay" onClick={closeModal}>
+          <div
+            className="td-modal-box"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="td-portal-title"
+            style={{ maxWidth: 480 }}
+          >
+            <div className="td-modal-header">
+              <div className="td-modal-title-group">
+                <div className="td-modal-icon is-success"><KeyRound size={18} /></div>
+                <div>
+                  <h3 id="td-portal-title">Tenant Portal Access</h3>
+                  <p>
+                    {status?.enabled
+                      ? 'Portal login is active for this tenant'
+                      : 'Create or link a Tenant Portal login account'}
+                  </p>
+                </div>
+              </div>
+              <button type="button" className="td-modal-close" onClick={closeModal} aria-label="Close">
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="td-modal-body">
+              {isFetching && !status ? (
+                <div className="td-modal-hint" style={{ padding: '14px 0', textAlign: 'center' }}>
+                  Loading portal status…
+                </div>
+              ) : (
+                <>
+                  {status && !status.hasEligibleLease && (
+                    <div className="td-portal-warning">
+                      <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                      <span>
+                        This tenant needs an active lease &amp; unit before Tenant Portal access can be enabled.
+                      </span>
+                    </div>
+                  )}
+
+                  {status?.unitNumber && (
+                    <div className="td-portal-summary">
+                      <div className="td-portal-summary-left">
+                        <div className="td-portal-summary-icon">
+                          <Building2 size={16} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="td-portal-summary-title">
+                            {status.propertyName || 'Property'} · Unit {status.unitNumber}
+                          </div>
+                          <div className="td-portal-summary-sub">
+                            {status.leaseNumber ? `Lease ${status.leaseNumber}` : 'Active Unit'}
+                            {status.companyCode ? ` · Code: ${status.companyCode}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span className={`status-badge ${status.enabled ? 'active' : 'inactive'}`}>
+                        {status.enabled ? 'Enabled' : 'Not Enabled'}
+                      </span>
+                    </div>
+                  )}
+
+                  {issuedResult && (
+                    <div className="td-portal-creds">
+                      <div className="td-portal-creds-head">
+                        <span className="td-portal-creds-title">
+                          <CheckCircle size={15} /> Portal Login Ready
+                        </span>
+                        <button
+                          type="button"
+                          className="pms-act-btn pms-act-btn--outline"
+                          onClick={copyCredentials}
+                          style={{ height: 28, padding: '0 10px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        >
+                          <Copy size={12} /> Copy Credentials
+                        </button>
+                      </div>
+                      <div className="td-portal-creds-grid">
+                        <span className="td-portal-creds-label">Login URL</span>
+                        <span className="td-portal-creds-val">{window.location.origin}/login</span>
+
+                        <span className="td-portal-creds-label">Company Code</span>
+                        <span className="td-portal-creds-val">
+                          <span className="td-portal-code">{issuedResult.companyCode}</span>
+                        </span>
+
+                        <span className="td-portal-creds-label">Email</span>
+                        <span className="td-portal-creds-val">{issuedResult.email}</span>
+
+                        <span className="td-portal-creds-label">Password</span>
+                        <span className="td-portal-creds-val">
+                          {issuedResult.temporaryPassword ? (
+                            <span className="td-portal-code">{issuedResult.temporaryPassword}</span>
+                          ) : (
+                            <span className="td-modal-hint">Existing account password unchanged</span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="td-modal-field">
+                    <label>
+                      Portal Login Email <span className="req-star">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      className={submitted && (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) ? 'input-error' : ''}
+                      placeholder="tenant@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                    {submitted && (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) && (
+                      <span className="td-modal-error">Please enter a valid email address</span>
+                    )}
+                  </div>
+
+                  <div className="td-modal-field">
+                    <label>
+                      {status?.enabled ? (
+                        <>Reset Password <span className="opt-tag">(optional)</span></>
+                      ) : (
+                        <>Password <span className="opt-tag">(optional)</span></>
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      className={submitted && password.trim() && password.trim().length < 8 ? 'input-error' : ''}
+                      placeholder="Min 8 characters"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    {submitted && password.trim() && password.trim().length < 8 ? (
+                      <span className="td-modal-error">Password must be at least 8 characters</span>
+                    ) : (
+                      <span className="td-modal-hint">
+                        {status?.enabled
+                          ? 'Leave empty to keep the current password.'
+                          : 'Leave empty to automatically generate a strong password.'}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className={`td-modal-footer${status?.enabled ? ' is-split' : ''}`}>
+              {status?.enabled && (
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--danger"
+                  onClick={handleDisable}
+                  disabled={disabling || enabling}
+                >
+                  {disabling ? 'Disabling…' : 'Disable Access'}
+                </button>
+              )}
+              <div className="td-modal-footer-right">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeModal}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--primary"
+                  onClick={handleEnable}
+                  disabled={enabling || disabling || (status ? !status.hasEligibleLease : false)}
+                >
+                  {enabling
+                    ? 'Saving…'
+                    : status?.enabled
+                      ? 'Update Portal Access'
+                      : 'Enable Portal Access'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

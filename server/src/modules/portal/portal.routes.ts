@@ -3,6 +3,7 @@ import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { portalService } from './portal.service';
 import { residentsService } from './residents.service';
+import { invoicePdfService } from '../billing/pdf.service';
 import {
   submitMaintenanceSchema, rateTicketSchema,
   createResidentSchema, updateResidentSchema,
@@ -45,12 +46,43 @@ portalRouter.get('/invoices', asyncHandler(async (req, res) => {
   res.json({ success: true, ...result });
 }));
 
+/** GET /portal/invoices/:id/pdf — Stream PDF for an invoice owned by this portal tenant */
+portalRouter.get('/invoices/:id/pdf', asyncHandler(async (req, res) => {
+  const resident = await prisma.resident.findFirst({
+    where: { companyId: req.user!.companyId, userId: req.user!.sub, isActive: true },
+    select: { tenantId: true },
+  });
+  if (!resident?.tenantId) {
+    throw AppError.notFound('No active residence found for this user');
+  }
+  const invoice = await prisma.invoice.findFirst({
+    where: {
+      id: p(req, 'id'),
+      companyId: req.user!.companyId,
+      tenantId: resident.tenantId,
+    },
+    select: { id: true, invoiceNumber: true },
+  });
+  if (!invoice) {
+    throw AppError.notFound('Invoice');
+  }
+
+  const pdfBuffer = await invoicePdfService.generatePdfBuffer(invoice.id);
+  const fileName = `${(invoice.invoiceNumber || 'invoice').replace(/[^a-zA-Z0-9-]/g, '_')}.pdf`;
+
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${fileName}"`,
+    'Content-Length': pdfBuffer.length,
+  });
+  res.send(pdfBuffer);
+}));
+
 /** GET /portal/invoices/:id/download */
 portalRouter.get('/invoices/:id/download', asyncHandler(async (req, res) => {
-  // Placeholder: In production, generate or fetch a pre-signed PDF URL
   res.json({
     success: true,
-    data: { downloadUrl: `/api/v1/invoices/${p(req, 'id')}/pdf` },
+    data: { downloadUrl: `/api/v1/portal/invoices/${p(req, 'id')}/pdf` },
   });
 }));
 

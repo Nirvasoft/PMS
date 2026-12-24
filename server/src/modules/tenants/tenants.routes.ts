@@ -2,7 +2,7 @@ import { Router, Request } from 'express';
 import { asyncHandler } from '../../middleware';
 import {
   tenantsService, kycService, blacklistService,
-  emergencyContactsService, tenantNotesService,
+  emergencyContactsService, tenantNotesService, tenantPortalAccessService,
 } from './tenants.service';
 import { memoryUpload, processAvatar } from '../../common/upload';
 
@@ -186,6 +186,33 @@ tenantsRouter.post('/:id/avatar', memoryUpload.single('avatar'), asyncHandler(as
   const avatarUrl = await processAvatar(req.file.buffer);
   const data = await tenantsService.update(p(req, 'id'), req.user!.companyId, { avatarUrl });
   res.json({ success: true, data: { avatarUrl: data.avatarUrl } });
+}));
+
+// ════════════════════════════════════════════════
+// TENANT PORTAL ACCESS
+// ════════════════════════════════════════════════
+
+/** GET /tenants/:id/portal-access */
+tenantsRouter.get('/:id/portal-access', asyncHandler(async (req, res) => {
+  const data = await tenantPortalAccessService.getStatus(p(req, 'id'), req.user!.companyId);
+  res.json({ success: true, data });
+}));
+
+/** POST /tenants/:id/portal-access */
+tenantsRouter.post('/:id/portal-access', asyncHandler(async (req, res) => {
+  const data = await tenantPortalAccessService.enable(
+    p(req, 'id'),
+    req.user!.companyId,
+    req.user!.sub,
+    req.body || {},
+  );
+  res.status(201).json({ success: true, data });
+}));
+
+/** DELETE /tenants/:id/portal-access */
+tenantsRouter.delete('/:id/portal-access', asyncHandler(async (req, res) => {
+  const data = await tenantPortalAccessService.disable(p(req, 'id'), req.user!.companyId);
+  res.json({ success: true, data });
 }));
 
 // ════════════════════════════════════════════════

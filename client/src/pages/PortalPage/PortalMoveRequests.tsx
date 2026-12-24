@@ -1,152 +1,317 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { format } from 'date-fns';
 import { useGetMoveRequestsQuery, useSubmitMoveRequestMutation } from '../../store/api/communityApi';
+import { TableSkeletonRows } from '../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
+import { TableScrollWrapper } from '../admin/BillingPage/components/TableScrollWrapper';
 import toast from 'react-hot-toast';
-import {
-  Plus,
-  Truck,
-  ArrowRightCircle,
-  ArrowLeftCircle,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  CalendarDays,
-  DollarSign,
-} from 'lucide-react';
+import { Truck, X } from 'lucide-react';
+import '../admin/BillingPage/BillingPage.css';
 
-const STATUS_CFG: Record<string, { color: string; icon: any }> = {
-  pending: { color: 'var(--warning)', icon: Clock },
-  approved: { color: 'var(--success)', icon: CheckCircle2 },
-  rejected: { color: 'var(--danger)', icon: XCircle },
-  completed: { color: 'var(--primary)', icon: CheckCircle2 },
-  cancelled: { color: 'var(--text-muted)', icon: XCircle },
-};
+const MOVE_FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'requestType',
+    label: 'Type',
+    options: [
+      { value: 'move_in', label: 'Move In' },
+      { value: 'move_out', label: 'Move Out' },
+    ],
+  },
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'pending', label: 'Pending' },
+      { value: 'approved', label: 'Approved' },
+      { value: 'completed', label: 'Completed' },
+      { value: 'rejected', label: 'Rejected' },
+    ],
+  },
+];
+
+function mapMoveStatusClass(status: string): string {
+  switch (status) {
+    case 'approved':
+    case 'completed':
+      return 'paid';
+    case 'rejected':
+      return 'overdue';
+    case 'pending':
+      return 'partially_paid';
+    default:
+      return 'draft';
+  }
+}
 
 export default function PortalMoveRequests() {
+  const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [form, setForm] = useState({
-    requestType: 'move_in', requestedDate: '', preferredTime: '',
-    depositAmount: '', notes: '',
+    requestType: 'move_in',
+    requestedDate: '',
+    preferredTime: '',
+    depositAmount: '',
+    notes: '',
   });
 
-  const { data: requests, isLoading } = useGetMoveRequestsQuery();
+  const { data: requests, isFetching } = useGetMoveRequestsQuery();
   const [submitRequest, { isLoading: isSubmitting }] = useSubmitMoveRequestMutation();
+
+  const filtered = useMemo(() => {
+    const raw = (requests ?? []) as Array<Record<string, any>>;
+    const q = search.trim().toLowerCase();
+    return raw.filter((r) => {
+      if (typeFilter && r.requestType !== typeFilter) return false;
+      if (statusFilter && r.status !== statusFilter) return false;
+      if (q) {
+        const hay = `${r.requestType || ''} ${r.notes || ''} ${r.status || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [requests, search, typeFilter, statusFilter]);
+
+  const closeForm = () => {
+    setShowForm(false);
+    setSubmitted(false);
+    setForm({ requestType: 'move_in', requestedDate: '', preferredTime: '', depositAmount: '', notes: '' });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitted(true);
+    if (!form.requestedDate) return;
     try {
       await submitRequest({
         requestType: form.requestType,
         requestedDate: form.requestedDate,
         preferredTime: form.preferredTime || undefined,
         depositAmount: form.depositAmount ? parseFloat(form.depositAmount) : undefined,
-        notes: form.notes || undefined,
+        notes: form.notes.trim() || undefined,
       }).unwrap();
       toast.success('Move request submitted');
-      setShowForm(false);
-      setForm({ requestType: 'move_in', requestedDate: '', preferredTime: '', depositAmount: '', notes: '' });
+      closeForm();
     } catch (err: any) {
       toast.error(err?.data?.errors?.[0]?.message || 'Failed to submit');
     }
   };
 
-  const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', {
-    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
-  });
-
   return (
-    <div className="page-content portal-page">
-      <div className="portal-page-header">
-        <div>
-          <h1>Move Requests</h1>
-          <p className="text-muted">Request move-in or move-out scheduling</p>
+    <div className="billing-page">
+      {/* Header */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <Truck size={22} />
+          </div>
+          <div>
+            <h1>Move Requests</h1>
+            <p>{filtered.length} total</p>
+          </div>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}><Plus size={14} /> New</button>
+        <div className="pms-action-bar">
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--primary"
+            onClick={() => setShowForm(true)}
+          >
+            New
+          </button>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/portal')}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
-      {/* Submit Form */}
+      {/* Toolbar */}
+      <div className="billing-filters">
+        <div className="billing-filters-left">
+          <SearchInput
+            id="portal-move-search"
+            value={search}
+            onChange={setSearch}
+          />
+          <AddFilterBar
+            fields={MOVE_FILTER_FIELDS}
+            values={{ requestType: typeFilter, status: statusFilter }}
+            onChange={(key, value) => {
+              if (key === 'requestType') setTypeFilter(value);
+              else if (key === 'status') setStatusFilter(value);
+            }}
+            onClearAll={() => {
+              setTypeFilter('');
+              setStatusFilter('');
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="billing-table-wrap">
+        <TableScrollWrapper>
+          <table className="billing-table">
+            <thead>
+              <tr>
+                <th style={{ width: 130 }}>Type</th>
+                <th style={{ width: 140 }}>Requested Date</th>
+                <th style={{ width: 120 }}>Preferred Time</th>
+                <th className="text-right" style={{ width: 130 }}>Deposit</th>
+                <th>Notes</th>
+                <th className="text-center" style={{ width: 120 }}>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isFetching && filtered.length === 0 ? (
+                <TableSkeletonRows columns={6} />
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>
+                    <div className="billing-empty">No move requests found.</div>
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <span className="cell-primary">
+                        {r.requestType === 'move_in' ? 'Move In' : 'Move Out'}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                        {r.requestedDate ? format(new Date(r.requestedDate), 'yyyy-MM-dd') : '—'}
+                      </div>
+                    </td>
+                    <td>{r.preferredTime || <span className="text-muted">—</span>}</td>
+                    <td className="text-right">
+                      {r.depositAmount ? (
+                        <span className="cell-amount">
+                          {Number(r.depositAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </span>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className="portal-cell-ellipsis" title={r.notes || ''}>
+                        {r.notes || <span className="text-muted">—</span>}
+                      </span>
+                    </td>
+                    <td className="text-center">
+                      <span className={`inv-status inv-status--${mapMoveStatusClass(r.status)}`}>
+                        {r.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </TableScrollWrapper>
+      </div>
+
+      {/* New Move Request Modal */}
       {showForm && (
-        <div className="portal-card portal-form-card">
-          <h3>Submit Move Request</h3>
-          <form onSubmit={handleSubmit} className="portal-form-grid">
-            <div className="form-group">
-              <label>Request Type *</label>
-              <select value={form.requestType}
-                onChange={e => setForm(f => ({ ...f, requestType: e.target.value }))}>
-                <option value="move_in">Move In</option>
-                <option value="move_out">Move Out</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Requested Date *</label>
-              <input type="date" required value={form.requestedDate}
-                min={new Date().toISOString().split('T')[0]}
-                onChange={e => setForm(f => ({ ...f, requestedDate: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>Preferred Time</label>
-              <input type="time" value={form.preferredTime}
-                onChange={e => setForm(f => ({ ...f, preferredTime: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>Deposit Amount</label>
-              <input type="number" step="0.01" min="0" value={form.depositAmount}
-                onChange={e => setForm(f => ({ ...f, depositAmount: e.target.value }))} />
-            </div>
-            <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-              <label>Notes</label>
-              <textarea rows={3} value={form.notes} maxLength={1000}
-                onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                placeholder="E.g., Have 2 large sofas and a piano — will need extra time" />
-            </div>
-            <div className="form-actions" style={{ gridColumn: '1 / -1' }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setShowForm(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-                {isSubmitting ? 'Submitting...' : 'Submit Request'}
+        <div className="portal-inv-overlay" onClick={closeForm}>
+          <div className="portal-inv-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="portal-inv-modal-head">
+              <div className="portal-inv-modal-title-wrap">
+                <div className="portal-inv-modal-icon">
+                  <Truck size={18} />
+                </div>
+                <div>
+                  <div className="portal-inv-modal-title-row">
+                    <h2>New Move Request</h2>
+                  </div>
+                  <p className="portal-inv-modal-sub">Schedule a move-in or move-out date</p>
+                </div>
+              </div>
+              <button type="button" className="portal-inv-modal-close" onClick={closeForm} aria-label="Close">
+                <X size={16} />
               </button>
             </div>
-          </form>
-        </div>
-      )}
 
-      {/* Request List */}
-      {isLoading ? (
-        <div className="portal-loading">Loading requests...</div>
-      ) : (requests || []).length === 0 ? (
-        <div className="portal-empty">
-          <Truck size={48} strokeWidth={1} />
-          <p>No move requests</p>
-        </div>
-      ) : (
-        <div className="portal-move-requests-list">
-          {(requests || []).map((r: any) => {
-            const cfg = STATUS_CFG[r.status] || STATUS_CFG.pending;
-            const StatusIcon = cfg.icon;
-            const TypeIcon = r.requestType === 'move_in' ? ArrowRightCircle : ArrowLeftCircle;
-            return (
-              <div key={r.id} className="portal-move-request-card">
-                <div className="portal-move-request-header">
-                  <div className="portal-move-type">
-                    <TypeIcon size={20} color={r.requestType === 'move_in' ? 'var(--success)' : 'var(--warning)'} />
-                    <h4>{r.requestType === 'move_in' ? 'Move In' : 'Move Out'}</h4>
+            <form onSubmit={handleSubmit} noValidate>
+              <div className="portal-inv-modal-body">
+                <div className="portal-modal-row">
+                  <div className="portal-modal-field">
+                    <label>Request Type <span style={{ color: '#ef4444' }}>*</span></label>
+                    <select
+                      value={form.requestType}
+                      onChange={(e) => setForm((f) => ({ ...f, requestType: e.target.value }))}
+                    >
+                      <option value="move_in">Move In</option>
+                      <option value="move_out">Move Out</option>
+                    </select>
                   </div>
-                  <span className="portal-status-badge" style={{ color: cfg.color, borderColor: cfg.color }}>
-                    <StatusIcon size={12} /> {r.status}
-                  </span>
-                </div>
-                <div className="portal-move-request-details">
-                  <span><CalendarDays size={13} /> {fmtDate(r.requestedDate)}</span>
-                  {r.preferredTime && <span><Clock size={13} /> {r.preferredTime}</span>}
-                  {r.depositAmount && <span><DollarSign size={13} /> Deposit: {r.depositAmount}</span>}
-                </div>
-                {r.notes && <p className="portal-move-notes">{r.notes}</p>}
-                {r.approvedAt && (
-                  <div className="portal-move-approved">
-                    <CheckCircle2 size={13} /> Approved on {fmtDate(r.approvedAt)}
+                  <div className="portal-modal-field">
+                    <label>Requested Date <span style={{ color: '#ef4444' }}>*</span></label>
+                    <input
+                      type="date"
+                      value={form.requestedDate}
+                      min={new Date().toISOString().split('T')[0]}
+                      onChange={(e) => setForm((f) => ({ ...f, requestedDate: e.target.value }))}
+                    />
+                    {submitted && !form.requestedDate && (
+                      <span style={{ fontSize: '0.74rem', color: '#f87171' }}>Date is required</span>
+                    )}
                   </div>
-                )}
+                </div>
+
+                <div className="portal-modal-row">
+                  <div className="portal-modal-field">
+                    <label>Preferred Time</label>
+                    <input
+                      type="time"
+                      value={form.preferredTime}
+                      onChange={(e) => setForm((f) => ({ ...f, preferredTime: e.target.value }))}
+                    />
+                  </div>
+                  <div className="portal-modal-field">
+                    <label>Deposit Amount</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={form.depositAmount}
+                      onChange={(e) => setForm((f) => ({ ...f, depositAmount: e.target.value }))}
+                      placeholder="0.00"
+                    />
+                  </div>
+                </div>
+
+                <div className="portal-modal-field">
+                  <label>Notes</label>
+                  <textarea
+                    rows={3}
+                    value={form.notes}
+                    maxLength={1000}
+                    onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                    placeholder="e.g., Large furniture, elevator booking needed"
+                  />
+                </div>
               </div>
-            );
-          })}
+
+              <div className="portal-inv-modal-foot">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={closeForm}>
+                  Cancel
+                </button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={isSubmitting}>
+                  {isSubmitting ? 'Submitting…' : 'Submit Request'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

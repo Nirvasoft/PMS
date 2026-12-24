@@ -643,11 +643,11 @@ function AppRoutes() {
           <Route element={<RequirePermission permission="settings-security.read" />}>
             <Route path="/settings/security" element={<SecuritySettingsPage />} />
           </Route>
-          <Route element={<RequirePermission permission="settings-notifications.read" />}>
+          <Route element={<RequirePermission permission="settings-notifications.read" portalFallback="/portal/settings/notifications" />}>
             <Route path="/settings/notifications" element={<NotificationPreferencesPage />} />
           </Route>
           <Route path="/settings/profile" element={<ProfilePage />} />
-          <Route element={<RequirePermission permission="notifications.read" />}>
+          <Route element={<RequirePermission permission="notifications.read" portalFallback="/portal/notifications" />}>
             <Route path="/notifications" element={<NotificationsPage />} />
           </Route>
 
@@ -789,6 +789,8 @@ function AppRoutes() {
           <Route path="/portal/bookings" element={<PortalBookings />} />
           <Route path="/portal/community" element={<PortalCommunity />} />
           <Route path="/portal/move-requests" element={<PortalMoveRequests />} />
+          <Route path="/portal/notifications" element={<NotificationsPage />} />
+          <Route path="/portal/settings/notifications" element={<NotificationPreferencesPage />} />
         </Route>
       </Route>
 
@@ -889,13 +891,13 @@ export default function App() {
         <LanguageProvider>
           <DialogProvider>
             <BrowserRouter>
-              <MobileDeviceGuard>
-                <AuthBootstrap>
+              <AuthBootstrap>
+                <MobileDeviceGuard>
                   <IdleSessionGuard />
                   <ActivityTracer />
                   <AppRoutes />
-                </AuthBootstrap>
-              </MobileDeviceGuard>
+                </MobileDeviceGuard>
+              </AuthBootstrap>
               <Toaster
                 position="top-right"
                 containerStyle={{ zIndex: 100000 }}

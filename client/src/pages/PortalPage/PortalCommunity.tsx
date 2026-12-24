@@ -1,25 +1,34 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { format } from 'date-fns';
 import {
-  useGetAnnouncementsQuery, useMarkAnnouncementReadMutation,
-  useGetPollsQuery, useVotePollMutation,
-  useGetComplaintsQuery, useSubmitComplaintMutation, useRateComplaintMutation,
+  useGetAnnouncementsQuery,
+  useMarkAnnouncementReadMutation,
+  useGetPollsQuery,
+  useVotePollMutation,
+  useGetComplaintsQuery,
+  useSubmitComplaintMutation,
+  useRateComplaintMutation,
 } from '../../store/api/communityApi';
+import { TableScrollWrapper } from '../admin/BillingPage/components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 import {
-  Megaphone, BarChart3, MessageSquare, Pin, Eye,
-  CheckCircle2, Clock, Star, ChevronDown, ChevronUp, X,
-  AlertTriangle, AlertCircle, Info,
+  Megaphone,
+  MessageSquare,
+  Pin,
+  Eye,
+  CheckCircle2,
+  Star,
+  ChevronDown,
+  ChevronUp,
+  X,
 } from 'lucide-react';
-
-const PRIORITY_ICON: Record<string, any> = {
-  urgent: AlertTriangle,
-  important: AlertCircle,
-  normal: Info,
-};
+import '../admin/BillingPage/BillingPage.css';
 
 const CATEGORIES = ['noise', 'cleanliness', 'neighbor', 'management', 'facility', 'other'];
 
 export default function PortalCommunity() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<'announcements' | 'polls' | 'complaints'>('announcements');
   const [expandedAnn, setExpandedAnn] = useState<string | null>(null);
   const [showComplaintForm, setShowComplaintForm] = useState(false);
@@ -35,9 +44,16 @@ export default function PortalCommunity() {
   const [rateComplaint] = useRateComplaintMutation();
 
   const [complaintForm, setComplaintForm] = useState({
-    category: 'other', title: '', description: '', isAnonymous: false,
+    category: 'other',
+    title: '',
+    description: '',
+    isAnonymous: false,
   });
   const [pollSelections, setPollSelections] = useState<Record<string, string[]>>({});
+
+  const announcements = (annResult?.data ?? []) as Array<Record<string, any>>;
+  const pollList = (polls ?? []) as Array<Record<string, any>>;
+  const complaintList = (complaints ?? []) as Array<Record<string, any>>;
 
   const handleExpandAnnouncement = (id: string, isRead: boolean) => {
     setExpandedAnn(expandedAnn === id ? null : id);
@@ -46,10 +62,13 @@ export default function PortalCommunity() {
 
   const handleVote = async (pollId: string) => {
     const selected = pollSelections[pollId];
-    if (!selected?.length) { toast.error('Select an option'); return; }
+    if (!selected?.length) {
+      toast.error('Select an option');
+      return;
+    }
     try {
       await votePoll({ pollId, optionIds: selected }).unwrap();
-      toast.success('Vote submitted!');
+      toast.success('Vote submitted');
     } catch (err: any) {
       toast.error(err?.data?.errors?.[0]?.message || 'Failed to vote');
     }
@@ -57,6 +76,7 @@ export default function PortalCommunity() {
 
   const handleSubmitComplaint = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!complaintForm.title.trim() || !complaintForm.description.trim()) return;
     try {
       await submitComplaint(complaintForm).unwrap();
       toast.success('Complaint submitted');
@@ -79,268 +99,429 @@ export default function PortalCommunity() {
     }
   };
 
-  const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric',
-  });
-
-  const announcements = annResult?.data || [];
-
   return (
-    <div className="page-content portal-page">
-      <div className="portal-page-header">
-        <div>
-          <h1>Community</h1>
-          <p className="text-muted">Announcements, polls, and feedback</p>
+    <div className="billing-page">
+      {/* Header — identical to Main PMS */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <Megaphone size={22} />
+          </div>
+          <div>
+            <h1>Community</h1>
+            <p>
+              {tab === 'announcements'
+                ? `${announcements.length} total`
+                : tab === 'polls'
+                  ? `${pollList.length} total`
+                  : `${complaintList.length} total`}
+            </p>
+          </div>
+        </div>
+        <div className="pms-action-bar">
+          <button
+            type="button"
+            className={`pms-act-btn ${tab === 'announcements' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
+            onClick={() => setTab('announcements')}
+          >
+            Announcements
+          </button>
+          <button
+            type="button"
+            className={`pms-act-btn ${tab === 'polls' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
+            onClick={() => setTab('polls')}
+          >
+            Polls
+          </button>
+          <button
+            type="button"
+            className={`pms-act-btn ${tab === 'complaints' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
+            onClick={() => setTab('complaints')}
+          >
+            Complaints
+          </button>
+          {tab === 'complaints' && (
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={() => setShowComplaintForm(true)}
+            >
+              New
+            </button>
+          )}
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/portal')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="portal-tab-bar">
-        <button className={`portal-tab${tab === 'announcements' ? ' active' : ''}`}
-          onClick={() => setTab('announcements')}>
-          <Megaphone size={16} /> Announcements
-        </button>
-        <button className={`portal-tab${tab === 'polls' ? ' active' : ''}`}
-          onClick={() => setTab('polls')}>
-          <BarChart3 size={16} /> Polls
-        </button>
-        <button className={`portal-tab${tab === 'complaints' ? ' active' : ''}`}
-          onClick={() => setTab('complaints')}>
-          <MessageSquare size={16} /> Complaints
-        </button>
-      </div>
-
-      {/* ── Announcements ─────────────────────── */}
+      {/* Announcements */}
       {tab === 'announcements' && (
-        <div className="portal-announcements-list">
-          {announcements.length === 0 ? (
-            <div className="portal-empty">
-              <Megaphone size={48} strokeWidth={1} />
-              <p>No announcements</p>
-            </div>
-          ) : (
-            announcements.map((a: any) => {
-              const PriorityIcon = PRIORITY_ICON[a.priority] || Info;
+        announcements.length === 0 ? (
+          <div className="billing-table-wrap">
+            <div className="billing-empty">No announcements available.</div>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {announcements.map((a) => {
               const isExpanded = expandedAnn === a.id;
               return (
-                <div key={a.id} className={`portal-announcement-card${a.isPinned ? ' pinned' : ''}${!a.isRead ? ' unread' : ''}`}
-                  onClick={() => handleExpandAnnouncement(a.id, a.isRead)}>
-                  <div className="portal-announcement-header">
-                    <div className="portal-announcement-title-row">
-                      {a.isPinned && <Pin size={14} className="portal-pin-icon" />}
-                      <PriorityIcon size={14} style={{ color: a.priority === 'urgent' ? 'var(--danger)' : a.priority === 'important' ? 'var(--warning)' : 'var(--text-muted)' }} />
-                      <h4>{a.title}</h4>
-                      {!a.isRead && <span className="portal-unread-dot" />}
+                <div
+                  key={a.id}
+                  className="portal-dash-card"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => handleExpandAnnouncement(a.id, a.isRead)}
+                >
+                  <div className="portal-dash-card-head">
+                    <div className="portal-dash-card-title" style={{ minWidth: 0 }}>
+                      {a.isPinned && <Pin size={14} />}
+                      <h3 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {a.title}
+                      </h3>
+                      {!a.isRead && (
+                        <span
+                          style={{
+                            width: 7,
+                            height: 7,
+                            borderRadius: '50%',
+                            background: 'var(--accent)',
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
                     </div>
-                    <div className="portal-announcement-meta">
-                      <span className="portal-category-badge">{a.category}</span>
-                      <span className="text-muted" style={{ fontSize: '0.75rem' }}>{fmtDate(a.publishedAt)}</span>
-                      {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                      <span className="inv-status inv-status--issued">{a.category}</span>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        {a.publishedAt ? format(new Date(a.publishedAt), 'yyyy-MM-dd') : '—'}
+                      </span>
+                      {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </div>
                   </div>
-                  {!isExpanded && <p className="portal-announcement-preview">{a.preview}</p>}
-                  {isExpanded && (
-                    <div className="portal-announcement-body" onClick={e => e.stopPropagation()}>
-                      <p>{a.content}</p>
-                      <div className="portal-announcement-footer">
-                        <span className="text-muted"><Eye size={13} /> {a.viewCount} views</span>
+                  <div className="portal-dash-card-body" style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    {isExpanded ? (
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <p style={{ margin: 0, whiteSpace: 'pre-wrap', color: 'var(--text-primary)' }}>{a.content}</p>
+                        <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <Eye size={13} /> {a.viewCount} views
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    ) : (
+                      <p style={{ margin: 0 }}>{a.preview}</p>
+                    )}
+                  </div>
                 </div>
               );
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )
       )}
 
-      {/* ── Polls ────────────────────────────── */}
+      {/* Polls */}
       {tab === 'polls' && (
-        <div className="portal-polls-list">
-          {(polls || []).length === 0 ? (
-            <div className="portal-empty">
-              <BarChart3 size={48} strokeWidth={1} />
-              <p>No active polls</p>
-            </div>
-          ) : (
-            (polls || []).map((poll: any) => {
+        pollList.length === 0 ? (
+          <div className="billing-table-wrap">
+            <div className="billing-empty">No active polls.</div>
+          </div>
+        ) : (
+          <div className="portal-dash-grid">
+            {pollList.map((poll) => {
               const userVoted = !!poll.userVote;
               const showResults = poll.canViewResults;
               return (
-                <div key={poll.id} className="portal-poll-card">
-                  <div className="portal-poll-header">
-                    <h4>{poll.title}</h4>
-                    <span className={`portal-status-badge${poll.isEnded ? ' ended' : ' active'}`}>
+                <div key={poll.id} className="portal-dash-card">
+                  <div className="portal-dash-card-head">
+                    <div className="portal-dash-card-title">
+                      <h3>{poll.title}</h3>
+                    </div>
+                    <span className={`inv-status inv-status--${poll.isEnded ? 'draft' : 'paid'}`}>
                       {poll.isEnded ? 'Ended' : 'Active'}
                     </span>
                   </div>
-                  {poll.description && <p className="text-muted">{poll.description}</p>}
-
-                  <div className="portal-poll-options">
-                    {(poll.options || []).map((opt: any) => {
-                      const isSelected = pollSelections[poll.id]?.includes(opt.id) || poll.userVote?.includes(opt.id);
-                      const pct = showResults && poll.totalVotes > 0 ? Math.round((opt.voteCount / poll.totalVotes) * 100) : 0;
-                      return (
-                        <div key={opt.id} className={`portal-poll-option${isSelected ? ' selected' : ''}`}
-                          onClick={() => {
-                            if (userVoted || poll.isEnded) return;
-                            setPollSelections(prev => {
-                              const current = prev[poll.id] || [];
-                              if (poll.pollType === 'single') return { ...prev, [poll.id]: [opt.id] };
-                              return {
-                                ...prev,
-                                [poll.id]: current.includes(opt.id)
-                                  ? current.filter(x => x !== opt.id)
-                                  : [...current, opt.id],
-                              };
-                            });
-                          }}>
-                          <span className="portal-poll-option-text">{opt.text}</span>
-                          {showResults && (
-                            <div className="portal-poll-bar-wrap">
-                              <div className="portal-poll-bar" style={{ width: `${pct}%` }} />
-                              <span className="portal-poll-pct">{pct}%</span>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="portal-poll-footer">
-                    <span className="text-muted">{poll.totalVotes} votes</span>
-                    {!userVoted && !poll.isEnded && (
-                      <button className="btn btn-sm btn-primary" disabled={!pollSelections[poll.id]?.length}
-                        onClick={() => handleVote(poll.id)}>
-                        Vote
-                      </button>
+                  <div className="portal-dash-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {poll.description && (
+                      <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>
+                        {poll.description}
+                      </p>
                     )}
-                    {userVoted && <span className="text-muted"><CheckCircle2 size={13} /> Voted</span>}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {(poll.options ?? []).map((opt: any) => {
+                        const isSelected =
+                          pollSelections[poll.id]?.includes(opt.id) || poll.userVote?.includes(opt.id);
+                        const pct =
+                          showResults && poll.totalVotes > 0
+                            ? Math.round((opt.voteCount / poll.totalVotes) * 100)
+                            : 0;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={`portal-ticket-row`}
+                            style={{
+                              width: '100%',
+                              textAlign: 'left',
+                              background: isSelected ? 'rgba(16, 185, 129, 0.1)' : 'transparent',
+                              borderColor: isSelected ? 'var(--accent)' : 'var(--border)',
+                              fontFamily: 'inherit',
+                            }}
+                            onClick={() => {
+                              if (userVoted || poll.isEnded) return;
+                              setPollSelections((prev) => {
+                                const current = prev[poll.id] || [];
+                                if (poll.pollType === 'single') return { ...prev, [poll.id]: [opt.id] };
+                                return {
+                                  ...prev,
+                                  [poll.id]: current.includes(opt.id)
+                                    ? current.filter((x) => x !== opt.id)
+                                    : [...current, opt.id],
+                                };
+                              });
+                            }}
+                          >
+                            <span style={{ fontSize: '0.84rem', color: 'var(--text-primary)' }}>{opt.text}</span>
+                            {showResults && (
+                              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--accent)' }}>
+                                {pct}%
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6 }}>
+                      <span className="portal-kpi-meta">{poll.totalVotes} votes</span>
+                      {!userVoted && !poll.isEnded && (
+                        <button
+                          type="button"
+                          className="pms-act-btn pms-act-btn--primary"
+                          style={{ height: 28, padding: '0 12px', fontSize: '0.76rem' }}
+                          disabled={!pollSelections[poll.id]?.length}
+                          onClick={() => handleVote(poll.id)}
+                        >
+                          Vote
+                        </button>
+                      )}
+                      {userVoted && (
+                        <span className="portal-kpi-badge is-success">
+                          <CheckCircle2 size={11} /> Voted
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
-            })
-          )}
+            })}
+          </div>
+        )
+      )}
+
+      {/* Complaints — Standard PMS Table */}
+      {tab === 'complaints' && (
+        <div className="billing-table-wrap">
+          <TableScrollWrapper>
+            <table className="billing-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 130 }}>Category</th>
+                  <th>Title</th>
+                  <th className="text-center" style={{ width: 120 }}>Status</th>
+                  <th className="text-right" style={{ width: 140 }}>Rating</th>
+                </tr>
+              </thead>
+              <tbody>
+                {complaintList.length === 0 ? (
+                  <tr>
+                    <td colSpan={4}>
+                      <div className="billing-empty">No complaints submitted.</div>
+                    </td>
+                  </tr>
+                ) : (
+                  complaintList.map((c) => (
+                    <tr key={c.id}>
+                      <td>
+                        <span className="inv-status inv-status--issued" style={{ textTransform: 'capitalize' }}>
+                          {c.category}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="cell-primary">{c.title}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.description}</div>
+                        {c.response && (
+                          <div style={{ fontSize: 12, color: 'var(--accent)', marginTop: 4 }}>
+                            Response: {c.response}
+                          </div>
+                        )}
+                      </td>
+                      <td className="text-center">
+                        <span className={`inv-status inv-status--${c.status === 'resolved' ? 'paid' : 'partially_paid'}`}>
+                          {c.status}
+                        </span>
+                      </td>
+                      <td className="text-right">
+                        {c.satisfactionScore ? (
+                          <div style={{ display: 'inline-flex', gap: 2 }}>
+                            {Array.from({ length: 5 }).map((_, i) => (
+                              <Star
+                                key={i}
+                                size={13}
+                                fill={i < c.satisfactionScore ? 'var(--warning)' : 'none'}
+                                color={i < c.satisfactionScore ? 'var(--warning)' : 'var(--text-muted)'}
+                              />
+                            ))}
+                          </div>
+                        ) : c.status === 'resolved' ? (
+                          <button
+                            type="button"
+                            className="pms-act-btn pms-act-btn--outline"
+                            style={{ height: 26, padding: '0 9px', fontSize: '0.74rem' }}
+                            onClick={() => {
+                              setRatingId(c.id);
+                              setRatingScore(0);
+                            }}
+                          >
+                            <Star size={12} /> Rate
+                          </button>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </TableScrollWrapper>
         </div>
       )}
 
-      {/* ── Complaints ────────────────────────── */}
-      {tab === 'complaints' && (
-        <>
-          <div style={{ marginBottom: '16px' }}>
-            <button className="btn btn-primary" onClick={() => setShowComplaintForm(!showComplaintForm)}>Submit Complaint</button>
-          </div>
-
-          {showComplaintForm && (
-            <div className="portal-card portal-form-card">
-              <h3>Submit Complaint / Feedback</h3>
-              <form onSubmit={handleSubmitComplaint} className="portal-form-grid">
-                <div className="form-group">
-                  <label>Category *</label>
-                  <select value={complaintForm.category}
-                    onChange={e => setComplaintForm(f => ({ ...f, category: e.target.value }))}>
-                    {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+      {/* New Complaint Modal */}
+      {showComplaintForm && (
+        <div className="portal-inv-overlay" onClick={() => setShowComplaintForm(false)}>
+          <div className="portal-inv-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="portal-inv-modal-head">
+              <div className="portal-inv-modal-title-wrap">
+                <div className="portal-inv-modal-icon">
+                  <MessageSquare size={18} />
                 </div>
-                <div className="form-group">
-                  <label>Title *</label>
-                  <input type="text" required value={complaintForm.title}
-                    onChange={e => setComplaintForm(f => ({ ...f, title: e.target.value }))} />
-                </div>
-                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                  <label>Description *</label>
-                  <textarea rows={4} required value={complaintForm.description}
-                    onChange={e => setComplaintForm(f => ({ ...f, description: e.target.value }))} />
-                </div>
-                <div className="form-group">
-                  <label className="checkbox-label">
-                    <input type="checkbox" checked={complaintForm.isAnonymous}
-                      onChange={e => setComplaintForm(f => ({ ...f, isAnonymous: e.target.checked }))} />
-                    Submit anonymously
-                  </label>
-                </div>
-                <div className="form-actions" style={{ gridColumn: '1 / -1' }}>
-                  <button type="button" className="btn btn-ghost" onClick={() => setShowComplaintForm(false)}>Cancel</button>
-                  <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-                    {isSubmitting ? 'Submitting...' : 'Submit'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-
-          <div className="portal-complaints-list">
-            {(complaints || []).length === 0 ? (
-              <div className="portal-empty">
-                <MessageSquare size={48} strokeWidth={1} />
-                <p>No complaints submitted</p>
-              </div>
-            ) : (
-              (complaints || []).map((c: any) => (
-                <div key={c.id} className="portal-complaint-card">
-                  <div className="portal-complaint-header">
-                    <div>
-                      <span className="portal-category-badge">{c.category}</span>
-                      <h4>{c.title}</h4>
-                    </div>
-                    <span className={`portal-status-badge status-${c.status}`}>
-                      {c.status === 'open' && <Clock size={12} />}
-                      {c.status === 'resolved' && <CheckCircle2 size={12} />}
-                      {c.status}
-                    </span>
+                <div>
+                  <div className="portal-inv-modal-title-row">
+                    <h2>Submit Complaint / Feedback</h2>
                   </div>
-                  <p className="portal-complaint-desc">{c.description}</p>
-                  {c.response && (
-                    <div className="portal-complaint-response">
-                      <strong>Response:</strong>
-                      <p>{c.response}</p>
-                      <span className="text-muted">{fmtDate(c.respondedAt)}</span>
-                    </div>
-                  )}
-                  {c.status === 'resolved' && !c.satisfactionScore && (
-                    <button className="btn btn-sm btn-primary" onClick={() => { setRatingId(c.id); setRatingScore(0); }}>
-                      <Star size={14} /> Rate Response
-                    </button>
-                  )}
-                  {c.satisfactionScore && (
-                    <div className="portal-complaint-rating">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star key={i} size={14}
-                          fill={i < c.satisfactionScore ? 'var(--warning)' : 'none'}
-                          color={i < c.satisfactionScore ? 'var(--warning)' : 'var(--text-muted)'} />
-                      ))}
-                    </div>
-                  )}
+                  <p className="portal-inv-modal-sub">Share an issue or suggestion with property management</p>
                 </div>
-              ))
-            )}
+              </div>
+              <button type="button" className="portal-inv-modal-close" onClick={() => setShowComplaintForm(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitComplaint}>
+              <div className="portal-inv-modal-body">
+                <div className="portal-modal-row">
+                  <div className="portal-modal-field">
+                    <label>Category <span style={{ color: '#ef4444' }}>*</span></label>
+                    <select
+                      value={complaintForm.category}
+                      onChange={(e) => setComplaintForm((f) => ({ ...f, category: e.target.value }))}
+                    >
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c.charAt(0).toUpperCase() + c.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="portal-modal-field">
+                    <label>Title <span style={{ color: '#ef4444' }}>*</span></label>
+                    <input
+                      type="text"
+                      required
+                      value={complaintForm.title}
+                      onChange={(e) => setComplaintForm((f) => ({ ...f, title: e.target.value }))}
+                      placeholder="Brief title"
+                    />
+                  </div>
+                </div>
+                <div className="portal-modal-field">
+                  <label>Description <span style={{ color: '#ef4444' }}>*</span></label>
+                  <textarea
+                    rows={4}
+                    required
+                    value={complaintForm.description}
+                    onChange={(e) => setComplaintForm((f) => ({ ...f, description: e.target.value }))}
+                    placeholder="Describe your feedback in detail…"
+                  />
+                </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.83rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={complaintForm.isAnonymous}
+                    onChange={(e) => setComplaintForm((f) => ({ ...f, isAnonymous: e.target.checked }))}
+                  />
+                  Submit anonymously
+                </label>
+              </div>
+              <div className="portal-inv-modal-foot">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setShowComplaintForm(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={isSubmitting}>
+                  {isSubmitting ? 'Submitting…' : 'Submit'}
+                </button>
+              </div>
+            </form>
           </div>
-        </>
+        </div>
       )}
 
       {/* Rating Modal */}
       {ratingId && (
-        <div className="modal-overlay">
-          <div className="modal-content portal-rating-modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Rate Response</h3>
-              <button className="btn-icon" onClick={() => setRatingId(null)}><X size={18} /></button>
+        <div className="portal-inv-overlay" onClick={() => setRatingId(null)}>
+          <div className="portal-inv-modal" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
+            <div className="portal-inv-modal-head">
+              <div className="portal-inv-modal-title-wrap">
+                <div className="portal-inv-modal-icon">
+                  <Star size={18} />
+                </div>
+                <div>
+                  <div className="portal-inv-modal-title-row">
+                    <h2>Rate Response</h2>
+                  </div>
+                  <p className="portal-inv-modal-sub">How satisfied are you with the response?</p>
+                </div>
+              </div>
+              <button type="button" className="portal-inv-modal-close" onClick={() => setRatingId(null)}>
+                <X size={16} />
+              </button>
             </div>
-            <div className="modal-body" style={{ textAlign: 'center', padding: '24px' }}>
-              <p>How satisfied are you with the response?</p>
-              <div className="portal-rating-stars">
+            <div className="portal-inv-modal-body" style={{ alignItems: 'center', padding: '22px 20px' }}>
+              <div style={{ display: 'flex', gap: 8 }}>
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} size={32} className="portal-star-btn"
-                    fill={i < ratingScore ? 'var(--warning)' : 'none'}
-                    color={i < ratingScore ? 'var(--warning)' : 'var(--text-muted)'}
+                  <button
+                    key={i}
+                    type="button"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}
                     onClick={() => setRatingScore(i + 1)}
-                    style={{ cursor: 'pointer' }} />
+                  >
+                    <Star
+                      size={30}
+                      fill={i < ratingScore ? 'var(--warning)' : 'none'}
+                      color={i < ratingScore ? 'var(--warning)' : 'var(--text-muted)'}
+                    />
+                  </button>
                 ))}
               </div>
             </div>
-            <div className="modal-footer">
-              <button className="btn btn-ghost" onClick={() => setRatingId(null)}>Cancel</button>
-              <button className="btn btn-primary" disabled={!ratingScore} onClick={handleRate}>Submit Rating</button>
+            <div className="portal-inv-modal-foot">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setRatingId(null)}>
+                Cancel
+              </button>
+              <button type="button" className="pms-act-btn pms-act-btn--primary" disabled={!ratingScore} onClick={handleRate}>
+                Submit Rating
+              </button>
             </div>
           </div>
         </div>

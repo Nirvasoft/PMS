@@ -126,8 +126,15 @@ const ROUTE_BY_PERMISSION: { permission: string | string[]; route: string }[] = 
  * permission checks entirely) and anyone with no matching permission at all still
  * fall back to /dashboard, since that route itself isn't permission-gated.
  */
+export function isPortalOnlyUser(roles: string[] = []): boolean {
+  if (!roles.length) return false;
+  const normalized = roles.map((r) => r.trim().toLowerCase());
+  return normalized.every((r) => r === 'tenant' || r === 'resident');
+}
+
 export function getDefaultRoute(permissions: string[], roles: string[] = []): string {
   if (isAdminRole(roles)) return '/dashboard';
+  if (isPortalOnlyUser(roles)) return '/portal';
   for (const entry of ROUTE_BY_PERMISSION) {
     const required = Array.isArray(entry.permission) ? entry.permission : [entry.permission];
     if (required.some((p) => permissions.includes(p))) return entry.route;

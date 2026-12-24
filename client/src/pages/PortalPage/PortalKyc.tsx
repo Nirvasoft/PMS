@@ -1,221 +1,299 @@
-import { TableSkeleton } from '../../components/common/SkeletonLoaders';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { format } from 'date-fns';
+import { TableSkeletonRows } from '../../components/common/SkeletonLoaders';
+import { TableScrollWrapper } from '../admin/BillingPage/components/TableScrollWrapper';
 import { useGetPortalKycQuery, useSubmitPortalKycDocumentMutation } from '../../store/api/portalApi';
 import {
-  FileCheck, Upload, CheckCircle2, Clock, XCircle, AlertCircle,
-  ShieldCheck, Loader2, FileText, RefreshCw,
+  FileCheck,
+  Upload,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  AlertCircle,
+  ShieldCheck,
+  Loader2,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import '../admin/BillingPage/BillingPage.css';
 
-const STATUS_CONFIG: Record<string, { icon: ReactNode; label: string; className: string }> = {
-  pending: { icon: <Clock size={14} />, label: 'Pending', className: 'status-pending' },
-  approved: { icon: <CheckCircle2 size={14} />, label: 'Approved', className: 'status-active' },
-  rejected: { icon: <XCircle size={14} />, label: 'Rejected', className: 'status-cancelled' },
-  in_review: { icon: <Clock size={14} />, label: 'In Review', className: 'status-pending' },
-  verified: { icon: <ShieldCheck size={14} />, label: 'Verified', className: 'status-active' },
-};
+function mapKycStatusClass(status: string): string {
+  switch (status) {
+    case 'approved':
+    case 'verified':
+      return 'paid';
+    case 'rejected':
+    case 'expired':
+      return 'overdue';
+    case 'in_review':
+      return 'sent';
+    default:
+      return 'partially_paid';
+  }
+}
 
-const KYC_STATUS_BANNER: Record<string, { bg: string; border: string; text: string; message: string }> = {
-  pending: { bg: 'rgba(255,193,7,0.08)', border: 'rgba(255,193,7,0.3)', text: '#b8860b', message: 'Your KYC verification is pending. Please upload the required documents below.' },
-  in_review: { bg: 'rgba(33,150,243,0.08)', border: 'rgba(33,150,243,0.3)', text: '#1976d2', message: 'Your documents are being reviewed by the property management team.' },
-  verified: { bg: 'rgba(76,175,80,0.08)', border: 'rgba(76,175,80,0.3)', text: '#388e3c', message: 'Your identity has been verified. All documents are approved.' },
-  rejected: { bg: 'rgba(244,67,54,0.08)', border: 'rgba(244,67,54,0.3)', text: '#d32f2f', message: 'Some documents were rejected. Please review the feedback and re-upload.' },
-  expired: { bg: 'rgba(244,67,54,0.08)', border: 'rgba(244,67,54,0.3)', text: '#d32f2f', message: 'Your KYC has expired. Please re-upload your documents.' },
+const KYC_STATUS_MESSAGE: Record<string, string> = {
+  pending: 'Your KYC verification is pending. Please submit the required documents below.',
+  in_review: 'Your documents are being reviewed by the property management team.',
+  verified: 'Your identity has been verified. All required documents are approved.',
+  rejected: 'Some documents were rejected. Please review the reason and re-upload.',
+  expired: 'Your KYC verification has expired. Please re-upload your documents.',
 };
 
 export default function PortalKyc() {
-  const { data: kyc, isLoading, refetch } = useGetPortalKycQuery();
+  const navigate = useNavigate();
+  const { data: kyc, isFetching, refetch } = useGetPortalKycQuery();
   const [submitDoc, { isLoading: submitting }] = useSubmitPortalKycDocumentMutation();
 
-  const [uploadingFor, setUploadingFor] = useState<string | null>(null);
+  const [uploadModal, setUploadModal] = useState<{ requirementId: string; name: string } | null>(null);
   const [docIdInput, setDocIdInput] = useState('');
 
-  const handleSubmit = async (requirementId: string) => {
-    if (!docIdInput.trim()) {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uploadModal || !docIdInput.trim()) {
       toast.error('Please enter the document ID');
       return;
     }
     try {
-      await submitDoc({ requirementId, documentId: docIdInput.trim() }).unwrap();
+      await submitDoc({ requirementId: uploadModal.requirementId, documentId: docIdInput.trim() }).unwrap();
       toast.success('Document submitted for review');
-      setUploadingFor(null);
+      setUploadModal(null);
       setDocIdInput('');
     } catch (err: any) {
       toast.error(err?.data?.errors?.[0]?.message || 'Failed to submit document');
     }
   };
 
-  const banner = KYC_STATUS_BANNER[kyc?.status || 'pending'];
+  const docs = kyc?.documents ?? [];
+  const approvedCount = docs.filter((d) => d.status === 'approved').length;
+  const pendingCount = docs.filter((d) => d.status === 'pending' || d.status === 'in_review').length;
+  const rejectedCount = docs.filter((d) => d.status === 'rejected').length;
 
   return (
-    <div className="page-content portal-page">
-      <div className="portal-page-header">
-        <div>
-          <h1><FileCheck size={24} /> KYC Verification</h1>
+    <div className="billing-page">
+      {/* Header — identical to Main PMS */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <FileCheck size={22} />
+          </div>
+          <div>
+            <h1>KYC Documents</h1>
+            <p>{docs.length} total</p>
+          </div>
         </div>
-        <button className="btn btn-sm" onClick={() => refetch()} title="Refresh">
-          <RefreshCw size={14} /> Refresh
-        </button>
+        <div className="pms-action-bar">
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => refetch()}
+            title="Refresh"
+          >
+            <RefreshCw size={13} /> Refresh
+          </button>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/portal')}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
-      {isLoading ? (
-        <TableSkeleton columns={5} rows={5} />
-      ) : !kyc ? (
-        <div className="portal-card" style={{ textAlign: 'center', padding: 40, opacity: 0.5 }}>
-          <FileCheck size={40} />
-          <p>No KYC requirements found</p>
+      {/* KPI Strip */}
+      {kyc && (
+        <div className="portal-kpi-grid" id="kyc-status-banner">
+          <div className="portal-kpi-card">
+            <div className="portal-kpi-top">
+              <span className="portal-kpi-label">Verification Status</span>
+              <span className={`portal-kpi-icon ${kyc.status === 'verified' ? 'is-success' : kyc.status === 'rejected' ? 'is-danger' : 'is-warning'}`}>
+                {kyc.status === 'verified' ? <ShieldCheck size={15} /> : kyc.status === 'rejected' ? <XCircle size={15} /> : <AlertCircle size={15} />}
+              </span>
+            </div>
+            <div className="portal-kpi-value" style={{ textTransform: 'capitalize' }}>
+              {(kyc.status || 'pending').replace('_', ' ')}
+            </div>
+            <div className="portal-kpi-foot">
+              <span className="portal-kpi-meta">
+                {kyc.verifiedAt
+                  ? `Verified ${format(new Date(kyc.verifiedAt), 'yyyy-MM-dd')}`
+                  : KYC_STATUS_MESSAGE[kyc.status || 'pending']}
+              </span>
+            </div>
+          </div>
+
+          <div className="portal-kpi-card">
+            <div className="portal-kpi-top">
+              <span className="portal-kpi-label">Approved</span>
+              <span className="portal-kpi-icon is-success">
+                <CheckCircle2 size={15} />
+              </span>
+            </div>
+            <div className="portal-kpi-value">{approvedCount}</div>
+            <div className="portal-kpi-foot">
+              <span className="portal-kpi-meta">of {docs.length} documents</span>
+            </div>
+          </div>
+
+          <div className="portal-kpi-card">
+            <div className="portal-kpi-top">
+              <span className="portal-kpi-label">Pending / In Review</span>
+              <span className="portal-kpi-icon is-warning">
+                <Clock size={15} />
+              </span>
+            </div>
+            <div className="portal-kpi-value">{pendingCount}</div>
+            <div className="portal-kpi-foot">
+              <span className="portal-kpi-meta">Awaiting submission or review</span>
+            </div>
+          </div>
+
+          <div className="portal-kpi-card">
+            <div className="portal-kpi-top">
+              <span className="portal-kpi-label">Rejected</span>
+              <span className="portal-kpi-icon is-danger">
+                <XCircle size={15} />
+              </span>
+            </div>
+            <div className="portal-kpi-value">{rejectedCount}</div>
+            <div className="portal-kpi-foot">
+              <span className="portal-kpi-meta">
+                {kyc.expiryDate ? `Expires ${format(new Date(kyc.expiryDate), 'yyyy-MM-dd')}` : 'Requires re-upload'}
+              </span>
+            </div>
+          </div>
         </div>
-      ) : (
-        <>
-          {/* Status Banner */}
-          {banner && (
-            <div
-              className="portal-card"
-              style={{
-                background: banner.bg,
-                border: `1px solid ${banner.border}`,
-                marginBottom: 24,
-                padding: '16px 20px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-              }}
-              id="kyc-status-banner"
-            >
-              {kyc.status === 'verified' ? <ShieldCheck size={24} style={{ color: banner.text }} /> :
-               kyc.status === 'rejected' ? <XCircle size={24} style={{ color: banner.text }} /> :
-               <AlertCircle size={24} style={{ color: banner.text }} />}
-              <div>
-                <div style={{ fontWeight: 600, color: banner.text, marginBottom: 2 }}>
-                  KYC Status: {STATUS_CONFIG[kyc.status]?.label || kyc.status}
-                </div>
-                <div style={{ color: banner.text, opacity: 0.85, fontSize: '0.9rem' }}>
-                  {banner.message}
-                </div>
-              </div>
-            </div>
-          )}
+      )}
 
-          {/* Verification dates */}
-          {(kyc.verifiedAt || kyc.expiryDate) && (
-            <div style={{ display: 'flex', gap: 24, marginBottom: 20, fontSize: '0.85rem' }} className="text-muted">
-              {kyc.verifiedAt && (
-                <span>✓ Verified on {new Date(kyc.verifiedAt).toLocaleDateString()}</span>
-              )}
-              {kyc.expiryDate && (
-                <span>⏰ Expires {new Date(kyc.expiryDate).toLocaleDateString()}</span>
-              )}
-            </div>
-          )}
-
-          {/* Document Checklist */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} id="kyc-documents-list">
-            {kyc.documents.map((doc) => {
-              const statusCfg = STATUS_CONFIG[doc.status] || STATUS_CONFIG.pending;
-              const isUploading = uploadingFor === doc.requirementId;
-              const canUpload = doc.status === 'pending' || doc.status === 'rejected';
-
-              return (
-                <div
-                  key={doc.id}
-                  className="portal-card"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 12,
-                    padding: '16px 20px',
-                    borderLeft: `4px solid ${
-                      doc.status === 'approved' ? 'var(--success, #4caf50)' :
-                      doc.status === 'rejected' ? 'var(--danger, #f44336)' :
-                      'var(--warning, #ff9800)'
-                    }`,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <FileText size={18} />
-                      <div>
-                        <div style={{ fontWeight: 600 }}>
-                          {doc.name || doc.requirement?.name || doc.docType}
-                          {doc.isRequired && <span style={{ color: 'var(--danger, red)', marginLeft: 4 }}>*</span>}
-                        </div>
+      {/* Documents Checklist Table */}
+      <div className="billing-table-wrap" id="kyc-documents-list">
+        <TableScrollWrapper>
+          <table className="billing-table">
+            <thead>
+              <tr>
+                <th>Document</th>
+                <th className="text-center" style={{ width: 110 }}>Required</th>
+                <th className="text-center" style={{ width: 120 }}>Status</th>
+                <th style={{ width: 130 }}>Reviewed</th>
+                <th className="text-right" style={{ width: 140 }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isFetching && docs.length === 0 ? (
+                <TableSkeletonRows columns={5} />
+              ) : docs.length === 0 ? (
+                <tr>
+                  <td colSpan={5}>
+                    <div className="billing-empty">No KYC requirements found.</div>
+                  </td>
+                </tr>
+              ) : (
+                docs.map((doc) => {
+                  const docTitle = doc.name || doc.requirement?.name || doc.docType;
+                  const canUpload = doc.status === 'pending' || doc.status === 'rejected';
+                  return (
+                    <tr key={doc.id}>
+                      <td>
+                        <div className="cell-primary">{docTitle}</div>
                         {doc.requirement?.description && (
-                          <div className="text-muted" style={{ fontSize: '0.85rem', marginTop: 2 }}>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                             {doc.requirement.description}
                           </div>
                         )}
-                      </div>
-                    </div>
-                    <span className={`status-badge ${statusCfg.className}`}>
-                      {statusCfg.icon} {statusCfg.label}
-                    </span>
-                  </div>
+                        {doc.status === 'rejected' && doc.rejectionReason && (
+                          <div style={{ fontSize: 12, color: 'var(--error, #f87171)', marginTop: 3 }}>
+                            Reason: {doc.rejectionReason}
+                          </div>
+                        )}
+                      </td>
+                      <td className="text-center">
+                        <span className={`inv-status inv-status--${doc.isRequired ? 'overdue' : 'draft'}`}>
+                          {doc.isRequired ? 'Required' : 'Optional'}
+                        </span>
+                      </td>
+                      <td className="text-center">
+                        <span className={`inv-status inv-status--${mapKycStatusClass(doc.status)}`}>
+                          {(doc.status || 'pending').replace('_', ' ')}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                          {doc.reviewedAt ? format(new Date(doc.reviewedAt), 'yyyy-MM-dd') : '—'}
+                        </div>
+                      </td>
+                      <td className="text-right">
+                        {canUpload ? (
+                          <button
+                            type="button"
+                            className="pms-act-btn pms-act-btn--primary"
+                            style={{ height: 28, padding: '0 10px', fontSize: '0.75rem' }}
+                            onClick={() => {
+                              setUploadModal({ requirementId: doc.requirementId, name: docTitle });
+                              setDocIdInput('');
+                            }}
+                          >
+                            <Upload size={12} /> {doc.status === 'rejected' ? 'Re-upload' : 'Submit'}
+                          </button>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </TableScrollWrapper>
+      </div>
 
-                  {/* Rejection reason */}
-                  {doc.status === 'rejected' && doc.rejectionReason && (
-                    <div style={{
-                      background: 'rgba(244,67,54,0.06)',
-                      border: '1px solid rgba(244,67,54,0.2)',
-                      borderRadius: 6,
-                      padding: '8px 12px',
-                      fontSize: '0.85rem',
-                      color: '#d32f2f',
-                    }}>
-                      <strong>Reason:</strong> {doc.rejectionReason}
-                    </div>
-                  )}
-
-                  {/* Upload section */}
-                  {canUpload && !isUploading && (
-                    <button
-                      className="btn btn-primary btn-sm"
-                      onClick={() => { setUploadingFor(doc.requirementId); setDocIdInput(''); }}
-                      style={{ alignSelf: 'flex-start' }}
-                    >
-                      <Upload size={12} /> {doc.status === 'rejected' ? 'Re-upload Document' : 'Upload Document'}
-                    </button>
-                  )}
-
-                  {isUploading && (
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <input
-                        value={docIdInput}
-                        onChange={(e) => setDocIdInput(e.target.value)}
-                        placeholder="Document ID (from document vault)"
-                        style={{ flex: 1 }}
-                        autoFocus
-                      />
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={() => handleSubmit(doc.requirementId)}
-                        disabled={submitting}
-                      >{submitting && <Loader2 size={12} className="spin" />}
- {' '}Submit</button>
-                      <button className="btn btn-sm" onClick={() => setUploadingFor(null)}>Cancel</button>
-                    </div>
-                  )}
-
-                  {/* Reviewed date */}
-                  {doc.reviewedAt && (
-                    <div className="text-muted" style={{ fontSize: '0.8rem' }}>
-                      Reviewed on {new Date(doc.reviewedAt).toLocaleDateString()}
-                    </div>
-                  )}
+      {/* Submit KYC Document Modal */}
+      {uploadModal && (
+        <div className="portal-inv-overlay" onClick={() => setUploadModal(null)}>
+          <div className="portal-inv-modal" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="portal-inv-modal-head">
+              <div className="portal-inv-modal-title-wrap">
+                <div className="portal-inv-modal-icon">
+                  <Upload size={18} />
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Summary */}
-          {kyc.documents.length > 0 && (
-            <div className="portal-card" style={{ marginTop: 20, padding: '12px 20px', display: 'flex', gap: 24, fontSize: '0.85rem' }}>
-              <span><CheckCircle2 size={14} className="text-success" /> {kyc.documents.filter(d => d.status === 'approved').length} Approved</span>
-              <span><Clock size={14} className="text-warning" /> {kyc.documents.filter(d => d.status === 'pending').length} Pending</span>
-              <span><XCircle size={14} className="text-danger" /> {kyc.documents.filter(d => d.status === 'rejected').length} Rejected</span>
-              <span className="text-muted">| {kyc.documents.length} Total</span>
+                <div>
+                  <div className="portal-inv-modal-title-row">
+                    <h2>Submit KYC Document</h2>
+                  </div>
+                  <p className="portal-inv-modal-sub">{uploadModal.name}</p>
+                </div>
+              </div>
+              <button type="button" className="portal-inv-modal-close" onClick={() => setUploadModal(null)}>
+                <X size={16} />
+              </button>
             </div>
-          )}
-        </>
+            <form onSubmit={handleSubmit}>
+              <div className="portal-inv-modal-body">
+                <div className="portal-modal-field">
+                  <label>Document ID <span style={{ color: '#ef4444' }}>*</span></label>
+                  <input
+                    value={docIdInput}
+                    onChange={(e) => setDocIdInput(e.target.value)}
+                    placeholder="Document ID (from document vault)"
+                    autoFocus
+                  />
+                </div>
+              </div>
+              <div className="portal-inv-modal-foot">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setUploadModal(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={submitting || !docIdInput.trim()}>
+                  {submitting ? <Loader2 size={13} className="spin" /> : null}
+                  <span>{submitting ? 'Submitting…' : 'Submit Document'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

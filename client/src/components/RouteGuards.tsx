@@ -4,7 +4,7 @@ import { isAdminRole } from '../utils/permissions';
 import { getDefaultRoute } from '../utils/defaultRoute';
 import { PageSkeleton } from './common/SkeletonLoaders';
 
-function isPortalOnlyUser(roles: string[], permissions: string[]): boolean {
+export function isPortalOnlyUser(roles: string[], permissions: string[]): boolean {
   if (isAdminRole(roles)) return false;
   const hasPortalRole = roles.some((r) => {
     const norm = r.toLowerCase().replace(/\s+/g, '_');
@@ -72,13 +72,19 @@ export function PublicRoute() {
 export function RequirePermission({
   permission,
   requireAll = false,
+  portalFallback,
 }: {
   permission: string | string[];
   requireAll?: boolean;
+  portalFallback?: string;
 }) {
   const permissions = useAppSelector((s) => s.auth.user?.permissions ?? []);
   const roles = useAppSelector((s) => s.auth.user?.roles ?? []);
   const perms = Array.isArray(permission) ? permission : [permission];
+
+  if (portalFallback && isPortalOnlyUser(roles, permissions)) {
+    return <Navigate to={portalFallback} replace />;
+  }
 
   // Admin / Super Admin bypass all permission checks.
   const hasAccess = isAdminRole(roles) || (requireAll

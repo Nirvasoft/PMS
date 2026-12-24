@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { format } from 'date-fns';
 import {
   useGetBookableFacilitiesQuery,
   useGetAvailabilityQuery,
@@ -6,17 +8,36 @@ import {
   useGetMyBookingsQuery,
   useCancelBookingMutation,
 } from '../../store/api/bookingsApi';
+import { TableSkeletonRows } from '../../components/common/SkeletonLoaders';
+import { TableScrollWrapper } from '../admin/BillingPage/components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 import {
-  CalendarDays, Clock, Users, ChevronLeft, ChevronRight,
-  X, CheckCircle2, XCircle, DollarSign, Dumbbell,
+  CalendarDays,
+  Clock,
+  Users,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  DollarSign,
+  Dumbbell,
 } from 'lucide-react';
+import '../admin/BillingPage/BillingPage.css';
 
-const CATEGORY_ICONS: Record<string, string> = {
-  recreation: '🏊', convenience: '🏢', security: '🔒', utility: '⚡',
-};
+function mapBookingStatusClass(status: string): string {
+  switch (status) {
+    case 'confirmed':
+      return 'paid';
+    case 'pending':
+      return 'partially_paid';
+    case 'cancelled':
+      return 'overdue';
+    default:
+      return 'draft';
+  }
+}
 
 export default function PortalBookings() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<'facilities' | 'my_bookings'>('facilities');
   const [selectedFacility, setSelectedFacility] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
@@ -24,7 +45,6 @@ export default function PortalBookings() {
   const [showBookingForm, setShowBookingForm] = useState(false);
   const [cancelModal, setCancelModal] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
-
   const [bookingForm, setBookingForm] = useState({ paxCount: 1, purpose: '' });
 
   const { data: facilities, isLoading: loadingFacilities } = useGetBookableFacilitiesQuery();
@@ -32,9 +52,11 @@ export default function PortalBookings() {
     { facilityId: selectedFacility!, date: selectedDate },
     { skip: !selectedFacility },
   );
-  const { data: bookingsResult } = useGetMyBookingsQuery({ upcoming: true });
+  const { data: bookingsResult, isFetching: fetchingBookings } = useGetMyBookingsQuery({ upcoming: true });
   const [createBooking, { isLoading: isCreating }] = useCreateBookingMutation();
   const [cancelBooking] = useCancelBookingMutation();
+
+  const myBookings = (bookingsResult?.data ?? []) as Array<Record<string, any>>;
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +70,7 @@ export default function PortalBookings() {
         paxCount: bookingForm.paxCount,
         purpose: bookingForm.purpose || undefined,
       }).unwrap();
-      toast.success('Booking confirmed!');
+      toast.success('Booking confirmed');
       setShowBookingForm(false);
       setSelectedSlot(null);
       setBookingForm({ paxCount: 1, purpose: '' });
@@ -60,7 +82,7 @@ export default function PortalBookings() {
   const handleCancel = async () => {
     if (!cancelModal || !cancelReason.trim()) return;
     try {
-      await cancelBooking({ id: cancelModal, reason: cancelReason }).unwrap();
+      await cancelBooking({ id: cancelModal, reason: cancelReason.trim() }).unwrap();
       toast.success('Booking cancelled');
       setCancelModal(null);
       setCancelReason('');
@@ -69,153 +91,187 @@ export default function PortalBookings() {
     }
   };
 
-  const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', {
-    weekday: 'short', month: 'short', day: 'numeric',
-  });
-
-  const myBookings = bookingsResult?.data || [];
-
   return (
-    <div className="page-content portal-page">
-      <div className="portal-page-header">
-        <div>
-          <h1>Facility Bookings</h1>
-          <p className="text-muted">Book facilities and manage reservations</p>
+    <div className="billing-page">
+      {/* Header — identical to Main PMS */}
+      <div className="page-header">
+        <div className="page-title-row">
+          <div className="page-icon-lg">
+            <CalendarDays size={22} />
+          </div>
+          <div>
+            <h1>Facility Bookings</h1>
+            <p>
+              {tab === 'facilities'
+                ? `${(facilities ?? []).length} facilities`
+                : `${myBookings.length} total`}
+            </p>
+          </div>
+        </div>
+        <div className="pms-action-bar">
+          <button
+            type="button"
+            className={`pms-act-btn ${tab === 'facilities' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
+            onClick={() => setTab('facilities')}
+          >
+            Facilities
+          </button>
+          <button
+            type="button"
+            className={`pms-act-btn ${tab === 'my_bookings' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
+            onClick={() => setTab('my_bookings')}
+          >
+            My Bookings ({myBookings.length})
+          </button>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/portal')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="portal-tab-bar">
-        <button className={`portal-tab${tab === 'facilities' ? ' active' : ''}`}
-          onClick={() => setTab('facilities')}>
-          <Dumbbell size={16} /> Facilities
-        </button>
-        <button className={`portal-tab${tab === 'my_bookings' ? ' active' : ''}`}
-          onClick={() => setTab('my_bookings')}>
-          <CalendarDays size={16} /> My Bookings ({myBookings.length})
-        </button>
-      </div>
-
+      {/* Facilities Tab */}
       {tab === 'facilities' && (
         <>
-          {/* Facility Grid */}
           {!selectedFacility ? (
             loadingFacilities ? (
-              <div className="portal-loading">Loading facilities...</div>
+              <div className="billing-table-wrap">
+                <div className="billing-empty">Loading facilities…</div>
+              </div>
+            ) : (facilities ?? []).length === 0 ? (
+              <div className="billing-table-wrap">
+                <div className="billing-empty">No bookable facilities available.</div>
+              </div>
             ) : (
-              <div className="portal-facility-grid">
-                {(facilities || []).map((f: any) => (
-                  <div key={f.id} className="portal-facility-card" onClick={() => setSelectedFacility(f.id)}>
-                    <div className="portal-facility-icon">
-                      {CATEGORY_ICONS[f.facilityType?.category] || '🏠'}
+              <div className="portal-kpi-grid">
+                {(facilities ?? []).map((f: any) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className="portal-kpi-card is-clickable"
+                    onClick={() => setSelectedFacility(f.id)}
+                  >
+                    <div className="portal-kpi-top">
+                      <span className="portal-kpi-label">{f.facilityType?.category || 'Facility'}</span>
+                      <span className="portal-kpi-icon is-accent">
+                        <Dumbbell size={15} />
+                      </span>
                     </div>
-                    <div className="portal-facility-info">
-                      <h3>{f.name || f.facilityType?.name}</h3>
-                      <div className="portal-facility-meta">
-                        {f.capacity && <span><Users size={13} /> Cap: {f.capacity}</span>}
+                    <div className="portal-kpi-value" style={{ fontSize: '1.02rem' }}>
+                      {f.name || f.facilityType?.name}
+                    </div>
+                    <div className="portal-kpi-foot" style={{ justifyContent: 'space-between', width: '100%' }}>
+                      <div style={{ display: 'flex', gap: 10, fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                        {f.capacity && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Users size={12} /> {f.capacity}
+                          </span>
+                        )}
                         {f.bookingRule?.isPaid && (
-                          <span><DollarSign size={13} />
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            <DollarSign size={12} />
                             {f.bookingRule.flatRate
-                              ? `${f.bookingRule.currency} ${f.bookingRule.flatRate}/booking`
+                              ? `${f.bookingRule.currency} ${f.bookingRule.flatRate}`
                               : `${f.bookingRule.currency} ${f.bookingRule.hourlyRate}/hr`}
                           </span>
                         )}
                       </div>
+                      <ChevronRight size={15} style={{ color: 'var(--text-muted)' }} />
                     </div>
-                    <ChevronRight size={18} className="text-muted" />
-                  </div>
+                  </button>
                 ))}
-                {(facilities || []).length === 0 && (
-                  <div className="portal-empty">
-                    <Dumbbell size={48} strokeWidth={1} />
-                    <p>No bookable facilities available</p>
-                  </div>
-                )}
               </div>
             )
           ) : (
-            /* Availability View */
-            <div className="portal-booking-detail">
-              <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedFacility(null); setSelectedSlot(null); }}>
-                <ChevronLeft size={16} /> Back to facilities
-              </button>
-
-              <div className="portal-card" style={{ marginTop: '12px' }}>
-                <h3>{availability?.facilityName || 'Facility'}</h3>
-                {availability?.operatingHours && (
-                  <p className="text-muted">Operating: {availability.operatingHours}</p>
-                )}
-
-                <div className="portal-date-picker">
-                  <label>Select Date</label>
-                  <input type="date" value={selectedDate}
-                    onChange={e => { setSelectedDate(e.target.value); setSelectedSlot(null); }}
-                    min={new Date().toISOString().split('T')[0]} />
+            <div className="portal-dash-card">
+              <div className="portal-dash-card-head">
+                <div className="portal-dash-card-title">
+                  <CalendarDays size={15} />
+                  <h3>{availability?.facilityName || 'Facility Availability'}</h3>
+                </div>
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--outline"
+                  style={{ height: 28, padding: '0 10px', fontSize: '0.76rem' }}
+                  onClick={() => {
+                    setSelectedFacility(null);
+                    setSelectedSlot(null);
+                    setShowBookingForm(false);
+                  }}
+                >
+                  <ChevronLeft size={14} /> Back
+                </button>
+              </div>
+              <div className="portal-dash-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+                  <div className="portal-modal-field" style={{ width: 200 }}>
+                    <label>Select Date</label>
+                    <input
+                      type="date"
+                      value={selectedDate}
+                      min={new Date().toISOString().split('T')[0]}
+                      onChange={(e) => {
+                        setSelectedDate(e.target.value);
+                        setSelectedSlot(null);
+                      }}
+                    />
+                  </div>
+                  {availability?.operatingHours && (
+                    <span className="portal-kpi-meta" style={{ paddingBottom: 10 }}>
+                      Operating Hours: {availability.operatingHours}
+                    </span>
+                  )}
                 </div>
 
                 {loadingSlots ? (
-                  <div className="portal-loading" style={{ padding: '24px 0' }}>Loading slots...</div>
+                  <div className="portal-kpi-meta">Loading available slots…</div>
+                ) : (availability?.slots ?? []).length === 0 ? (
+                  <div className="portal-kpi-meta">No time slots available for this date.</div>
                 ) : (
-                  <div className="portal-time-slots">
-                    {(availability?.slots || []).map((s: any, i: number) => (
-                      <button key={i}
-                        className={`portal-slot${!s.available ? ' unavailable' : ''}${
-                          selectedSlot?.start === s.startTime ? ' selected' : ''
-                        }`}
-                        disabled={!s.available}
-                        onClick={() => setSelectedSlot(
-                          selectedSlot?.start === s.startTime ? null : { start: s.startTime, end: s.endTime }
-                        )}>
-                        <Clock size={12} />
-                        {s.startTime}–{s.endTime}
-                      </button>
-                    ))}
-                    {(availability?.slots || []).length === 0 && (
-                      <p className="text-muted">No slots available for this date</p>
-                    )}
+                  <div className="portal-chip-group">
+                    {(availability?.slots ?? []).map((s: any, i: number) => {
+                      const active = selectedSlot?.start === s.startTime;
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          disabled={!s.available}
+                          className={`portal-chip${active ? ' is-active' : ''}`}
+                          style={{
+                            opacity: s.available ? 1 : 0.4,
+                            cursor: s.available ? 'pointer' : 'not-allowed',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                          }}
+                          onClick={() =>
+                            setSelectedSlot(active ? null : { start: s.startTime, end: s.endTime })
+                          }
+                        >
+                          <Clock size={12} />
+                          {s.startTime}–{s.endTime}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
-                {selectedSlot && !showBookingForm && (
-                  <div className="portal-slot-actions">
-                    <p><strong>Selected:</strong> {selectedSlot.start} – {selectedSlot.end}</p>
-                    <button className="btn btn-primary" onClick={() => setShowBookingForm(true)}>
-                      Book This Slot
+                {selectedSlot && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+                    <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                      Selected: <strong style={{ color: 'var(--text-primary)' }}>{selectedDate} · {selectedSlot.start}–{selectedSlot.end}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      className="pms-act-btn pms-act-btn--primary"
+                      onClick={() => setShowBookingForm(true)}
+                    >
+                      Book Slot
                     </button>
                   </div>
-                )}
-
-                {showBookingForm && selectedSlot && (
-                  <form onSubmit={handleBook} className="portal-booking-form">
-                    <h4>Confirm Booking</h4>
-                    <p className="text-muted">{fmtDate(selectedDate)} • {selectedSlot.start} – {selectedSlot.end}</p>
-                    <div className="form-group">
-                      <label>Number of Guests</label>
-                      <input type="number" min={1} max={200} value={bookingForm.paxCount}
-                        onChange={e => setBookingForm(f => ({ ...f, paxCount: parseInt(e.target.value) || 1 }))} />
-                    </div>
-                    <div className="form-group">
-                      <label>Purpose (optional)</label>
-                      <input type="text" value={bookingForm.purpose} maxLength={255}
-                        onChange={e => setBookingForm(f => ({ ...f, purpose: e.target.value }))} />
-                    </div>
-                    {availability?.rules?.isPaid && (
-                      <div className="portal-booking-charge">
-                        <DollarSign size={14} />
-                        Charge: {availability.rules.currency}{' '}
-                        {availability.rules.flatRate || ((
-                          (parseInt(selectedSlot.end.split(':')[0]) * 60 + parseInt(selectedSlot.end.split(':')[1]))
-                          - (parseInt(selectedSlot.start.split(':')[0]) * 60 + parseInt(selectedSlot.start.split(':')[1]))
-                        ) / 60 * availability.rules.hourlyRate).toFixed(2)}
-                      </div>
-                    )}
-                    <div className="form-actions">
-                      <button type="button" className="btn btn-ghost" onClick={() => setShowBookingForm(false)}>Cancel</button>
-                      <button type="submit" className="btn btn-primary" disabled={isCreating}>
-                        {isCreating ? 'Booking...' : 'Confirm Booking'}
-                      </button>
-                    </div>
-                  </form>
                 )}
               </div>
             </div>
@@ -223,66 +279,175 @@ export default function PortalBookings() {
         </>
       )}
 
-      {/* My Bookings */}
+      {/* My Bookings Tab — Standard PMS Table */}
       {tab === 'my_bookings' && (
-        <div className="portal-bookings-list">
-          {myBookings.length === 0 ? (
-            <div className="portal-empty">
-              <CalendarDays size={48} strokeWidth={1} />
-              <p>No bookings yet</p>
-            </div>
-          ) : (
-            myBookings.map((b: any) => (
-              <div key={b.id} className="portal-booking-card">
-                <div className="portal-booking-card-header">
-                  <div>
-                    <h4>{b.facility?.name || 'Facility'}</h4>
-                    <span className="portal-booking-date">
-                      <CalendarDays size={13} /> {fmtDate(b.bookingDate)}
-                    </span>
-                  </div>
-                  <span className={`portal-status-badge status-${b.status}`}>
-                    {b.status === 'confirmed' && <CheckCircle2 size={12} />}
-                    {b.status === 'cancelled' && <XCircle size={12} />}
-                    {b.status === 'pending' && <Clock size={12} />}
-                    {b.status}
-                  </span>
-                </div>
-                <div className="portal-booking-detail-row">
-                  <span><Clock size={13} /> {b.startTime} – {b.endTime} ({b.durationMinutes} min)</span>
-                  <span><Users size={13} /> {b.paxCount} guests</span>
-                  {b.isPaidBooking && <span><DollarSign size={13} /> {b.currency} {b.chargeAmount}</span>}
-                </div>
-                {b.purpose && <p className="portal-booking-purpose">{b.purpose}</p>}
-                {['confirmed', 'pending'].includes(b.status) && (
-                  <button className="btn btn-sm btn-danger-outline" onClick={() => setCancelModal(b.id)}>
-                    Cancel Booking
-                  </button>
+        <div className="billing-table-wrap">
+          <TableScrollWrapper>
+            <table className="billing-table">
+              <thead>
+                <tr>
+                  <th>Facility</th>
+                  <th style={{ width: 130 }}>Date</th>
+                  <th style={{ width: 150 }}>Time</th>
+                  <th style={{ width: 90 }} className="text-right">Guests</th>
+                  <th className="text-center" style={{ width: 120 }}>Status</th>
+                  <th className="text-right" style={{ width: 120 }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fetchingBookings && myBookings.length === 0 ? (
+                  <TableSkeletonRows columns={6} />
+                ) : myBookings.length === 0 ? (
+                  <tr>
+                    <td colSpan={6}>
+                      <div className="billing-empty">No upcoming bookings.</div>
+                    </td>
+                  </tr>
+                ) : (
+                  myBookings.map((b) => (
+                    <tr key={b.id}>
+                      <td>
+                        <div className="cell-primary">{b.facility?.name || 'Facility'}</div>
+                        {b.purpose && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{b.purpose}</div>}
+                      </td>
+                      <td>
+                        <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                          {b.bookingDate ? format(new Date(b.bookingDate), 'yyyy-MM-dd') : '—'}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                          {b.startTime}–{b.endTime}
+                        </div>
+                      </td>
+                      <td className="text-right">{b.paxCount || 1}</td>
+                      <td className="text-center">
+                        <span className={`inv-status inv-status--${mapBookingStatusClass(b.status)}`}>
+                          {b.status}
+                        </span>
+                      </td>
+                      <td className="text-right">
+                        {['confirmed', 'pending'].includes(b.status) ? (
+                          <button
+                            type="button"
+                            className="pms-act-btn pms-act-btn--danger"
+                            style={{ height: 26, padding: '0 9px', fontSize: '0.74rem' }}
+                            onClick={() => setCancelModal(b.id)}
+                          >
+                            Cancel
+                          </button>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
                 )}
-              </div>
-            ))
-          )}
+              </tbody>
+            </table>
+          </TableScrollWrapper>
         </div>
       )}
 
-      {/* Cancel Modal */}
-      {cancelModal && (
-        <div className="modal-overlay">
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Cancel Booking</h3>
-              <button className="btn-icon" onClick={() => setCancelModal(null)}><X size={18} /></button>
+      {/* Confirm Booking Modal */}
+      {showBookingForm && selectedSlot && (
+        <div className="portal-inv-overlay" onClick={() => setShowBookingForm(false)}>
+          <div className="portal-inv-modal" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="portal-inv-modal-head">
+              <div className="portal-inv-modal-title-wrap">
+                <div className="portal-inv-modal-icon">
+                  <CalendarDays size={18} />
+                </div>
+                <div>
+                  <div className="portal-inv-modal-title-row">
+                    <h2>Confirm Booking</h2>
+                  </div>
+                  <p className="portal-inv-modal-sub">
+                    {selectedDate} · {selectedSlot.start}–{selectedSlot.end}
+                  </p>
+                </div>
+              </div>
+              <button type="button" className="portal-inv-modal-close" onClick={() => setShowBookingForm(false)}>
+                <X size={16} />
+              </button>
             </div>
-            <div className="modal-body">
-              <div className="form-group">
-                <label>Reason for cancellation *</label>
-                <textarea rows={3} value={cancelReason}
-                  onChange={e => setCancelReason(e.target.value)} placeholder="Why are you cancelling?" />
+            <form onSubmit={handleBook}>
+              <div className="portal-inv-modal-body">
+                <div className="portal-modal-field">
+                  <label>Number of Guests</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={bookingForm.paxCount}
+                    onChange={(e) => setBookingForm((f) => ({ ...f, paxCount: parseInt(e.target.value, 10) || 1 }))}
+                  />
+                </div>
+                <div className="portal-modal-field">
+                  <label>Purpose (optional)</label>
+                  <input
+                    type="text"
+                    value={bookingForm.purpose}
+                    maxLength={255}
+                    placeholder="e.g. Family gathering"
+                    onChange={(e) => setBookingForm((f) => ({ ...f, purpose: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="portal-inv-modal-foot">
+                <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setShowBookingForm(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={isCreating}>
+                  {isCreating ? 'Booking…' : 'Confirm Booking'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Booking Modal */}
+      {cancelModal && (
+        <div className="portal-inv-overlay" onClick={() => setCancelModal(null)}>
+          <div className="portal-inv-modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div className="portal-inv-modal-head">
+              <div className="portal-inv-modal-title-wrap">
+                <div className="portal-inv-modal-icon">
+                  <CalendarDays size={18} />
+                </div>
+                <div>
+                  <div className="portal-inv-modal-title-row">
+                    <h2>Cancel Booking</h2>
+                  </div>
+                  <p className="portal-inv-modal-sub">Provide a reason for cancellation</p>
+                </div>
+              </div>
+              <button type="button" className="portal-inv-modal-close" onClick={() => setCancelModal(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="portal-inv-modal-body">
+              <div className="portal-modal-field">
+                <label>Reason <span style={{ color: '#ef4444' }}>*</span></label>
+                <textarea
+                  rows={3}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Why are you cancelling?"
+                />
               </div>
             </div>
-            <div className="modal-footer">
-              <button className="btn btn-ghost" onClick={() => setCancelModal(null)}>Keep Booking</button>
-              <button className="btn btn-danger" disabled={!cancelReason.trim()} onClick={handleCancel}>
+            <div className="portal-inv-modal-foot">
+              <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setCancelModal(null)}>
+                Keep Booking
+              </button>
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--danger"
+                disabled={!cancelReason.trim()}
+                onClick={handleCancel}
+              >
                 Cancel Booking
               </button>
             </div>

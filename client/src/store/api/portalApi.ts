@@ -178,6 +178,20 @@ export const portalApi = createApi({
       providesTags: ['PortalInvoices'],
     }),
 
+    getPortalInvoicePdf: builder.query<string, string>({
+      query: (id) => ({
+        url: `/portal/invoices/${id}/pdf`,
+        responseHandler: async (response) => {
+          if (!response.ok) {
+            const ct = response.headers.get('content-type') || '';
+            return ct.includes('application/json') ? response.json() : response.text();
+          }
+          const blob = await response.blob();
+          return URL.createObjectURL(blob);
+        },
+      }),
+    }),
+
     // Payment History
     getPortalPaymentHistory: builder.query<PortalReceipt[], void>({
       query: () => '/portal/payments/history',
@@ -433,6 +447,7 @@ export interface PortalAnalyticsData {
 export const {
   useGetPortalDashboardQuery,
   useGetPortalInvoicesQuery,
+  useLazyGetPortalInvoicePdfQuery,
   useGetPortalPaymentHistoryQuery,
   usePayPortalInvoiceMutation,
   useGetPortalLeaseQuery,

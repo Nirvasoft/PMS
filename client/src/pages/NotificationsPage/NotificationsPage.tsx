@@ -1,6 +1,6 @@
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Bell, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   useGetInAppNotificationsQuery,
@@ -8,10 +8,18 @@ import {
   useMarkAllReadMutation,
   useDeleteNotificationMutation,
 } from '../../store/api/notificationsApi';
+import { useAppSelector } from '../../store';
+import { isPortalOnlyUser } from '../../components/RouteGuards';
+import { resolveNotificationUrl } from '../../components/notifications/notificationAlert';
 import '../admin/MaintenancePage/MaintenancePage.css';
 
 export default function NotificationsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const user = useAppSelector((s) => s.auth.user);
+  const isPortalContext =
+    location.pathname.startsWith('/portal') ||
+    isPortalOnlyUser(user?.roles ?? [], user?.permissions ?? []);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [page, setPage] = useState(1);
 
@@ -49,7 +57,8 @@ export default function NotificationsPage() {
 
   const handleClick = async (n: typeof notifications[0]) => {
     if (!n.isRead) await markAsRead(n.id);
-    if (n.actionUrl) navigate(n.actionUrl);
+    const target = resolveNotificationUrl(n.actionUrl, isPortalContext);
+    if (target) navigate(target);
   };
 
   return (

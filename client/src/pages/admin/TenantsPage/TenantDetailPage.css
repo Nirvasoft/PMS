@@ -741,27 +741,158 @@
   letter-spacing: 0;
   color: var(--text-muted);
 }
-.td-modal-field textarea {
+.td-modal-field textarea,
+.td-modal-field input {
   width: 100%;
   padding: 9px 12px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(143, 181, 162, 0.22);
   border-radius: 8px;
   color: var(--text-primary);
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   line-height: 1.5;
   outline: none;
-  resize: vertical;
   box-sizing: border-box;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-.td-modal-field textarea:focus {
+.td-modal-field textarea {
+  resize: vertical;
+}
+.td-modal-field input {
+  height: 40px;
+}
+.td-modal-field input::placeholder,
+.td-modal-field textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+.td-modal-field textarea:focus,
+.td-modal-field input:focus {
   border-color: var(--accent, #10b981);
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
 }
-.td-modal-field textarea.input-error {
+.td-modal-field textarea.input-error,
+.td-modal-field input.input-error {
   border-color: #ef4444;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14);
+}
+.td-modal-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* ─── Tenant Portal Access Modal Extras ──────── */
+.td-portal-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(143, 181, 162, 0.18);
+}
+.td-portal-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.td-portal-summary-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent, #10b981);
+  flex-shrink: 0;
+}
+.td-portal-summary-title {
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.td-portal-summary-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.td-portal-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+  font-size: 0.81rem;
+  line-height: 1.45;
+}
+.td-portal-creds {
+  padding: 14px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.td-portal-creds-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.td-portal-creds-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #34d399;
+}
+.td-portal-creds-grid {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  gap: 6px 10px;
+  font-size: 0.81rem;
+  align-items: center;
+}
+.td-portal-creds-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.td-portal-creds-val {
+  color: var(--text-primary);
+  font-weight: 600;
+  word-break: break-all;
+}
+.td-portal-code {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(143, 181, 162, 0.22);
+  color: var(--text-primary);
+  letter-spacing: 0.03em;
+}
+.td-modal-footer.is-split {
+  justify-content: space-between;
+}
+.td-modal-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .td-modal-error {
   font-size: 0.74rem;
@@ -813,7 +944,29 @@
 [data-theme="light"] .td-modal-field label {
   color: #475569;
 }
-[data-theme="light"] .td-modal-field textarea {
+[data-theme="light"] .td-modal-field textarea,
+[data-theme="light"] .td-modal-field input {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+[data-theme="light"] .td-portal-summary {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+[data-theme="light"] .td-portal-warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+[data-theme="light"] .td-portal-creds {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+[data-theme="light"] .td-portal-creds-title {
+  color: #059669;
+}
+[data-theme="light"] .td-portal-code {
   background: #ffffff;
   border-color: #cbd5e1;
   color: #0f172a;

@@ -1,6 +1,7 @@
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
+import fs from 'fs';
 import puppeteer from 'puppeteer';
 import Handlebars from 'handlebars';
 
@@ -317,6 +318,23 @@ let _browser: import('puppeteer').Browser | null = null;
 let _launching = false;
 const _launchQueue: Array<{ resolve: (b: import('puppeteer').Browser) => void; reject: (e: unknown) => void }> = [];
 
+function resolveChromiumExecutable(): string | undefined {
+  if (process.env.PUPPETEER_EXECUTABLE_PATH && fs.existsSync(process.env.PUPPETEER_EXECUTABLE_PATH)) {
+    return process.env.PUPPETEER_EXECUTABLE_PATH;
+  }
+  const candidates = process.platform === 'win32'
+    ? [
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+      ]
+    : process.platform === 'darwin'
+      ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']
+      : ['/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium'];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 async function getBrowser(): Promise<import('puppeteer').Browser> {
   if (_browser) {
     try { await _browser.version(); return _browser; }
@@ -329,9 +347,11 @@ async function getBrowser(): Promise<import('puppeteer').Browser> {
   }
   _launching = true;
   try {
-    logger.info('Launching Puppeteer browser (singleton)…');
+    const executablePath = resolveChromiumExecutable();
+    logger.info(`Launching Puppeteer browser (singleton)${executablePath ? ` using ${executablePath}` : ''}…`);
     _browser = await puppeteer.launch({
       headless: true,
+      ...(executablePath ? { executablePath } : {}),
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
     });
     _browser.on('disconnected', () => { logger.warn('Puppeteer browser disconnected'); _browser = null; });

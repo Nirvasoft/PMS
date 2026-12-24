@@ -140,6 +140,32 @@ export interface KycDetail {
   documents: KycDocumentItem[];
 }
 
+export interface TenantPortalAccessStatus {
+  enabled: boolean;
+  email: string;
+  companyCode: string;
+  lastLoginAt: string | null;
+  residentId: string | null;
+  userId: string | null;
+  unitNumber: string | null;
+  propertyName: string | null;
+  leaseNumber: string | null;
+  hasEligibleLease: boolean;
+}
+
+export interface EnableTenantPortalAccessResult {
+  enabled: boolean;
+  userId: string;
+  email: string;
+  companyCode: string;
+  temporaryPassword: string | null;
+  alreadyHadAccount: boolean;
+  residentId: string;
+  unitNumber: string | null;
+  propertyName: string | null;
+  leaseNumber: string | null;
+}
+
 export interface TenantNote {
   id: string;
   tenantId: string;
@@ -328,6 +354,23 @@ export const tenantsApi = createApi({
       invalidatesTags: (_, __, { tenantId }) => [{ type: 'TenantNotes', id: tenantId }],
     }),
 
+    // ── Tenant Portal Access ──
+    getTenantPortalAccess: builder.query<ApiResponse<TenantPortalAccessStatus>, string>({
+      query: (id) => `/tenants/${id}/portal-access`,
+      providesTags: (_, __, id) => [{ type: 'Tenants', id: `portal-${id}` }],
+    }),
+    enableTenantPortalAccess: builder.mutation<
+      ApiResponse<EnableTenantPortalAccessResult>,
+      { tenantId: string; email?: string; password?: string }
+    >({
+      query: ({ tenantId, ...body }) => ({ url: `/tenants/${tenantId}/portal-access`, method: 'POST', body }),
+      invalidatesTags: (_, __, { tenantId }) => [{ type: 'Tenants', id: `portal-${tenantId}` }],
+    }),
+    disableTenantPortalAccess: builder.mutation<ApiResponse<{ disabledCount: number }>, string>({
+      query: (tenantId) => ({ url: `/tenants/${tenantId}/portal-access`, method: 'DELETE' }),
+      invalidatesTags: (_, __, tenantId) => [{ type: 'Tenants', id: `portal-${tenantId}` }],
+    }),
+
     // ── KYC Requirements ──
     getKycRequirements: builder.query<ApiResponse<KycRequirement[]>, void>({
       query: () => '/kyc-requirements',
@@ -368,6 +411,9 @@ export const {
   useAddTenantNoteMutation,
   useUpdateTenantNoteMutation,
   useDeleteTenantNoteMutation,
+  useGetTenantPortalAccessQuery,
+  useEnableTenantPortalAccessMutation,
+  useDisableTenantPortalAccessMutation,
   useGetKycRequirementsQuery,
   useCreateKycRequirementMutation,
   useDeleteKycRequirementMutation,

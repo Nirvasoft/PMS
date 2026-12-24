@@ -109,9 +109,9 @@ class PortalService {
 
     const result = await prisma.$queryRaw<any[]>`
       SELECT
-        COALESCE(SUM(outstanding_amount) FILTER (WHERE status IN ('issued','sent','overdue','partially_paid')), 0) AS outstanding,
+        COALESCE(SUM(GREATEST(COALESCE(total_amount, 0) - COALESCE(paid_amount, 0), 0)) FILTER (WHERE status IN ('issued','sent','overdue','partially_paid')), 0) AS outstanding,
         COUNT(*) FILTER (WHERE status = 'overdue') AS overdue_count,
-        COALESCE(SUM(total_amount) FILTER (WHERE status = 'paid' AND invoice_date >= date_trunc('month', NOW())), 0) AS paid_this_month,
+        COALESCE(SUM(paid_amount) FILTER (WHERE status IN ('paid','partially_paid') AND invoice_date >= date_trunc('month', NOW())), 0) AS paid_this_month,
         MIN(due_date) FILTER (WHERE status IN ('issued','sent','partially_paid')) AS next_due_date
       FROM invoices
       WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid
