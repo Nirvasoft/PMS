@@ -33,11 +33,12 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/favicon.svg',
-      badge: '/favicon.svg',
+      icon: '/pwa-icon-192.png',
+      badge: '/pwa-icon-192.png',
       tag: payload.tag,
       renotify: true,
-      vibrate: [100, 50, 100],
+      silent: false,
+      vibrate: [200, 100, 200],
       data: { url: payload.url },
     }),
   );

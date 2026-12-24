@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.33 - 2026-12-24
+- Fixed Portal: Add PNG PWA icons and high-urgency push
+
 ## v2.17.32 - 2026-12-24
 - Added Portal,UI: Mobile card tables and alert formatting
 

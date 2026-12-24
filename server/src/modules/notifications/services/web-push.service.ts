@@ -30,7 +30,7 @@ class WebPushService {
     try {
       const envPub = process.env.VAPID_PUBLIC_KEY?.trim();
       const envPriv = process.env.VAPID_PRIVATE_KEY?.trim();
-      const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:support@pms.local';
+      const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@pms-portal.app';
 
       if (envPub && envPriv) {
         this.vapid = { publicKey: envPub, privateKey: envPriv, subject };
@@ -150,7 +150,7 @@ class WebPushService {
               keys: { p256dh: s.p256dh, auth: s.auth },
             },
             jsonPayload,
-            { TTL: 86400 },
+            { TTL: 86400, urgency: 'high' },
           );
           sent++;
         } catch (err: any) {

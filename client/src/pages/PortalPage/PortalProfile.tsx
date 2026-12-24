@@ -65,13 +65,24 @@ export default function PortalProfile() {
   const [checkingPush, setCheckingPush] = useState(true);
 
   const pushSupported = isPushSupported();
+  const isInsecureHttp = typeof window !== 'undefined' && !window.isSecureContext;
+  const permissionDenied = typeof Notification !== 'undefined' && Notification.permission === 'denied';
   const needsIosInstall = isIosDevice() && !isStandalonePwa();
 
   useEffect(() => {
     let active = true;
     getExistingPushSubscription()
       .then((sub) => {
-        if (active) setPushSubscribed(Boolean(sub));
+        if (!active) return;
+        setPushSubscribed(Boolean(sub));
+        // Re-sync existing browser subscription with server in case DB was reset
+        const json = sub?.toJSON();
+        if (json?.endpoint && json?.keys?.p256dh && json?.keys?.auth) {
+          subscribePush({
+            endpoint: json.endpoint,
+            keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+          }).catch(() => {});
+        }
       })
       .finally(() => {
         if (active) setCheckingPush(false);
@@ -79,7 +90,7 @@ export default function PortalProfile() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [subscribePush]);
 
   const handleEnablePush = async () => {
     if (!vapidData?.publicKey) {
@@ -315,9 +326,17 @@ export default function PortalProfile() {
             <div className="portal-inv-desc-box">
               On iPhone, tap <strong>Share → Add to Home Screen</strong> first, then open Tenant Portal from your Home Screen icon to enable phone notifications.
             </div>
+          ) : isInsecureHttp ? (
+            <div className="portal-inv-desc-box">
+              Phone push notifications require <strong>HTTPS</strong>. You are currently viewing an insecure HTTP link — open Tenant Portal via HTTPS to enable lock-screen notifications.
+            </div>
           ) : !pushSupported ? (
             <div className="portal-inv-desc-box">
-              Push notifications require a modern browser over HTTPS (or localhost).
+              Push notifications are not supported by this browser. Please use Chrome (Android) or Safari (iOS 16.4+ Add to Home Screen).
+            </div>
+          ) : permissionDenied ? (
+            <div className="portal-inv-desc-box">
+              Notifications are blocked for this site. Please allow notifications in your phone browser&apos;s Site Settings, then refresh.
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
