@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.31 - 2026-12-24
+- Added Portal: PWA web push notifications
+
 ## v2.17.30 - 2026-12-24
 - Added Portal,tenant: Redesign portal and add portal access
 

@@ -2,6 +2,7 @@ import { prisma } from '../../../common/database';
 import { logger } from '../../../common/logger';
 import { emitNotification } from '../../../common/socket';
 import { templateService } from './template.service';
+import { webPushService } from './web-push.service';
 
 export interface SendNotificationDto {
   templateCode: string;
@@ -174,6 +175,12 @@ export class NotificationService {
           ? templateService.render(template.bodyPush, variables)
           : renderedBody.substring(0, 240);
         logger.info(`🔔 [PUSH] To: ${recipientId} | ${pushBody}`);
+        void webPushService.sendToPortalUser(recipientId, {
+          title: renderedSubject,
+          body: pushBody,
+          url: '/portal',
+          tag: `pms-${template.code}`,
+        });
         break;
       default:
         logger.warn(`Unknown channel: ${channel}`);
@@ -209,6 +216,24 @@ export class NotificationService {
       body: notif.body,
       icon: notif.icon,
       actionUrl: notif.actionUrl,
+    });
+
+    // Also deliver Web Push to subscribed Tenant Portal devices (fire-and-forget)
+    const portalUrl =
+      entityType === 'invoice'
+        ? '/portal/invoices'
+        : entityType === 'maintenance_ticket' || entityType === 'ticket'
+          ? '/portal/maintenance'
+          : entityType === 'lease'
+            ? '/portal/lease'
+            : entityType === 'announcement'
+              ? '/portal/community'
+              : '/portal';
+    void webPushService.sendToPortalUser(userId, {
+      title: notif.title,
+      body: notif.body,
+      url: portalUrl,
+      tag: `pms-noti-${notif.id}`,
     });
   }
 

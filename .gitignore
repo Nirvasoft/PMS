@@ -18,6 +18,8 @@ server/.env
 server/.env.local
 server/.env.development
 server/.env.production
+server/.vapid-keys.json
+.vapid-keys.json
 client/.env
 client/.env.local
 client/.env.development

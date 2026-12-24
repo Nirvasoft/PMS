@@ -164,6 +164,27 @@ export const portalApi = createApi({
   baseQuery: baseQueryWithReauth,
   tagTypes: ['PortalDashboard', 'PortalInvoices', 'PortalMaintenance', 'PortalResidents', 'PortalLease', 'PortalProfile', 'PortalKyc', 'QuickActions', 'AccessCards', 'Branding'],
   endpoints: (builder) => ({
+    // ── Portal Phone Push Notifications (PWA Web Push) ──
+    getPortalPushVapidKey: builder.query<{ publicKey: string; enabled: boolean }, void>({
+      query: () => '/portal/push/vapid-key',
+      transformResponse: (r: any) => r.data,
+    }),
+
+    subscribePortalPush: builder.mutation<{ subscribed: boolean }, { endpoint: string; keys: { p256dh: string; auth: string } }>({
+      query: (body) => ({ url: '/portal/push/subscribe', method: 'POST', body }),
+      transformResponse: (r: any) => r.data,
+    }),
+
+    unsubscribePortalPush: builder.mutation<{ unsubscribed: boolean }, { endpoint?: string }>({
+      query: (body) => ({ url: '/portal/push/unsubscribe', method: 'POST', body }),
+      transformResponse: (r: any) => r.data,
+    }),
+
+    sendPortalTestPush: builder.mutation<{ sent: number }, void>({
+      query: () => ({ url: '/portal/push/test', method: 'POST' }),
+      transformResponse: (r: any) => r.data,
+    }),
+
     // Dashboard
     getPortalDashboard: builder.query<PortalDashboardData, void>({
       query: () => '/portal/dashboard',
@@ -446,6 +467,10 @@ export interface PortalAnalyticsData {
 
 export const {
   useGetPortalDashboardQuery,
+  useGetPortalPushVapidKeyQuery,
+  useSubscribePortalPushMutation,
+  useUnsubscribePortalPushMutation,
+  useSendPortalTestPushMutation,
   useGetPortalInvoicesQuery,
   useLazyGetPortalInvoicePdfQuery,
   useGetPortalPaymentHistoryQuery,

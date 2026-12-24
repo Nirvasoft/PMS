@@ -1,0 +1,19 @@
+{
+  "name": "Tenant Portal",
+  "short_name": "Tenant Portal",
+  "description": "Tenant & Resident Self-Service Portal",
+  "start_url": "/portal",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#080f0d",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import { validateRequest } from '../../middleware/validateRequest';
 import { portalService } from './portal.service';
 import { residentsService } from './residents.service';
 import { invoicePdfService } from '../billing/pdf.service';
+import { webPushService } from '../notifications/services/web-push.service';
 import {
   submitMaintenanceSchema, rateTicketSchema,
   createResidentSchema, updateResidentSchema,
@@ -30,6 +31,58 @@ export const portalRouter = Router();
 portalRouter.get('/dashboard', asyncHandler(async (req, res) => {
   const data = await portalService.getDashboardData(req.user!.companyId, req.user!.sub);
   res.json({ success: true, data });
+}));
+
+// ────────────────────────────────────────────────
+// TENANT PORTAL PHONE PUSH NOTIFICATIONS (WEB PUSH)
+// ────────────────────────────────────────────────
+
+/** GET /portal/push/vapid-key */
+portalRouter.get('/push/vapid-key', asyncHandler(async (_req, res) => {
+  const data = webPushService.getPublicKey();
+  res.json({ success: true, data });
+}));
+
+/** POST /portal/push/subscribe */
+portalRouter.post('/push/subscribe', asyncHandler(async (req, res) => {
+  const resident = await prisma.resident.findFirst({
+    where: { companyId: req.user!.companyId, userId: req.user!.sub, isActive: true },
+    select: { id: true },
+  });
+  if (!resident) {
+    throw AppError.forbidden('Phone push notifications are only available for active Tenant Portal users.');
+  }
+  const endpoint = String(req.body?.endpoint || '').trim();
+  const p256dh = String(req.body?.keys?.p256dh || '').trim();
+  const auth = String(req.body?.keys?.auth || '').trim();
+  if (!endpoint || !p256dh || !auth) {
+    throw AppError.validation('Invalid push subscription payload');
+  }
+  await webPushService.subscribe(
+    req.user!.companyId,
+    req.user!.sub,
+    { endpoint, keys: { p256dh, auth } },
+    req.headers['user-agent'],
+  );
+  res.status(201).json({ success: true, data: { subscribed: true } });
+}));
+
+/** POST /portal/push/unsubscribe */
+portalRouter.post('/push/unsubscribe', asyncHandler(async (req, res) => {
+  const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : undefined;
+  await webPushService.unsubscribe(req.user!.sub, endpoint);
+  res.json({ success: true, data: { unsubscribed: true } });
+}));
+
+/** POST /portal/push/test */
+portalRouter.post('/push/test', asyncHandler(async (req, res) => {
+  const sent = await webPushService.sendToPortalUser(req.user!.sub, {
+    title: 'Tenant Portal',
+    body: 'Phone notifications are working! You will receive alerts here for invoices, maintenance, and announcements.',
+    url: '/portal',
+    tag: 'pms-portal-test',
+  });
+  res.json({ success: true, data: { sent } });
 }));
 
 // ────────────────────────────────────────────────
