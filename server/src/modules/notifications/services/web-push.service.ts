@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import webpush from 'web-push';
@@ -22,6 +23,37 @@ const VAPID_FILE = path.resolve(process.cwd(), '.vapid-keys.json');
 class WebPushService {
   private vapid: VapidKeys | null = null;
   private initialized = false;
+  private tableReadyPromise: Promise<void> | null = null;
+
+  private async ensureTable(): Promise<void> {
+    if (!this.tableReadyPromise) {
+      this.tableReadyPromise = (async () => {
+        await prisma.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "push_subscriptions" (
+            "id" UUID NOT NULL,
+            "company_id" UUID NOT NULL,
+            "user_id" UUID NOT NULL,
+            "endpoint" TEXT NOT NULL,
+            "p256dh" TEXT NOT NULL,
+            "auth" TEXT NOT NULL,
+            "user_agent" VARCHAR(500),
+            "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT NOW(),
+            "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT NOW(),
+            CONSTRAINT "push_subscriptions_pkey" PRIMARY KEY ("id"),
+            CONSTRAINT "push_subscriptions_endpoint_key" UNIQUE ("endpoint")
+          )
+        `);
+        await prisma.$executeRawUnsafe(`
+          CREATE INDEX IF NOT EXISTS "push_subscriptions_user_id_idx"
+          ON "push_subscriptions" ("user_id")
+        `);
+      })().catch((err) => {
+        this.tableReadyPromise = null;
+        throw err;
+      });
+    }
+    return this.tableReadyPromise;
+  }
 
   private ensureInit(): VapidKeys | null {
     if (this.initialized) return this.vapid;
@@ -84,9 +116,12 @@ class WebPushService {
     userAgent?: string,
   ): Promise<void> {
     this.ensureInit();
+    await this.ensureTable();
+    const id = crypto.randomUUID();
+    const ua = (userAgent || '').slice(0, 500) || null;
     await prisma.$executeRaw`
-      INSERT INTO "push_subscriptions" ("company_id", "user_id", "endpoint", "p256dh", "auth", "user_agent", "updated_at")
-      VALUES (${companyId}::uuid, ${userId}::uuid, ${sub.endpoint}, ${sub.keys.p256dh}, ${sub.keys.auth}, ${(userAgent || '').slice(0, 500) || null}, NOW())
+      INSERT INTO "push_subscriptions" ("id", "company_id", "user_id", "endpoint", "p256dh", "auth", "user_agent", "updated_at")
+      VALUES (${id}::uuid, ${companyId}::uuid, ${userId}::uuid, ${sub.endpoint}, ${sub.keys.p256dh}, ${sub.keys.auth}, ${ua}, NOW())
       ON CONFLICT ("endpoint")
       DO UPDATE SET
         "company_id" = EXCLUDED."company_id",
@@ -99,6 +134,7 @@ class WebPushService {
   }
 
   async unsubscribe(userId: string, endpoint?: string): Promise<void> {
+    await this.ensureTable();
     if (endpoint) {
       await prisma.$executeRaw`
         DELETE FROM "push_subscriptions"
@@ -121,6 +157,7 @@ class WebPushService {
 
     let subs: Array<{ id: string; endpoint: string; p256dh: string; auth: string }> = [];
     try {
+      await this.ensureTable();
       subs = await prisma.$queryRaw`
         SELECT "id", "endpoint", "p256dh", "auth"
         FROM "push_subscriptions"
