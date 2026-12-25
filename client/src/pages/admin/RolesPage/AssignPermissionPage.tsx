@@ -3,12 +3,20 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpDown, MinusSquare, PlusSquare, X } from 'lucide-react';
 import {
   useGetRolesQuery, useGetRoleQuery, useGetPermissionsQuery, useUpdateRoleMutation,
+  useUpdateMenuPreferencesMutation,
   type PermissionsByModule,
 } from '../../../store/api/usersApi';
 import { useGetPropertiesQuery } from '../../../store/api/propertiesApi';
 import { useRefreshAuth } from '../../../hooks/useRefreshAuth';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { MODULE_SECTIONS, sortByMenuOrder, moduleLabel } from '../../../utils/permissionModules';
+import { useAppSelector } from '../../../store';
+import { isSuperAdminRole as isCallerSuperAdminRole } from '../../../utils/permissions';
+import {
+  SUPER_ADMIN_LOCKED_PERMS,
+  getSuperAdminHiddenPerms,
+  setSuperAdminHiddenPerms,
+} from '../../../utils/superAdminMenuPrefs';
 import toast from 'react-hot-toast';
 
 // Physical containment hierarchy — a Property has Units and Floors, both configured from
@@ -162,9 +170,12 @@ export default function AssignPermissionPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const refreshAuth = useRefreshAuth();
+  const currentUser = useAppSelector((s) => s.auth.user);
+  const callerIsSuperAdmin = isCallerSuperAdminRole(currentUser?.roles ?? []);
   const { data: rolesData } = useGetRolesQuery({ includePermissions: false });
   const { data: permsData } = useGetPermissionsQuery();
   const [updateRole, { isLoading: saving }] = useUpdateRoleMutation();
+  const [updateMenuPreferences, { isLoading: savingMenuPrefs }] = useUpdateMenuPreferencesMutation();
 
   const [roleId] = useState(() => searchParams.get('roleId') ?? '');
   const [selectedPerms, setSelectedPerms] = useState<Set<string>>(new Set());
@@ -199,12 +210,23 @@ export default function AssignPermissionPage() {
   const selectedRoleData = allRoles.find((r) => r.id === roleId);
   const { data: roleDetail } = useGetRoleQuery(roleId, { skip: !roleId });
   const isSystemRole = Boolean(roleDetail?.data?.isSystem ?? selectedRoleData?.isSystem);
+  const roleNameNormalized = (roleDetail?.data?.name ?? selectedRoleData?.name ?? '').toLowerCase().replace(/\s+/g, '_');
+  const isSuperAdminRole = roleNameNormalized === 'super_admin';
+  const isSuperAdminMenuCustomize = isSuperAdminRole && callerIsSuperAdmin;
   const isOwnRole = Boolean(roleDetail?.data?.isOwnRole ?? selectedRoleData?.isOwnRole);
   const canManageRole = (roleDetail?.data?.canManage ?? selectedRoleData?.canManage) !== false;
-  const isViewOnly = isSystemRole || !canManageRole;
+  const isViewOnly = (isSystemRole && !isSuperAdminMenuCustomize) || isOwnRole || (!isSuperAdminMenuCustomize && !canManageRole);
 
   const permsByModule: PermissionsByModule = permsData?.data ?? {};
-  const modules = sortByMenuOrder(Object.keys(permsByModule).filter((m) => permsByModule[m]?.length > 0));
+  const modules = sortByMenuOrder(
+    Object.keys(permsByModule).filter((m) => {
+      if (!(permsByModule[m]?.length > 0)) return false;
+      if (!isSuperAdminRole && (MODULE_SECTIONS[m] === 'Developer' || m.startsWith('developer-'))) {
+        return false;
+      }
+      return true;
+    }),
+  );
   // "az" and "group" both alphabetize the tabs and the modules within them — "az" additionally
   // alphabetizes the permission items inside each module (see modulePerms below).
   const blocks = sortMode === 'menu' ? groupModulesBySection(modules) : groupModulesByGroupName(modules);
@@ -217,10 +239,14 @@ export default function AssignPermissionPage() {
   // Pre-tag whatever the selected role already has, once per role selection.
   // If the role has no property scoping yet, default to the first property — at least
   // one must always stay checked, so wait for properties to load before initializing.
-  if (roleId && roleDetail && initializedFor !== roleId) {
+  if (roleId && roleDetail && permsData && initializedFor !== roleId) {
     if (isSystemRole) {
-      // System role: show all permissions checked but disabled — expand all modules
-      setSelectedPerms(new Set(allCodes));
+      // Super Admin can toggle menu visibility directly here; core safety permissions stay locked ON.
+      const hiddenPerms = isSuperAdminMenuCustomize
+        ? getSuperAdminHiddenPerms(currentUser?.id)
+        : new Set<string>();
+      const visibleCodes = allCodes.filter((c) => !hiddenPerms.has(c) || SUPER_ADMIN_LOCKED_PERMS.has(c));
+      setSelectedPerms(new Set(visibleCodes));
       setSelectedPropertyIds(new Set(properties.map((p) => p.id)));
       setSelectedFloorNumbers(new Set());
       setExpandedModules(new Set(modules));
@@ -228,7 +254,10 @@ export default function AssignPermissionPage() {
     } else {
       const existingPropertyIds = roleDetail.data.propertyIds ?? [];
       if (existingPropertyIds.length > 0 || propertiesData) {
-        const checkedPerms = new Set(roleDetail.data.permissions?.map((p) => p.code) ?? []);
+        const allowedCodeSet = new Set(allCodes);
+        const checkedPerms = new Set(
+          (roleDetail.data.permissions?.map((p) => p.code) ?? []).filter((c) => allowedCodeSet.has(c)),
+        );
         setSelectedPerms(checkedPerms);
         setSelectedPropertyIds(new Set(
           existingPropertyIds.length > 0 ? existingPropertyIds : (properties[0] ? [properties[0].id] : [])
@@ -285,6 +314,10 @@ export default function AssignPermissionPage() {
 
   // module is the key of the module this perm belongs to (used for auto-expand).
   const togglePerm = (code: string, module: string) => {
+    if (isSuperAdminMenuCustomize && SUPER_ADMIN_LOCKED_PERMS.has(code)) {
+      toast.error('Core Dashboard & Roles permissions must stay enabled for Super Admin');
+      return;
+    }
     const next = new Set(selectedPerms);
     const adding = !next.has(code);
     if (adding) next.add(code); else next.delete(code);
@@ -301,18 +334,24 @@ export default function AssignPermissionPage() {
 
   const toggleModuleAll = (module: string) => {
     const codes = (permsByModule[module] ?? []).map((p) => p.code);
-    const allSelected = codes.length > 0 && codes.every((c) => selectedPerms.has(c));
+    const toggleable = isSuperAdminMenuCustomize
+      ? codes.filter((c) => !SUPER_ADMIN_LOCKED_PERMS.has(c))
+      : codes;
+    const allSelected = toggleable.length > 0 && toggleable.every((c) => selectedPerms.has(c));
     const next = new Set(selectedPerms);
-    codes.forEach((c) => allSelected ? next.delete(c) : next.add(c));
+    toggleable.forEach((c) => allSelected ? next.delete(c) : next.add(c));
     setSelectedPerms(allSelected ? next : withParentViewCascade(next, permsByModule));
     if (!allSelected) autoExpandModules([module]);
   };
 
   const toggleSectionAll = (sectionModules: string[]) => {
     const codes = sectionModules.flatMap((m) => (permsByModule[m] ?? []).map((p) => p.code));
-    const allSelected = codes.length > 0 && codes.every((c) => selectedPerms.has(c));
+    const toggleable = isSuperAdminMenuCustomize
+      ? codes.filter((c) => !SUPER_ADMIN_LOCKED_PERMS.has(c))
+      : codes;
+    const allSelected = toggleable.length > 0 && toggleable.every((c) => selectedPerms.has(c));
     const next = new Set(selectedPerms);
-    codes.forEach((c) => allSelected ? next.delete(c) : next.add(c));
+    toggleable.forEach((c) => allSelected ? next.delete(c) : next.add(c));
     setSelectedPerms(allSelected ? next : withParentViewCascade(next, permsByModule));
     if (!allSelected) autoExpandModules(sectionModules);
   };
@@ -321,6 +360,15 @@ export default function AssignPermissionPage() {
   const somePermsChecked = selectedPerms.size > 0 && !allPermsChecked;
 
   const toggleAllPerms = () => {
+    if (isSuperAdminMenuCustomize) {
+      setSelectedPerms(
+        allPermsChecked
+          ? new Set(allCodes.filter((c) => SUPER_ADMIN_LOCKED_PERMS.has(c)))
+          : new Set(allCodes),
+      );
+      if (!allPermsChecked) setExpandedModules(new Set(modules));
+      return;
+    }
     setSelectedPerms(allPermsChecked ? new Set() : new Set(allCodes));
     if (!allPermsChecked) setExpandedModules(new Set(modules));
   };
@@ -328,6 +376,21 @@ export default function AssignPermissionPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roleId) return;
+    if (isSuperAdminMenuCustomize) {
+      const hiddenCodes = allCodes.filter(
+        (c) => !selectedPerms.has(c) && !SUPER_ADMIN_LOCKED_PERMS.has(c),
+      );
+      try {
+        await updateMenuPreferences({ hiddenPermissions: hiddenCodes }).unwrap();
+        setSuperAdminHiddenPerms(hiddenCodes, currentUser?.id);
+        toast.success('Super Admin menu visibility saved');
+        navigate('/admin/roles');
+      } catch (err: unknown) {
+        const apiErr = err as { data?: { errors?: { message: string }[] } };
+        toast.error(apiErr.data?.errors?.[0]?.message || 'Failed to save menu visibility');
+      }
+      return;
+    }
     if (selectedPerms.size < 2) {
       toast.error('Select at least two permissions before assigning');
       return;
@@ -361,20 +424,33 @@ export default function AssignPermissionPage() {
           <div className="page-title-row" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <div>
               <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>
-                {isViewOnly ? 'View Permissions' : 'Assign Permissions'}
+                {isSuperAdminMenuCustomize
+                  ? 'Super Admin Menu Visibility'
+                  : isViewOnly
+                    ? 'View Permissions'
+                    : 'Assign Permissions'}
               </h1>
             </div>
           </div>
           <div className="page-actions pms-action-bar">
+            {isSuperAdminMenuCustomize && !allPermsChecked && (
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--outline"
+                onClick={() => setSelectedPerms(new Set(allCodes))}
+              >
+                Show All
+              </button>
+            )}
             {!isViewOnly && (
               <PermissionGuard permission="roles.manage">
                 <button
                   type="submit"
                   form="assign-perm-form"
                   className="pms-act-btn pms-act-btn--primary"
-                  disabled={!roleId || saving}
+                  disabled={!roleId || saving || savingMenuPrefs}
                 >
-                  {saving ? 'Saving…' : 'Save'}
+                  {saving || savingMenuPrefs ? 'Saving…' : 'Save'}
                 </button>
               </PermissionGuard>
             )}
@@ -397,10 +473,10 @@ export default function AssignPermissionPage() {
               <h2 className="ud-name">{selectedRoleData?.name ?? '—'}</h2>
               {isSystemRole ? (
                 <span className="role-chip system">System</span>
+              ) : isOwnRole ? (
+                <span className="role-chip">Your Role (Read-Only)</span>
               ) : !canManageRole ? (
                 <span className="role-chip">Locked (Read-Only)</span>
-              ) : isOwnRole ? (
-                <span className="role-chip">Your Role</span>
               ) : (
                 <span className="status-badge active">Custom Role</span>
               )}

@@ -25,7 +25,7 @@ export const MODULE_ORDER = [
   'portal',
   'reports-executive', 'reports-bi', 'reports-anomalies',
   'reports-invoices', 'reports-leases', 'reports-tenants', 'reports-units', 'reports-meter-records', 'reports-charge-types',
-  'developer-integrations', 'developer-webhooks', 'developer-api-keys', 'developer-bms', 'developer-cron-jobs',
+  'developer-integrations', 'developer-webhooks', 'developer-api-keys', 'developer-bms', 'developer-cron-jobs', 'developer-backups',
   'settings-security', 'settings-notifications', 'settings-profile',
 ];
 
@@ -63,7 +63,7 @@ export const MODULE_SECTIONS: Record<string, string> = {
   portal: 'Tenant Portal',
   'reports-executive': 'Analytics', 'reports-bi': 'Analytics', 'reports-anomalies': 'Analytics',
   'reports-invoices': 'Reports', 'reports-leases': 'Reports', 'reports-tenants': 'Reports', 'reports-units': 'Reports', 'reports-meter-records': 'Reports', 'reports-charge-types': 'Reports',
-  'developer-integrations': 'Developer', 'developer-webhooks': 'Developer', 'developer-api-keys': 'Developer', 'developer-bms': 'Developer', 'developer-cron-jobs': 'Developer',
+  'developer-integrations': 'Developer', 'developer-webhooks': 'Developer', 'developer-api-keys': 'Developer', 'developer-bms': 'Developer', 'developer-cron-jobs': 'Developer', 'developer-backups': 'Developer',
   'settings-security': 'Settings', 'settings-notifications': 'Settings', 'settings-profile': 'Settings',
 };
 
@@ -183,6 +183,7 @@ export const MODULE_LABELS: Record<string, string> = {
   'developer-api-keys': 'API Keys',
   'developer-bms': 'BMS Devices',
   'developer-cron-jobs': 'Cron Jobs',
+  'developer-backups': 'Data Backup',
   'settings-security': 'Security',
   'settings-notifications': 'Notification Prefs',
   'settings-profile': 'My Profile',

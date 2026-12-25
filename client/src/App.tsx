@@ -258,6 +258,7 @@ const FundsPage = lazy(() => import('./pages/admin/FundsPage'));
 const MeetingsPage = lazy(() => import('./pages/admin/MeetingsPage'));
 const BylawsPage = lazy(() => import('./pages/admin/BylawsPage'));
 const IntegrationsPage = lazy(() => import('./pages/admin/IntegrationsPage'));
+const DataBackupPage = lazy(() => import('./pages/admin/DataBackupPage'));
 const WebhooksPage = lazy(() => import('./pages/admin/WebhooksPage'));
 const ApiKeysPage = lazy(() => import('./pages/admin/ApiKeysPage'));
 const BmsPage = lazy(() => import('./pages/admin/BmsPage'));
@@ -759,6 +760,9 @@ function AppRoutes() {
           </Route>
           <Route element={<RequirePermission permission="developer-cron-jobs.read" />}>
             <Route path="/admin/developer/cron-jobs" element={<CronJobsPage />} />
+          </Route>
+          <Route element={<RequirePermission permission="developer-backups.read" />}>
+            <Route path="/admin/developer/backups" element={<DataBackupPage />} />
           </Route>
 
           {/* System Admin */}

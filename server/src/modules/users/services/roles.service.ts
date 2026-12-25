@@ -14,6 +14,12 @@ export interface RoleCallerScope {
 const isSuperAdminRoleName = (name: string): boolean =>
   name.toLowerCase().replace(/\s+/g, '_') === 'super_admin';
 
+const isPortalSystemRole = (name: string, isSystem: boolean): boolean =>
+  isSystem && ['tenant', 'resident'].includes(name.trim().toLowerCase());
+
+const isDeveloperPermissionCode = (code: string): boolean =>
+  code.startsWith('developer-');
+
 export class RolesService {
   /** Resolve caller's permission ceiling, own role IDs, and property scope for 3-tier delegation */
   async resolveCallerScope(userId: string, isSuperAdmin: boolean): Promise<RoleCallerScope> {
@@ -79,9 +85,22 @@ export class RolesService {
       orderBy: { name: 'asc' },
     });
 
+    // Hide internal Tenant/Resident portal system roles from admin Role & Permission lists
+    // (managed automatically via Tenant Detail -> Enable Portal Access).
+    const staffRoles = roles.filter((r) => !isPortalSystemRole(r.name, r.isSystem));
+
+    // Hide roles above the caller's own permission level (Super Admin + any role with permissions
+    // beyond the caller's own ceiling). Always keep the caller's own role visible.
     const visibleRoles = isRestricted
-      ? roles.filter((r) => !isSuperAdminRoleName(r.name))
-      : roles;
+      ? staffRoles.filter((r) => {
+          if (isSuperAdminRoleName(r.name)) return false;
+          if (ownRoleIds.has(r.id)) return true;
+          const activeCodes = r.rolePermissions
+            .filter((rp) => rp.permission.isActive)
+            .map((rp) => rp.permission.code);
+          return activeCodes.every((c) => callerPerms.has(c));
+        })
+      : staffRoles;
 
     return visibleRoles.map((r) => {
       const activeCodes = r.rolePermissions
@@ -89,7 +108,7 @@ export class RolesService {
         .map((rp) => rp.permission.code);
       const isOwnRole = isRestricted && ownRoleIds.has(r.id);
       const withinCeiling = !isRestricted || activeCodes.every((c) => callerPerms.has(c));
-      const canManage = !r.isSystem && withinCeiling;
+      const canManage = !r.isSystem && !isOwnRole && withinCeiling;
       const canAssign = !isSuperAdminRoleName(r.name) ? withinCeiling : !isRestricted;
 
       const base = {
@@ -134,7 +153,7 @@ export class RolesService {
     if (!role) throw AppError.notFound('Role');
 
     const isRestricted = Boolean(callerScope && !callerScope.isSuperAdmin);
-    if (isRestricted && isSuperAdminRoleName(role.name)) {
+    if (isRestricted && (isSuperAdminRoleName(role.name) || isPortalSystemRole(role.name, role.isSystem))) {
       throw AppError.notFound('Role');
     }
 
@@ -144,7 +163,10 @@ export class RolesService {
     const callerPerms = callerScope?.effectivePermissions ?? new Set<string>();
     const isOwnRole = isRestricted && Boolean(callerScope?.ownRoleIds?.has(role.id));
     const withinCeiling = !isRestricted || activeCodes.every((c) => callerPerms.has(c));
-    const canManage = !role.isSystem && withinCeiling;
+    if (isRestricted && !isOwnRole && !withinCeiling) {
+      throw AppError.notFound('Role');
+    }
+    const canManage = !role.isSystem && !isOwnRole && withinCeiling;
     const canAssign = !isSuperAdminRoleName(role.name) ? withinCeiling : !isRestricted;
 
     return {
@@ -193,9 +215,14 @@ export class RolesService {
       }
     }
 
+    // Developer permissions are restricted to Super Admin only
+    const effectivePermissionCodes = isSuperAdminRoleName(dto.name)
+      ? dto.permissionCodes
+      : (dto.permissionCodes ?? []).filter((c) => !isDeveloperPermissionCode(c));
+
     // Find permission IDs from codes
     const permissions = await prisma.permission.findMany({
-      where: { code: { in: dto.permissionCodes }, isActive: true },
+      where: { code: { in: effectivePermissionCodes }, isActive: true },
     });
     let propertyIds = dto.propertyIds ? await this.resolveCompanyPropertyIds(dto.propertyIds, companyId) : [];
 
@@ -268,6 +295,9 @@ export class RolesService {
       if (isSuperAdminRoleName(role.name) || (dto.name && isSuperAdminRoleName(dto.name))) {
         throw AppError.forbidden('Cannot modify or rename a role to Super Admin');
       }
+      if (callerScope!.ownRoleIds?.has(roleId)) {
+        throw AppError.forbidden('You cannot modify your own role');
+      }
       const callerPerms = callerScope!.effectivePermissions ?? new Set<string>();
       const existingActiveCodes = role.rolePermissions
         .filter((rp) => rp.permission.isActive)
@@ -304,11 +334,16 @@ export class RolesService {
       }
 
       if (dto.permissionCodes) {
+        // Developer permissions are restricted to Super Admin only
+        const effectivePermissionCodes = isSuperAdminRoleName(role.name)
+          ? dto.permissionCodes
+          : dto.permissionCodes.filter((c) => !isDeveloperPermissionCode(c));
+
         // Replace all permissions
         await tx.rolePermission.deleteMany({ where: { roleId } });
 
         const permissions = await tx.permission.findMany({
-          where: { code: { in: dto.permissionCodes }, isActive: true },
+          where: { code: { in: effectivePermissionCodes }, isActive: true },
         });
 
         if (permissions.length > 0) {
@@ -415,9 +450,113 @@ export class RolesService {
     );
   }
 
-  /** List role templates */
+  private defaultTemplatesEnsured = false;
+
+  /** Ensure ready-made PMS Role Templates exist in DB (idempotent) */
+  private async ensureDefaultTemplates() {
+    if (this.defaultTemplatesEnsured) return;
+    try {
+      const activePerms = await prisma.permission.findMany({
+        where: { isActive: true },
+        select: { code: true, module: true, action: true },
+      });
+      const activeCodeSet = new Set(activePerms.map((p) => p.code));
+      const pick = (predicate: (p: { code: string; module: string; action: string }) => boolean) =>
+        activePerms.filter(predicate).map((p) => p.code);
+      const pickExact = (codes: string[]) => codes.filter((c) => activeCodeSet.has(c));
+
+      const presets: Array<{ name: string; description: string; permissions: string[] }> = [
+        {
+          name: 'Property Admin',
+          description: 'Full day-to-day property, leasing, billing, finance & staff management (excludes Developer)',
+          permissions: pick((p) => !p.code.startsWith('developer-') && p.code !== 'companies.provision'),
+        },
+        {
+          name: 'Accountant',
+          description: 'Billing, AR receipts & collections, AP vouchers, Finance/GL, and financial reports',
+          permissions: pick(
+            (p) =>
+              p.code === 'dashboard.view' ||
+              p.module.startsWith('billing-') ||
+              p.module === 'charge-category' ||
+              p.module === 'currency-rate' ||
+              p.module === 'meter' ||
+              p.module.startsWith('ar-') ||
+              p.module.startsWith('ap-') ||
+              p.module.startsWith('finance-') ||
+              ['reports-invoices', 'reports-meter-records', 'reports-charge-types', 'reports-executive', 'reports-bi'].includes(p.module) ||
+              ['properties.read', 'unit.read', 'tenants.read', 'leases.read', 'settings-profile.read', 'settings-profile.write'].includes(p.code),
+          ),
+        },
+        {
+          name: 'Leasing Officer',
+          description: 'Tenants, leases, CRM leads, visitor parking, documents, and tenant portal onboarding',
+          permissions: pick(
+            (p) =>
+              p.code === 'dashboard.view' ||
+              ['tenants', 'leases', 'crm-leads', 'crm-campaigns', 'documents', 'notifications'].includes(p.module) ||
+              ['parking-overview', 'parking-allocations', 'parking-visitors'].includes(p.module) ||
+              ['reports-leases', 'reports-tenants', 'reports-units'].includes(p.module) ||
+              ['properties.read', 'unit.read', 'floor.read', 'billing-invoices.read', 'settings-profile.read', 'settings-profile.write'].includes(p.code),
+          ),
+        },
+        {
+          name: 'Maintenance Staff',
+          description: 'Maintenance tickets, preventive schedules, facility assets, and inventory management',
+          permissions: pick(
+            (p) =>
+              p.code === 'dashboard.view' ||
+              p.module.startsWith('maintenance-') ||
+              p.module.startsWith('facility-') ||
+              p.module.startsWith('inventory-') ||
+              ['properties.read', 'unit.read', 'floor.read', 'settings-profile.read', 'settings-profile.write'].includes(p.code),
+          ),
+        },
+        {
+          name: 'Security & Housekeeping',
+          description: 'Security incidents, patrol logs, gate logs, visitor blacklist, and housekeeping tasks',
+          permissions: pick(
+            (p) =>
+              p.code === 'dashboard.view' ||
+              p.module.startsWith('security-') ||
+              p.module.startsWith('housekeeping-') ||
+              ['parking-visitors', 'parking-gate-logs', 'parking-vehicles'].includes(p.module) ||
+              ['properties.read', 'unit.read', 'settings-profile.read', 'settings-profile.write'].includes(p.code),
+          ),
+        },
+        {
+          name: 'Viewer (Read-Only)',
+          description: 'View-only access to dashboard, properties, tenants, leases, billing, and reports',
+          permissions: pickExact([
+            'dashboard.view',
+            'properties.read', 'unit.read', 'floor.read', 'tenants.read', 'leases.read',
+            'billing-dashboard.read', 'billing-invoices.read', 'ar-receipts.read', 'ar-aging.read',
+            'reports-executive.read', 'reports-invoices.read', 'reports-leases.read',
+            'reports-tenants.read', 'reports-units.read', 'reports-meter-records.read',
+            'settings-profile.read',
+          ]),
+        },
+      ];
+
+      for (const preset of presets) {
+        if (preset.permissions.length === 0) continue;
+        await prisma.roleTemplate.upsert({
+          where: { name: preset.name },
+          create: preset,
+          update: { description: preset.description, permissions: preset.permissions },
+        });
+      }
+      this.defaultTemplatesEnsured = true;
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+
+  /** List role templates (excludes Super Admin system template) */
   async getTemplates() {
-    return prisma.roleTemplate.findMany({ orderBy: { name: 'asc' } });
+    await this.ensureDefaultTemplates();
+    const templates = await prisma.roleTemplate.findMany({ orderBy: { name: 'asc' } });
+    return templates.filter((t) => !isSuperAdminRoleName(t.name));
   }
 }
 

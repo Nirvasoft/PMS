@@ -41,6 +41,7 @@ server/node_modules/
 # ─── Uploads / Storage ───────────────────────
 server/uploads/
 !server/uploads/.gitkeep
+server/storage/backups/
 
 # ─── OS ──────────────────────────────────────
 .DS_Store

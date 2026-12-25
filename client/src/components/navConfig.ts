@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity, Banknote, BarChart3, BookOpen, Box, Briefcase, Building2, Calendar,
-  CalendarClock, CalendarDays, Car, ClipboardCheck, ClipboardList, Clock, Coins, CreditCard,
+  CalendarClock, CalendarDays, Car, ClipboardCheck, ClipboardList, Clock, Coins, CreditCard, Database,
   DollarSign, DoorOpen, FileText, FileUp, FolderOpen, Gauge, Gavel, GitBranch,
   Home, Key, Landmark, Layers, LayoutDashboard, Link2, MapPin, Megaphone,
   Package, Palette, PieChart, Plug, QrCode, Receipt, RotateCcw, Scale,
@@ -13,6 +13,8 @@ import {
 import { useAppSelector } from '../store';
 import { useGetCompanyQuery } from '../store/api/organizationApi';
 import { isAdminRole } from '../utils/permissions';
+import { useSuperAdminHiddenPerms } from '../utils/superAdminMenuPrefs';
+import { useRolePreview } from '../utils/rolePreview';
 import { useFeatureFlags, type FeatureFlagKey } from '../hooks/useFeatureFlags';
 
 export interface NavMenuItem {
@@ -381,6 +383,7 @@ export const NAV_GROUPS: NavTopGroup[] = [
           { to: '/admin/developer/api-keys', label: 'API Keys', description: 'Keys for external access', icon: Key, permission: 'developer-api-keys.read' },
           { to: '/admin/developer/bms', label: 'BMS Devices', description: 'Building management devices', icon: Server, permission: 'developer-bms.read' },
           { to: '/admin/developer/cron-jobs', label: 'Cron Jobs', description: 'Scheduled background jobs', icon: Clock, permission: 'developer-cron-jobs.read' },
+          { to: '/admin/developer/backups', label: 'Data Backup', description: 'Database backups, restore & auto schedule', icon: Database, permission: 'developer-backups.read' },
         ],
       },
     ],
@@ -406,15 +409,25 @@ export function isNavItemActive(item: NavMenuItem, pathname: string): boolean {
 
 /** NAV_GROUPS filtered by the current user's permissions and enabled feature flags. */
 export function useVisibleNavGroups(): NavTopGroup[] {
+  const userId = useAppSelector((s) => s.auth.user?.id);
   const permissions = useAppSelector((s) => s.auth.user?.permissions ?? []);
   const roles = useAppSelector((s) => s.auth.user?.roles ?? []);
   const flags = useFeatureFlags();
   const isAdmin = isAdminRole(roles);
+  const superAdminHiddenPerms = useSuperAdminHiddenPerms(userId);
+  const rolePreview = useRolePreview();
 
   return useMemo(() => {
     const hasPermission = (perm?: string | string[]) => {
-      if (!perm || isAdmin) return true;
+      if (!perm) return true;
       const list = Array.isArray(perm) ? perm : [perm];
+      if (isAdmin && rolePreview) {
+        return list.some((p) => rolePreview.permissions.includes(p));
+      }
+      if (isAdmin) {
+        if (superAdminHiddenPerms.size === 0) return true;
+        return !list.every((p) => superAdminHiddenPerms.has(p));
+      }
       return list.some((p) => permissions.includes(p));
     };
 
@@ -429,5 +442,5 @@ export function useVisibleNavGroups(): NavTopGroup[] {
         .filter((sg) => sg.items.length > 0);
       return subGroups.length > 0 ? { ...group, subGroups } : null;
     }).filter((g): g is NavTopGroup => g !== null);
-  }, [permissions, flags, isAdmin]);
+  }, [permissions, flags, isAdmin, superAdminHiddenPerms, rolePreview]);
 }

@@ -321,6 +321,15 @@ export const usersApi = createApi({
       query: (body) => ({ url: '/invitations/accept', method: 'POST', body }),
     }),
 
+    // ─── Menu Preferences (Super Admin Dynamic Menu) ──
+    getMenuPreferences: builder.query<ApiResponse<{ hiddenPermissions: string[] }>, void>({
+      query: () => '/users/me/menu-preferences',
+    }),
+
+    updateMenuPreferences: builder.mutation<ApiResponse<{ hiddenPermissions: string[] }>, { hiddenPermissions: string[] }>({
+      query: (body) => ({ url: '/users/me/menu-preferences', method: 'PUT', body }),
+    }),
+
     // ─── Permission Overrides ────────────────
     addPermissionOverride: builder.mutation<void, { userId: string; permissionCode: string; overrideType: 'grant' | 'revoke'; reason?: string; expiresAt?: string }>({
       query: ({ userId, ...body }) => ({ url: `/users/${userId}/permission-overrides`, method: 'POST', body }),
@@ -346,6 +355,7 @@ export const {
   useAdminResetPasswordMutation,
   useGetRolesQuery,
   useGetRoleQuery,
+  useLazyGetRoleQuery,
   useCreateRoleMutation,
   useUpdateRoleMutation,
   useDeleteRoleMutation,
@@ -368,4 +378,6 @@ export const {
   useMoveDepartmentMutation,
   useUploadAvatarMutation,
   useImportUsersMutation,
+  useGetMenuPreferencesQuery,
+  useUpdateMenuPreferencesMutation,
 } = usersApi;

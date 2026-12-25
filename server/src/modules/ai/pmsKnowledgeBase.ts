@@ -722,7 +722,7 @@ export const PMS_KNOWLEDGE_BASE: PmsGuideEntry[] = [
     titleMy: 'Documents, Workflows, Notifications နှင့် Integrations',
     route: '/documents',
     routePatterns: ['/documents', '/workflows', '/notifications', '/admin/developer'],
-    permissions: ['documents.read', 'workflows-tasks.read', 'workflows-engine.read', 'developer-integrations.read', 'developer-webhooks.read', 'developer-api-keys.read', 'developer-bms.read', 'developer-cron-jobs.read'],
+    permissions: ['documents.read', 'workflows-tasks.read', 'workflows-engine.read', 'developer-integrations.read', 'developer-webhooks.read', 'developer-api-keys.read', 'developer-bms.read', 'developer-cron-jobs.read', 'developer-backups.read'],
     summaryEn: 'Store contracts/KYC files in Documents, automate approvals in Workflows, manage Notification Templates, and configure V6 ERP, Webhooks, API Keys, and Cron Jobs under Developer.',
     summaryMy: 'စာချုပ်နှင့် KYC ဖိုင်များ (Documents)၊ Approval Workflows၊ Notification Templates နှင့် Developer အောက်ရှိ V6 ERP Integration, Webhooks, API Keys, Cron Jobs များကို စီမံနိုင်ပါသည်။',
     stepsEn: [

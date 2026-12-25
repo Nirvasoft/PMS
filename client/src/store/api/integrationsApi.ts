@@ -4,10 +4,49 @@ import { glApi } from './glApi';
 import { propertiesApi } from './propertiesApi';
 import { billingApi } from './billingApi';
 
+export interface BackupJobItem {
+  id: string;
+  filename: string;
+  format: 'sql.gz' | 'json.gz' | string;
+  engine: string;
+  sizeBytes: number;
+  tableCount: number;
+  rowCount: number;
+  triggerType: 'manual' | 'scheduled' | string;
+  status: 'completed' | 'failed' | string;
+  errorMessage: string | null;
+  notes: string | null;
+  createdAt: string;
+  createdByEmail: string;
+  fileExists: boolean;
+}
+
+export interface BackupScheduleItem {
+  enabled: boolean;
+  frequency: 'daily' | 'weekly';
+  runHour: number;
+  runMinute: number;
+  dayOfWeek: number;
+  retentionCount: number;
+  lastRunAt: string | null;
+}
+
+export interface BackupsListResponse {
+  backups: BackupJobItem[];
+  schedule: BackupScheduleItem;
+  summary: {
+    totalBackups: number;
+    totalSizeBytes: number;
+    lastBackupAt: string | null;
+    pgDumpAvailable: boolean;
+    psqlAvailable: boolean;
+  };
+}
+
 export const integrationsApi = createApi({
   reducerPath: 'integrationsApi',
   baseQuery: baseQueryWithReauth,
-  tagTypes: ['Integrations', 'SyncLogs', 'Webhooks', 'Deliveries', 'ApiKeys', 'BmsDevices', 'EntityMap', 'CronJobs', 'CronJobLogs'],
+  tagTypes: ['Integrations', 'SyncLogs', 'Webhooks', 'Deliveries', 'ApiKeys', 'BmsDevices', 'EntityMap', 'CronJobs', 'CronJobLogs', 'Backups'],
   endpoints: (builder) => ({
 
     // ── Integrations ──
@@ -250,6 +289,55 @@ export const integrationsApi = createApi({
       query: ({ jobKey, page = 1, limit = 20 }) => `/developer/cron-jobs/${jobKey}/logs?page=${page}&limit=${limit}`,
       providesTags: ['CronJobLogs'],
     }),
+
+    // ── Data Backups ──
+    getBackups: builder.query<BackupsListResponse, void>({
+      query: () => '/admin/backups',
+      transformResponse: (r: any) => r.data,
+      providesTags: ['Backups'],
+    }),
+    createBackup: builder.mutation<any, { notes?: string; customName?: string } | void>({
+      query: (body) => ({ url: '/admin/backups', method: 'POST', body: body || {} }),
+      transformResponse: (r: any) => r.data,
+      invalidatesTags: ['Backups'],
+    }),
+    updateBackupSchedule: builder.mutation<BackupScheduleItem, Partial<BackupScheduleItem>>({
+      query: (body) => ({ url: '/admin/backups/schedule', method: 'PUT', body }),
+      transformResponse: (r: any) => r.data,
+      invalidatesTags: ['Backups'],
+    }),
+    restoreBackup: builder.mutation<any, { id: string; confirmText: string }>({
+      query: ({ id, confirmText }) => ({
+        url: `/admin/backups/${id}/restore`,
+        method: 'POST',
+        body: { confirmText },
+      }),
+      transformResponse: (r: any) => r.data,
+      invalidatesTags: ['Backups'],
+    }),
+    restoreBackupFromFile: builder.mutation<any, FormData>({
+      query: (formData) => ({
+        url: '/admin/backups/restore-upload',
+        method: 'POST',
+        body: formData,
+      }),
+      transformResponse: (r: any) => r.data,
+      invalidatesTags: ['Backups'],
+    }),
+    deleteBackup: builder.mutation<any, string>({
+      query: (id) => ({ url: `/admin/backups/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Backups'],
+    }),
+    downloadBackup: builder.query<string, string>({
+      query: (id) => ({
+        url: `/admin/backups/${id}/download`,
+        responseHandler: async (response) => {
+          if (!response.ok) throw new Error('Download failed');
+          const blob = await response.blob();
+          return URL.createObjectURL(blob);
+        },
+      }),
+    }),
   }),
 });
 
@@ -294,4 +382,12 @@ export const {
   useUpdateCronJobMutation,
   useRunCronJobNowMutation,
   useGetCronJobLogsQuery,
+  // Data Backups
+  useGetBackupsQuery,
+  useCreateBackupMutation,
+  useUpdateBackupScheduleMutation,
+  useRestoreBackupMutation,
+  useRestoreBackupFromFileMutation,
+  useDeleteBackupMutation,
+  useLazyDownloadBackupQuery,
 } = integrationsApi;

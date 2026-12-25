@@ -18,10 +18,13 @@ const isCallerSuperAdmin = (req: Request): boolean =>
 
 async function assertCanAccessUser(req: Request, targetId: string, mode: 'read' | 'write'): Promise<void> {
   if (isCallerSuperAdmin(req) || req.user?.sub === targetId) return;
-  if (await usersService.isUserSuperAdmin(targetId)) {
+  const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
+  const callerPerms = callerScope.effectivePermissions ?? new Set<string>();
+  const isAbove = await usersService.isUserAboveCaller(targetId, callerPerms);
+  if (isAbove) {
     throw mode === 'read'
       ? AppError.notFound('User')
-      : AppError.forbidden('You do not have permission to modify Super Admin users');
+      : AppError.forbidden('You do not have permission to modify users with higher-level roles');
   }
 }
 
@@ -29,8 +32,26 @@ export const usersRouter = Router();
 
 // ─── Users ─────────────────────────────────────
 
+usersRouter.get('/me/menu-preferences', asyncHandler(async (req: Request, res: Response) => {
+  const data = await usersService.getMenuPreferences(req.user!.sub);
+  res.json({ success: true, data });
+}));
+
+usersRouter.put('/me/menu-preferences', asyncHandler(async (req: Request, res: Response) => {
+  if (!isCallerSuperAdmin(req)) {
+    throw AppError.forbidden('Only Super Admin can customize global menu visibility');
+  }
+  const hiddenPermissions = Array.isArray(req.body?.hiddenPermissions) ? req.body.hiddenPermissions : [];
+  const data = await usersService.updateMenuPreferences(req.user!.sub, hiddenPermissions);
+  res.json({ success: true, data });
+}));
+
 usersRouter.get('/', requirePermission('users.read'), asyncHandler(async (req: Request, res: Response) => {
   const { search, departmentId, roleId, isActive, page, limit, sort, order } = req.query;
+  const callerIsSuperAdmin = isCallerSuperAdmin(req);
+  const callerScope = callerIsSuperAdmin
+    ? undefined
+    : await rolesService.resolveCallerScope(req.user!.sub, false);
   const result = await usersService.findAll(req.user!.companyId, {
     search: search as string,
     departmentId: departmentId as string,
@@ -40,7 +61,9 @@ usersRouter.get('/', requirePermission('users.read'), asyncHandler(async (req: R
     limit: limit ? parseInt(limit as string) : undefined,
     sort: sort as string,
     order: order as 'asc' | 'desc',
-    excludeSuperAdmins: !isCallerSuperAdmin(req),
+    excludeSuperAdmins: !callerIsSuperAdmin,
+    callerUserId: req.user!.sub,
+    callerPermissions: callerScope?.effectivePermissions,
   });
   res.json({ success: true, ...result });
 }));

@@ -359,6 +359,8 @@ async function main() {
     { code: 'developer-bms.write', name: 'Manage BMS Devices', module: 'developer-bms', action: 'write' },
     { code: 'developer-cron-jobs.read', name: 'View Cron Jobs', module: 'developer-cron-jobs', action: 'read' },
     { code: 'developer-cron-jobs.write', name: 'Manage Cron Jobs', module: 'developer-cron-jobs', action: 'write' },
+    { code: 'developer-backups.read', name: 'View Data Backups', module: 'developer-backups', action: 'read' },
+    { code: 'developer-backups.write', name: 'Manage Data Backups', module: 'developer-backups', action: 'write' },
   ];
 
   const permRecords: any[] = [];

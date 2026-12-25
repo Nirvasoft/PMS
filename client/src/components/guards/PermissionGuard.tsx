@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { useAppSelector } from '../../store';
 import { isAdminRole } from '../../utils/permissions';
+import { useSuperAdminHiddenPerms } from '../../utils/superAdminMenuPrefs';
+import { useRolePreview } from '../../utils/rolePreview';
 import './PermissionGuard.css';
 
 interface PermissionGuardProps {
@@ -37,15 +39,35 @@ export function PermissionGuard({
   hideWhenDenied = false,
   children,
 }: PermissionGuardProps) {
+  const userId = useAppSelector((state) => state.auth.user?.id);
   const permissions = useAppSelector((state) => state.auth.user?.permissions ?? []);
   const roles = useAppSelector((state) => state.auth.user?.roles ?? []);
+  const superAdminHiddenPerms = useSuperAdminHiddenPerms(userId);
+  const rolePreview = useRolePreview();
   const perms = Array.isArray(permission) ? permission : [permission];
-  // Admin / Super Admin bypass, matching RequirePermission's route-level behavior —
-  // otherwise an admin role without every individual permission explicitly granted
-  // could reach a page via URL but not see its nav link.
-  const hasAccess = isAdminRole(roles) || (requireAll
-    ? perms.every((p) => permissions.includes(p))
-    : perms.some((p) => permissions.includes(p)));
+  const isSuperAdmin = isAdminRole(roles);
+
+  let hasAccess: boolean;
+  if (isSuperAdmin && rolePreview) {
+    // Super Admin "Preview As Role" mode: evaluate strictly against the previewed role's permissions
+    hasAccess = requireAll
+      ? perms.every((p) => rolePreview.permissions.includes(p))
+      : perms.some((p) => rolePreview.permissions.includes(p));
+  } else if (isSuperAdmin) {
+    // For Super Admin nav items (hideWhenDenied), respect their personal Show/Hide preferences
+    // configured in Roles & Permissions -> Super Admin. Action buttons stay always enabled.
+    const isHiddenBySuperAdminPrefs =
+      hideWhenDenied &&
+      superAdminHiddenPerms.size > 0 &&
+      (requireAll
+        ? perms.some((p) => superAdminHiddenPerms.has(p))
+        : perms.every((p) => superAdminHiddenPerms.has(p)));
+    hasAccess = !isHiddenBySuperAdminPrefs;
+  } else {
+    hasAccess = requireAll
+      ? perms.every((p) => permissions.includes(p))
+      : perms.some((p) => permissions.includes(p));
+  }
 
   if (hasAccess) return <>{children}</>;
   if (hideWhenDenied) return <>{fallback}</>;
@@ -74,8 +96,15 @@ export function PermissionGuard({
 export function usePermission(permission: string | string[], requireAll = false): boolean {
   const permissions = useAppSelector((state) => state.auth.user?.permissions ?? []);
   const roles = useAppSelector((state) => state.auth.user?.roles ?? []);
+  const rolePreview = useRolePreview();
   const perms = Array.isArray(permission) ? permission : [permission];
-  return isAdminRole(roles) || (requireAll
+  const isSuperAdmin = isAdminRole(roles);
+  if (isSuperAdmin && rolePreview) {
+    return requireAll
+      ? perms.every((p) => rolePreview.permissions.includes(p))
+      : perms.some((p) => rolePreview.permissions.includes(p));
+  }
+  return isSuperAdmin || (requireAll
     ? perms.every((p) => permissions.includes(p))
     : perms.some((p) => permissions.includes(p)));
 }

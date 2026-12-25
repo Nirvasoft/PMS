@@ -115,6 +115,7 @@ const ROUTE_BY_PERMISSION: { permission: string | string[]; route: string }[] = 
   { permission: 'developer-api-keys.read', route: '/admin/developer/api-keys' },
   { permission: 'developer-bms.read', route: '/admin/developer/bms' },
   { permission: 'developer-cron-jobs.read', route: '/admin/developer/cron-jobs' },
+  { permission: 'developer-backups.read', route: '/admin/developer/backups' },
   { permission: 'settings-security.read', route: '/settings/security' },
   { permission: 'settings-notifications.read', route: '/settings/notifications' },
   { permission: 'settings-profile.read', route: '/settings/profile' },

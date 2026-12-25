@@ -8,10 +8,12 @@ import {
   CreditCard, Scale, PieChart, Landmark, Box, Zap, Inbox, Workflow, Wrench,
   Calendar, Shield, CalendarDays, Package, Store, Sparkles, MapPin, ClipboardCheck,
   QrCode, DoorOpen, FolderOpen, Bell, TrendingUp, ShoppingCart, Palette, Gavel,
-  Plug, Webhook, Server, User, type LucideIcon,
+  Plug, Webhook, Server, User, Database, Smartphone, type LucideIcon,
 } from 'lucide-react';
 import { useAppSelector } from '../store';
 import { isAdminRole } from '../utils/permissions';
+import { useSuperAdminHiddenPerms } from '../utils/superAdminMenuPrefs';
+import { useRolePreview } from '../utils/rolePreview';
 import { useFeatureFlags, type FeatureFlagKey } from '../hooks/useFeatureFlags';
 import './GlobalSearch.css';
 
@@ -1273,13 +1275,35 @@ const GLOBAL_SEARCH_ITEMS: GlobalSearchItem[] = [
   {
     id: 'dev-integrations',
     title: 'Integrations',
-    description: 'Configure V6 ERP, payment gateways, and external apps',
+    description: 'Configure V6 ERP and Gemini AI Assistant integrations',
     module: 'Developer',
     moduleCode: 'DEV',
     path: '/admin/developer/integrations',
     icon: Plug,
     permission: 'developer-integrations.read',
-    keywords: ['v6 erp', 'sync', 'connectors'],
+    keywords: ['v6 erp', 'gemini ai', 'ai assistant', 'sync', 'connectors'],
+  },
+  {
+    id: 'dev-backups',
+    title: 'Data Backup',
+    description: 'Create database backups, restore from file, and configure auto schedule',
+    module: 'Developer',
+    moduleCode: 'DEV',
+    path: '/admin/developer/backups',
+    icon: Database,
+    permission: 'developer-backups.read',
+    keywords: ['backup', 'restore', 'database', 'pg_dump', 'schedule', 'sql', 'export'],
+  },
+  {
+    id: 'org-portal-app',
+    title: 'Tenant Portal App',
+    description: 'Monitor tenants who installed PWA on phone, online status, and active minutes',
+    module: 'Organization',
+    moduleCode: 'ORG',
+    path: '/admin/tenants?tab=portal-app',
+    icon: Smartphone,
+    permission: 'tenants.read',
+    keywords: ['portal app', 'pwa', 'phone', 'online', 'installed', 'push', 'active'],
   },
   {
     id: 'dev-webhooks',
@@ -1415,6 +1439,8 @@ export default function GlobalSearch() {
   const roles = useAppSelector((state) => state.auth.user?.roles ?? []);
   const featureFlags = useFeatureFlags();
   const admin = isAdminRole(roles);
+  const superAdminHiddenPerms = useSuperAdminHiddenPerms(userId);
+  const rolePreview = useRolePreview();
 
   const [recentItems, setRecentItems] = useState<RecentSearchItem[]>(() => loadRecentItems(userId));
 
@@ -1460,11 +1486,18 @@ export default function GlobalSearch() {
   const accessibleItems = useMemo(() => {
     return GLOBAL_SEARCH_ITEMS.filter((item) => {
       if (item.featureFlag && !featureFlags[item.featureFlag]) return false;
-      if (!item.permission || admin) return true;
+      if (!item.permission) return true;
       const perms = Array.isArray(item.permission) ? item.permission : [item.permission];
+      if (admin && rolePreview) {
+        return perms.some((p) => rolePreview.permissions.includes(p));
+      }
+      if (admin) {
+        if (superAdminHiddenPerms.size === 0) return true;
+        return !perms.every((p) => superAdminHiddenPerms.has(p));
+      }
       return perms.some((p) => permissions.includes(p));
     });
-  }, [permissions, admin, featureFlags]);
+  }, [permissions, admin, featureFlags, superAdminHiddenPerms, rolePreview]);
 
   const accessibleById = useMemo(() => {
     const map = new Map<string, GlobalSearchItem>();

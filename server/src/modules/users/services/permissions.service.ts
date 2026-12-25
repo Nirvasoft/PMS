@@ -37,8 +37,10 @@ const SIDEBAR_ALIGNED_PERMISSIONS: ReadonlyArray<{
   { code: 'reports-tenants.read', name: 'View Tenant Report', module: 'reports-tenants', action: 'read', legacyCodes: ['reports-list.read', 'tenants.read', 'leases.read'] },
   { code: 'reports-units.read', name: 'View Unit Report', module: 'reports-units', action: 'read', legacyCodes: ['reports-list.read', 'unit.read', 'properties.read', 'leases.read'] },
   { code: 'reports-meter-records.read', name: 'View Meter Record Report', module: 'reports-meter-records', action: 'read', legacyCodes: ['reports-list.read', 'meter.read', 'reports-invoices.read'] },
-  { code: 'developer-cron-jobs.read', name: 'View Cron Jobs', module: 'developer-cron-jobs', action: 'read', legacyCodes: ['developer-integrations.read'] },
-  { code: 'developer-cron-jobs.write', name: 'Manage Cron Jobs', module: 'developer-cron-jobs', action: 'write', legacyCodes: ['developer-integrations.write'] },
+  { code: 'developer-cron-jobs.read', name: 'View Cron Jobs', module: 'developer-cron-jobs', action: 'read', legacyCodes: [] },
+  { code: 'developer-cron-jobs.write', name: 'Manage Cron Jobs', module: 'developer-cron-jobs', action: 'write', legacyCodes: [] },
+  { code: 'developer-backups.read', name: 'View Data Backups', module: 'developer-backups', action: 'read', legacyCodes: [] },
+  { code: 'developer-backups.write', name: 'Manage Data Backups', module: 'developer-backups', action: 'write', legacyCodes: [] },
   { code: 'ai-assistant.use', name: 'Use AI Assistant', module: 'ai-assistant', action: 'use', legacyCodes: [] },
 ];
 
@@ -64,7 +66,10 @@ export class PermissionsService {
           select: { id: true, code: true },
         });
         const legacyIdByCode = new Map(legacyPerms.map((p) => [p.code, p.id]));
-        const systemRoles = await prisma.role.findMany({ where: { isSystem: true }, select: { id: true } });
+        const systemRoles = await prisma.role.findMany({
+        where: { isSystem: true, name: { in: ['Super Admin', 'super_admin'] } },
+        select: { id: true },
+      });
         let granted = false;
 
         for (const { module, label } of FINANCE_SETUP_PERMISSION_MODULES) {
@@ -142,7 +147,10 @@ export class PermissionsService {
         select: { id: true, code: true },
       });
       const legacyIdByCode = new Map(legacyPerms.map((p) => [p.code, p.id]));
-      const systemRoles = await prisma.role.findMany({ where: { isSystem: true }, select: { id: true } });
+      const systemRoles = await prisma.role.findMany({
+        where: { isSystem: true, name: { in: ['Super Admin', 'super_admin'] } },
+        select: { id: true },
+      });
       let changed = false;
 
       for (const item of SIDEBAR_ALIGNED_PERMISSIONS) {
@@ -217,6 +225,25 @@ export class PermissionsService {
         data: { isActive: false },
       });
       if (deactivated.count > 0) changed = true;
+
+      // Developer permissions are restricted to Super Admin only:
+      // strip any developer-* permissions from all non-Super-Admin roles (including Tenant).
+      const strippedDeveloper = await prisma.rolePermission.deleteMany({
+        where: {
+          permission: { code: { startsWith: 'developer-' } },
+          role: { name: { notIn: ['Super Admin', 'super_admin'] } },
+        },
+      });
+      if (strippedDeveloper.count > 0) changed = true;
+
+      // Internal Tenant/Resident portal roles should never hold admin/staff permissions
+      const strippedTenantAdminPerms = await prisma.rolePermission.deleteMany({
+        where: {
+          role: { isSystem: true, name: { in: ['Tenant', 'Resident'] } },
+          permission: { code: { notIn: ['portal.read', 'portal.write'] } },
+        },
+      });
+      if (strippedTenantAdminPerms.count > 0) changed = true;
 
       if (changed) await permissionResolver.invalidateAllCaches();
       this.sidebarAlignedMigrated = true;
@@ -299,7 +326,10 @@ export class PermissionsService {
         await permissionResolver.invalidateAllCaches();
       } else {
         // Ensure system roles (Super Admin) have create & update
-        const systemRoles = await prisma.role.findMany({ where: { isSystem: true }, select: { id: true } });
+        const systemRoles = await prisma.role.findMany({
+        where: { isSystem: true, name: { in: ['Super Admin', 'super_admin'] } },
+        select: { id: true },
+      });
         for (const role of systemRoles) {
           await prisma.rolePermission.upsert({
             where: { roleId_permissionId: { roleId: role.id, permissionId: createPerm.id } },

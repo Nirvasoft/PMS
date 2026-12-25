@@ -1,7 +1,7 @@
 import { useNavigate, NavLink, Outlet, useLocation, matchPath } from 'react-router-dom';
 import { useLogoutMutation } from '../../store/api/authApi';
 import { useGetMyPropertyScopeQuery } from '../../store/api/propertiesApi';
-import { useGetUserQuery } from '../../store/api/usersApi';
+import { useGetUserQuery, useGetMenuPreferencesQuery } from '../../store/api/usersApi';
 import { useAppSelector, useAppDispatch } from '../../store';
 import { setSelectedProperty } from '../../store/slices/propertiesSlice';
 import { ALL_PROPERTIES } from '../../hooks/useSelectedPropertyId';
@@ -16,8 +16,8 @@ import {
   Wrench, Calendar, Package, Layers, Sparkles, ClipboardCheck,
   Store, TrendingUp, DollarSign, Coins, Tag,
   Zap, Gavel, CreditCard, Palette,
-  Plug, Webhook, Server, DoorOpen, QrCode, ShoppingCart,
-  PanelLeftClose, PanelLeftOpen, FileUp, Gauge,
+  Plug, Webhook, Server, DoorOpen, QrCode, ShoppingCart, Database,
+  PanelLeftClose, PanelLeftOpen, FileUp, Gauge, Eye, X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import NotificationBell from '../../components/notifications/NotificationBell';
@@ -26,6 +26,8 @@ import GlobalSearch from '../../components/GlobalSearch';
 import UserAvatarMenu, { type NavLayoutMode } from '../../components/UserAvatarMenu';
 import HorizontalNavbar from '../../components/HorizontalNavbar';
 import { isAdminRole } from '../../utils/permissions';
+import { setSuperAdminHiddenPerms } from '../../utils/superAdminMenuPrefs';
+import { useRolePreview, clearRolePreview } from '../../utils/rolePreview';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import ExpiringDocumentsWidget from '../../components/widgets/ExpiringDocumentsWidget';
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
@@ -157,6 +159,17 @@ export default function DashboardLayout() {
   const dispatch = useAppDispatch();
   const { user } = useAppSelector((s) => s.auth);
   const { data: currentUserData } = useGetUserQuery(user?.id ?? '', { skip: !user?.id });
+  const isSuperAdminAccount = isAdminRole(user?.roles ?? []);
+  const rolePreview = useRolePreview();
+  const activeRolePreview = isSuperAdminAccount ? rolePreview : null;
+  const { data: menuPrefsData } = useGetMenuPreferencesQuery(undefined, {
+    skip: !user?.id || !isSuperAdminAccount,
+  });
+
+  useEffect(() => {
+    if (!user?.id || !isSuperAdminAccount || !menuPrefsData?.data) return;
+    setSuperAdminHiddenPerms(menuPrefsData.data.hiddenPermissions ?? [], user.id);
+  }, [user?.id, isSuperAdminAccount, menuPrefsData]);
   const profileFullName = [currentUserData?.data?.firstName, currentUserData?.data?.lastName]
     .filter(Boolean)
     .join(' ')
@@ -227,6 +240,7 @@ export default function DashboardLayout() {
   }, []);
 
   const handleLogout = async () => {
+    clearRolePreview();
     await logout({ allDevices: false });
     toast.success('Signed out successfully');
     navigate('/login');
@@ -1157,7 +1171,7 @@ export default function DashboardLayout() {
           </PermissionGuard>
 
           {/* Developer / Integrations Section */}
-          <PermissionGuard hideWhenDenied permission={['developer-integrations.read', 'developer-webhooks.read', 'developer-api-keys.read', 'developer-bms.read', 'developer-cron-jobs.read']}>
+          <PermissionGuard hideWhenDenied permission={['developer-integrations.read', 'developer-webhooks.read', 'developer-api-keys.read', 'developer-bms.read', 'developer-cron-jobs.read', 'developer-backups.read']}>
             <NavSection label="Developer" storageKey="developer" isCollapsed={isCollapsed}>
               <PermissionGuard hideWhenDenied permission="developer-integrations.read">
                 <NavLink to="/admin/developer/integrations" className="nav-item" title="Integrations">
@@ -1187,6 +1201,12 @@ export default function DashboardLayout() {
                 <NavLink to="/admin/developer/cron-jobs" className="nav-item" title="Cron Jobs">
                   <Clock size={18} />
                   <span>Cron Jobs</span>
+                </NavLink>
+              </PermissionGuard>
+              <PermissionGuard hideWhenDenied permission="developer-backups.read">
+                <NavLink to="/admin/developer/backups" className="nav-item" title="Data Backup">
+                  <Database size={18} />
+                  <span>Data Backup</span>
                 </NavLink>
               </PermissionGuard>
             </NavSection>
@@ -1223,6 +1243,51 @@ export default function DashboardLayout() {
       )}
 
       <main className="main-content">
+        {activeRolePreview && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              padding: '8px 18px',
+              background: 'linear-gradient(90deg, rgba(245, 158, 11, 0.16), rgba(16, 185, 129, 0.14))',
+              borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+              fontSize: '0.82rem',
+            }}
+          >
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Eye size={15} style={{ color: '#f59e0b', flexShrink: 0 }} />
+              <span>
+                Previewing as <strong>{activeRolePreview.roleName}</strong>{' '}
+                <span style={{ opacity: 0.78 }}>({activeRolePreview.permissions.length} permissions)</span>
+              </span>
+            </div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--outline"
+                style={{ height: 26, padding: '0 10px', fontSize: '0.74rem' }}
+                onClick={() => navigate('/admin/roles')}
+              >
+                Switch Role
+              </button>
+              <button
+                type="button"
+                className="pms-act-btn pms-act-btn--primary"
+                style={{ height: 26, padding: '0 10px', fontSize: '0.74rem' }}
+                onClick={() => {
+                  clearRolePreview();
+                  toast.success('Exited role preview');
+                }}
+              >
+                <X size={12} />
+                <span>Exit Preview</span>
+              </button>
+            </div>
+          </div>
+        )}
         {navLayout === 'sidebar' && (
           <div className="top-bar">
             <div />

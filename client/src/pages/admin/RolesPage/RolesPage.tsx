@@ -4,10 +4,14 @@ import { SortHeaderButton, getAriaSort, type SortOrder } from '../../../componen
 import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Pencil, Trash2, Key, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Trash2, Key, X, Eye } from 'lucide-react';
 import {
-  useGetRolesQuery, useCreateRoleMutation, useUpdateRoleMutation, useDeleteRoleMutation, type RoleItem,
+  useGetRolesQuery, useLazyGetRoleQuery, useCreateRoleMutation, useUpdateRoleMutation, useDeleteRoleMutation,
+  useGetRoleTemplatesQuery, useCreateRoleFromTemplateMutation, type RoleItem,
 } from '../../../store/api/usersApi';
+import { useAppSelector } from '../../../store';
+import { isSuperAdminRole } from '../../../utils/permissions';
+import { setRolePreview, useRolePreview, clearRolePreview } from '../../../utils/rolePreview';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useConfirm } from '../../../components/DialogProvider';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
@@ -24,7 +28,12 @@ const ROLE_COLUMNS: TableColumnDef[] = [
 export default function RolesPage() {
   const navigate = useNavigate();
   const confirmDialog = useConfirm();
+  const currentUserRoles = useAppSelector((s) => s.auth.user?.roles ?? []);
+  const callerIsSuperAdmin = isSuperAdminRole(currentUserRoles);
+  const activeRolePreview = useRolePreview();
   const { data, isLoading } = useGetRolesQuery({ includePermissions: false });
+  const [fetchRoleDetail] = useLazyGetRoleQuery();
+  const [previewingRoleId, setPreviewingRoleId] = useState<string | null>(null);
   const [deleteRole] = useDeleteRoleMutation();
   const [showCreate, setShowCreate] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
@@ -49,9 +58,11 @@ export default function RolesPage() {
     setPage(1);
   };
 
-  // System roles (e.g. Super Admin) surface first by default; explicit sort orders all roles.
+  // System roles (e.g. Super Admin) surface first by default; hide internal Tenant/Resident portal system roles.
   const roles = useMemo(() => {
-    const list = [...(data?.data ?? [])];
+    const list = (data?.data ?? []).filter(
+      (r) => !(r.isSystem && ['tenant', 'resident'].includes(r.name.trim().toLowerCase())),
+    );
     if (roleSortKey && roleSortOrder) {
       const mult = roleSortOrder === 'asc' ? 1 : -1;
       return list.sort((a, b) => {
@@ -88,6 +99,25 @@ export default function RolesPage() {
 
   const currentPage = Math.min(page, totalPages);
   const pagedRoles = filteredRoles.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const handlePreviewRole = async (role: RoleItem) => {
+    if (activeRolePreview?.roleId === role.id) {
+      clearRolePreview();
+      toast.success('Exited role preview');
+      return;
+    }
+    setPreviewingRoleId(role.id);
+    try {
+      const res = await fetchRoleDetail(role.id).unwrap();
+      const perms = (res.data.permissions ?? []).map((p) => p.code);
+      setRolePreview({ roleId: role.id, roleName: role.name, permissions: perms });
+      toast.success(`Previewing as "${role.name}" (${perms.length} permissions)`);
+    } catch {
+      toast.error('Failed to load role permissions for preview');
+    } finally {
+      setPreviewingRoleId(null);
+    }
+  };
 
   const handleDelete = async (id: string, name: string) => {
     if (!(await confirmDialog(`Delete role "${name}"?`, { danger: true, confirmText: 'Delete' }))) return;
@@ -261,6 +291,18 @@ export default function RolesPage() {
                     })}
                     <td style={{ textAlign: 'center' }}>
                       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                        {callerIsSuperAdmin && !role.isSystem && (
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            title={activeRolePreview?.roleId === role.id ? 'Exit Preview' : `Preview as ${role.name}`}
+                            disabled={previewingRoleId === role.id}
+                            style={activeRolePreview?.roleId === role.id ? { color: '#f59e0b', background: 'rgba(245, 158, 11, 0.14)' } : undefined}
+                            onClick={(e) => { e.stopPropagation(); handlePreviewRole(role); }}
+                          >
+                            <Eye size={14} />
+                          </button>
+                        )}
                         {!role.isSystem && role.canManage !== false && (
                           <PermissionGuard permission="roles.manage">
                             <button
@@ -314,12 +356,32 @@ export default function RolesPage() {
 }
 
 function CreateRoleModal({ onClose }: { onClose: () => void }) {
-  const [createRole, { isLoading: creating }] = useCreateRoleMutation();
+  const [createRole, { isLoading: creatingBlank }] = useCreateRoleMutation();
+  const [createRoleFromTemplate, { isLoading: creatingFromTpl }] = useCreateRoleFromTemplateMutation();
+  const { data: templatesRes } = useGetRoleTemplatesQuery();
+  const templates = templatesRes?.data ?? [];
+  const creating = creatingBlank || creatingFromTpl;
+
+  const [templateId, setTemplateId] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
+  const selectedTemplate = templates.find((t) => t.id === templateId);
   const nameError = hasAttemptedSubmit && !name.trim() ? 'Role name is required' : '';
+
+  const handleTemplateChange = (nextId: string) => {
+    setTemplateId(nextId);
+    const tpl = templates.find((t) => t.id === nextId);
+    if (tpl) {
+      if (!name.trim() || templates.some((t) => t.name === name.trim())) {
+        setName(tpl.name);
+      }
+      if (!description.trim() || templates.some((t) => (t.description ?? '') === description.trim())) {
+        setDescription(tpl.description ?? '');
+      }
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -329,8 +391,13 @@ function CreateRoleModal({ onClose }: { onClose: () => void }) {
       return;
     }
     try {
-      await createRole({ name: trimmedName, description: description.trim(), permissionCodes: [] }).unwrap();
-      toast.success('Role created');
+      if (templateId) {
+        await createRoleFromTemplate({ templateId, name: trimmedName }).unwrap();
+        toast.success(`Role created from "${selectedTemplate?.name}" template`);
+      } else {
+        await createRole({ name: trimmedName, description: description.trim(), permissionCodes: [] }).unwrap();
+        toast.success('Role created');
+      }
       onClose();
     } catch (err: unknown) {
       const apiErr = err as { data?: { errors?: { message: string }[] } };
@@ -340,11 +407,11 @@ function CreateRoleModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="ud-modal-overlay" onClick={onClose}>
-      <div className="ud-modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="role-create-title">
+      <div className="ud-modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="role-create-title">
         <div className="ud-modal-head">
           <div>
             <h2 id="role-create-title">Create Role</h2>
-            <p>Add a new role and assign permissions afterwards</p>
+            <p>Start from a ready-made template or create a blank custom role</p>
           </div>
           <button type="button" className="ud-modal-close" onClick={onClose} aria-label="Close">
             <X size={16} />
@@ -352,6 +419,28 @@ function CreateRoleModal({ onClose }: { onClose: () => void }) {
         </div>
         <form onSubmit={handleSubmit} className="ud-modal-form" noValidate>
           <div className="ud-modal-body">
+            {templates.length > 0 && (
+              <div className="ud-ov-field">
+                <label>Role Template (Optional)</label>
+                <select
+                  className="ud-ov-input"
+                  value={templateId}
+                  onChange={(e) => handleTemplateChange(e.target.value)}
+                >
+                  <option value="">Blank Role (Assign permissions manually)</option>
+                  {templates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name} ({tpl.permissions.length} permissions)
+                    </option>
+                  ))}
+                </select>
+                {selectedTemplate?.description && (
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 4, display: 'block' }}>
+                    {selectedTemplate.description}
+                  </span>
+                )}
+              </div>
+            )}
             <div className="ud-ov-field">
               <label>Role Name *</label>
               <input
@@ -363,22 +452,24 @@ function CreateRoleModal({ onClose }: { onClose: () => void }) {
               />
               {nameError && <span className="field-error-text">{nameError}</span>}
             </div>
-            <div className="ud-ov-field">
-              <label>Description</label>
-              <input
-                className="ud-ov-input"
-                value={description}
-                placeholder="Brief summary of this role's responsibilities"
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
+            {!templateId && (
+              <div className="ud-ov-field">
+                <label>Description</label>
+                <input
+                  className="ud-ov-input"
+                  value={description}
+                  placeholder="Brief summary of this role's responsibilities"
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+            )}
           </div>
           <div className="ud-modal-footer">
             <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={onClose} disabled={creating}>
               Cancel
             </button>
             <button type="submit" className="pms-act-btn pms-act-btn--primary" disabled={creating}>
-              {creating ? 'Creating…' : 'Create Role'}
+              {creating ? 'Creating…' : templateId ? 'Create from Template' : 'Create Role'}
             </button>
           </div>
         </form>

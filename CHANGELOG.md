@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.43 - 2026-12-26
+- Added Security,server: Data backup and role preview
+
 ## v2.17.42 - 2026-12-25
 - Changed AI: Move AI config card to Integrations
 

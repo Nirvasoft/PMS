@@ -22,7 +22,85 @@ const USER_SORT_FIELDS: Record<
   createdAt: (order) => ({ createdAt: order }),
 };
 
+const SUPER_ADMIN_LOCKED_PERMS = new Set(['dashboard.view', 'roles.read', 'roles.manage']);
+
 export class UsersService {
+  private menuPrefsTableReady = false;
+
+  private async ensureMenuPrefsTable(): Promise<void> {
+    if (this.menuPrefsTableReady) return;
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS user_menu_preferences (
+        user_id TEXT PRIMARY KEY,
+        hidden_permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    this.menuPrefsTableReady = true;
+  }
+
+  /** Get persisted hidden menu permission codes for a user (used by Super Admin dynamic menu) */
+  async getMenuPreferences(userId: string): Promise<{ hiddenPermissions: string[] }> {
+    await this.ensureMenuPrefsTable();
+    const rows = await prisma.$queryRawUnsafe<Array<{ hidden_permissions: unknown }>>(
+      `SELECT hidden_permissions FROM user_menu_preferences WHERE user_id = $1 LIMIT 1`,
+      userId,
+    );
+    const raw = rows[0]?.hidden_permissions;
+    const list = Array.isArray(raw)
+      ? raw.filter((c): c is string => typeof c === 'string' && !SUPER_ADMIN_LOCKED_PERMS.has(c))
+      : [];
+    return { hiddenPermissions: Array.from(new Set(list)) };
+  }
+
+  /** Save persisted hidden menu permission codes for a user */
+  async updateMenuPreferences(userId: string, hiddenPermissions: string[]): Promise<{ hiddenPermissions: string[] }> {
+    await this.ensureMenuPrefsTable();
+    const clean = Array.from(
+      new Set(
+        (Array.isArray(hiddenPermissions) ? hiddenPermissions : []).filter(
+          (c): c is string => typeof c === 'string' && !SUPER_ADMIN_LOCKED_PERMS.has(c),
+        ),
+      ),
+    );
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO user_menu_preferences (user_id, hidden_permissions, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (user_id)
+       DO UPDATE SET hidden_permissions = EXCLUDED.hidden_permissions, updated_at = NOW()`,
+      userId,
+      JSON.stringify(clean),
+    );
+    return { hiddenPermissions: clean };
+  }
+
+  /** Check whether a target user holds Super Admin or any role with permissions beyond caller's ceiling */
+  async isUserAboveCaller(targetUserId: string, callerPermissions: Set<string>): Promise<boolean> {
+    const userRoles = await prisma.userRole.findMany({
+      where: { userId: targetUserId },
+      include: {
+        role: {
+          include: {
+            rolePermissions: {
+              include: { permission: { select: { code: true, isActive: true } } },
+            },
+          },
+        },
+      },
+    });
+    for (const ur of userRoles) {
+      const normalized = ur.role.name.toLowerCase().replace(/\s+/g, '_');
+      if (normalized === 'super_admin') return true;
+      const activeCodes = ur.role.rolePermissions
+        .filter((rp) => rp.permission.isActive)
+        .map((rp) => rp.permission.code);
+      if (activeCodes.some((c) => !callerPermissions.has(c))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Check whether a user holds the Super Admin role */
   async isUserSuperAdmin(userId: string): Promise<boolean> {
     const match = await prisma.userRole.findFirst({
@@ -49,16 +127,48 @@ export class UsersService {
     isActive?: boolean; page?: number; limit?: number;
     sort?: string; order?: 'asc' | 'desc';
     excludeSuperAdmins?: boolean;
+    callerUserId?: string;
+    callerPermissions?: Set<string>;
   }) {
     const {
       search, departmentId, roleId, isActive, page = 1, limit = 20,
       sort = 'createdAt', order = 'desc', excludeSuperAdmins = false,
+      callerUserId, callerPermissions,
     } = query;
 
     const where: Record<string, unknown> = { companyId, deletedAt: null };
     if (isActive !== undefined) where.isActive = isActive;
+
+    // For non-Super-Admin callers, exclude Super Admin users AND any user holding a role
+    // whose active permissions exceed the caller's own permission ceiling (except the caller themselves).
     if (excludeSuperAdmins) {
-      where.NOT = { userRoles: { some: { role: { name: 'Super Admin' } } } };
+      const excludedRoleIds: string[] = [];
+      if (callerPermissions) {
+        const companyRoles = await prisma.role.findMany({
+          where: { companyId },
+          include: {
+            rolePermissions: {
+              include: { permission: { select: { code: true, isActive: true } } },
+            },
+          },
+        });
+        for (const r of companyRoles) {
+          const normalized = r.name.toLowerCase().replace(/\s+/g, '_');
+          const activeCodes = r.rolePermissions
+            .filter((rp) => rp.permission.isActive)
+            .map((rp) => rp.permission.code);
+          if (normalized === 'super_admin' || activeCodes.some((c) => !callerPermissions.has(c))) {
+            excludedRoleIds.push(r.id);
+          }
+        }
+      }
+      const higherRoleFilter = excludedRoleIds.length > 0
+        ? { userRoles: { some: { roleId: { in: excludedRoleIds } } } }
+        : { userRoles: { some: { role: { name: 'Super Admin' } } } };
+
+      where.NOT = callerUserId
+        ? { AND: [{ id: { not: callerUserId } }, higherRoleFilter] }
+        : higherRoleFilter;
     }
     if (search) {
       where.OR = [
