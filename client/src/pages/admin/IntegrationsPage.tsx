@@ -27,24 +27,19 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Sparkles,
 } from 'lucide-react';
 import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
+import { useAppSelector } from '../../store';
+import { isSuperAdminRole } from '../../utils/permissions';
 import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
 import { isValidCurrencyOverridePasscode } from '../../utils/passcode';
+import AiAssistantConfigCard from './AiAssistantConfigCard';
 
 const TYPE_META: Record<string, { name: string; icon: string; cat: string; color: string; image?: string }> = {
-  v6erp:       { name: 'V6 ERP',                 icon: '🔗', image: '/v6erp-logo.png', cat: 'ERP', color: '#2b579a' },
-  sap:         { name: 'SAP S/4HANA',           icon: '🏢', cat: 'ERP',        color: '#0070f3' },
-  netsuite:    { name: 'Oracle NetSuite',        icon: '☁️', cat: 'ERP',        color: '#f97316' },
-  dynamics365: { name: 'Microsoft Dynamics 365', icon: '🔷', cat: 'ERP',        color: '#00a4ef' },
-  quickbooks:  { name: 'QuickBooks Online',      icon: '📗', cat: 'Accounting', color: '#2ca01c' },
-  xero:        { name: 'Xero',                   icon: '💙', cat: 'Accounting', color: '#13b5ea' },
-  docusign:    { name: 'DocuSign',               icon: '✍️', cat: 'E-Sign',     color: '#ffce00' },
-  adobesign:   { name: 'Adobe Acrobat Sign',     icon: '📄', cat: 'E-Sign',     color: '#fa0f00' },
-  stripe:      { name: 'Stripe',                 icon: '💳', cat: 'Payment',    color: '#635bff' },
-  paytabs:     { name: 'PayTabs',                icon: '💰', cat: 'Payment',    color: '#00b894' },
-  bacnet_bms:  { name: 'BACnet BMS',             icon: '🏗️', cat: 'BMS',        color: '#6366f1' },
+  v6erp:     { name: 'V6 ERP',    icon: '🔗', image: '/v6erp-logo.png', cat: 'ERP', color: '#2b579a' },
+  gemini_ai: { name: 'Gemini AI', icon: '✨', cat: 'AI', color: '#10b981' },
 };
 
 const STATUS_STYLES: Record<string, { bg: string; color: string; label: string }> = {
@@ -56,6 +51,9 @@ const STATUS_STYLES: Record<string, { bg: string; color: string; label: string }
 
 export default function IntegrationsPage() {
   const activePropertyId = useSelectedPropertyId();
+  const userRoles = useAppSelector((s) => s.auth.user?.roles ?? []);
+  const userPermissions = useAppSelector((s) => s.auth.user?.permissions ?? []);
+  const canSeeAiFeature = isSuperAdminRole(userRoles) || userPermissions.includes('ai-assistant.use');
   const { data: res, isLoading } = useGetIntegrationsQuery(
     activePropertyId ? { propertyId: activePropertyId } : undefined,
     { skip: !activePropertyId },
@@ -68,6 +66,14 @@ export default function IntegrationsPage() {
   const confirmDialog = useConfirm();
 
   const [showCreate, setShowCreate] = useState(false);
+  const [openAiConfigModal, setOpenAiConfigModal] = useState(false);
+  const [aiCardHidden, setAiCardHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('pms_ai_integration_hidden') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [createSubmitted, setCreateSubmitted] = useState(false);
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false);
   const [showEdit, setShowEdit] = useState<any | null>(null);
@@ -110,6 +116,31 @@ export default function IntegrationsPage() {
   }, [activePropertyId]);
 
   const handleCreate = async () => {
+    const typeLabel = TYPE_META[createForm.integrationType]?.name || createForm.integrationType;
+
+    if (createForm.integrationType === 'gemini_ai') {
+      if (canSeeAiFeature && !aiCardHidden) {
+        toast.error('Gemini AI integration already exists.');
+        return;
+      }
+      setShowCreate(false);
+      setCreateSubmitted(false);
+      setTypeDropdownOpen(false);
+      setAiCardHidden(false);
+      try {
+        localStorage.removeItem('pms_ai_integration_hidden');
+      } catch {
+        // ignore
+      }
+      setOpenAiConfigModal(true);
+      return;
+    }
+
+    if (integrations.some((i: any) => i.integrationType === createForm.integrationType)) {
+      toast.error(`${typeLabel} integration already exists.`);
+      return;
+    }
+
     setCreateSubmitted(true);
     const trimmedName = createForm.name.trim();
     if (!trimmedName) {
@@ -127,7 +158,16 @@ export default function IntegrationsPage() {
       setTypeDropdownOpen(false);
       setCreateForm({ integrationType: 'v6erp', name: '', description: '', syncFrequency: 'daily' });
     } catch (err: any) {
-      toast.error(err?.data?.message || err?.message || 'Failed to create integration');
+      const serverMsg =
+        err?.data?.errors?.[0]?.message || err?.data?.message || err?.message || '';
+      if (
+        err?.status === 409 ||
+        /already exists|duplicate|unique/i.test(String(serverMsg))
+      ) {
+        toast.error(`${typeLabel} integration already exists.`);
+      } else {
+        toast.error(serverMsg || 'Failed to create integration');
+      }
     }
   };
 
@@ -300,7 +340,7 @@ export default function IntegrationsPage() {
           </div>
           <div>
             <h1>Integrations</h1>
-            <p>{integrations.length} total</p>
+            <p>{integrations.length + (canSeeAiFeature && !aiCardHidden ? 1 : 0)} total</p>
           </div>
         </div>
         <PermissionGuard permission="developer-integrations.write">
@@ -312,7 +352,7 @@ export default function IntegrationsPage() {
         <div className="module-skeleton-grid">
           {[1,2,3].map(i => <div key={i} className="skeleton-card" style={{height:180}} />)}
         </div>
-      ) : integrations.length === 0 ? (
+      ) : integrations.length === 0 && !(canSeeAiFeature && !aiCardHidden) ? (
         <div className="mall-empty-state">
           <Plug size={48} strokeWidth={1} />
           <h3>No Integrations</h3>
@@ -320,6 +360,20 @@ export default function IntegrationsPage() {
         </div>
       ) : (
         <div className="intg-grid">
+          {canSeeAiFeature && !aiCardHidden && (
+            <AiAssistantConfigCard
+              openExternal={openAiConfigModal}
+              onExternalClose={() => setOpenAiConfigModal(false)}
+              onDeleted={() => {
+                setAiCardHidden(true);
+                try {
+                  localStorage.setItem('pms_ai_integration_hidden', '1');
+                } catch {
+                  // ignore
+                }
+              }}
+            />
+          )}
           {integrations.map((intg: any) => {
             const meta = TYPE_META[intg.integrationType] || { name: intg.integrationType, icon: '🔌', cat: 'Other', color: '#6b7280' };
             const status = STATUS_STYLES[intg.status] || STATUS_STYLES.configured;
@@ -468,11 +522,15 @@ export default function IntegrationsPage() {
                       const sel = TYPE_META[createForm.integrationType] || { name: createForm.integrationType, icon: '🔌', cat: 'Other' };
                       return (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          {sel.image ? (
-                            <img src={sel.image} alt={sel.name} style={{ width: 22, height: 22, borderRadius: 4, objectFit: 'contain' }} />
-                          ) : (
-                            <span style={{ fontSize: 18, lineHeight: 1 }}>{sel.icon}</span>
-                          )}
+                          <span style={{ width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            {sel.image ? (
+                              <img src={sel.image} alt={sel.name} style={{ width: 22, height: 22, borderRadius: 4, objectFit: 'contain' }} />
+                            ) : createForm.integrationType === 'gemini_ai' ? (
+                              <Sparkles size={17} style={{ color: '#10b981' }} />
+                            ) : (
+                              <span style={{ fontSize: 16, lineHeight: 1 }}>{sel.icon}</span>
+                            )}
+                          </span>
                           <span style={{ fontWeight: 600 }}>{sel.name}</span>
                           <span style={{ fontSize: 11, color: 'var(--text-secondary, #94a3b8)', background: 'rgba(255,255,255,0.06)', padding: '2px 8px', borderRadius: 4 }}>
                             {sel.cat}
@@ -528,11 +586,15 @@ export default function IntegrationsPage() {
                             onMouseLeave={e => { if (!isSelected) (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
                           >
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              {val.image ? (
-                                <img src={val.image} alt={val.name} style={{ width: 22, height: 22, borderRadius: 4, objectFit: 'contain' }} />
-                              ) : (
-                                <span style={{ fontSize: 18, lineHeight: 1 }}>{val.icon}</span>
-                              )}
+                              <span style={{ width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                {val.image ? (
+                                  <img src={val.image} alt={val.name} style={{ width: 22, height: 22, borderRadius: 4, objectFit: 'contain' }} />
+                                ) : key === 'gemini_ai' ? (
+                                  <Sparkles size={17} style={{ color: '#10b981' }} />
+                                ) : (
+                                  <span style={{ fontSize: 16, lineHeight: 1 }}>{val.icon}</span>
+                                )}
+                              </span>
                               <span style={{ fontSize: 13, fontWeight: isSelected ? 600 : 400 }}>{val.name}</span>
                             </div>
                             <span style={{ fontSize: 11, color: 'var(--text-secondary, #94a3b8)', background: 'rgba(255,255,255,0.06)', padding: '2px 8px', borderRadius: 4 }}>
@@ -550,7 +612,7 @@ export default function IntegrationsPage() {
                     value={createForm.name}
                     className={createSubmitted && !createForm.name.trim() ? 'mall-input-error' : ''}
                     onChange={e => setCreateForm({ ...createForm, name: e.target.value })}
-                    placeholder="e.g. Xero — Acme Holdings"
+                    placeholder="e.g. V6 ERP — Main Property"
                   />
                   {createSubmitted && !createForm.name.trim() && <span className="mall-error-text">Display name is required</span>}
                 </label>

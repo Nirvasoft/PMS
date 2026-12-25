@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.42 - 2026-12-25
+- Changed AI: Move AI config card to Integrations
+
 ## v2.17.41 - 2026-12-25
 - Improved Portal: Remove app monitor auto-polling
 
