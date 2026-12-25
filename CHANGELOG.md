@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.39 - 2026-12-25
+- Fixed Portal: Display resident last name first
+
 ## v2.17.38 - 2026-12-25
 - Changed Portal: Use solid mobile nav and fix padding
 

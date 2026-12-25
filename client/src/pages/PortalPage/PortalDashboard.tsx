@@ -18,10 +18,9 @@ import {
 } from 'lucide-react';
 
 function formatResidentDisplayName(firstName?: string | null, lastName?: string | null): string {
-  const f = (firstName || '').trim();
   const l = (lastName || '').trim();
-  if (f && l && /^\d+$/.test(f)) return l;
-  return [f, l].filter(Boolean).join(' ') || 'Tenant';
+  const f = (firstName || '').trim();
+  return l || f || 'Tenant';
 }
 
 export default function PortalDashboard() {

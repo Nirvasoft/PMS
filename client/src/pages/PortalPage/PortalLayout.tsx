@@ -297,7 +297,10 @@ export default function PortalLayout() {
 
   const propertyName = dashboard?.property?.name || 'Tenant Portal';
   const residentName = dashboard?.resident
-    ? `${dashboard.resident.firstName} ${dashboard.resident.lastName}`.trim()
+    ? (dashboard.resident.lastName || '').trim() ||
+      (dashboard.resident.firstName || '').trim() ||
+      user?.email?.split('@')[0] ||
+      'Tenant'
     : user?.email?.split('@')[0] || 'Tenant';
   const unitInfo = dashboard?.unit ? `Unit ${dashboard.unit.unitNumber}` : '';
   const hasAdminRole = Boolean(
