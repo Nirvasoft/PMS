@@ -246,6 +246,29 @@ export default function PortalMaintenance() {
         </div>
       </div>
 
+      {/* #9 1-Tap Horizontal Scrollable Status Filter Pills */}
+      <div className="portal-status-pills" role="tablist" aria-label="Filter maintenance requests by status">
+        {[
+          { value: '', label: 'All' },
+          { value: 'open', label: 'Open' },
+          { value: 'assigned', label: 'Assigned' },
+          { value: 'in_progress', label: 'In Progress' },
+          { value: 'resolved', label: 'Resolved' },
+          { value: 'closed', label: 'Closed' },
+        ].map((pill) => (
+          <button
+            key={pill.value || 'all'}
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === pill.value}
+            className={`portal-status-pill${statusFilter === pill.value ? ' active' : ''}`}
+            onClick={() => setStatusFilter(pill.value)}
+          >
+            {pill.label}
+          </button>
+        ))}
+      </div>
+
       {/* Standard PMS Table */}
       <div className="billing-table-wrap" id="portal-ticket-list">
         <TableScrollWrapper>
@@ -329,6 +352,7 @@ export default function PortalMaintenance() {
                 filteredTickets.map((t) => (
                   <tr
                     key={t.id}
+                    data-status={t.status || 'open'}
                     style={{ cursor: 'pointer' }}
                     onClick={() => setSelectedTicket(t)}
                   >
@@ -360,7 +384,7 @@ export default function PortalMaintenance() {
                     </td>
                     <td data-label="Created">
                       <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                        {t.createdAt ? format(new Date(t.createdAt), 'yyyy-MM-dd') : '—'}
+                        {t.createdAt ? format(new Date(t.createdAt), 'dd MMM yyyy') : '—'}
                       </div>
                     </td>
                     <td className="text-right" data-label="Rating" onClick={(e) => e.stopPropagation()}>
@@ -527,6 +551,35 @@ export default function PortalMaintenance() {
             </div>
 
             <div className="portal-inv-modal-body">
+              {/* #11 Maintenance Ticket Progress Stepper */}
+              {(() => {
+                const st = String(selectedTicket.status || 'open').toLowerCase();
+                const stepIdx =
+                  st === 'resolved' || st === 'closed'
+                    ? 3
+                    : st === 'in_progress' || st === 'on_hold'
+                      ? 2
+                      : st === 'assigned'
+                        ? 1
+                        : 0;
+                const steps = ['Submitted', 'Assigned', 'In Progress', 'Resolved'];
+                return (
+                  <div className="portal-stepper-card">
+                    <div className="portal-stepper">
+                      {steps.map((label, idx) => (
+                        <div
+                          key={label}
+                          className={`portal-step${idx <= stepIdx ? ' is-done' : ''}${idx === stepIdx ? ' is-current' : ''}`}
+                        >
+                          <span className="portal-step-dot">{idx + 1}</span>
+                          <span className="portal-step-label">{label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="portal-inv-meta-grid">
                 <div className="portal-inv-meta-cell">
                   <span className="portal-inv-meta-label">Priority</span>
@@ -537,7 +590,7 @@ export default function PortalMaintenance() {
                 <div className="portal-inv-meta-cell">
                   <span className="portal-inv-meta-label">Created</span>
                   <span className="portal-inv-meta-val">
-                    {selectedTicket.createdAt ? format(new Date(selectedTicket.createdAt), 'yyyy-MM-dd') : '—'}
+                    {selectedTicket.createdAt ? format(new Date(selectedTicket.createdAt), 'dd MMM yyyy') : '—'}
                   </span>
                 </div>
                 <div className="portal-inv-meta-cell">

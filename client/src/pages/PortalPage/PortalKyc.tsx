@@ -119,7 +119,7 @@ export default function PortalKyc() {
             <div className="portal-kpi-foot">
               <span className="portal-kpi-meta">
                 {kyc.verifiedAt
-                  ? `Verified ${format(new Date(kyc.verifiedAt), 'yyyy-MM-dd')}`
+                  ? `Verified ${format(new Date(kyc.verifiedAt), 'dd MMM yyyy')}`
                   : KYC_STATUS_MESSAGE[kyc.status || 'pending']}
               </span>
             </div>
@@ -161,7 +161,7 @@ export default function PortalKyc() {
             <div className="portal-kpi-value">{rejectedCount}</div>
             <div className="portal-kpi-foot">
               <span className="portal-kpi-meta">
-                {kyc.expiryDate ? `Expires ${format(new Date(kyc.expiryDate), 'yyyy-MM-dd')}` : 'Requires re-upload'}
+                {kyc.expiryDate ? `Expires ${format(new Date(kyc.expiryDate), 'dd MMM yyyy')}` : 'Requires re-upload'}
               </span>
             </div>
           </div>
@@ -221,7 +221,7 @@ export default function PortalKyc() {
                       </td>
                       <td data-label="Reviewed">
                         <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                          {doc.reviewedAt ? format(new Date(doc.reviewedAt), 'yyyy-MM-dd') : '—'}
+                          {doc.reviewedAt ? format(new Date(doc.reviewedAt), 'dd MMM yyyy') : '—'}
                         </div>
                       </td>
                       <td className="text-right pmc-actions">

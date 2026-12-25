@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGetReceiptsQuery } from '../../../store/api/arApi';
+import { useGetAdminPaymentProofsQuery } from '../../../store/api/portalApi';
 import { useGetPaymentMethodsQuery } from '../../../store/api/glApi';
 import { useSelectedPropertyId, useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { skipToken } from '@reduxjs/toolkit/query/react';
@@ -12,6 +13,7 @@ import {
 import { format } from 'date-fns';
 import CreateReceiptModal from './CreateReceiptModal';
 import ReceiptDetailDrawer from './ReceiptDetailDrawer';
+import AdminPaymentSlipsModal from './AdminPaymentSlipsModal';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
@@ -58,7 +60,9 @@ export default function ReceiptsPage() {
   const [search, setSearch] = useState('');
   const [sortState, setSortState] = useState<SortState<ReceiptColKey> | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [showSlips, setShowSlips] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { data: pendingSlips = [] } = useGetAdminPaymentProofsQuery({ status: 'pending' });
 
   const propertyId = useSelectedPropertyId();
   const propertyFilter = useSelectedPropertyFilter();
@@ -154,6 +158,13 @@ export default function ReceiptsPage() {
           </div>
         </div>
         <div className="pms-action-bar">
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--accent-soft"
+            onClick={() => setShowSlips(true)}
+          >
+            Payment Slips{pendingSlips.length > 0 ? ` (${pendingSlips.length})` : ''}
+          </button>
           <PermissionGuard permission="ar-receipts.write">
             <button
               type="button"
@@ -368,6 +379,9 @@ export default function ReceiptsPage() {
 
       {/* Create Modal */}
       {showCreate && <CreateReceiptModal onClose={() => setShowCreate(false)} />}
+
+      {/* Tenant Payment Slips Review Modal */}
+      {showSlips && <AdminPaymentSlipsModal onClose={() => setShowSlips(false)} />}
 
       {/* Detail Drawer */}
       {selectedId && <ReceiptDetailDrawer receiptId={selectedId} onClose={() => setSelectedId(null)} />}

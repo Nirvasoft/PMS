@@ -1,8 +1,9 @@
 import { format } from 'date-fns';
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
 import { isSafeExternalUrl, isSafeInternalPath } from '../../utils/sanitize';
-import { formatCompactAmount, formatFullAmount } from '../../utils/formatCurrency';
+import { formatFullAmount, getAdaptiveAmountFontSize } from '../../utils/formatCurrency';
 import { useGetPortalDashboardQuery } from '../../store/api/portalApi';
+import PortalUtilityUsageCard from './PortalUtilityUsageCard';
 import { useNavigate } from 'react-router-dom';
 import {
   DollarSign,
@@ -66,23 +67,66 @@ export default function PortalDashboard() {
 
   return (
     <div className="page-content portal-page portal-dash">
-      {/* Standard Compact PMS Header */}
-      <div className="portal-dash-header" id="portal-welcome-banner">
-        <div className="portal-dash-title-wrap">
-          <h1>
-            {greeting}, {displayName}
-          </h1>
-          <p className="portal-dash-sub">
-            <span>Unit {unit.unitNumber}</span>
-            <span className="portal-dash-dot">·</span>
-            <span>{property.name}</span>
-            {lease?.leaseNumber && (
-              <>
-                <span className="portal-dash-dot">·</span>
-                <span>{lease.leaseNumber}</span>
-              </>
-            )}
-          </p>
+      {/* #2 Gradient Hero Balance Card (Wallet-Style on Mobile & Clean Banner on Desktop) */}
+      <div className="portal-hero-wallet" id="portal-welcome-banner">
+        <div className="portal-hero-wallet-top">
+          <div className="portal-hero-wallet-greet">
+            <span className="portal-hero-wallet-eyebrow">{greeting}</span>
+            <h1>{displayName}</h1>
+          </div>
+          <span className="portal-hero-unit-pill">Unit {unit.unitNumber}</span>
+        </div>
+        <p className="portal-hero-wallet-prop">
+          <span>{property.name}</span>
+          {lease?.leaseNumber && (
+            <>
+              <span className="portal-dash-dot">·</span>
+              <span>{lease.leaseNumber}</span>
+            </>
+          )}
+        </p>
+
+        <div className="portal-hero-wallet-balance-row">
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <span className="portal-hero-wallet-bal-label">Outstanding Balance</span>
+            {(() => {
+              const txt = `${currency} ${formatFullAmount(invoiceSummary.outstanding)}`;
+              return (
+                <div
+                  className="portal-hero-wallet-bal-val"
+                  style={{ fontSize: getAdaptiveAmountFontSize(txt, 'hero') }}
+                  title={txt}
+                >
+                  {txt}
+                </div>
+              );
+            })()}
+          </div>
+          <button
+            type="button"
+            className="portal-hero-wallet-cta"
+            onClick={() => navigate('/portal/invoices')}
+          >
+            <span>View Invoices</span>
+            <ChevronRight size={14} />
+          </button>
+        </div>
+
+        <div className="portal-hero-wallet-foot">
+          {invoiceSummary.overdueCount > 0 ? (
+            <span className="portal-hero-pill is-danger">
+              <AlertTriangle size={11} /> {invoiceSummary.overdueCount} overdue
+            </span>
+          ) : (
+            <span className="portal-hero-pill is-success">
+              <CheckCircle2 size={11} /> Up to date
+            </span>
+          )}
+          {invoiceSummary.nextDueDate && (
+            <span className="portal-hero-meta">
+              Next due {format(new Date(invoiceSummary.nextDueDate), 'dd MMM yyyy')}
+            </span>
+          )}
         </div>
       </div>
 
@@ -101,12 +145,18 @@ export default function PortalDashboard() {
               <DollarSign size={15} />
             </span>
           </div>
-          <div
-            className="portal-kpi-value"
-            title={`${currency} ${formatFullAmount(invoiceSummary.outstanding)}`}
-          >
-            {currency} {formatCompactAmount(invoiceSummary.outstanding)}
-          </div>
+          {(() => {
+            const txt = `${currency} ${formatFullAmount(invoiceSummary.outstanding)}`;
+            return (
+              <div
+                className="portal-kpi-value"
+                style={{ fontSize: getAdaptiveAmountFontSize(txt, 'kpi') }}
+                title={txt}
+              >
+                {txt}
+              </div>
+            );
+          })()}
           <div className="portal-kpi-foot">
             {invoiceSummary.overdueCount > 0 ? (
               <span className="portal-kpi-badge is-danger">
@@ -119,7 +169,7 @@ export default function PortalDashboard() {
             )}
             {invoiceSummary.nextDueDate && (
               <span className="portal-kpi-meta">
-                Due {format(new Date(invoiceSummary.nextDueDate), 'yyyy-MM-dd')}
+                Due {format(new Date(invoiceSummary.nextDueDate), 'dd MMM yyyy')}
               </span>
             )}
           </div>
@@ -133,12 +183,18 @@ export default function PortalDashboard() {
               <TrendingUp size={15} />
             </span>
           </div>
-          <div
-            className="portal-kpi-value"
-            title={`${currency} ${formatFullAmount(invoiceSummary.paidThisMonth)}`}
-          >
-            {currency} {formatCompactAmount(invoiceSummary.paidThisMonth)}
-          </div>
+          {(() => {
+            const txt = `${currency} ${formatFullAmount(invoiceSummary.paidThisMonth)}`;
+            return (
+              <div
+                className="portal-kpi-value"
+                style={{ fontSize: getAdaptiveAmountFontSize(txt, 'kpi') }}
+                title={txt}
+              >
+                {txt}
+              </div>
+            );
+          })()}
           <div className="portal-kpi-foot">
             <span className="portal-kpi-meta">Current billing month</span>
           </div>
@@ -185,7 +241,7 @@ export default function PortalDashboard() {
           </div>
           <div className="portal-kpi-foot">
             <span className="portal-kpi-meta">
-              {lease ? `Ends ${format(new Date(lease.endDate), 'yyyy-MM-dd')}` : 'No active lease'}
+              {lease ? `Ends ${format(new Date(lease.endDate), 'dd MMM yyyy')}` : 'No active lease'}
             </span>
           </div>
         </button>
@@ -250,7 +306,7 @@ export default function PortalDashboard() {
                 <div className="portal-kv-row">
                   <span className="portal-kv-label">Lease Period</span>
                   <span className="portal-kv-val">
-                    {format(new Date(lease.startDate), 'yyyy-MM-dd')} – {format(new Date(lease.endDate), 'yyyy-MM-dd')}
+                    {format(new Date(lease.startDate), 'dd MMM yyyy')} → {format(new Date(lease.endDate), 'dd MMM yyyy')}
                   </span>
                 </div>
                 <div className="portal-kv-row">
@@ -327,7 +383,7 @@ export default function PortalDashboard() {
                     <div className="portal-ticket-row-left">
                       <span className="portal-ticket-row-title">{t.title}</span>
                       <span className="portal-ticket-row-meta">
-                        {t.ticketNumber} · {format(new Date(t.createdAt), 'yyyy-MM-dd')}
+                        {t.ticketNumber} · {format(new Date(t.createdAt), 'dd MMM yyyy')}
                       </span>
                     </div>
                     <span className={`portal-status-badge status-${t.status.replace(/_/g, '-')}`}>
@@ -339,6 +395,11 @@ export default function PortalDashboard() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* #1 Monthly Utility Meter Usage Chart */}
+      <div style={{ marginTop: 14 }}>
+        <PortalUtilityUsageCard />
       </div>
 
       {/* Property Contacts */}

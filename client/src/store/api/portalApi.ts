@@ -157,12 +157,70 @@ export interface PortalProfile {
   } | null;
 }
 
+export interface PortalUtilityMonth {
+  month: string;
+  label: string;
+  electricityUnits: number;
+  electricityCost: number;
+  waterUnits: number;
+  waterCost: number;
+  otherUnits: number;
+  otherCost: number;
+  totalCost: number;
+}
+
+export interface PortalUtilityUsageData {
+  unitNumber: string;
+  currency: string;
+  monthly: PortalUtilityMonth[];
+  summary: {
+    latestMonth: string | null;
+    electricity: { currentUnits: number; prevUnits: number; pctChange: number | null; currentCost: number };
+    water: { currentUnits: number; prevUnits: number; pctChange: number | null; currentCost: number };
+    totalCurrentCost: number;
+    totalPrevCost: number;
+    totalPctChange: number | null;
+  };
+  meters: Array<{ meterNo: string; bucket: string; category: string; lastReading: number | null; rate: number | null }>;
+  recentReadings: Array<{
+    id: string;
+    meterNo: string;
+    bucket: 'electricity' | 'water' | 'other';
+    category: string;
+    period: string;
+    startUnit: number;
+    endUnit: number;
+    usage: number;
+    rate: number;
+    cost: number;
+  }>;
+}
+
+export interface PortalPaymentProof {
+  id: string;
+  invoiceId: string;
+  invoiceNumber?: string;
+  currency?: string;
+  invoiceTotal?: number;
+  tenantId?: string;
+  tenantName?: string;
+  paymentMethod: string;
+  amount: number;
+  referenceNo?: string | null;
+  notes?: string | null;
+  slipUrl: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewNote?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+}
+
 // ── API ──────────────────────────────────────
 
 export const portalApi = createApi({
   reducerPath: 'portalApi',
   baseQuery: baseQueryWithReauth,
-  tagTypes: ['PortalDashboard', 'PortalInvoices', 'PortalMaintenance', 'PortalResidents', 'PortalLease', 'PortalProfile', 'PortalKyc', 'QuickActions', 'AccessCards', 'Branding'],
+  tagTypes: ['PortalDashboard', 'PortalInvoices', 'PortalMaintenance', 'PortalResidents', 'PortalLease', 'PortalProfile', 'PortalKyc', 'QuickActions', 'AccessCards', 'Branding', 'PortalPaymentProofs'],
   endpoints: (builder) => ({
     // ── Portal Phone Push Notifications (PWA Web Push) ──
     getPortalPushVapidKey: builder.query<{ publicKey: string; enabled: boolean }, void>({
@@ -185,6 +243,52 @@ export const portalApi = createApi({
       query: () => '/portal/dashboard',
       transformResponse: (r: any) => r.data,
       providesTags: ['PortalDashboard'],
+    }),
+
+    // #1 Monthly Utility Meter Usage Chart
+    getPortalUtilityUsage: builder.query<PortalUtilityUsageData, void>({
+      query: () => '/portal/utilities/usage',
+      transformResponse: (r: any) => r.data,
+      providesTags: ['PortalDashboard'],
+    }),
+
+    // #2 Payment Slip Proofs (KBZPay / WavePay / Bank Transfer)
+    getPortalPaymentProofs: builder.query<PortalPaymentProof[], void>({
+      query: () => '/portal/payment-proofs',
+      transformResponse: (r: any) => r.data ?? [],
+      providesTags: ['PortalPaymentProofs'],
+    }),
+
+    submitPortalPaymentProof: builder.mutation<
+      PortalPaymentProof,
+      { invoiceId: string; formData: FormData }
+    >({
+      query: ({ invoiceId, formData }) => ({
+        url: `/portal/invoices/${invoiceId}/payment-proof`,
+        method: 'POST',
+        body: formData,
+      }),
+      transformResponse: (r: any) => r.data,
+      invalidatesTags: ['PortalPaymentProofs', 'PortalInvoices'],
+    }),
+
+    getAdminPaymentProofs: builder.query<PortalPaymentProof[], { status?: string } | void>({
+      query: (params) => ({ url: '/admin/portal/payment-proofs', params: params || {} }),
+      transformResponse: (r: any) => r.data ?? [],
+      providesTags: ['PortalPaymentProofs'],
+    }),
+
+    reviewAdminPaymentProof: builder.mutation<
+      { id: string; status: string; reviewNote: string | null },
+      { id: string; action: 'approve' | 'reject'; reviewNote?: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/admin/portal/payment-proofs/${id}/review`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (r: any) => r.data,
+      invalidatesTags: ['PortalPaymentProofs'],
     }),
 
     // Invoices
@@ -462,6 +566,11 @@ export interface PortalAnalyticsData {
 
 export const {
   useGetPortalDashboardQuery,
+  useGetPortalUtilityUsageQuery,
+  useGetPortalPaymentProofsQuery,
+  useSubmitPortalPaymentProofMutation,
+  useGetAdminPaymentProofsQuery,
+  useReviewAdminPaymentProofMutation,
   useGetPortalPushVapidKeyQuery,
   useSubscribePortalPushMutation,
   useUnsubscribePortalPushMutation,

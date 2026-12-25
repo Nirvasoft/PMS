@@ -312,7 +312,7 @@ export default function PortalBookings() {
                       </td>
                       <td data-label="Date">
                         <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                          {b.bookingDate ? format(new Date(b.bookingDate), 'yyyy-MM-dd') : '—'}
+                          {b.bookingDate ? format(new Date(b.bookingDate), 'dd MMM yyyy') : '—'}
                         </div>
                       </td>
                       <td data-label="Time">

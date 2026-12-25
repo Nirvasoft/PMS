@@ -5,7 +5,9 @@ import {
   useGetPortalInvoicesQuery,
   useLazyGetPortalInvoicePdfQuery,
   useGetPortalPaymentHistoryQuery,
+  useGetPortalPaymentProofsQuery,
 } from '../../store/api/portalApi';
+import PaymentSlipUploadModal from './PaymentSlipUploadModal';
 import { TableSkeletonRows } from '../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
@@ -19,6 +21,8 @@ import { TableScrollWrapper } from '../admin/BillingPage/components/TableScrollW
 import {
   Receipt,
   Download,
+  Upload,
+  Eye,
   Loader2,
   ChevronLeft,
   ChevronRight,
@@ -65,8 +69,9 @@ export default function PortalInvoices() {
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [tab, setTab] = useState<'invoices' | 'payments'>('invoices');
+  const [tab, setTab] = useState<'invoices' | 'payments' | 'slips'>('invoices');
   const [selectedInvoice, setSelectedInvoice] = useState<Record<string, any> | null>(null);
+  const [uploadSlipInvoice, setUploadSlipInvoice] = useState<Record<string, any> | null>(null);
   const [sortState, setSortState] = useState<SortState<PortalInvoiceSortField>>({
     field: 'invoiceDate',
     order: 'desc',
@@ -81,6 +86,7 @@ export default function PortalInvoices() {
   const { data: payments, isFetching: fetchingPayments } = useGetPortalPaymentHistoryQuery(undefined, {
     skip: tab !== 'payments',
   });
+  const { data: paymentProofs = [], isFetching: fetchingProofs } = useGetPortalPaymentProofsQuery();
 
   const [fetchInvoicePdf] = useLazyGetPortalInvoicePdfQuery();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -164,10 +170,11 @@ export default function PortalInvoices() {
     if (!selectedInvoice) return null;
     const total = Number(selectedInvoice.totalAmount || 0);
     const paid = Number(selectedInvoice.paidAmount || 0);
-    const balance =
+    const rawBalance =
       selectedInvoice.outstandingAmount !== undefined && selectedInvoice.outstandingAmount !== null
         ? Number(selectedInvoice.outstandingAmount)
         : Math.max(0, total - paid);
+    const balance = Math.round(rawBalance * 100) / 100;
     return { total, paid, balance };
   }, [selectedInvoice]);
 
@@ -189,32 +196,52 @@ export default function PortalInvoices() {
         <div className="pms-action-bar">
           <button
             type="button"
-            className={`pms-act-btn ${tab === 'invoices' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
-            onClick={() => {
-              setTab('invoices');
-              setSearch('');
-            }}
-          >
-            Invoices
-          </button>
-          <button
-            type="button"
-            className={`pms-act-btn ${tab === 'payments' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
-            onClick={() => {
-              setTab('payments');
-              setSearch('');
-            }}
-          >
-            Payment History
-          </button>
-          <button
-            type="button"
             className="pms-act-btn pms-act-btn--outline"
             onClick={() => navigate('/portal')}
           >
             Close
           </button>
         </div>
+      </div>
+
+      {/* #5 Clean Segmented Control Tab Bar (Invoices | Payment History | Payment Slips) */}
+      <div className="portal-segmented-tabs portal-segmented-tabs--3" role="tablist" aria-label="Billing sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'invoices'}
+          className={`portal-seg-tab${tab === 'invoices' ? ' active' : ''}`}
+          onClick={() => {
+            setTab('invoices');
+            setSearch('');
+          }}
+        >
+          Invoices
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'payments'}
+          className={`portal-seg-tab${tab === 'payments' ? ' active' : ''}`}
+          onClick={() => {
+            setTab('payments');
+            setSearch('');
+          }}
+        >
+          Payments
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'slips'}
+          className={`portal-seg-tab${tab === 'slips' ? ' active' : ''}`}
+          onClick={() => {
+            setTab('slips');
+            setSearch('');
+          }}
+        >
+          Payment Slips{paymentProofs.filter((p) => p.status === 'pending').length > 0 ? ` (${paymentProofs.filter((p) => p.status === 'pending').length})` : ''}
+        </button>
       </div>
 
       {tab === 'invoices' && (
@@ -242,6 +269,31 @@ export default function PortalInvoices() {
                 }}
               />
             </div>
+          </div>
+
+          {/* #9 1-Tap Horizontal Scrollable Status Filter Pills */}
+          <div className="portal-status-pills" role="tablist" aria-label="Filter invoices by status">
+            {[
+              { value: '', label: 'All' },
+              { value: 'overdue', label: 'Overdue' },
+              { value: 'issued', label: 'Issued' },
+              { value: 'partially_paid', label: 'Partially Paid' },
+              { value: 'paid', label: 'Paid' },
+            ].map((pill) => (
+              <button
+                key={pill.value || 'all'}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === pill.value}
+                className={`portal-status-pill${statusFilter === pill.value ? ' active' : ''}`}
+                onClick={() => {
+                  setStatusFilter(pill.value);
+                  setPage(1);
+                }}
+              >
+                {pill.label}
+              </button>
+            ))}
           </div>
 
           {/* Table — clean PMS Invoices table without Description column; click row or Invoice # for Detail */}
@@ -347,6 +399,7 @@ export default function PortalInvoices() {
                       return (
                         <tr
                           key={inv.id}
+                          data-status={inv.status || 'issued'}
                           style={{ cursor: 'pointer' }}
                           onClick={() => setSelectedInvoice(inv)}
                         >
@@ -363,7 +416,7 @@ export default function PortalInvoices() {
                           </td>
                           <td data-label="Invoice Date">
                             <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                              {inv.invoiceDate ? format(new Date(inv.invoiceDate), 'yyyy-MM-dd') : '—'}
+                              {inv.invoiceDate ? format(new Date(inv.invoiceDate), 'dd MMM yyyy') : '—'}
                             </div>
                           </td>
                           <td className="text-right" data-label="Total">
@@ -386,11 +439,31 @@ export default function PortalInvoices() {
                           </td>
                           <td data-label="Due Date">
                             <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                              {inv.dueDate ? format(new Date(inv.dueDate), 'yyyy-MM-dd') : '—'}
+                              {inv.dueDate ? format(new Date(inv.dueDate), 'dd MMM yyyy') : '—'}
                             </div>
                           </td>
                           <td className="text-right pmc-actions" onClick={(e) => e.stopPropagation()}>
-                            <div className="portal-row-actions">
+                            <div className="portal-row-actions portal-mobile-action-strip">
+                              <button
+                                type="button"
+                                className="pms-act-btn pms-act-btn--outline portal-mobile-only-act"
+                                title="View Invoice"
+                                onClick={() => setSelectedInvoice(inv)}
+                              >
+                                <Eye size={12} />
+                                <span>View</span>
+                              </button>
+                              {inv.status !== 'paid' && Math.max(0, totalNum - paidNum) > 0 && (
+                                <button
+                                  type="button"
+                                  className="pms-act-btn pms-act-btn--accent-soft portal-mobile-only-act"
+                                  title="Upload Payment Slip"
+                                  onClick={() => setUploadSlipInvoice(inv)}
+                                >
+                                  <Upload size={12} />
+                                  <span>Slip</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="pms-act-btn pms-act-btn--outline"
@@ -494,7 +567,7 @@ export default function PortalInvoices() {
                         </td>
                         <td data-label="Receipt Date">
                           <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                            {p.receiptDate ? format(new Date(p.receiptDate), 'yyyy-MM-dd') : '—'}
+                            {p.receiptDate ? format(new Date(p.receiptDate), 'dd MMM yyyy') : '—'}
                           </div>
                         </td>
                         <td className="pmc-status">
@@ -528,6 +601,76 @@ export default function PortalInvoices() {
             </TableScrollWrapper>
           </div>
         </>
+      )}
+
+      {tab === 'slips' && (
+        <div className="billing-table-wrap">
+          <TableScrollWrapper>
+            <table className="billing-table portal-mobile-cards">
+              <thead>
+                <tr>
+                  <th>Invoice #</th>
+                  <th>Method</th>
+                  <th className="text-right">Amount</th>
+                  <th>Reference</th>
+                  <th className="text-center">Status</th>
+                  <th>Submitted</th>
+                  <th className="text-right">Slip</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fetchingProofs ? (
+                  <TableSkeletonRows columns={7} rows={4} />
+                ) : paymentProofs.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="billing-empty">
+                      No payment slips uploaded yet. Open any unpaid invoice to upload a KBZPay, WavePay, or Bank Transfer receipt.
+                    </td>
+                  </tr>
+                ) : (
+                  paymentProofs.map((proof) => (
+                    <tr key={proof.id}>
+                      <td className="pmc-primary">{proof.invoiceNumber || 'Invoice'}</td>
+                      <td data-label="Method" style={{ textTransform: 'uppercase', fontWeight: 600 }}>
+                        {proof.paymentMethod.replace('_', ' ')}
+                      </td>
+                      <td className="text-right" data-label="Amount">
+                        {formatWithCurrency(proof.currency || 'MMK', proof.amount)}
+                      </td>
+                      <td data-label="Reference">{proof.referenceNo || '—'}</td>
+                      <td className="text-center pmc-status">
+                        <span
+                          className={`inv-status inv-status--${
+                            proof.status === 'approved'
+                              ? 'paid'
+                              : proof.status === 'rejected'
+                                ? 'overdue'
+                                : 'partially_paid'
+                          }`}
+                        >
+                          {proof.status}
+                        </span>
+                      </td>
+                      <td data-label="Submitted">
+                        {proof.createdAt ? format(new Date(proof.createdAt), 'dd MMM yyyy') : '—'}
+                      </td>
+                      <td className="text-right pmc-actions">
+                        <a
+                          href={proof.slipUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="pms-act-btn pms-act-btn--accent-soft"
+                        >
+                          View Slip
+                        </a>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </TableScrollWrapper>
+        </div>
       )}
 
       {/* Invoice Detail Modal — PMS Standard Design */}
@@ -566,17 +709,52 @@ export default function PortalInvoices() {
             </div>
 
             <div className="portal-inv-modal-body">
+              {/* #10 Invoice Status Timeline & Payment Progress Bar */}
+              {(() => {
+                const st = String(selectedInvoice.status || '').toLowerCase();
+                const stepIdx = st === 'paid' ? 2 : st === 'partially_paid' ? 1 : 0;
+                const paidPct =
+                  detailTotals.total > 0
+                    ? Math.min(100, Math.round((detailTotals.paid / detailTotals.total) * 100))
+                    : 0;
+                const steps = ['Issued', 'Partial', 'Paid'];
+                return (
+                  <div className="portal-stepper-card">
+                    <div className="portal-stepper">
+                      {steps.map((label, idx) => (
+                        <div
+                          key={label}
+                          className={`portal-step${idx <= stepIdx ? ' is-done' : ''}${idx === stepIdx ? ' is-current' : ''}`}
+                        >
+                          <span className="portal-step-dot">{idx + 1}</span>
+                          <span className="portal-step-label">{label}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="portal-paybar-wrap">
+                      <div className="portal-paybar-head">
+                        <span>Payment Progress</span>
+                        <strong>{paidPct}% Paid</strong>
+                      </div>
+                      <div className="portal-paybar-track">
+                        <div className="portal-paybar-fill" style={{ width: `${paidPct}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="portal-inv-meta-grid">
                 <div className="portal-inv-meta-cell">
                   <span className="portal-inv-meta-label">Invoice Date</span>
                   <span className="portal-inv-meta-val">
-                    {selectedInvoice.invoiceDate ? format(new Date(selectedInvoice.invoiceDate), 'yyyy-MM-dd') : '—'}
+                    {selectedInvoice.invoiceDate ? format(new Date(selectedInvoice.invoiceDate), 'dd MMM yyyy') : '—'}
                   </span>
                 </div>
                 <div className="portal-inv-meta-cell">
                   <span className="portal-inv-meta-label">Due Date</span>
                   <span className="portal-inv-meta-val">
-                    {selectedInvoice.dueDate ? format(new Date(selectedInvoice.dueDate), 'yyyy-MM-dd') : '—'}
+                    {selectedInvoice.dueDate ? format(new Date(selectedInvoice.dueDate), 'dd MMM yyyy') : '—'}
                   </span>
                 </div>
                 <div className="portal-inv-meta-cell">
@@ -647,6 +825,20 @@ export default function PortalInvoices() {
               >
                 Close
               </button>
+              {detailTotals.balance > 0 && selectedInvoice.status !== 'paid' && (
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--accent-soft"
+                  onClick={() => {
+                    const inv = selectedInvoice;
+                    setSelectedInvoice(null);
+                    setUploadSlipInvoice(inv);
+                  }}
+                >
+                  <Upload size={13} />
+                  <span>Upload Slip</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="pms-act-btn pms-act-btn--primary"
@@ -659,6 +851,26 @@ export default function PortalInvoices() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* #2 Payment Slip Upload Modal */}
+      {uploadSlipInvoice && (
+        <PaymentSlipUploadModal
+          invoice={{
+            id: uploadSlipInvoice.id,
+            invoiceNumber: uploadSlipInvoice.invoiceNumber,
+            currency: uploadSlipInvoice.currency,
+          }}
+          defaultAmount={
+            Math.round(
+              (uploadSlipInvoice.outstandingAmount !== undefined && uploadSlipInvoice.outstandingAmount !== null
+                ? Number(uploadSlipInvoice.outstandingAmount)
+                : Math.max(0, Number(uploadSlipInvoice.totalAmount || 0) - Number(uploadSlipInvoice.paidAmount || 0))) *
+                100,
+            ) / 100
+          }
+          onClose={() => setUploadSlipInvoice(null)}
+        />
       )}
     </div>
   );

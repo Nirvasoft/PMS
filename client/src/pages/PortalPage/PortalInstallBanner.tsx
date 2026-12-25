@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BellRing, Download, Share, X, Smartphone } from 'lucide-react';
+import { BellRing, Download, Share, X, Smartphone, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   useGetPortalPushVapidKeyQuery,
@@ -44,7 +44,7 @@ export default function PortalInstallBanner() {
       return false;
     }
   });
-  const [pushSubscribed, setPushSubscribed] = useState<boolean>(true); // default true until checked to avoid flash
+  const [pushSubscribed, setPushSubscribed] = useState<boolean>(true);
   const [pushChecked, setPushChecked] = useState(false);
 
   const standalone = isStandalonePwa();
@@ -80,7 +80,6 @@ export default function PortalInstallBanner() {
 
         if (existing) {
           setPushSubscribed(true);
-          // Re-sync with server silently
           const json = existing.toJSON();
           if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
             subscribePush({
@@ -91,8 +90,6 @@ export default function PortalInstallBanner() {
           return;
         }
 
-        // If user already granted notification permission earlier and hasn't opted out,
-        // auto-subscribe in the background so phone notifications stay ON automatically.
         if (permission === 'granted' && !optedOut && vapidData?.publicKey) {
           try {
             const sub = await subscribeBrowserPush(vapidData.publicKey);
@@ -100,7 +97,7 @@ export default function PortalInstallBanner() {
             if (active) setPushSubscribed(true);
             return;
           } catch {
-            // Fall through to show banner if auto-subscribe fails
+            // Fall through to show prompt modal
           }
         }
 
@@ -115,7 +112,7 @@ export default function PortalInstallBanner() {
     };
   }, [pushSupported, permission, vapidData?.publicKey, subscribePush]);
 
-  // Step 1: Install App Banner (shown first if app is not installed yet)
+  // Step 1: Large Prominent Install App Modal (when not yet installed)
   const showAndroidInstall = !standalone && !installDismissed && Boolean(deferredPrompt);
   const showIosInstall = !standalone && !installDismissed && !showAndroidInstall && isIos;
 
@@ -144,53 +141,88 @@ export default function PortalInstallBanner() {
     };
 
     return (
-      <div className="portal-install-banner" role="region" aria-label="Install Tenant Portal App">
-        <div className="portal-install-left">
-          <div className="portal-install-icon">
-            <Smartphone size={18} />
-          </div>
-          <div className="portal-install-text">
-            <div className="portal-install-title">Install Tenant Portal App</div>
-            {showAndroidInstall ? (
-              <div className="portal-install-sub">
-                Add to your Home Screen for 1-tap access and instant phone notifications.
-              </div>
-            ) : (
-              <div className="portal-install-sub">
-                Tap <Share size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /> <strong>Share</strong>, then tap <strong>Add to Home Screen</strong> to receive phone notifications.
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="portal-install-actions">
-          {showAndroidInstall && (
-            <button
-              type="button"
-              className="pms-act-btn pms-act-btn--primary"
-              disabled={installing}
-              onClick={handleInstall}
-            >
-              <Download size={13} />
-              <span>{installing ? 'Installing…' : 'Install'}</span>
-            </button>
-          )}
+      <div
+        className="portal-prompt-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Install Tenant Portal App"
+        onClick={handleDismissInstall}
+      >
+        <div className="portal-prompt-modal" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
-            className="portal-install-close"
+            className="portal-prompt-x"
             onClick={handleDismissInstall}
-            aria-label="Dismiss install banner"
-            title="Dismiss"
+            aria-label="Close"
           >
-            <X size={15} />
+            <X size={16} />
           </button>
+
+          <div className="portal-prompt-icon-badge">
+            <Smartphone size={28} />
+          </div>
+
+          <h2 className="portal-prompt-title">Install Tenant Portal App</h2>
+          <p className="portal-prompt-desc">
+            Add Tenant Portal to your phone Home Screen for faster 1-tap access and instant lock-screen notifications.
+          </p>
+
+          <ul className="portal-prompt-bullets">
+            <li>
+              <CheckCircle2 size={15} />
+              <span>Open directly from your Home Screen like a native app</span>
+            </li>
+            <li>
+              <CheckCircle2 size={15} />
+              <span>Receive real-time invoice &amp; maintenance alerts on your phone</span>
+            </li>
+          </ul>
+
+          {showIosInstall && (
+            <div className="portal-prompt-ios-box">
+              <div>
+                <strong>1.</strong> Tap <Share size={13} style={{ display: 'inline', verticalAlign: '-2px' }} /> <strong>Share</strong> at the bottom of Safari
+              </div>
+              <div>
+                <strong>2.</strong> Scroll down and tap <strong>Add to Home Screen</strong>
+              </div>
+            </div>
+          )}
+
+          <div className="portal-prompt-actions">
+            {showAndroidInstall ? (
+              <button
+                type="button"
+                className="portal-prompt-btn-primary"
+                disabled={installing}
+                onClick={handleInstall}
+              >
+                <Download size={16} />
+                <span>{installing ? 'Installing…' : 'Install App Now'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="portal-prompt-btn-primary"
+                onClick={handleDismissInstall}
+              >
+                <span>Got It</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="portal-prompt-btn-secondary"
+              onClick={handleDismissInstall}
+            >
+              Maybe Later
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
-  // Step 2: 1-Tap Enable Phone Notifications Banner
-  // Shown once installed (or on Android browser when install banner is dismissed) if not yet subscribed.
+  // Step 2: Large Prominent Enable Phone Notifications Modal
   const canPromptPush =
     pushChecked &&
     pushSupported &&
@@ -229,38 +261,61 @@ export default function PortalInstallBanner() {
   };
 
   return (
-    <div className="portal-install-banner" role="region" aria-label="Enable Phone Notifications">
-      <div className="portal-install-left">
-        <div className="portal-install-icon">
-          <BellRing size={18} />
-        </div>
-        <div className="portal-install-text">
-          <div className="portal-install-title">Enable Phone Notifications</div>
-          <div className="portal-install-sub">
-            Get instant alerts on your phone screen for new invoices, maintenance updates, and announcements.
-          </div>
-        </div>
-      </div>
-
-      <div className="portal-install-actions">
+    <div
+      className="portal-prompt-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Enable Phone Notifications"
+      onClick={handleDismissPush}
+    >
+      <div className="portal-prompt-modal" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
-          className="pms-act-btn pms-act-btn--primary"
-          disabled={enablingPush}
-          onClick={handleEnablePush}
-        >
-          <BellRing size={13} />
-          <span>{enablingPush ? 'Enabling…' : 'Enable'}</span>
-        </button>
-        <button
-          type="button"
-          className="portal-install-close"
+          className="portal-prompt-x"
           onClick={handleDismissPush}
-          aria-label="Dismiss notifications banner"
-          title="Dismiss"
+          aria-label="Close"
         >
-          <X size={15} />
+          <X size={16} />
         </button>
+
+        <div className="portal-prompt-icon-badge">
+          <BellRing size={28} />
+        </div>
+
+        <h2 className="portal-prompt-title">Enable Phone Notifications</h2>
+        <p className="portal-prompt-desc">
+          Stay updated with instant alerts on your phone screen — even when Tenant Portal is closed.
+        </p>
+
+        <ul className="portal-prompt-bullets">
+          <li>
+            <CheckCircle2 size={15} />
+            <span>New monthly invoices &amp; payment slip verification alerts</span>
+          </li>
+          <li>
+            <CheckCircle2 size={15} />
+            <span>Maintenance ticket status updates &amp; building notices</span>
+          </li>
+        </ul>
+
+        <div className="portal-prompt-actions">
+          <button
+            type="button"
+            className="portal-prompt-btn-primary"
+            disabled={enablingPush}
+            onClick={handleEnablePush}
+          >
+            <BellRing size={16} />
+            <span>{enablingPush ? 'Enabling…' : 'Enable Phone Notifications'}</span>
+          </button>
+          <button
+            type="button"
+            className="portal-prompt-btn-secondary"
+            onClick={handleDismissPush}
+          >
+            Maybe Later
+          </button>
+        </div>
       </div>
     </div>
   );

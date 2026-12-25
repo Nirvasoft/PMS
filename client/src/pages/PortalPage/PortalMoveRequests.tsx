@@ -189,7 +189,7 @@ export default function PortalMoveRequests() {
                     </td>
                     <td data-label="Requested Date">
                       <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                        {r.requestedDate ? format(new Date(r.requestedDate), 'yyyy-MM-dd') : '—'}
+                        {r.requestedDate ? format(new Date(r.requestedDate), 'dd MMM yyyy') : '—'}
                       </div>
                     </td>
                     <td data-label="Preferred Time">{r.preferredTime || <span className="text-muted">—</span>}</td>

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
-import { formatCompactAmount, formatFullAmount } from '../../utils/formatCurrency';
+import { formatFullAmount, getAdaptiveAmountFontSize } from '../../utils/formatCurrency';
 import { useGetPortalLeaseQuery, useGetPortalLeaseDocumentsQuery } from '../../store/api/portalApi';
 import { TableScrollWrapper } from '../admin/BillingPage/components/TableScrollWrapper';
 import {
@@ -56,8 +56,8 @@ export default function PortalLease() {
   const leaseProgress = end > start ? Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100)) : 0;
   const daysRemaining = Math.ceil((end - now) / (1000 * 60 * 60 * 24));
   const currency = lease.currency || 'MMK';
-  const startLabel = format(new Date(lease.startDate), 'yyyy-MM-dd');
-  const endLabel = format(new Date(lease.endDate), 'yyyy-MM-dd');
+  const startLabel = format(new Date(lease.startDate), 'dd MMM yyyy');
+  const endLabel = format(new Date(lease.endDate), 'dd MMM yyyy');
 
   return (
     <div className="billing-page">
@@ -95,8 +95,8 @@ export default function PortalLease() {
               <CalendarDays size={15} />
             </span>
           </div>
-          <div className="portal-kpi-value" style={{ fontSize: '0.98rem' }}>
-            {startLabel} – {endLabel}
+          <div className="portal-kpi-value" style={{ fontSize: '0.94rem' }}>
+            {startLabel} → {endLabel}
           </div>
           <div className="portal-kpi-foot">
             <span className="portal-kpi-meta">
@@ -112,12 +112,18 @@ export default function PortalLease() {
               <DollarSign size={15} />
             </span>
           </div>
-          <div
-            className="portal-kpi-value"
-            title={`${currency} ${formatFullAmount(lease.rentAmount)}`}
-          >
-            {currency} {formatCompactAmount(lease.rentAmount)}
-          </div>
+          {(() => {
+            const txt = `${currency} ${formatFullAmount(lease.rentAmount)}`;
+            return (
+              <div
+                className="portal-kpi-value"
+                style={{ fontSize: getAdaptiveAmountFontSize(txt, 'kpi') }}
+                title={txt}
+              >
+                {txt}
+              </div>
+            );
+          })()}
           <div className="portal-kpi-foot">
             <span className="portal-kpi-meta">Recurring monthly charge</span>
           </div>
@@ -130,12 +136,18 @@ export default function PortalLease() {
               <Shield size={15} />
             </span>
           </div>
-          <div
-            className="portal-kpi-value"
-            title={`${currency} ${formatFullAmount(lease.securityDeposit)}`}
-          >
-            {currency} {formatCompactAmount(lease.securityDeposit)}
-          </div>
+          {(() => {
+            const txt = `${currency} ${formatFullAmount(lease.securityDeposit)}`;
+            return (
+              <div
+                className="portal-kpi-value"
+                style={{ fontSize: getAdaptiveAmountFontSize(txt, 'kpi') }}
+                title={txt}
+              >
+                {txt}
+              </div>
+            );
+          })()}
           <div className="portal-kpi-foot">
             {lease.depositPaid ? (
               <span className="portal-kpi-badge is-success">
@@ -154,12 +166,53 @@ export default function PortalLease() {
               <Clock size={15} />
             </span>
           </div>
-          <div className="portal-kpi-value">{Math.round(leaseProgress)}%</div>
-          <div className="portal-kpi-foot">
-            <span className="portal-kpi-meta">
-              {daysRemaining > 0 ? `Ends ${endLabel}` : 'Ended'}
-            </span>
-          </div>
+          {(() => {
+            const pct = Math.round(leaseProgress);
+            const r = 22;
+            const circ = 2 * Math.PI * r;
+            const offset = circ - (Math.min(100, Math.max(0, pct)) / 100) * circ;
+            const ringColor =
+              daysRemaining <= 30 ? '#ef4444' : daysRemaining <= 60 ? '#f59e0b' : '#10b981';
+            return (
+              <div className="portal-lease-ring-row">
+                <div className="portal-lease-ring-wrap" aria-label={`Lease ${pct}% elapsed`}>
+                  <svg width="54" height="54" viewBox="0 0 54 54">
+                    <circle
+                      cx="27"
+                      cy="27"
+                      r={r}
+                      fill="none"
+                      stroke="rgba(143, 181, 162, 0.2)"
+                      strokeWidth="5"
+                    />
+                    <circle
+                      cx="27"
+                      cy="27"
+                      r={r}
+                      fill="none"
+                      stroke={ringColor}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeDasharray={circ}
+                      strokeDashoffset={offset}
+                      transform="rotate(-90 27 27)"
+                    />
+                  </svg>
+                  <span className="portal-lease-ring-pct">{pct}%</span>
+                </div>
+                <div className="portal-lease-ring-info">
+                  <div className="portal-lease-ring-days">
+                    {daysRemaining > 0 ? `${daysRemaining}d left` : 'Expired'}
+                  </div>
+                  {daysRemaining > 0 && daysRemaining <= 30 ? (
+                    <span className="portal-kpi-badge is-danger">Renewal Soon</span>
+                  ) : (
+                    <span className="portal-kpi-meta">Ends {endLabel}</span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -255,7 +308,7 @@ export default function PortalLease() {
                       <span className="portal-ticket-row-title">{d.originalName}</span>
                       <span className="portal-ticket-row-meta">
                         {(Number(d.fileSize || 0) / 1024).toFixed(0)} KB ·{' '}
-                        {d.createdAt ? format(new Date(d.createdAt), 'yyyy-MM-dd') : '—'}
+                        {d.createdAt ? format(new Date(d.createdAt), 'dd MMM yyyy') : '—'}
                       </span>
                     </div>
                     <button
@@ -296,7 +349,7 @@ export default function PortalLease() {
               <tbody>
                 {lease.escalationSchedule.map((e: any, i: number) => (
                   <tr key={i}>
-                    <td className="pmc-primary">{format(new Date(e.effectiveDate), 'yyyy-MM-dd')}</td>
+                    <td className="pmc-primary">{format(new Date(e.effectiveDate), 'dd MMM yyyy')}</td>
                     <td className="text-right" data-label="New Rent">
                       <span className="cell-amount">
                         {currency} {formatFullAmount(e.newRentAmount)}

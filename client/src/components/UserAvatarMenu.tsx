@@ -122,11 +122,11 @@ export default function UserAvatarMenu({
             <span>{mode === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
           </button>
 
-          {/* Navigation Layout 1-tap toggle (Sidebar / Horizontal) */}
+          {/* Navigation Layout 1-tap toggle (Sidebar / Horizontal — desktop only) */}
           {onChangeNavLayout && navLayout && (
             <button
               type="button"
-              className="uam-item"
+              className="uam-item uam-item--nav-toggle"
               role="menuitem"
               onClick={() => {
                 onChangeNavLayout(navLayout === 'horizontal' ? 'sidebar' : 'horizontal');

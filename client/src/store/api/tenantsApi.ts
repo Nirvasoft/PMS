@@ -364,7 +364,10 @@ export const tenantsApi = createApi({
       { tenantId: string; email?: string; password?: string }
     >({
       query: ({ tenantId, ...body }) => ({ url: `/tenants/${tenantId}/portal-access`, method: 'POST', body }),
-      invalidatesTags: (_, __, { tenantId }) => [{ type: 'Tenants', id: `portal-${tenantId}` }],
+      invalidatesTags: (_, __, { tenantId }) => [
+        { type: 'Tenants', id: `portal-${tenantId}` },
+        { type: 'Tenants', id: tenantId },
+      ],
     }),
     disableTenantPortalAccess: builder.mutation<ApiResponse<{ disabledCount: number }>, string>({
       query: (tenantId) => ({ url: `/tenants/${tenantId}/portal-access`, method: 'DELETE' }),

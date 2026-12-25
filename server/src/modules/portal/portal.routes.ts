@@ -2,6 +2,7 @@ import { Router, Request } from 'express';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { portalService } from './portal.service';
+import { portalExtrasService } from './portalExtras.service';
 import { residentsService } from './residents.service';
 import { invoicePdfService } from '../billing/pdf.service';
 import { webPushService } from '../notifications/services/web-push.service';
@@ -22,6 +23,26 @@ const p = (req: Request, key: string) => req.params[key] as string;
 // PORTAL ROUTER — /api/v1/portal
 // ═══════════════════════════════════════════════
 export const portalRouter = Router();
+
+// ── Shared Portal Image Upload (Maintenance photos + Payment slip proofs) ──
+const UPLOAD_DIR = path.join(process.cwd(), 'storage', 'portal');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname);
+      const name = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}${ext}`;
+      cb(null, name);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed'));
+  },
+});
 
 // ────────────────────────────────────────────────
 // DASHBOARD
@@ -86,6 +107,39 @@ portalRouter.get('/invoices', asyncHandler(async (req, res) => {
     limit: Math.min(parseInt(req.query.limit as string) || 10, 50),
   });
   res.json({ success: true, ...result });
+}));
+
+/** GET /portal/utilities/usage — Monthly utility meter usage chart & readings */
+portalRouter.get('/utilities/usage', asyncHandler(async (req, res) => {
+  const data = await portalExtrasService.getUtilityUsage(req.user!.companyId, req.user!.sub);
+  res.json({ success: true, data });
+}));
+
+/** GET /portal/payment-proofs — Tenant's uploaded payment slips */
+portalRouter.get('/payment-proofs', asyncHandler(async (req, res) => {
+  const data = await portalExtrasService.getTenantPaymentProofs(req.user!.companyId, req.user!.sub);
+  res.json({ success: true, data });
+}));
+
+/** POST /portal/invoices/:id/payment-proof — Upload KBZPay / WavePay / Bank transfer slip */
+portalRouter.post('/invoices/:id/payment-proof', upload.single('slip'), asyncHandler(async (req, res) => {
+  const file = req.file;
+  if (!file) {
+    throw AppError.validation('Please upload a payment receipt image');
+  }
+  const data = await portalExtrasService.submitPaymentProof(
+    req.user!.companyId,
+    req.user!.sub,
+    p(req, 'id'),
+    {
+      paymentMethod: String(req.body?.paymentMethod || 'bank_transfer'),
+      amount: Number(req.body?.amount || 0),
+      referenceNo: req.body?.referenceNo,
+      notes: req.body?.notes,
+      slipUrl: `/api/v1/storage/portal/${file.filename}`,
+    },
+  );
+  res.status(201).json({ success: true, data });
 }));
 
 /** GET /portal/invoices/:id/pdf — Stream PDF for an invoice owned by this portal tenant */
@@ -195,26 +249,6 @@ portalRouter.post('/maintenance/:id/rate', validateRequest(rateTicketSchema), as
   );
   res.json({ success: true, data });
 }));
-
-// ── Photo Upload ─────────────────────────────
-const UPLOAD_DIR = path.join(process.cwd(), 'storage', 'portal');
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-    filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname);
-      const name = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}${ext}`;
-      cb(null, name);
-    },
-  }),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
-  fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) cb(null, true);
-    else cb(new Error('Only image files are allowed'));
-  },
-});
 
 /** POST /portal/maintenance/:id/photos */
 portalRouter.post('/maintenance/:id/photos', upload.array('photos', 5), asyncHandler(async (req, res) => {
@@ -447,5 +481,32 @@ adminPortalAnalyticsRouter.get('/', asyncHandler(async (req, res) => {
     endDate: req.query.endDate as string,
     propertyId: req.query.propertyId as string,
   });
+  res.json({ success: true, data });
+}));
+
+// ════════════════════════════════════════════════
+// ADMIN PORTAL PAYMENT PROOFS — /api/v1/admin/portal/payment-proofs
+// ════════════════════════════════════════════════
+export const adminPortalPaymentProofsRouter = Router();
+
+/** GET /admin/portal/payment-proofs */
+adminPortalPaymentProofsRouter.get('/', asyncHandler(async (req, res) => {
+  const data = await portalExtrasService.getAdminPaymentProofs(
+    req.user!.companyId,
+    req.query.status as string | undefined,
+  );
+  res.json({ success: true, data });
+}));
+
+/** POST /admin/portal/payment-proofs/:id/review */
+adminPortalPaymentProofsRouter.post('/:id/review', asyncHandler(async (req, res) => {
+  const action = req.body?.action === 'reject' ? 'reject' : 'approve';
+  const data = await portalExtrasService.reviewPaymentProof(
+    req.user!.companyId,
+    req.user!.sub,
+    p(req, 'id'),
+    action,
+    req.body?.reviewNote,
+  );
   res.json({ success: true, data });
 }));

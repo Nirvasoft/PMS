@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.37 - 2026-12-25
+- Added Portal,AR: Payment slips, utility chart, and search
+
 ## v2.17.36 - 2026-12-25
 - Added Portal: Refine PWA install banner and icons
 

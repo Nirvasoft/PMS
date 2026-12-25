@@ -1,12 +1,13 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { useAppSelector } from '../../store';
-import { useGetPortalDashboardQuery } from '../../store/api/portalApi';
+import { useAppDispatch, useAppSelector } from '../../store';
+import { portalApi, useGetPortalDashboardQuery } from '../../store/api/portalApi';
 import { useLogoutMutation } from '../../store/api/authApi';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import NotificationBell from '../../components/notifications/NotificationBell';
 import UserAvatarMenu, { type NavLayoutMode } from '../../components/UserAvatarMenu';
 import PortalInstallBanner from './PortalInstallBanner';
+import PortalSearchModal from './PortalSearchModal';
 import toast from 'react-hot-toast';
 import {
   Building2,
@@ -15,6 +16,7 @@ import {
   X,
   Home,
   Shield,
+  Search,
   LayoutDashboard,
   Receipt,
   Wrench,
@@ -26,9 +28,11 @@ import {
   Users,
   User,
   FileCheck,
-  Bell,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
+  WifiOff,
+  ArrowUp,
 } from 'lucide-react';
 import '../../components/HorizontalNavbar.css';
 import './PortalTheme.css';
@@ -58,18 +62,102 @@ const ACCOUNT_LINKS: PortalMenuItem[] = [
   { to: '/portal/residents', label: 'Residents', icon: <Users size={18} /> },
   { to: '/portal/profile', label: 'My Profile', icon: <User size={18} /> },
   { to: '/portal/kyc', label: 'KYC Documents', icon: <FileCheck size={18} /> },
-  { to: '/portal/settings/notifications', label: 'Notification Preferences', icon: <Bell size={18} /> },
 ];
 
 const SIDEBAR_COLLAPSED_WIDTH = 64;
 
 export default function PortalLayout() {
   useRealtimeNotifications();
+  const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAppSelector((s) => s.auth);
   const [logout] = useLogoutMutation();
   const { data: dashboard } = useGetPortalDashboardQuery();
+
+  // #5 Offline / Online status
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+  // #15 Scroll-to-Top visibility
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  // #1 Mobile Pull-to-Refresh state
+  const [pullDistance, setPullDistance] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const pullStartYRef = useRef<number | null>(null);
+
+  const refreshPortalData = useCallback(() => {
+    dispatch(
+      portalApi.util.invalidateTags([
+        'PortalDashboard',
+        'PortalInvoices',
+        'PortalMaintenance',
+        'PortalLease',
+        'PortalResidents',
+        'PortalProfile',
+        'PortalKyc',
+      ]),
+    );
+  }, [dispatch]);
+
+  useEffect(() => {
+    const onOffline = () => setIsOnline(false);
+    const onOnline = () => {
+      setIsOnline(true);
+      refreshPortalData();
+      toast.success('Back online — data refreshed');
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [refreshPortalData]);
+
+  useEffect(() => {
+    const onScroll = () => setShowScrollTop(window.scrollY > 300);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (window.innerWidth > 960 || refreshing) return;
+    if (window.scrollY <= 2 && e.touches.length === 1) {
+      pullStartYRef.current = e.touches[0].clientY;
+    } else {
+      pullStartYRef.current = null;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (pullStartYRef.current === null || refreshing) return;
+    const dy = e.touches[0].clientY - pullStartYRef.current;
+    if (dy > 0 && window.scrollY <= 2) {
+      setPullDistance(Math.min(84, dy * 0.48));
+    } else {
+      setPullDistance(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pullStartYRef.current === null) return;
+    pullStartYRef.current = null;
+    if (pullDistance >= 56 && !refreshing) {
+      setRefreshing(true);
+      setPullDistance(48);
+      refreshPortalData();
+      window.setTimeout(() => {
+        setRefreshing(false);
+        setPullDistance(0);
+      }, 650);
+    } else {
+      setPullDistance(0);
+    }
+  };
+
+  const overdueBadgeCount = dashboard?.invoiceSummary?.overdueCount ?? 0;
+  const openTicketsBadgeCount = dashboard?.openTickets?.length ?? 0;
 
   const [navLayout, setNavLayout] = useState<NavLayoutMode>(() => {
     const saved = localStorage.getItem('nav-layout-mode');
@@ -95,12 +183,49 @@ export default function PortalLayout() {
 
   const [openDropdown, setOpenDropdown] = useState<'services' | 'account' | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (window.innerWidth <= 768) {
+          setMobileSearchOpen((prev) => !prev);
+        } else {
+          setSearchOpen((prev) => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
 
   useEffect(() => {
     setOpenDropdown(null);
     setMobileOpen(false);
+    setMobileSearchOpen(false);
   }, [location.pathname]);
+
+  const handleTopbarSearchClick = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setMobileSearchOpen((prev) => {
+        const next = !prev;
+        if (next) {
+          requestAnimationFrame(() => {
+            const input = document.querySelector<HTMLInputElement>(
+              '.portal-pms-content .billing-filters input',
+            );
+            input?.focus();
+          });
+        }
+        return next;
+      });
+    } else {
+      setSearchOpen(true);
+    }
+  };
 
   useEffect(() => {
     if (!openDropdown) return;
@@ -182,6 +307,7 @@ export default function PortalLayout() {
   const branding = (dashboard as { branding?: { logoUrl?: string; primaryColor?: string } } | undefined)?.branding;
   const isServicesActive = SERVICE_LINKS.some((l) => location.pathname.startsWith(l.to));
   const isAccountActive = ACCOUNT_LINKS.some((l) => location.pathname.startsWith(l.to));
+  const isDashboard = location.pathname === '/portal' || location.pathname === '/portal/';
 
   const rightControls = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -190,6 +316,17 @@ export default function PortalLayout() {
           <Shield size={13} />
           <span>Admin Panel</span>
         </NavLink>
+      )}
+      {!isDashboard && (
+        <button
+          type="button"
+          className={`portal-topbar-search-btn${mobileSearchOpen ? ' is-active' : ''}`}
+          onClick={handleTopbarSearchClick}
+          aria-label="Search & Filter"
+          title="Search"
+        >
+          <Search size={17} />
+        </button>
       )}
       <NotificationBell />
       <UserAvatarMenu
@@ -258,7 +395,7 @@ export default function PortalLayout() {
 
   return (
     <div
-      className={`app-layout${navLayout === 'horizontal' ? ' app-layout--horizontal' : ''} portal-pms-shell`}
+      className={`app-layout${navLayout === 'horizontal' ? ' app-layout--horizontal' : ''} portal-pms-shell${mobileSearchOpen ? ' portal-mobile-search-open' : ''}`}
     >
       {navLayout === 'horizontal' ? (
         <header className="hnav-header" ref={navRef}>
@@ -518,11 +655,192 @@ export default function PortalLayout() {
             {mobileDrawerContent}
           </>
         )}
-        <div className="portal-pms-content">
+        <div
+          className="portal-pms-content"
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+        >
+          {/* #1 Pull-to-Refresh Indicator */}
+          {(pullDistance > 6 || refreshing) && (
+            <div
+              className="portal-ptr-indicator"
+              style={{ height: Math.max(36, pullDistance) }}
+              aria-live="polite"
+            >
+              <span className={`portal-ptr-pill${refreshing ? ' is-spinning' : ''}`}>
+                <RefreshCw
+                  size={14}
+                  style={
+                    refreshing
+                      ? undefined
+                      : { transform: `rotate(${Math.min(360, pullDistance * 5)}deg)` }
+                  }
+                />
+                <span>
+                  {refreshing
+                    ? 'Refreshing…'
+                    : pullDistance >= 56
+                      ? 'Release to refresh'
+                      : 'Pull to refresh'}
+                </span>
+              </span>
+            </div>
+          )}
+
+          {/* #5 Offline Banner */}
+          {!isOnline && (
+            <div className="portal-offline-banner" role="status">
+              <WifiOff size={15} />
+              <span>You are offline. Some data may be outdated until connection is restored.</span>
+            </div>
+          )}
+
           <PortalInstallBanner />
-          <Outlet />
+          {/* #4 Smooth Page Transition */}
+          <div key={location.pathname} className="portal-page-transition">
+            <Outlet />
+          </div>
         </div>
       </main>
+
+      {/* #15 Scroll-to-Top Floating Button */}
+      {showScrollTop && (
+        <button
+          type="button"
+          className="portal-scroll-top-btn"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Scroll to top"
+          title="Back to top"
+        >
+          <ArrowUp size={17} />
+        </button>
+      )}
+
+      {/* Mobile Bottom Sticky Navigation Bar (<= 960px) */}
+      <nav className="portal-bottom-nav" aria-label="Tenant Portal Mobile Navigation">
+        <NavLink
+          to="/portal"
+          end
+          className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
+          onClick={() => setMobileOpen(false)}
+        >
+          <span className="portal-bnav-icon-wrap">
+            <Home size={19} />
+          </span>
+          <span>Home</span>
+        </NavLink>
+        <NavLink
+          to="/portal/invoices"
+          className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
+          onClick={() => setMobileOpen(false)}
+        >
+          <span className="portal-bnav-icon-wrap">
+            <Receipt size={19} />
+            {overdueBadgeCount > 0 && (
+              <span className="portal-bnav-badge is-danger">
+                {overdueBadgeCount > 99 ? '99+' : overdueBadgeCount}
+              </span>
+            )}
+          </span>
+          <span>Invoices</span>
+        </NavLink>
+        <NavLink
+          to="/portal/maintenance"
+          className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
+          onClick={() => setMobileOpen(false)}
+        >
+          <span className="portal-bnav-icon-wrap">
+            <Wrench size={19} />
+            {openTicketsBadgeCount > 0 && (
+              <span className="portal-bnav-badge is-accent">
+                {openTicketsBadgeCount > 99 ? '99+' : openTicketsBadgeCount}
+              </span>
+            )}
+          </span>
+          <span>Maintenance</span>
+        </NavLink>
+        <NavLink
+          to="/portal/lease"
+          className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
+          onClick={() => setMobileOpen(false)}
+        >
+          <span className="portal-bnav-icon-wrap">
+            <FileText size={19} />
+          </span>
+          <span>Lease</span>
+        </NavLink>
+        <button
+          type="button"
+          className={`portal-bnav-item${mobileOpen || isServicesActive || isAccountActive ? ' active' : ''}`}
+          onClick={() => setMobileOpen((p) => !p)}
+          aria-expanded={mobileOpen}
+          aria-label="More menu"
+        >
+          <span className="portal-bnav-icon-wrap">
+            <Menu size={19} />
+          </span>
+          <span>More</span>
+        </button>
+      </nav>
+
+      {/* Slide-Up "More" Bottom Sheet (<= 960px) */}
+      {mobileOpen && (
+        <div
+          className="portal-more-overlay"
+          onClick={() => setMobileOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="More navigation"
+        >
+          <div className="portal-more-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="portal-more-handle" />
+            <div className="portal-more-head">
+              <span className="portal-more-title">More</span>
+              <button
+                type="button"
+                className="portal-more-close"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close menu"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="portal-more-section-label">Site Services</div>
+            <div className="portal-more-grid">
+              {SERVICE_LINKS.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) => `portal-more-tile${isActive ? ' active' : ''}`}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <span className="portal-more-tile-icon">{item.icon}</span>
+                  <span className="portal-more-tile-label">{item.label}</span>
+                </NavLink>
+              ))}
+            </div>
+
+            <div className="portal-more-section-label">My Account</div>
+            <div className="portal-more-grid">
+              {ACCOUNT_LINKS.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) => `portal-more-tile${isActive ? ' active' : ''}`}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <span className="portal-more-tile-icon">{item.icon}</span>
+                  <span className="portal-more-tile-label">{item.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <PortalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 }

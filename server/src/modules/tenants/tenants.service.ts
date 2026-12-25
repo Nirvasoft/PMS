@@ -920,6 +920,14 @@ export class TenantPortalAccessService {
       throw new AppError(400, 'INVALID_EMAIL', 'A valid email address is required for Tenant Portal login.');
     }
 
+    // If tenant doesn't have an email in Contact Details yet, save this email to Contact Details
+    if (!tenant.email?.trim()) {
+      await prisma.tenant.update({
+        where: { id: tenant.id },
+        data: { email },
+      });
+    }
+
     const rawPassword = typeof dto.password === 'string' && dto.password.trim() ? dto.password.trim() : '';
     if (rawPassword && rawPassword.length < 8) {
       throw new AppError(400, 'WEAK_PASSWORD', 'Password must be at least 8 characters long.');

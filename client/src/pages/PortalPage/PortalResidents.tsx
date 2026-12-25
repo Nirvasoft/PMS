@@ -258,7 +258,7 @@ export default function PortalResidents() {
                       <td data-label="Email">{r.email || <span className="text-muted">—</span>}</td>
                       <td data-label="Move-In">
                         <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                          {r.moveInDate ? format(new Date(r.moveInDate), 'yyyy-MM-dd') : '—'}
+                          {r.moveInDate ? format(new Date(r.moveInDate), 'dd MMM yyyy') : '—'}
                         </div>
                       </td>
                       <td className="text-center pmc-status">

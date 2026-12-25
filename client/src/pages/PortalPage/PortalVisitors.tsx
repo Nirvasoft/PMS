@@ -17,6 +17,7 @@ import {
   UserPlus,
   QrCode,
   Copy,
+  Share2,
   X,
   ChevronLeft,
   ChevronRight,
@@ -149,6 +150,20 @@ export default function PortalVisitors() {
     toast.success('QR pass link copied');
   };
 
+  const shareQrPass = async (visitorName: string, token: string) => {
+    const url = `${window.location.origin}/visitor-pass/${token}`;
+    const text = `Visitor Pass for ${visitorName}${dashboard?.property?.name ? ` at ${dashboard.property.name}` : ''}${dashboard?.unit?.unitNumber ? ` (Unit ${dashboard.unit.unitNumber})` : ''}`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'Visitor QR Pass', text, url });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    copyQrLink(token);
+  };
+
   return (
     <div className="billing-page">
       {/* Header — identical to Main PMS */}
@@ -241,12 +256,12 @@ export default function PortalVisitors() {
                     <td data-label="Mobile">{v.visitorMobile || <span className="text-muted">—</span>}</td>
                     <td data-label="Valid From">
                       <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                        {v.validFrom ? format(new Date(v.validFrom), 'yyyy-MM-dd HH:mm') : '—'}
+                        {v.validFrom ? format(new Date(v.validFrom), 'dd MMM yyyy, HH:mm') : '—'}
                       </div>
                     </td>
                     <td data-label="Valid To">
                       <div style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                        {v.validTo ? format(new Date(v.validTo), 'yyyy-MM-dd HH:mm') : '—'}
+                        {v.validTo ? format(new Date(v.validTo), 'dd MMM yyyy, HH:mm') : '—'}
                       </div>
                     </td>
                     <td data-label="Vehicle">{v.vehiclePlate || <span className="text-muted">—</span>}</td>
@@ -444,7 +459,7 @@ export default function PortalVisitors() {
         </div>
       )}
 
-      {/* QR Pass Modal */}
+      {/* #12 Shareable Visitor Pass QR Card Modal */}
       {qrModal && (
         <div className="portal-inv-overlay" onClick={() => setQrModal(null)}>
           <div className="portal-inv-modal" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
@@ -465,17 +480,29 @@ export default function PortalVisitors() {
               </button>
             </div>
             <div className="portal-inv-modal-body" style={{ alignItems: 'center', textAlign: 'center' }}>
-              <QrCode size={120} strokeWidth={0.8} style={{ color: 'var(--accent)' }} />
-              <div className="portal-inv-desc-box" style={{ wordBreak: 'break-all', fontSize: '0.76rem', width: '100%' }}>
-                {qrModal.qrToken}
+              <div className="portal-qr-pass-card">
+                <div className="portal-qr-pass-top">
+                  <span className="portal-qr-pass-prop">{dashboard?.property?.name || 'Tenant Portal'}</span>
+                  {dashboard?.unit?.unitNumber && (
+                    <span className="portal-qr-pass-unit">Unit {dashboard.unit.unitNumber}</span>
+                  )}
+                </div>
+                <div className="portal-qr-pass-code-box">
+                  <QrCode size={126} strokeWidth={1.1} style={{ color: '#064e3b' }} />
+                </div>
+                <div className="portal-qr-pass-name">{qrModal.visitorName}</div>
+                <div className="portal-qr-pass-token">{qrModal.qrToken}</div>
               </div>
             </div>
             <div className="portal-inv-modal-foot">
               <button type="button" className="pms-act-btn pms-act-btn--outline" onClick={() => setQrModal(null)}>
                 Close
               </button>
-              <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => copyQrLink(qrModal.qrToken)}>
-                <Copy size={13} /> Copy Pass Link
+              <button type="button" className="pms-act-btn pms-act-btn--accent-soft" onClick={() => copyQrLink(qrModal.qrToken)}>
+                <Copy size={13} /> Copy Link
+              </button>
+              <button type="button" className="pms-act-btn pms-act-btn--primary" onClick={() => shareQrPass(qrModal.visitorName, qrModal.qrToken)}>
+                <Share2 size={13} /> Share Pass
               </button>
             </div>
           </div>

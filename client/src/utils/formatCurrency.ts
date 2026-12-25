@@ -1,14 +1,7 @@
 /**
  * System-wide amount & currency formatting helpers.
- * Compact suffix starts ONLY from B (>= 1,000,000,000).
- * Amounts below 1,000,000,000 are shown in full comma-separated format (never K or M).
+ * All amounts are always shown in full comma-separated format (never K, M, or B suffixes).
  */
-
-const BILLION = 1_000_000_000;
-
-function toBillionSuffix(val: number): string {
-  return `${(val / BILLION).toFixed(2)}B`;
-}
 
 export function formatFullAmount(
   amount: string | number | null | undefined,
@@ -26,11 +19,7 @@ export function formatCompactAmount(
   amount: string | number | null | undefined,
   options: { minDecimals?: number; maxDecimals?: number } = {},
 ): string {
-  const num = Number(amount) || 0;
-  if (Math.abs(num) >= BILLION) {
-    return toBillionSuffix(num);
-  }
-  return formatFullAmount(num, options);
+  return formatFullAmount(amount, options);
 }
 
 export function formatCurrency(
@@ -39,30 +28,7 @@ export function formatCurrency(
   display: 'symbol' | 'code' = 'symbol',
 ): string {
   const num = Number(amount) || 0;
-  const abs = Math.abs(num);
   const curr = currency || 'USD';
-
-  if (abs >= BILLION) {
-    const compactVal = toBillionSuffix(abs);
-    const sign = num < 0 ? '-' : '';
-    if (display === 'code') {
-      return `${sign}${curr} ${compactVal}`;
-    }
-    try {
-      const symbol =
-        new Intl.NumberFormat('en-US', {
-          style: 'currency',
-          currency: curr,
-          currencyDisplay: 'narrowSymbol',
-        })
-          .formatToParts(0)
-          .find((p) => p.type === 'currency')?.value || curr;
-      const sep = /^[A-Za-z]+$/.test(symbol) ? ' ' : '';
-      return `${sign}${symbol}${sep}${compactVal}`;
-    } catch {
-      return `${sign}${curr} ${compactVal}`;
-    }
-  }
 
   try {
     return new Intl.NumberFormat('en-US', {
@@ -75,6 +41,23 @@ export function formatCurrency(
   } catch {
     return `${curr} ${formatFullAmount(num)}`;
   }
+}
+
+export function getAdaptiveAmountFontSize(
+  text: string,
+  variant: 'hero' | 'kpi' = 'kpi',
+): string {
+  const len = text.length;
+  if (variant === 'hero') {
+    if (len <= 14) return '1.38rem';
+    if (len <= 18) return '1.16rem';
+    if (len <= 22) return '1.0rem';
+    return '0.88rem';
+  }
+  if (len <= 12) return '1.05rem';
+  if (len <= 16) return '0.9rem';
+  if (len <= 20) return '0.78rem';
+  return '0.7rem';
 }
 
 export function formatFullCurrency(

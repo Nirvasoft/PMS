@@ -659,21 +659,33 @@ function PortalAccessButton({ tenantId, tenantEmail }: { tenantId: string; tenan
                     </div>
                   )}
 
-                  <div className="td-modal-field">
-                    <label>
-                      Portal Login Email <span className="req-star">*</span>
-                    </label>
-                    <input
-                      type="email"
-                      className={submitted && (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) ? 'input-error' : ''}
-                      placeholder="tenant@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                    {submitted && (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) && (
-                      <span className="td-modal-error">Please enter a valid email address</span>
-                    )}
-                  </div>
+                  {(() => {
+                    const isEmailLocked = Boolean(tenantEmail?.trim() || status?.email);
+                    return (
+                      <div className="td-modal-field">
+                        <label>
+                          Portal Login Email <span className="req-star">*</span>
+                        </label>
+                        <input
+                          type="email"
+                          className={submitted && (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) ? 'input-error' : ''}
+                          placeholder="tenant@example.com"
+                          value={email}
+                          disabled={isEmailLocked}
+                          style={isEmailLocked ? { opacity: 0.72, cursor: 'not-allowed' } : undefined}
+                          onChange={(e) => setEmail(e.target.value)}
+                        />
+                        <span className="td-modal-hint">
+                          {isEmailLocked
+                            ? 'Synced from tenant contact details.'
+                            : 'No email in Contact Details yet — this email will also be saved to Contact Details.'}
+                        </span>
+                        {submitted && (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) && (
+                          <span className="td-modal-error">Please enter a valid email address</span>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="td-modal-field">
                     <label>

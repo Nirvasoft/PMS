@@ -197,7 +197,7 @@ export default function PortalCommunity() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                       <span className="inv-status inv-status--issued">{a.category}</span>
                       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {a.publishedAt ? format(new Date(a.publishedAt), 'yyyy-MM-dd') : '—'}
+                        {a.publishedAt ? format(new Date(a.publishedAt), 'dd MMM yyyy') : '—'}
                       </span>
                       {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </div>

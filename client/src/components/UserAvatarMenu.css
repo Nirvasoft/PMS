@@ -279,3 +279,9 @@
 [data-theme="light"] .uam-version {
   color: #64748b;
 }
+
+@media (max-width: 960px) {
+  .uam-item--nav-toggle {
+    display: none;
+  }
+}
