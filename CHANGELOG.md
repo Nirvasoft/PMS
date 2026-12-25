@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.38 - 2026-12-25
+- Changed Portal: Use solid mobile nav and fix padding
+
 ## v2.17.37 - 2026-12-25
 - Added Portal,AR: Payment slips, utility chart, and search
 
