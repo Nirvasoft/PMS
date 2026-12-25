@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store';
-import { portalApi, useGetPortalDashboardQuery } from '../../store/api/portalApi';
+import { portalApi, useGetPortalDashboardQuery, useSendPortalAppHeartbeatMutation } from '../../store/api/portalApi';
+import { isIosDevice, isStandalonePwa } from '../../utils/portalPush';
 import { useLogoutMutation } from '../../store/api/authApi';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import NotificationBell from '../../components/notifications/NotificationBell';
@@ -74,6 +75,46 @@ export default function PortalLayout() {
   const { user } = useAppSelector((s) => s.auth);
   const [logout] = useLogoutMutation();
   const { data: dashboard } = useGetPortalDashboardQuery();
+  const [sendAppHeartbeat] = useSendPortalAppHeartbeatMutation();
+
+  // Track PWA install state, live online presence & active minutes every 60s
+  useEffect(() => {
+    const detectPlatform = () => {
+      if (isIosDevice()) return 'ios';
+      if (typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)) return 'android';
+      if (typeof window !== 'undefined' && window.innerWidth <= 960) return 'web';
+      return 'desktop';
+    };
+
+    const platform = detectPlatform();
+    const sendBeat = (deltaSeconds: number, isNewSession = false, forceInstalled = false) => {
+      sendAppHeartbeat({
+        isInstalled: forceInstalled || isStandalonePwa(),
+        platform,
+        deltaSeconds,
+        isNewSession,
+      }).catch(() => {});
+    };
+
+    // Initial session beat on open
+    sendBeat(0, true, false);
+
+    // Heartbeat every 60s while tab/app is visible
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        sendBeat(60, false, false);
+      }
+    }, 60_000);
+
+    // Immediately record when user installs PWA to Home Screen
+    const onInstalled = () => sendBeat(0, false, true);
+    window.addEventListener('appinstalled', onInstalled);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, [sendAppHeartbeat]);
 
   // #5 Offline / Online status
   const [isOnline, setIsOnline] = useState<boolean>(() =>

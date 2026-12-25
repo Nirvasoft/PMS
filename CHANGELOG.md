@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.40 - 2026-12-25
+- Added Portal,tenant: PWA app monitor and clean alert names
+
 ## v2.17.39 - 2026-12-25
 - Fixed Portal: Display resident last name first
 

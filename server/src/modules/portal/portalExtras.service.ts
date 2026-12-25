@@ -31,6 +31,41 @@ function formatMonthLabel(ym: string): string {
 
 class PortalExtrasService {
   private proofTableReady: Promise<void> | null = null;
+  private activityTableReady: Promise<void> | null = null;
+
+  private async ensureActivityTable(): Promise<void> {
+    if (!this.activityTableReady) {
+      this.activityTableReady = (async () => {
+        await prisma.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "portal_app_activity" (
+            "id" UUID NOT NULL,
+            "company_id" UUID NOT NULL,
+            "user_id" UUID NOT NULL,
+            "tenant_id" UUID,
+            "resident_id" UUID,
+            "is_installed" BOOLEAN NOT NULL DEFAULT FALSE,
+            "platform" VARCHAR(30) NOT NULL DEFAULT 'web',
+            "user_agent" VARCHAR(500),
+            "last_seen_at" TIMESTAMPTZ(6) NOT NULL DEFAULT NOW(),
+            "total_active_seconds" INTEGER NOT NULL DEFAULT 0,
+            "session_count" INTEGER NOT NULL DEFAULT 1,
+            "installed_at" TIMESTAMPTZ(6),
+            "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT NOW(),
+            CONSTRAINT "portal_app_activity_pkey" PRIMARY KEY ("id"),
+            CONSTRAINT "portal_app_activity_company_user_key" UNIQUE ("company_id", "user_id")
+          )
+        `);
+        await prisma.$executeRawUnsafe(`
+          CREATE INDEX IF NOT EXISTS "portal_app_activity_company_seen_idx"
+          ON "portal_app_activity" ("company_id", "last_seen_at" DESC)
+        `);
+      })().catch((err) => {
+        this.activityTableReady = null;
+        throw err;
+      });
+    }
+    return this.activityTableReady;
+  }
 
   private async ensurePaymentProofTable(): Promise<void> {
     if (!this.proofTableReady) {
@@ -428,7 +463,7 @@ class PortalExtrasService {
             i."currency" AS "currency",
             i."total_amount"::float AS "invoiceTotal",
             p."tenant_id" AS "tenantId",
-            COALESCE(t."company_name", CONCAT_WS(' ', t."first_name", t."last_name")) AS "tenantName",
+            COALESCE(NULLIF(t."company_name", ''), NULLIF(t."last_name", ''), t."first_name") AS "tenantName",
             p."payment_method" AS "paymentMethod",
             p."amount"::float AS "amount",
             p."reference_no" AS "referenceNo",
@@ -453,7 +488,7 @@ class PortalExtrasService {
             i."currency" AS "currency",
             i."total_amount"::float AS "invoiceTotal",
             p."tenant_id" AS "tenantId",
-            COALESCE(t."company_name", CONCAT_WS(' ', t."first_name", t."last_name")) AS "tenantName",
+            COALESCE(NULLIF(t."company_name", ''), NULLIF(t."last_name", ''), t."first_name") AS "tenantName",
             p."payment_method" AS "paymentMethod",
             p."amount"::float AS "amount",
             p."reference_no" AS "referenceNo",
@@ -529,6 +564,173 @@ class PortalExtrasService {
     });
 
     return { id: proofId, status: nextStatus, reviewNote: note };
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // TENANT PORTAL APP INSTALL & LIVE ACTIVITY MONITOR
+  // ═══════════════════════════════════════════════════════════════
+  async recordAppHeartbeat(
+    companyId: string,
+    userId: string,
+    dto: {
+      isInstalled?: boolean;
+      platform?: string;
+      deltaSeconds?: number;
+      isNewSession?: boolean;
+      userAgent?: string;
+    },
+  ) {
+    await this.ensureActivityTable();
+    const resident = await prisma.resident.findFirst({
+      where: { companyId, userId, isActive: true },
+      select: { id: true, tenantId: true },
+    });
+    if (!resident) return { recorded: false };
+
+    const id = crypto.randomUUID();
+    const isInstalled = Boolean(dto.isInstalled);
+    const allowedPlatforms = ['android', 'ios', 'desktop', 'web'];
+    const platform = allowedPlatforms.includes(String(dto.platform || '').toLowerCase())
+      ? String(dto.platform).toLowerCase()
+      : 'web';
+    const delta = Math.max(0, Math.min(120, Math.round(Number(dto.deltaSeconds) || 0)));
+    const sessionInc = dto.isNewSession ? 1 : 0;
+    const ua = (dto.userAgent || '').slice(0, 500) || null;
+
+    await prisma.$executeRaw`
+      INSERT INTO "portal_app_activity" (
+        "id", "company_id", "user_id", "tenant_id", "resident_id",
+        "is_installed", "platform", "user_agent", "last_seen_at",
+        "total_active_seconds", "session_count", "installed_at"
+      )
+      VALUES (
+        ${id}::uuid, ${companyId}::uuid, ${userId}::uuid, ${resident.tenantId}::uuid, ${resident.id}::uuid,
+        ${isInstalled}, ${platform}, ${ua}, NOW(),
+        ${delta}, ${Math.max(1, sessionInc)}, ${isInstalled ? new Date() : null}
+      )
+      ON CONFLICT ("company_id", "user_id")
+      DO UPDATE SET
+        "tenant_id" = COALESCE(EXCLUDED."tenant_id", "portal_app_activity"."tenant_id"),
+        "resident_id" = COALESCE(EXCLUDED."resident_id", "portal_app_activity"."resident_id"),
+        "is_installed" = ("portal_app_activity"."is_installed" OR EXCLUDED."is_installed"),
+        "installed_at" = COALESCE("portal_app_activity"."installed_at", EXCLUDED."installed_at"),
+        "platform" = EXCLUDED."platform",
+        "user_agent" = COALESCE(EXCLUDED."user_agent", "portal_app_activity"."user_agent"),
+        "last_seen_at" = NOW(),
+        "total_active_seconds" = "portal_app_activity"."total_active_seconds" + ${delta},
+        "session_count" = "portal_app_activity"."session_count" + ${sessionInc}
+    `;
+
+    return { recorded: true };
+  }
+
+  async getAdminAppMonitor(companyId: string, propertyId?: string) {
+    await this.ensureActivityTable();
+
+    // Ensure push_subscriptions check won't fail if table doesn't exist yet
+    const hasPushTable = await prisma.$queryRaw<Array<{ exists: boolean }>>`
+      SELECT EXISTS (
+        SELECT 1 FROM information_schema.tables WHERE table_name = 'push_subscriptions'
+      ) AS "exists"
+    `;
+    const pushTableExists = Boolean(hasPushTable[0]?.exists);
+
+    const rows = pushTableExists
+      ? await prisma.$queryRaw<any[]>`
+          SELECT
+            r."id" AS "residentId",
+            r."tenant_id" AS "tenantId",
+            r."user_id" AS "userId",
+            COALESCE(NULLIF(t."company_name", ''), NULLIF(t."last_name", ''), NULLIF(r."last_name", ''), r."first_name", 'Tenant') AS "tenantName",
+            COALESCE(u."email", r."email", t."email") AS "email",
+            p."name" AS "propertyName",
+            un."unit_number" AS "unitNumber",
+            COALESCE(a."is_installed", FALSE) AS "isInstalled",
+            a."installed_at" AS "installedAt",
+            COALESCE(a."platform", 'web') AS "platform",
+            a."last_seen_at" AS "lastSeenAt",
+            COALESCE(a."total_active_seconds", 0)::int AS "totalActiveSeconds",
+            COALESCE(a."session_count", 0)::int AS "sessionCount",
+            (a."last_seen_at" IS NOT NULL AND a."last_seen_at" >= NOW() - INTERVAL '2 minutes') AS "isOnline",
+            (SELECT COUNT(*)::int FROM "push_subscriptions" ps WHERE ps."user_id" = r."user_id") AS "pushDeviceCount"
+          FROM "residents" r
+          LEFT JOIN "tenants" t ON t."id" = r."tenant_id"
+          LEFT JOIN "users" u ON u."id" = r."user_id"
+          LEFT JOIN "properties" p ON p."id" = r."property_id"
+          LEFT JOIN "units" un ON un."id" = r."unit_id"
+          LEFT JOIN "portal_app_activity" a ON a."company_id" = r."company_id" AND a."user_id" = r."user_id"
+          WHERE r."company_id" = ${companyId}::uuid
+            AND r."is_active" = TRUE
+            AND r."has_portal_access" = TRUE
+            AND (${propertyId || null}::uuid IS NULL OR r."property_id" = ${propertyId || null}::uuid)
+          ORDER BY
+            (a."last_seen_at" IS NOT NULL AND a."last_seen_at" >= NOW() - INTERVAL '2 minutes') DESC,
+            a."last_seen_at" DESC NULLS LAST,
+            r."created_at" DESC
+          LIMIT 200
+        `
+      : await prisma.$queryRaw<any[]>`
+          SELECT
+            r."id" AS "residentId",
+            r."tenant_id" AS "tenantId",
+            r."user_id" AS "userId",
+            COALESCE(NULLIF(t."company_name", ''), NULLIF(t."last_name", ''), NULLIF(r."last_name", ''), r."first_name", 'Tenant') AS "tenantName",
+            COALESCE(u."email", r."email", t."email") AS "email",
+            p."name" AS "propertyName",
+            un."unit_number" AS "unitNumber",
+            COALESCE(a."is_installed", FALSE) AS "isInstalled",
+            a."installed_at" AS "installedAt",
+            COALESCE(a."platform", 'web') AS "platform",
+            a."last_seen_at" AS "lastSeenAt",
+            COALESCE(a."total_active_seconds", 0)::int AS "totalActiveSeconds",
+            COALESCE(a."session_count", 0)::int AS "sessionCount",
+            (a."last_seen_at" IS NOT NULL AND a."last_seen_at" >= NOW() - INTERVAL '2 minutes') AS "isOnline",
+            0::int AS "pushDeviceCount"
+          FROM "residents" r
+          LEFT JOIN "tenants" t ON t."id" = r."tenant_id"
+          LEFT JOIN "users" u ON u."id" = r."user_id"
+          LEFT JOIN "properties" p ON p."id" = r."property_id"
+          LEFT JOIN "units" un ON un."id" = r."unit_id"
+          LEFT JOIN "portal_app_activity" a ON a."company_id" = r."company_id" AND a."user_id" = r."user_id"
+          WHERE r."company_id" = ${companyId}::uuid
+            AND r."is_active" = TRUE
+            AND r."has_portal_access" = TRUE
+            AND (${propertyId || null}::uuid IS NULL OR r."property_id" = ${propertyId || null}::uuid)
+          ORDER BY
+            (a."last_seen_at" IS NOT NULL AND a."last_seen_at" >= NOW() - INTERVAL '2 minutes') DESC,
+            a."last_seen_at" DESC NULLS LAST,
+            r."created_at" DESC
+          LIMIT 200
+        `;
+
+    const items = rows.map((r) => ({
+      residentId: r.residentId,
+      tenantId: r.tenantId,
+      userId: r.userId,
+      tenantName: r.tenantName,
+      email: r.email || '—',
+      propertyName: r.propertyName || '—',
+      unitNumber: r.unitNumber || '—',
+      isInstalled: Boolean(r.isInstalled),
+      installedAt: r.installedAt || null,
+      platform: r.platform || 'web',
+      lastSeenAt: r.lastSeenAt || null,
+      activeMinutes: Math.round(Number(r.totalActiveSeconds || 0) / 60),
+      sessionCount: Number(r.sessionCount || 0),
+      isOnline: Boolean(r.isOnline),
+      pushEnabled: Number(r.pushDeviceCount || 0) > 0,
+      pushDeviceCount: Number(r.pushDeviceCount || 0),
+    }));
+
+    const summary = {
+      totalPortalUsers: items.length,
+      installedCount: items.filter((i) => i.isInstalled).length,
+      onlineNowCount: items.filter((i) => i.isOnline).length,
+      pushEnabledCount: items.filter((i) => i.pushEnabled).length,
+      totalActiveMinutes: items.reduce((acc, i) => acc + i.activeMinutes, 0),
+    };
+
+    return { summary, items };
   }
 }
 

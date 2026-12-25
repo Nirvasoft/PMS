@@ -131,6 +131,13 @@ export class BillingNotifications {
     return Array.from(userIds);
   }
 
+  /** Strip leading numeric tenant code (e.g. "00002 ဦးတင်ဝင်းအောင်" -> "ဦးတင်ဝင်းအောင်") */
+  private cleanTenantName(name: string): string {
+    const trimmed = String(name || '').trim();
+    const withoutCode = trimmed.replace(/^\d+\s+/, '').trim();
+    return withoutCode || trimmed || 'Tenant';
+  }
+
   async invoiceIssued(invoice: {
     id: string; invoiceNumber: string; totalAmount: any; currency: string;
     dueDate: any; periodFrom: any; periodTo: any;
@@ -163,7 +170,7 @@ export class BillingNotifications {
           dueDate: new Date(invoice.dueDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
           periodFrom: periodFromStr || 'N/A',
           periodTo: periodToStr || 'N/A',
-          tenantName,
+          tenantName: this.cleanTenantName(tenantName),
         },
         entityType: 'invoice',
         entityId: invoice.id,
@@ -193,7 +200,7 @@ export class BillingNotifications {
           penaltyAmount: penaltyAmount.toFixed(2),
           currency: invoice.currency,
           daysOverdue,
-          tenantName,
+          tenantName: this.cleanTenantName(tenantName),
         },
         entityType: 'invoice',
         entityId: invoice.id,
@@ -222,7 +229,7 @@ export class BillingNotifications {
           currency: creditNote.currency,
           originalInvoiceNumber,
           creditReason: creditNote.creditReason || '',
-          tenantName,
+          tenantName: this.cleanTenantName(tenantName),
         },
         entityType: 'invoice',
         entityId: creditNote.id,

@@ -463,10 +463,26 @@ portalRouter.post('/session/:id/heartbeat', asyncHandler(async (req, res) => {
   res.json({ success: true });
 }));
 
-/** POST /portal/session/:id/end — End session */
+/** POST /portal/session/end — End session */
 portalRouter.post('/session/:id/end', asyncHandler(async (req, res) => {
   await portalService.endSession(req.params.id as string);
   res.json({ success: true });
+}));
+
+/** POST /portal/app/heartbeat — Track PWA install status, live online presence & active minutes */
+portalRouter.post('/app/heartbeat', asyncHandler(async (req, res) => {
+  const data = await portalExtrasService.recordAppHeartbeat(
+    req.user!.companyId,
+    req.user!.sub,
+    {
+      isInstalled: Boolean(req.body?.isInstalled),
+      platform: req.body?.platform,
+      deltaSeconds: req.body?.deltaSeconds,
+      isNewSession: Boolean(req.body?.isNewSession),
+      userAgent: req.headers['user-agent'],
+    },
+  );
+  res.json({ success: true, data });
 }));
 
 // ════════════════════════════════════════════════
@@ -481,6 +497,15 @@ adminPortalAnalyticsRouter.get('/', asyncHandler(async (req, res) => {
     endDate: req.query.endDate as string,
     propertyId: req.query.propertyId as string,
   });
+  res.json({ success: true, data });
+}));
+
+/** GET /admin/portal/analytics/app-monitor — Tenant PWA install, online status & active minutes */
+adminPortalAnalyticsRouter.get('/app-monitor', asyncHandler(async (req, res) => {
+  const data = await portalExtrasService.getAdminAppMonitor(
+    req.user!.companyId,
+    req.query.propertyId as string | undefined,
+  );
   res.json({ success: true, data });
 }));
 

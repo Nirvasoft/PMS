@@ -215,6 +215,36 @@ export interface PortalPaymentProof {
   createdAt: string;
 }
 
+export interface PortalAppMonitorItem {
+  residentId: string;
+  tenantId: string | null;
+  userId: string | null;
+  tenantName: string;
+  email: string;
+  propertyName: string;
+  unitNumber: string;
+  isInstalled: boolean;
+  installedAt: string | null;
+  platform: 'android' | 'ios' | 'desktop' | 'web' | string;
+  lastSeenAt: string | null;
+  activeMinutes: number;
+  sessionCount: number;
+  isOnline: boolean;
+  pushEnabled: boolean;
+  pushDeviceCount: number;
+}
+
+export interface PortalAppMonitorData {
+  summary: {
+    totalPortalUsers: number;
+    installedCount: number;
+    onlineNowCount: number;
+    pushEnabledCount: number;
+    totalActiveMinutes: number;
+  };
+  items: PortalAppMonitorItem[];
+}
+
 // ── API ──────────────────────────────────────
 
 export const portalApi = createApi({
@@ -289,6 +319,20 @@ export const portalApi = createApi({
       }),
       transformResponse: (r: any) => r.data,
       invalidatesTags: ['PortalPaymentProofs'],
+    }),
+
+    // Tenant Portal App Install & Activity Heartbeat + Admin Monitor
+    sendPortalAppHeartbeat: builder.mutation<
+      { recorded: boolean },
+      { isInstalled: boolean; platform: string; deltaSeconds: number; isNewSession?: boolean }
+    >({
+      query: (body) => ({ url: '/portal/app/heartbeat', method: 'POST', body }),
+      transformResponse: (r: any) => r.data,
+    }),
+
+    getAdminPortalAppMonitor: builder.query<PortalAppMonitorData, { propertyId?: string } | void>({
+      query: (params) => ({ url: '/admin/portal/analytics/app-monitor', params: params || {} }),
+      transformResponse: (r: any) => r.data,
     }),
 
     // Invoices
@@ -571,6 +615,8 @@ export const {
   useSubmitPortalPaymentProofMutation,
   useGetAdminPaymentProofsQuery,
   useReviewAdminPaymentProofMutation,
+  useSendPortalAppHeartbeatMutation,
+  useGetAdminPortalAppMonitorQuery,
   useGetPortalPushVapidKeyQuery,
   useSubscribePortalPushMutation,
   useUnsubscribePortalPushMutation,

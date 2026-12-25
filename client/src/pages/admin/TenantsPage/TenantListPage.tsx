@@ -28,6 +28,7 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import KycRequirementsPage from './KycRequirementsPage';
 import MergeTenantPage from './MergeTenantPage';
+import PortalAppMonitorTab from './PortalAppMonitorTab';
 import './TenantListPage.css';
 
 const KYC_COLORS: Record<string, string> = {
@@ -90,8 +91,8 @@ export default function TenantListPage() {
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || '';
   const urlTab = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState<'tenants' | 'kyc' | 'merge'>(
-    urlTab === 'kyc' || urlTab === 'merge' ? urlTab : 'tenants',
+  const [activeTab, setActiveTab] = useState<'tenants' | 'kyc' | 'merge' | 'portal-app'>(
+    urlTab === 'kyc' || urlTab === 'merge' || urlTab === 'portal-app' ? urlTab : 'tenants',
   );
   const [showKycForm, setShowKycForm] = useState(false);
   const confirmDialog = useConfirm();
@@ -99,7 +100,7 @@ export default function TenantListPage() {
   const propertyId = useSelectedPropertyFilter(); // '' when "All Properties", else active property id
   const [search, setSearch]           = useState(urlSearch);
   useEffect(() => {
-    if (urlTab === 'kyc' || urlTab === 'merge') {
+    if (urlTab === 'kyc' || urlTab === 'merge' || urlTab === 'portal-app') {
       setActiveTab(urlTab);
     }
   }, [urlTab]);
@@ -257,7 +258,16 @@ export default function TenantListPage() {
             Merge
           </button>
         </PermissionGuard>
+        <button
+          type="button"
+          className={`tab ${activeTab === 'portal-app' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('portal-app'); setShowKycForm(false); }}
+        >
+          Portal App
+        </button>
       </div>
+
+      {activeTab === 'portal-app' && <PortalAppMonitorTab />}
 
       {activeTab === 'kyc' && (
         <KycRequirementsPage
