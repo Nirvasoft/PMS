@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.41 - 2026-12-25
+- Improved Portal: Remove app monitor auto-polling
+
 ## v2.17.40 - 2026-12-25
 - Added Portal,tenant: PWA app monitor and clean alert names
 

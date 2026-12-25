@@ -101,7 +101,6 @@ export default function PortalAppMonitorTab() {
 
   const { data, isLoading, isFetching, refetch } = useGetAdminPortalAppMonitorQuery(
     propertyFilter ? { propertyId: propertyFilter } : undefined,
-    { pollingInterval: 30_000 },
   );
 
   const summary = data?.summary ?? {
