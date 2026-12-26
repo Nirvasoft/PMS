@@ -21,6 +21,13 @@ if (typeof window !== 'undefined') {
     deferredInstallPrompt = null;
     installListeners.forEach((cb) => cb(null));
   });
+
+  // Register Service Worker early on page load so Chrome reliably fires beforeinstallprompt
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    });
+  }
 }
 
 export function getDeferredInstallPrompt(): BeforeInstallPromptEvent | null {

@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.46 - 2026-12-26
+- Fixed Portal: Improve PWA installability and haptics
+
 ## v2.17.45 - 2026-12-26
 - Added Portal: Mobile haptic feedback
 

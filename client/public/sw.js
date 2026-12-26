@@ -8,6 +8,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// Lightweight fetch listener so Chromium/Android PWA installability checks always pass
+self.addEventListener('fetch', () => {});
+
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'Tenant Portal',

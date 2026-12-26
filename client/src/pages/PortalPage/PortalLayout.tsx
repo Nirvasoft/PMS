@@ -11,7 +11,7 @@ import PortalInstallBanner from './PortalInstallBanner';
 import PortalSearchModal from './PortalSearchModal';
 import toast from 'react-hot-toast';
 
-function triggerHaptic(ms = 12): void {
+function triggerHaptic(ms = 25): void {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(ms);
@@ -206,7 +206,7 @@ export default function PortalLayout() {
     pullStartYRef.current = null;
     pullThresholdHapticFiredRef.current = false;
     if (pullDistance >= 56 && !refreshing) {
-      triggerHaptic(12);
+      triggerHaptic(30);
       setRefreshing(true);
       setPullDistance(48);
       refreshPortalData();
