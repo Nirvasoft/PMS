@@ -16,7 +16,7 @@ import {
   Wrench, Calendar, Package, Layers, Sparkles, ClipboardCheck,
   Store, TrendingUp, DollarSign, Coins, Tag,
   Zap, Gavel, CreditCard, Palette,
-  Plug, Webhook, Server, DoorOpen, QrCode, ShoppingCart, Database,
+  Plug, Webhook, Server, DoorOpen, QrCode, ShoppingCart, Database, Eraser,
   PanelLeftClose, PanelLeftOpen, FileUp, Gauge, Eye, X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -1209,6 +1209,12 @@ export default function DashboardLayout() {
                   <span>Data Backup</span>
                 </NavLink>
               </PermissionGuard>
+              {isSuperAdminAccount && !activeRolePreview && (
+                <NavLink to="/admin/developer/data-maintenance" className="nav-item" title="Data Maintenance">
+                  <Eraser size={18} />
+                  <span>Data Maintenance</span>
+                </NavLink>
+              )}
             </NavSection>
           </PermissionGuard>
 

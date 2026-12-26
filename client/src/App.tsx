@@ -4,7 +4,7 @@ import { Provider } from 'react-redux';
 import { Toaster, ToastBar, toast } from 'react-hot-toast';
 import { X } from 'lucide-react';
 import { store, useAppDispatch } from './store';
-import { ProtectedRoute, PublicRoute, RequirePermission, RequireStaffAccess } from './components/RouteGuards';
+import { ProtectedRoute, PublicRoute, RequirePermission, RequireStaffAccess, RequireSuperAdmin } from './components/RouteGuards';
 import MobileDeviceGuard from './components/MobileDeviceGuard';
 import IdleSessionGuard from './components/IdleSessionGuard';
 import { ActivityTracer } from './hooks/useActivityTracer';
@@ -259,6 +259,7 @@ const MeetingsPage = lazy(() => import('./pages/admin/MeetingsPage'));
 const BylawsPage = lazy(() => import('./pages/admin/BylawsPage'));
 const IntegrationsPage = lazy(() => import('./pages/admin/IntegrationsPage'));
 const DataBackupPage = lazy(() => import('./pages/admin/DataBackupPage'));
+const DataMaintenancePage = lazy(() => import('./pages/admin/DataMaintenancePage/DataMaintenancePage'));
 const WebhooksPage = lazy(() => import('./pages/admin/WebhooksPage'));
 const ApiKeysPage = lazy(() => import('./pages/admin/ApiKeysPage'));
 const BmsPage = lazy(() => import('./pages/admin/BmsPage'));
@@ -763,6 +764,9 @@ function AppRoutes() {
           </Route>
           <Route element={<RequirePermission permission="developer-backups.read" />}>
             <Route path="/admin/developer/backups" element={<DataBackupPage />} />
+          </Route>
+          <Route element={<RequireSuperAdmin />}>
+            <Route path="/admin/developer/data-maintenance" element={<DataMaintenancePage />} />
           </Route>
 
           {/* System Admin */}

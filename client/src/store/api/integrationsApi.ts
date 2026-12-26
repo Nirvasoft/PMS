@@ -43,10 +43,75 @@ export interface BackupsListResponse {
   };
 }
 
+export type PurgeScope = 'property' | 'all';
+
+export interface PurgeCountItem {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export interface PurgeCountGroup {
+  id: string;
+  title: string;
+  total: number;
+  items: PurgeCountItem[];
+}
+
+export interface PurgeHistoryItem {
+  id: string;
+  scope: PurgeScope;
+  propertyId: string | null;
+  propertyName: string | null;
+  backupJobId: string | null;
+  backupFilename: string | null;
+  totalDeleted: number;
+  unitsReset: number;
+  sequencesReset: number;
+  executedBy: string | null;
+  executedByName: string | null;
+  executedAt: string;
+}
+
+export interface PurgePreviewResponse {
+  scope: PurgeScope;
+  property: { id: string; name: string; code: string | null } | null;
+  totalTransactionRows: number;
+  unitsToResetCount: number;
+  metersToResetCount: number;
+  sequencesToResetCount: number;
+  groups: PurgeCountGroup[];
+  preservedSummary: {
+    properties: number;
+    units: number;
+    tenants: number;
+    unitCharges: number;
+    utilityMeters: number;
+    meterSetups: number;
+    chargeTypes: number;
+    glAccounts: number;
+    users: number;
+  };
+  recentPurges: PurgeHistoryItem[];
+}
+
+export interface PurgeTransactionsResult {
+  id: string;
+  scope: PurgeScope;
+  property: { id: string; name: string; code: string | null } | null;
+  backupJob: { id: string; filename: string } | null;
+  totalDeleted: number;
+  unitsReset: number;
+  metersReset: number;
+  sequencesReset: number;
+  deletedCounts: Record<string, number>;
+  executedAt: string;
+}
+
 export const integrationsApi = createApi({
   reducerPath: 'integrationsApi',
   baseQuery: baseQueryWithReauth,
-  tagTypes: ['Integrations', 'SyncLogs', 'Webhooks', 'Deliveries', 'ApiKeys', 'BmsDevices', 'EntityMap', 'CronJobs', 'CronJobLogs', 'Backups'],
+  tagTypes: ['Integrations', 'SyncLogs', 'Webhooks', 'Deliveries', 'ApiKeys', 'BmsDevices', 'EntityMap', 'CronJobs', 'CronJobLogs', 'Backups', 'DataMaintenance'],
   endpoints: (builder) => ({
 
     // ── Integrations ──
@@ -338,6 +403,36 @@ export const integrationsApi = createApi({
         },
       }),
     }),
+
+    // ── Data Maintenance (Transaction Purge — Super Admin Only) ──
+    getDataMaintenancePreview: builder.query<PurgePreviewResponse, { scope: PurgeScope; propertyId?: string }>({
+      query: ({ scope, propertyId }) => ({
+        url: '/admin/data-maintenance/preview',
+        params: scope === 'property' && propertyId ? { scope, propertyId } : { scope },
+      }),
+      transformResponse: (r: any) => r.data,
+      providesTags: ['DataMaintenance'],
+    }),
+    purgeTransactions: builder.mutation<
+      PurgeTransactionsResult,
+      { scope: PurgeScope; propertyId?: string; confirmText: string }
+    >({
+      query: (body) => ({
+        url: '/admin/data-maintenance/purge-transactions',
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (r: any) => r.data,
+      invalidatesTags: ['DataMaintenance', 'Backups', 'SyncLogs', 'EntityMap', 'CronJobLogs'],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(billingApi.util.invalidateTags(['Invoices', 'Schedules', 'Receipts', 'CreditNotes'] as any));
+          dispatch(propertiesApi.util.invalidateTags(['Properties']));
+          dispatch(glApi.util.invalidateTags(['JournalEntries'] as any));
+        } catch { /* ignore */ }
+      },
+    }),
   }),
 });
 
@@ -390,4 +485,7 @@ export const {
   useRestoreBackupFromFileMutation,
   useDeleteBackupMutation,
   useLazyDownloadBackupQuery,
+  // Data Maintenance (Transaction Purge)
+  useGetDataMaintenancePreviewQuery,
+  usePurgeTransactionsMutation,
 } = integrationsApi;

@@ -997,6 +997,8 @@ export const UI_DICTIONARY: Record<string, TranslationEntry> = {
   'Online Now': { my: 'ယခု Online ရှိနေသူ', th: 'ออนไลน์ขณะนี้' },
   'Active Time': { my: 'အသုံးပြုချိန်', th: 'เวลาที่ใช้งาน' },
   'Data Backup': { my: 'ဒေတာ အရန်သိမ်းဆည်းမှု', th: 'สำรองข้อมูล' },
+  'Data Maintenance': { my: 'ဒေတာ ထိန်းသိမ်းရှင်းလင်းမှု', th: 'บำรุงรักษาข้อมูล' },
+  'Purge Transactions': { my: 'Transaction များ ရှင်းလင်းရန်', th: 'ล้างข้อมูลธุรกรรม' },
   'Backup Now': { my: 'ယခု Backup လုပ်ရန်', th: 'สำรองข้อมูลทันที' },
   'Auto Schedule': { my: 'အလိုအလျောက် အချိန်ဇယား', th: 'ตั้งเวลาอัตโนมัติ' },
   'Restore': { my: 'ပြန်လည်ထည့်သွင်းရန်', th: 'กู้คืนข้อมูล' },

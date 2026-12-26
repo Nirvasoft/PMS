@@ -8,7 +8,7 @@ import {
   CreditCard, Scale, PieChart, Landmark, Box, Zap, Inbox, Workflow, Wrench,
   Calendar, Shield, CalendarDays, Package, Store, Sparkles, MapPin, ClipboardCheck,
   QrCode, DoorOpen, FolderOpen, Bell, TrendingUp, ShoppingCart, Palette, Gavel,
-  Plug, Webhook, Server, User, Database, Smartphone, type LucideIcon,
+  Plug, Webhook, Server, User, Database, Eraser, Smartphone, type LucideIcon,
 } from 'lucide-react';
 import { useAppSelector } from '../store';
 import { isAdminRole } from '../utils/permissions';
@@ -26,6 +26,7 @@ interface GlobalSearchItem {
   path: string;
   icon: LucideIcon;
   permission?: string | string[];
+  superAdminOnly?: boolean;
   featureFlag?: FeatureFlagKey;
   keywords?: string[];
 }
@@ -1295,6 +1296,17 @@ const GLOBAL_SEARCH_ITEMS: GlobalSearchItem[] = [
     keywords: ['backup', 'restore', 'database', 'pg_dump', 'schedule', 'sql', 'export'],
   },
   {
+    id: 'dev-data-maintenance',
+    title: 'Data Maintenance',
+    description: 'Purge transactional records while preserving setup, master data, and tenants',
+    module: 'Developer',
+    moduleCode: 'DEV',
+    path: '/admin/developer/data-maintenance',
+    icon: Eraser,
+    superAdminOnly: true,
+    keywords: ['purge', 'clean', 'reset', 'transaction', 'maintenance', 'setup', 'clear'],
+  },
+  {
     id: 'org-portal-app',
     title: 'Tenant Portal App',
     description: 'Monitor tenants who installed PWA on phone, online status, and active minutes',
@@ -1486,6 +1498,7 @@ export default function GlobalSearch() {
   const accessibleItems = useMemo(() => {
     return GLOBAL_SEARCH_ITEMS.filter((item) => {
       if (item.featureFlag && !featureFlags[item.featureFlag]) return false;
+      if (item.superAdminOnly && (!admin || Boolean(rolePreview))) return false;
       if (!item.permission) return true;
       const perms = Array.isArray(item.permission) ? item.permission : [item.permission];
       if (admin && rolePreview) {

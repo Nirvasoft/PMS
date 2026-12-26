@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Activity, Banknote, BarChart3, BookOpen, Box, Briefcase, Building2, Calendar,
   CalendarClock, CalendarDays, Car, ClipboardCheck, ClipboardList, Clock, Coins, CreditCard, Database,
-  DollarSign, DoorOpen, FileText, FileUp, FolderOpen, Gauge, Gavel, GitBranch,
+  DollarSign, DoorOpen, Eraser, FileText, FileUp, FolderOpen, Gauge, Gavel, GitBranch,
   Home, Key, Landmark, Layers, LayoutDashboard, Link2, MapPin, Megaphone,
   Package, Palette, PieChart, Plug, QrCode, Receipt, RotateCcw, Scale,
   Server, Settings, Shield, ShoppingCart, Sparkles, SquareKanban, Store, Tag,
@@ -24,6 +24,7 @@ export interface NavMenuItem {
   icon?: LucideIcon;
   end?: boolean;
   permission?: string | string[];
+  superAdminOnly?: boolean;
   flag?: FeatureFlagKey;
   isActiveOverride?: (pathname: string) => boolean;
 }
@@ -384,6 +385,7 @@ export const NAV_GROUPS: NavTopGroup[] = [
           { to: '/admin/developer/bms', label: 'BMS Devices', description: 'Building management devices', icon: Server, permission: 'developer-bms.read' },
           { to: '/admin/developer/cron-jobs', label: 'Cron Jobs', description: 'Scheduled background jobs', icon: Clock, permission: 'developer-cron-jobs.read' },
           { to: '/admin/developer/backups', label: 'Data Backup', description: 'Database backups, restore & auto schedule', icon: Database, permission: 'developer-backups.read' },
+          { to: '/admin/developer/data-maintenance', label: 'Data Maintenance', description: 'Purge transactions while keeping setup data', icon: Eraser, superAdminOnly: true },
         ],
       },
     ],
@@ -437,7 +439,12 @@ export function useVisibleNavGroups(): NavTopGroup[] {
         .filter((sg) => !sg.flag || flags[sg.flag])
         .map((sg) => ({
           ...sg,
-          items: sg.items.filter((item) => (!item.flag || flags[item.flag]) && hasPermission(item.permission)),
+          items: sg.items.filter(
+            (item) =>
+              (!item.flag || flags[item.flag]) &&
+              (!item.superAdminOnly || (isAdmin && !rolePreview)) &&
+              hasPermission(item.permission),
+          ),
         }))
         .filter((sg) => sg.items.length > 0);
       return subGroups.length > 0 ? { ...group, subGroups } : null;

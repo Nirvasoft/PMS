@@ -108,3 +108,22 @@ export function RequirePermission({
 
   return <Outlet />;
 }
+
+/**
+ * Route-level Super Admin guard. Strictly restricts access to Super Admin users only.
+ */
+export function RequireSuperAdmin() {
+  const roles = useAppSelector((s) => s.auth.user?.roles ?? []);
+  if (!isAdminRole(roles)) {
+    return (
+      <div className="page-content">
+        <div className="info-card" style={{ textAlign: 'center', padding: 60 }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>🚫</div>
+          <h2>Access Denied</h2>
+          <p className="text-muted">Only Super Admin can access this page.</p>
+        </div>
+      </div>
+    );
+  }
+  return <Outlet />;
+}

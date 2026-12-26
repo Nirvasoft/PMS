@@ -80,6 +80,7 @@ import { securityRoutes } from './modules/security/security.routes';
 import { portalRouter, adminQuickActionsRouter, adminPortalAnalyticsRouter, adminAccessCardsRouter, adminPortalBrandingRouter, adminPortalPaymentProofsRouter } from './modules/portal/portal.routes';
 import { backupRouter } from './modules/backup/backup.routes';
 import { dataBackupService } from './modules/backup/backup.service';
+import { dataMaintenanceRouter } from './modules/dataMaintenance/dataMaintenance.routes';
 import { visitorsRouter, portalVisitorsRouter, blacklistRouter } from './modules/visitors/visitors.routes';
 import { facilitiesRouter, bookingRulesRouter, portalBookingsRouter, adminFacilityBookingsRouter } from './modules/facility-booking/booking.routes';
 import { portalCommunityRouter, adminCommunityRouter } from './modules/community/community.routes';
@@ -390,6 +391,7 @@ async function bootstrap() {
   app.use('/api/v1/admin/portal/payment-proofs', adminPortalPaymentProofsRouter);
   app.use('/api/v1/admin/backups', backupRouter);
   dataBackupService.initScheduler();
+  app.use('/api/v1/admin/data-maintenance', dataMaintenanceRouter);
   app.use('/api/v1/admin/access-cards', adminAccessCardsRouter);
   app.use('/api/v1/admin/portal/branding', adminPortalBrandingRouter);
 
