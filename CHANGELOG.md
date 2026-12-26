@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.44 - 2026-12-26
+- Fixed Portal,UI: Format slip amount and fix backup import
+
 ## v2.17.43 - 2026-12-26
 - Added Security,server: Data backup and role preview
 

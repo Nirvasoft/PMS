@@ -12,6 +12,23 @@ const PAYMENT_METHODS = [
   { value: 'other', label: 'Other' },
 ];
 
+function formatCommaAmountInput(raw: string): string {
+  const cleaned = raw.replace(/,/g, '').replace(/[^\d.]/g, '');
+  if (!cleaned) return '';
+  const [intPartRaw, ...decParts] = cleaned.split('.');
+  const intDigits = intPartRaw.replace(/^0+(?=\d)/, '');
+  const formattedInt = intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (decParts.length > 0) {
+    const dec = decParts.join('').slice(0, 2);
+    return `${formattedInt || '0'}.${dec}`;
+  }
+  return formattedInt;
+}
+
+function parseCommaAmount(val: string): number {
+  return Number(val.replace(/,/g, '').trim());
+}
+
 export default function PaymentSlipUploadModal({
   invoice,
   defaultAmount,
@@ -24,7 +41,9 @@ export default function PaymentSlipUploadModal({
   const [submitProof, { isLoading }] = useSubmitPortalPaymentProofMutation();
   const [paymentMethod, setPaymentMethod] = useState('kbzpay');
   const [amount, setAmount] = useState(
-    defaultAmount > 0 ? (Math.round(defaultAmount * 100) / 100).toFixed(2) : '',
+    defaultAmount > 0
+      ? formatCommaAmountInput((Math.round(defaultAmount * 100) / 100).toFixed(2))
+      : '',
   );
   const [referenceNo, setReferenceNo] = useState('');
   const [notes, setNotes] = useState('');
@@ -50,7 +69,7 @@ export default function PaymentSlipUploadModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const amtNum = Number(amount);
+    const amtNum = parseCommaAmount(amount);
     if (!Number.isFinite(amtNum) || amtNum <= 0) {
       toast.error('Please enter a valid payment amount');
       return;
@@ -126,11 +145,17 @@ export default function PaymentSlipUploadModal({
               <div className="portal-modal-field">
                 <label>Amount ({invoice.currency || 'MMK'}) *</label>
                 <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
+                  type="text"
+                  inputMode="decimal"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={(e) => setAmount(formatCommaAmountInput(e.target.value))}
+                  onBlur={() => {
+                    const n = parseCommaAmount(amount);
+                    if (Number.isFinite(n) && n > 0) {
+                      setAmount(formatCommaAmountInput((Math.round(n * 100) / 100).toFixed(2)));
+                    }
+                  }}
+                  placeholder="0.00"
                   required
                 />
               </div>

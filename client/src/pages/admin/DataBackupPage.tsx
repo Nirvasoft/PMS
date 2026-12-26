@@ -28,7 +28,7 @@ import {
   useLazyDownloadBackupQuery,
   type BackupJobItem,
 } from '../../store/api/integrationsApi';
-import { PermissionGuard } from '../../components/PermissionGuard';
+import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { useConfirm } from '../../components/DialogProvider';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
 import { TableSkeletonRows } from '../../components/common/SkeletonLoaders';

@@ -95,8 +95,24 @@ export default function PortalLease() {
               <CalendarDays size={15} />
             </span>
           </div>
-          <div className="portal-kpi-value" style={{ fontSize: '0.94rem' }}>
-            {startLabel} → {endLabel}
+          <div
+            className="portal-kpi-value"
+            style={{
+              fontSize: '0.88rem',
+              whiteSpace: 'normal',
+              overflow: 'visible',
+              textOverflow: 'unset',
+              lineHeight: 1.35,
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              columnGap: 5,
+              rowGap: 2,
+            }}
+          >
+            <span>{startLabel}</span>
+            <span style={{ opacity: 0.7 }}>→</span>
+            <span>{endLabel}</span>
           </div>
           <div className="portal-kpi-foot">
             <span className="portal-kpi-meta">
