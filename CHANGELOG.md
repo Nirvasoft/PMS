@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.48 - 2026-12-26
+- Changed Security: Unify lock screen form styles
+
 ## v2.17.47 - 2026-12-26
 - Fixed Portal,roles: Refine haptics and super admin menu prefs
 

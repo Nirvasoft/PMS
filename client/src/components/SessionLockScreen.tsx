@@ -107,46 +107,51 @@ export default function SessionLockScreen({ fallbackTimeoutMins }: { fallbackTim
           </span>
         </div>
 
-        <form onSubmit={handleUnlock} className="lock-screen-form" noValidate>
+        <form onSubmit={handleUnlock} className="auth-form lock-screen-form" noValidate>
           {error && (
-            <div className="lock-screen-error" role="alert">
-              <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+            <div className="alert alert-error" role="alert">
+              <AlertTriangle size={18} style={{ flexShrink: 0 }} />
               <span>{error}</span>
             </div>
           )}
 
-          <label htmlFor="lock-screen-password" className="lock-screen-label">Password</label>
-          <div className="lock-screen-input-wrap">
-            <input
-              id="lock-screen-password"
-              type={showPassword ? 'text' : 'password'}
-              className={`lock-screen-input${submitted && !password ? ' is-invalid' : ''}`}
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setError('');
-              }}
-              autoComplete="current-password"
-              autoFocus
-            />
-            <button
-              type="button"
-              className="lock-screen-eye"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              tabIndex={-1}
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
+          <div className="form-group">
+            <label htmlFor="lock-screen-password">Password</label>
+            <div className="input-with-icon">
+              <Lock size={18} className="input-icon" />
+              <input
+                id="lock-screen-password"
+                type={showPassword ? 'text' : 'password'}
+                className={submitted && !password ? 'input-error' : undefined}
+                aria-invalid={submitted && !password}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError('');
+                }}
+                placeholder="Enter your password"
+                autoComplete="current-password"
+                autoFocus
+              />
+              <button
+                type="button"
+                className="input-action"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                tabIndex={-1}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            {submitted && !password && (
+              <span className="field-error-text">Password is required</span>
+            )}
           </div>
-          {submitted && !password && (
-            <span className="lock-screen-field-error">Password is required</span>
-          )}
 
-          <button type="submit" className="lock-screen-submit" disabled={unlocking || signingOut}>
+          <button type="submit" className="btn btn-primary btn-block" disabled={unlocking || signingOut}>
             {unlocking ? (
               <>
-                <Loader2 size={17} className="spin" /> Signing In...
+                <Loader2 size={18} className="spin" /> Signing in...
               </>
             ) : (
               'Sign In'
