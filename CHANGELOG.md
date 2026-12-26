@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.45 - 2026-12-26
+- Added Portal: Mobile haptic feedback
+
 ## v2.17.44 - 2026-12-26
 - Fixed Portal,UI: Format slip amount and fix backup import
 

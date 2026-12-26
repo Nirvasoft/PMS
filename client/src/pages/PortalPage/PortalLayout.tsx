@@ -10,6 +10,16 @@ import UserAvatarMenu, { type NavLayoutMode } from '../../components/UserAvatarM
 import PortalInstallBanner from './PortalInstallBanner';
 import PortalSearchModal from './PortalSearchModal';
 import toast from 'react-hot-toast';
+
+function triggerHaptic(ms = 12): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch {
+    // Ignore on browsers/OS (e.g. iOS Safari) that do not support Vibration API
+  }
+}
 import {
   Building2,
   ChevronDown,
@@ -125,6 +135,7 @@ export default function PortalLayout() {
   // #1 Mobile Pull-to-Refresh state
   const [pullDistance, setPullDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const pullThresholdHapticFiredRef = useRef(false);
   const pullStartYRef = useRef<number | null>(null);
 
   const refreshPortalData = useCallback(() => {
@@ -166,6 +177,7 @@ export default function PortalLayout() {
     if (window.innerWidth > 960 || refreshing) return;
     if (window.scrollY <= 2 && e.touches.length === 1) {
       pullStartYRef.current = e.touches[0].clientY;
+      pullThresholdHapticFiredRef.current = false;
     } else {
       pullStartYRef.current = null;
     }
@@ -175,8 +187,16 @@ export default function PortalLayout() {
     if (pullStartYRef.current === null || refreshing) return;
     const dy = e.touches[0].clientY - pullStartYRef.current;
     if (dy > 0 && window.scrollY <= 2) {
-      setPullDistance(Math.min(84, dy * 0.48));
+      const nextDist = Math.min(84, dy * 0.48);
+      if (nextDist >= 56 && !pullThresholdHapticFiredRef.current) {
+        pullThresholdHapticFiredRef.current = true;
+        triggerHaptic(18);
+      } else if (nextDist < 50 && pullThresholdHapticFiredRef.current) {
+        pullThresholdHapticFiredRef.current = false;
+      }
+      setPullDistance(nextDist);
     } else {
+      pullThresholdHapticFiredRef.current = false;
       setPullDistance(0);
     }
   };
@@ -184,7 +204,9 @@ export default function PortalLayout() {
   const handleTouchEnd = () => {
     if (pullStartYRef.current === null) return;
     pullStartYRef.current = null;
+    pullThresholdHapticFiredRef.current = false;
     if (pullDistance >= 56 && !refreshing) {
+      triggerHaptic(12);
       setRefreshing(true);
       setPullDistance(48);
       refreshPortalData();
@@ -767,7 +789,7 @@ export default function PortalLayout() {
           to="/portal"
           end
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
-          onClick={() => setMobileOpen(false)}
+          onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
             <Home size={19} />
@@ -777,7 +799,7 @@ export default function PortalLayout() {
         <NavLink
           to="/portal/invoices"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
-          onClick={() => setMobileOpen(false)}
+          onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
             <Receipt size={19} />
@@ -792,7 +814,7 @@ export default function PortalLayout() {
         <NavLink
           to="/portal/maintenance"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
-          onClick={() => setMobileOpen(false)}
+          onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
             <Wrench size={19} />
@@ -807,7 +829,7 @@ export default function PortalLayout() {
         <NavLink
           to="/portal/lease"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
-          onClick={() => setMobileOpen(false)}
+          onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
             <FileText size={19} />
@@ -817,7 +839,7 @@ export default function PortalLayout() {
         <button
           type="button"
           className={`portal-bnav-item${mobileOpen || isServicesActive || isAccountActive ? ' active' : ''}`}
-          onClick={() => setMobileOpen((p) => !p)}
+          onClick={() => { triggerHaptic(); setMobileOpen((p) => !p); }}
           aria-expanded={mobileOpen}
           aria-label="More menu"
         >
@@ -858,7 +880,7 @@ export default function PortalLayout() {
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) => `portal-more-tile${isActive ? ' active' : ''}`}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={() => { triggerHaptic(); setMobileOpen(false); }}
                 >
                   <span className="portal-more-tile-icon">{item.icon}</span>
                   <span className="portal-more-tile-label">{item.label}</span>
@@ -873,7 +895,7 @@ export default function PortalLayout() {
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) => `portal-more-tile${isActive ? ' active' : ''}`}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={() => { triggerHaptic(); setMobileOpen(false); }}
                 >
                   <span className="portal-more-tile-icon">{item.icon}</span>
                   <span className="portal-more-tile-label">{item.label}</span>
