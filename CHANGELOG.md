@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.47 - 2026-12-26
+- Fixed Portal,roles: Refine haptics and super admin menu prefs
+
 ## v2.17.46 - 2026-12-26
 - Fixed Portal: Improve PWA installability and haptics
 

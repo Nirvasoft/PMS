@@ -10,16 +10,6 @@ import UserAvatarMenu, { type NavLayoutMode } from '../../components/UserAvatarM
 import PortalInstallBanner from './PortalInstallBanner';
 import PortalSearchModal from './PortalSearchModal';
 import toast from 'react-hot-toast';
-
-function triggerHaptic(ms = 25): void {
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(ms);
-    }
-  } catch {
-    // Ignore on browsers/OS (e.g. iOS Safari) that do not support Vibration API
-  }
-}
 import {
   Building2,
   ChevronDown,
@@ -47,6 +37,20 @@ import {
 } from 'lucide-react';
 import '../../components/HorizontalNavbar.css';
 import './PortalTheme.css';
+
+let lastHapticAt = 0;
+function triggerHaptic(pattern: number | number[] = 40): void {
+  try {
+    const now = Date.now();
+    if (now - lastHapticAt < 60) return;
+    lastHapticAt = now;
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignore on browsers/OS (e.g. iOS Safari) that do not support Vibration API
+  }
+}
 
 interface PortalMenuItem {
   to: string;
@@ -190,7 +194,7 @@ export default function PortalLayout() {
       const nextDist = Math.min(84, dy * 0.48);
       if (nextDist >= 56 && !pullThresholdHapticFiredRef.current) {
         pullThresholdHapticFiredRef.current = true;
-        triggerHaptic(18);
+        triggerHaptic(35);
       } else if (nextDist < 50 && pullThresholdHapticFiredRef.current) {
         pullThresholdHapticFiredRef.current = false;
       }
@@ -206,7 +210,7 @@ export default function PortalLayout() {
     pullStartYRef.current = null;
     pullThresholdHapticFiredRef.current = false;
     if (pullDistance >= 56 && !refreshing) {
-      triggerHaptic(30);
+      triggerHaptic([30, 35, 30]);
       setRefreshing(true);
       setPullDistance(48);
       refreshPortalData();
@@ -789,6 +793,7 @@ export default function PortalLayout() {
           to="/portal"
           end
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
+          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
@@ -799,6 +804,7 @@ export default function PortalLayout() {
         <NavLink
           to="/portal/invoices"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
+          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
@@ -814,6 +820,7 @@ export default function PortalLayout() {
         <NavLink
           to="/portal/maintenance"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
+          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
@@ -829,6 +836,7 @@ export default function PortalLayout() {
         <NavLink
           to="/portal/lease"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
+          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
@@ -839,6 +847,7 @@ export default function PortalLayout() {
         <button
           type="button"
           className={`portal-bnav-item${mobileOpen || isServicesActive || isAccountActive ? ' active' : ''}`}
+          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen((p) => !p); }}
           aria-expanded={mobileOpen}
           aria-label="More menu"

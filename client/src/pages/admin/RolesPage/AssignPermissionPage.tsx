@@ -216,8 +216,19 @@ export default function AssignPermissionPage() {
   const isOwnRole = Boolean(roleDetail?.data?.isOwnRole ?? selectedRoleData?.isOwnRole);
   const canManageRole = (roleDetail?.data?.canManage ?? selectedRoleData?.canManage) !== false;
   const isViewOnly = (isSystemRole && !isSuperAdminMenuCustomize) || isOwnRole || (!isSuperAdminMenuCustomize && !canManageRole);
+  const isPropertyReadOnly = isSystemRole || isViewOnly;
 
-  const permsByModule: PermissionsByModule = permsData?.data ?? {};
+  const rawPermsByModule: PermissionsByModule = permsData?.data ?? {};
+  // For Super Admin Menu Visibility mode, show only each module's menu-visibility (read/view/use)
+  // permission — hide all create/update/delete/write sub-permissions since Super Admin always keeps full write access.
+  const permsByModule: PermissionsByModule = isSuperAdminMenuCustomize
+    ? Object.fromEntries(
+        Object.entries(rawPermsByModule).map(([mod, list]) => {
+          const menuPerms = list.filter((p) => p.action === 'read' || p.action === 'view' || p.action === 'use');
+          return [mod, menuPerms.length > 0 ? [menuPerms[0]] : list.slice(0, 1)];
+        }),
+      )
+    : rawPermsByModule;
   const modules = sortByMenuOrder(
     Object.keys(permsByModule).filter((m) => {
       if (!(permsByModule[m]?.length > 0)) return false;
@@ -488,7 +499,7 @@ export default function AssignPermissionPage() {
           {roleId && (
             <div className="ap-role-stats">
               <span className="ud-code">
-                {selectedPerms.size} / {allCodes.length} Permissions
+                {selectedPerms.size} / {allCodes.length} {isSuperAdminMenuCustomize ? 'Menus' : 'Permissions'}
               </span>
               <span className="ud-code">
                 {isSystemRole ? properties.length : selectedPropertyIds.size} / {properties.length} Properties
@@ -527,14 +538,14 @@ export default function AssignPermissionPage() {
               return (
                 <>
                   <div className="perm-tabs-header">
-                    <input type="checkbox" checked readOnly title="Active Property is always enabled" disabled={isViewOnly} />
+                    <input type="checkbox" checked readOnly title="Active Property is always enabled" disabled={isPropertyReadOnly} />
                     <h4>Active Property</h4>
                     <span className="text-muted text-small">{effectivePropertyIds.size}/{properties.length}</span>
                   </div>
                   <div className="perm-actions" style={{ paddingLeft: 0 }}>
                     {properties.map((p) => (
                       <label key={p.id} className={`perm-item ${effectivePropertyIds.has(p.id) ? 'selected' : ''}`}>
-                        <input type="checkbox" checked={effectivePropertyIds.has(p.id)} onChange={() => toggleProperty(p.id)} disabled={isViewOnly} />
+                        <input type="checkbox" checked={effectivePropertyIds.has(p.id)} onChange={() => toggleProperty(p.id)} disabled={isPropertyReadOnly} />
                         <span style={{ textTransform: 'none' }}>{p.name}</span>
                       </label>
                     ))}
@@ -552,6 +563,7 @@ export default function AssignPermissionPage() {
               const selectedCount = perms.filter((p) => selectedPerms.has(p.code)).length;
               const allChecked = perms.length > 0 && selectedCount === perms.length;
               const someChecked = selectedCount > 0 && !allChecked;
+              const allLocked = isSuperAdminMenuCustomize && perms.every((p) => SUPER_ADMIN_LOCKED_PERMS.has(p.code));
               return (
                 <>
                   <div className="perm-tabs-header">
@@ -559,18 +571,28 @@ export default function AssignPermissionPage() {
                       type="checkbox" checked={allChecked}
                       ref={(el) => { if (el) el.indeterminate = someChecked; }}
                       onChange={() => toggleModuleAll(block.module)}
-                      disabled={isViewOnly}
+                      disabled={isViewOnly || allLocked}
+                      title={allLocked ? 'Required for Super Admin' : undefined}
                     />
                     <h4>{moduleLabel(block.module)}</h4>
                     <span className="text-muted text-small">{selectedCount}/{perms.length}</span>
                   </div>
                   <div className="perm-tree-list" style={{ marginLeft: 0, paddingLeft: 0, borderLeft: 'none' }}>
-                    {perms.map((p) => (
-                      <label key={p.code} className={`perm-tree-item ${selectedPerms.has(p.code) ? 'selected' : ''}`}>
-                        <input type="checkbox" checked={selectedPerms.has(p.code)} onChange={() => togglePerm(p.code, block.module)} disabled={isViewOnly} />
-                        <span>{permissionLabel(p.code, block.module)}</span>
-                      </label>
-                    ))}
+                    {perms.map((p) => {
+                      const locked = isSuperAdminMenuCustomize && SUPER_ADMIN_LOCKED_PERMS.has(p.code);
+                      return (
+                        <label key={p.code} className={`perm-tree-item ${selectedPerms.has(p.code) ? 'selected' : ''}`}>
+                          <input
+                            type="checkbox"
+                            checked={selectedPerms.has(p.code)}
+                            onChange={() => togglePerm(p.code, block.module)}
+                            disabled={isViewOnly || locked}
+                            title={locked ? 'Required for Super Admin' : undefined}
+                          />
+                          <span>{isSuperAdminMenuCustomize ? 'Show in Menu' : permissionLabel(p.code, block.module)}</span>
+                        </label>
+                      );
+                    })}
                   </div>
                 </>
               );
@@ -596,12 +618,21 @@ export default function AssignPermissionPage() {
                 </div>
                 {block.modules.length === 1 && !NESTED_MODULES[block.modules[0]] ? (
                   <div className="perm-tree-list" style={{ marginLeft: 0, paddingLeft: 0, borderLeft: 'none' }}>
-                    {modulePerms(block.modules[0]).map((p) => (
-                      <label key={p.code} className={`perm-tree-item ${selectedPerms.has(p.code) ? 'selected' : ''}`}>
-                        <input type="checkbox" checked={selectedPerms.has(p.code)} onChange={() => togglePerm(p.code, block.modules[0])} disabled={isViewOnly} />
-                        <span>{permissionLabel(p.code, block.modules[0])}</span>
-                      </label>
-                    ))}
+                    {modulePerms(block.modules[0]).map((p) => {
+                      const locked = isSuperAdminMenuCustomize && SUPER_ADMIN_LOCKED_PERMS.has(p.code);
+                      return (
+                        <label key={p.code} className={`perm-tree-item ${selectedPerms.has(p.code) ? 'selected' : ''}`}>
+                          <input
+                            type="checkbox"
+                            checked={selectedPerms.has(p.code)}
+                            onChange={() => togglePerm(p.code, block.modules[0])}
+                            disabled={isViewOnly || locked}
+                            title={locked ? 'Required for Super Admin' : undefined}
+                          />
+                          <span>{isSuperAdminMenuCustomize ? 'Show in Menu' : permissionLabel(p.code, block.modules[0])}</span>
+                        </label>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="perm-module-grid">
@@ -610,32 +641,50 @@ export default function AssignPermissionPage() {
                       const mSelectedCount = perms.filter((p) => selectedPerms.has(p.code)).length;
                       const mAllChecked = perms.length > 0 && mSelectedCount === perms.length;
                       const mSomeChecked = mSelectedCount > 0 && !mAllChecked;
+                      const mAllLocked = isSuperAdminMenuCustomize && perms.every((p) => SUPER_ADMIN_LOCKED_PERMS.has(p.code));
                       const childModules = (NESTED_MODULES[module] ?? []).filter((m) => permsByModule[m]?.length > 0);
                       return (
                         <div key={module} className="perm-tag-group">
-                          <div className="perm-module-header" style={{ cursor: 'pointer' }} onClick={() => toggleModuleCollapse(module)}>
-                            <span className="perm-collapse-btn">
-                              {expandedModules.has(module) ? <MinusSquare size={14} /> : <PlusSquare size={14} />}
-                            </span>
-                            <span className="perm-h-line" aria-hidden="true" />
+                          <div
+                            className="perm-module-header"
+                            style={{ cursor: isSuperAdminMenuCustomize ? (mAllLocked ? 'not-allowed' : 'pointer') : 'pointer' }}
+                            onClick={() => {
+                              if (isSuperAdminMenuCustomize) {
+                                if (!mAllLocked) toggleModuleAll(module);
+                              } else {
+                                toggleModuleCollapse(module);
+                              }
+                            }}
+                          >
+                            {!isSuperAdminMenuCustomize && (
+                              <>
+                                <span className="perm-collapse-btn">
+                                  {expandedModules.has(module) ? <MinusSquare size={14} /> : <PlusSquare size={14} />}
+                                </span>
+                                <span className="perm-h-line" aria-hidden="true" />
+                              </>
+                            )}
                             <input type="checkbox" checked={mAllChecked}
                               ref={(el) => { if (el) el.indeterminate = mSomeChecked; }}
                               onChange={() => toggleModuleAll(module)}
                               onClick={(e) => e.stopPropagation()}
-                              disabled={isViewOnly}
+                              disabled={isViewOnly || mAllLocked}
+                              title={mAllLocked ? 'Required for Super Admin' : undefined}
                             />
                             <span className="perm-module-name">
                               {moduleLabel(module)}
-                              {module === 'unit' && !isViewOnly && (
+                              {module === 'unit' && !isPropertyReadOnly && (
                                 <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }}
                                   onClick={(e) => { e.stopPropagation(); setFloorModalOpen(true); }}>
                                   All Floor{selectedFloorNumbers.size > 0 ? ` (${selectedFloorNumbers.size})` : ''}
                                 </button>
                               )}
                             </span>
-                            <span className="text-muted text-small">{mSelectedCount}/{perms.length}</span>
+                            {!isSuperAdminMenuCustomize && (
+                              <span className="text-muted text-small">{mSelectedCount}/{perms.length}</span>
+                            )}
                           </div>
-                          {expandedModules.has(module) && (
+                          {!isSuperAdminMenuCustomize && expandedModules.has(module) && (
                             <div className="perm-tree-list">
                               {perms.map((p) => (
                                 <label key={p.code} className={`perm-tree-item ${selectedPerms.has(p.code) ? 'selected' : ''}`}>
@@ -652,32 +701,50 @@ export default function AssignPermissionPage() {
                                 const cSelectedCount = childPerms.filter((p) => selectedPerms.has(p.code)).length;
                                 const cAllChecked = childPerms.length > 0 && cSelectedCount === childPerms.length;
                                 const cSomeChecked = cSelectedCount > 0 && !cAllChecked;
+                                const cAllLocked = isSuperAdminMenuCustomize && childPerms.every((p) => SUPER_ADMIN_LOCKED_PERMS.has(p.code));
                                 return (
                                   <div key={child} className="perm-submodule-entry">
                                     <div className="perm-tag-group">
-                                      <div className="perm-module-header" style={{ cursor: 'pointer' }} onClick={() => toggleModuleCollapse(child)}>
-                                        <span className="perm-collapse-btn">
-                                          {expandedModules.has(child) ? <MinusSquare size={14} /> : <PlusSquare size={14} />}
-                                        </span>
-                                        <span className="perm-h-line" aria-hidden="true" />
+                                      <div
+                                        className="perm-module-header"
+                                        style={{ cursor: isSuperAdminMenuCustomize ? (cAllLocked ? 'not-allowed' : 'pointer') : 'pointer' }}
+                                        onClick={() => {
+                                          if (isSuperAdminMenuCustomize) {
+                                            if (!cAllLocked) toggleModuleAll(child);
+                                          } else {
+                                            toggleModuleCollapse(child);
+                                          }
+                                        }}
+                                      >
+                                        {!isSuperAdminMenuCustomize && (
+                                          <>
+                                            <span className="perm-collapse-btn">
+                                              {expandedModules.has(child) ? <MinusSquare size={14} /> : <PlusSquare size={14} />}
+                                            </span>
+                                            <span className="perm-h-line" aria-hidden="true" />
+                                          </>
+                                        )}
                                         <input type="checkbox" checked={cAllChecked}
                                           ref={(el) => { if (el) el.indeterminate = cSomeChecked; }}
                                           onChange={() => toggleModuleAll(child)}
                                           onClick={(e) => e.stopPropagation()}
-                                          disabled={isViewOnly}
+                                          disabled={isViewOnly || cAllLocked}
+                                          title={cAllLocked ? 'Required for Super Admin' : undefined}
                                         />
                                         <span className="perm-module-name">
                                           {moduleLabel(child)}
-                                          {child === 'unit' && !isViewOnly && (
+                                          {child === 'unit' && !isPropertyReadOnly && (
                                             <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }}
                                               onClick={(e) => { e.stopPropagation(); setFloorModalOpen(true); }}>
                                               All Floor{selectedFloorNumbers.size > 0 ? ` (${selectedFloorNumbers.size})` : ''}
                                             </button>
                                           )}
                                         </span>
-                                        <span className="text-muted text-small">{cSelectedCount}/{childPerms.length}</span>
+                                        {!isSuperAdminMenuCustomize && (
+                                          <span className="text-muted text-small">{cSelectedCount}/{childPerms.length}</span>
+                                        )}
                                       </div>
-                                      {expandedModules.has(child) && (
+                                      {!isSuperAdminMenuCustomize && expandedModules.has(child) && (
                                         <div className="perm-tree-list">
                                           {childPerms.map((p) => (
                                             <label key={p.code} className={`perm-tree-item ${selectedPerms.has(p.code) ? 'selected' : ''}`}>
@@ -710,8 +777,8 @@ export default function AssignPermissionPage() {
               onClick={() => setActiveTab('active-property')}
             >
               Active Property
-              <span className={`perm-tab-badge${!isViewOnly && selectedPropertyIds.size === 0 ? ' none' : ''}`}>
-                {isViewOnly ? properties.length : selectedPropertyIds.size}/{properties.length}
+              <span className={`perm-tab-badge${!isPropertyReadOnly && selectedPropertyIds.size === 0 ? ' none' : ''}`}>
+                {isPropertyReadOnly ? properties.length : selectedPropertyIds.size}/{properties.length}
               </span>
             </button>
           );
