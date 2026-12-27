@@ -236,6 +236,7 @@ export interface PortalAppMonitorItem {
   email: string;
   propertyName: string;
   unitNumber: string;
+  floorNumber?: number | null;
   isInstalled: boolean;
   installedAt: string | null;
   platform: 'android' | 'ios' | 'desktop' | 'web' | string;
@@ -348,6 +349,23 @@ export const portalApi = createApi({
 
     getAdminPortalAppMonitor: builder.query<PortalAppMonitorData, { propertyId?: string } | void>({
       query: (params) => ({ url: '/admin/portal/analytics/app-monitor', params: params || {} }),
+      transformResponse: (r: any) => r.data,
+    }),
+
+    sendAdminPortalPush: builder.mutation<
+      { targetCount: number; pushSentCount: number },
+      {
+        targetType: 'all' | 'floor' | 'tenant';
+        propertyId?: string;
+        floorNumber?: number;
+        tenantId?: string;
+        userId?: string;
+        userIds?: string[];
+        title: string;
+        body: string;
+      }
+    >({
+      query: (body) => ({ url: '/admin/portal/analytics/send-push', method: 'POST', body }),
       transformResponse: (r: any) => r.data,
     }),
 
@@ -642,6 +660,7 @@ export const {
   useReviewAdminPaymentProofMutation,
   useSendPortalAppHeartbeatMutation,
   useGetAdminPortalAppMonitorQuery,
+  useSendAdminPortalPushMutation,
   useGetPortalPushVapidKeyQuery,
   useSubscribePortalPushMutation,
   useUnsubscribePortalPushMutation,

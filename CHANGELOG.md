@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.55 - 2026-12-27
+- Added Portal: Admin push broadcast and DB VAPID storage
+
 ## v2.17.54 - 2026-12-27
 - Added Portal: Custom unit picker sheet
 

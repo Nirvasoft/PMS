@@ -22,7 +22,7 @@ const VAPID_FILE = path.resolve(process.cwd(), '.vapid-keys.json');
 
 class WebPushService {
   private vapid: VapidKeys | null = null;
-  private initialized = false;
+  private initPromise: Promise<VapidKeys | null> | null = null;
   private tableReadyPromise: Promise<void> | null = null;
 
   private async ensureTable(): Promise<void> {
@@ -47,6 +47,16 @@ class WebPushService {
           CREATE INDEX IF NOT EXISTS "push_subscriptions_user_id_idx"
           ON "push_subscriptions" ("user_id")
         `);
+        await prisma.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "push_vapid_keys" (
+            "id" VARCHAR(32) NOT NULL,
+            "public_key" TEXT NOT NULL,
+            "private_key" TEXT NOT NULL,
+            "subject" VARCHAR(255) NOT NULL,
+            "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT NOW(),
+            CONSTRAINT "push_vapid_keys_pkey" PRIMARY KEY ("id")
+          )
+        `);
       })().catch((err) => {
         this.tableReadyPromise = null;
         throw err;
@@ -55,54 +65,78 @@ class WebPushService {
     return this.tableReadyPromise;
   }
 
-  private ensureInit(): VapidKeys | null {
-    if (this.initialized) return this.vapid;
-    this.initialized = true;
+  private async ensureInit(): Promise<VapidKeys | null> {
+    if (this.vapid) return this.vapid;
+    if (this.initPromise) return this.initPromise;
 
-    try {
-      const envPub = process.env.VAPID_PUBLIC_KEY?.trim();
-      const envPriv = process.env.VAPID_PRIVATE_KEY?.trim();
-      const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@pms-portal.app';
+    this.initPromise = (async () => {
+      try {
+        const envPub = process.env.VAPID_PUBLIC_KEY?.trim();
+        const envPriv = process.env.VAPID_PRIVATE_KEY?.trim();
+        const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@pms-portal.app';
 
-      if (envPub && envPriv) {
-        this.vapid = { publicKey: envPub, privateKey: envPriv, subject };
-      } else if (fs.existsSync(VAPID_FILE)) {
-        const stored = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8')) as Partial<VapidKeys>;
-        if (stored.publicKey && stored.privateKey) {
-          this.vapid = {
-            publicKey: stored.publicKey,
-            privateKey: stored.privateKey,
-            subject: stored.subject || subject,
-          };
+        if (envPub && envPriv) {
+          this.vapid = { publicKey: envPub, privateKey: envPriv, subject };
+        } else {
+          await this.ensureTable();
+          // 1. Prefer PostgreSQL persisted VAPID keys (survives ephemeral container redeploys!)
+          const rows = await prisma.$queryRaw<Array<{ public_key: string; private_key: string; subject: string }>>`
+            SELECT "public_key", "private_key", "subject"
+            FROM "push_vapid_keys"
+            WHERE "id" = 'default'
+            LIMIT 1
+          `;
+          if (rows[0]?.public_key && rows[0]?.private_key) {
+            this.vapid = {
+              publicKey: rows[0].public_key,
+              privateKey: rows[0].private_key,
+              subject: rows[0].subject || subject,
+            };
+          } else {
+            // 2. Migrate existing local .vapid-keys.json if present, otherwise generate once
+            let pub = '';
+            let priv = '';
+            let subj = subject;
+            if (fs.existsSync(VAPID_FILE)) {
+              try {
+                const stored = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8')) as Partial<VapidKeys>;
+                if (stored.publicKey && stored.privateKey) {
+                  pub = stored.publicKey;
+                  priv = stored.privateKey;
+                  subj = stored.subject || subject;
+                }
+              } catch { /* ignore */ }
+            }
+            if (!pub || !priv) {
+              const generated = webpush.generateVAPIDKeys();
+              pub = generated.publicKey;
+              priv = generated.privateKey;
+            }
+            this.vapid = { publicKey: pub, privateKey: priv, subject: subj };
+            await prisma.$executeRaw`
+              INSERT INTO "push_vapid_keys" ("id", "public_key", "private_key", "subject", "updated_at")
+              VALUES ('default', ${pub}, ${priv}, ${subj}, NOW())
+              ON CONFLICT ("id") DO NOTHING
+            `;
+            logger.info('Persisted Web Push VAPID keys in PostgreSQL for Tenant Portal');
+          }
         }
-      }
 
-      if (!this.vapid) {
-        const generated = webpush.generateVAPIDKeys();
-        this.vapid = {
-          publicKey: generated.publicKey,
-          privateKey: generated.privateKey,
-          subject,
-        };
-        try {
-          fs.writeFileSync(VAPID_FILE, JSON.stringify(this.vapid, null, 2), { mode: 0o600 });
-          logger.info('Generated and persisted Web Push VAPID keys for Tenant Portal');
-        } catch (writeErr) {
-          logger.warn('Could not persist .vapid-keys.json — using in-memory VAPID keys', { writeErr });
-        }
+        webpush.setVapidDetails(this.vapid.subject, this.vapid.publicKey, this.vapid.privateKey);
+        return this.vapid;
+      } catch (err) {
+        logger.error('Failed to initialize WebPushService', { err });
+        this.vapid = null;
+        this.initPromise = null;
+        return null;
       }
+    })();
 
-      webpush.setVapidDetails(this.vapid.subject, this.vapid.publicKey, this.vapid.privateKey);
-      return this.vapid;
-    } catch (err) {
-      logger.error('Failed to initialize WebPushService', { err });
-      this.vapid = null;
-      return null;
-    }
+    return this.initPromise;
   }
 
-  getPublicKey(): { publicKey: string; enabled: boolean } {
-    const keys = this.ensureInit();
+  async getPublicKey(): Promise<{ publicKey: string; enabled: boolean }> {
+    const keys = await this.ensureInit();
     return {
       publicKey: keys?.publicKey || '',
       enabled: Boolean(keys?.publicKey),
@@ -115,7 +149,7 @@ class WebPushService {
     sub: { endpoint: string; keys: { p256dh: string; auth: string } },
     userAgent?: string,
   ): Promise<void> {
-    this.ensureInit();
+    await this.ensureInit();
     await this.ensureTable();
     const id = crypto.randomUUID();
     const ua = (userAgent || '').slice(0, 500) || null;
@@ -152,7 +186,7 @@ class WebPushService {
    * Send Web Push notification to all subscribed Tenant Portal devices of this user.
    */
   async sendToPortalUser(userId: string, payload: PortalPushPayload): Promise<number> {
-    const keys = this.ensureInit();
+    const keys = await this.ensureInit();
     if (!keys) return 0;
 
     let subs: Array<{ id: string; endpoint: string; p256dh: string; auth: string }> = [];

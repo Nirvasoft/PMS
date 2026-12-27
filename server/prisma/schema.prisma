@@ -6275,3 +6275,36 @@ model CronJobLog {
   @@map("cron_job_logs")
 }
 
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  endpoint  String   @unique @db.Text
+  p256dh    String   @db.Text
+  auth      String   @db.Text
+  userAgent String?  @map("user_agent") @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "push_subscriptions_user_id_idx")
+  @@map("push_subscriptions")
+}
+
+model PushVapidConfig {
+  id         String   @id @default("default") @db.VarChar(32)
+  publicKey  String   @map("public_key") @db.Text
+  privateKey String   @map("private_key") @db.Text
+  subject    String   @db.VarChar(255)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("push_vapid_keys")
+}
+
+model UserMenuPreference {
+  userId            String   @id @map("user_id") @db.Text
+  hiddenPermissions Json     @default("[]") @map("hidden_permissions")
+  updatedAt         DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("user_menu_preferences")
+}
+

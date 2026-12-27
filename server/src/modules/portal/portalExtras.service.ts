@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { webPushService } from '../notifications/services/web-push.service';
+import { emitNotification } from '../../common/socket';
 
 export type PaymentProofMethod = 'kbzpay' | 'wavepay' | 'ayapay' | 'cbpay' | 'bank_transfer' | 'other';
 
@@ -645,6 +646,7 @@ class PortalExtrasService {
             COALESCE(u."email", r."email", t."email") AS "email",
             p."name" AS "propertyName",
             un."unit_number" AS "unitNumber",
+            un."floor_number" AS "floorNumber",
             COALESCE(a."is_installed", FALSE) AS "isInstalled",
             a."installed_at" AS "installedAt",
             COALESCE(a."platform", 'web') AS "platform",
@@ -678,6 +680,7 @@ class PortalExtrasService {
             COALESCE(u."email", r."email", t."email") AS "email",
             p."name" AS "propertyName",
             un."unit_number" AS "unitNumber",
+            un."floor_number" AS "floorNumber",
             COALESCE(a."is_installed", FALSE) AS "isInstalled",
             a."installed_at" AS "installedAt",
             COALESCE(a."platform", 'web') AS "platform",
@@ -711,6 +714,7 @@ class PortalExtrasService {
       email: r.email || '—',
       propertyName: r.propertyName || '—',
       unitNumber: r.unitNumber || '—',
+      floorNumber: r.floorNumber !== null && r.floorNumber !== undefined ? Number(r.floorNumber) : null,
       isInstalled: Boolean(r.isInstalled),
       installedAt: r.installedAt || null,
       platform: r.platform || 'web',
@@ -731,6 +735,136 @@ class PortalExtrasService {
     };
 
     return { summary, items };
+  }
+
+  /**
+   * Send a custom push + in-app notification to Tenant Portal users
+   * targeting: all portal tenants, a specific floor level, or a single tenant.
+   */
+  async sendAdminPortalPush(
+    companyId: string,
+    dto: {
+      targetType: 'all' | 'floor' | 'tenant';
+      propertyId?: string;
+      floorNumber?: number;
+      tenantId?: string;
+      userId?: string;
+      userIds?: string[];
+      title: string;
+      body: string;
+    },
+  ) {
+    const title = String(dto.title || '').trim().slice(0, 120);
+    const body = String(dto.body || '').trim().slice(0, 500);
+    if (!title) throw AppError.validation('Notification title is required');
+    if (!body) throw AppError.validation('Notification message is required');
+
+    const targetType = dto.targetType || 'all';
+    const propertyId = dto.propertyId?.trim() || null;
+
+    let rows: Array<{ userId: string }> = [];
+
+    if (targetType === 'tenant') {
+      const cleanIds = Array.isArray(dto.userIds)
+        ? dto.userIds.map((id) => String(id || '').trim()).filter(Boolean)
+        : [];
+      if (cleanIds.length > 0) {
+        rows = cleanIds.map((userId) => ({ userId }));
+      } else if (dto.userId?.trim()) {
+        rows = [{ userId: dto.userId.trim() }];
+      } else if (dto.tenantId?.trim()) {
+        rows = await prisma.$queryRaw<Array<{ userId: string }>>`
+          SELECT DISTINCT r."user_id" AS "userId"
+          FROM "residents" r
+          WHERE r."company_id" = ${companyId}::uuid
+            AND r."tenant_id" = ${dto.tenantId.trim()}::uuid
+            AND r."is_active" = TRUE
+            AND r."has_portal_access" = TRUE
+            AND r."user_id" IS NOT NULL
+        `;
+      } else {
+        throw AppError.validation('Please select at least one tenant');
+      }
+    } else if (targetType === 'floor') {
+      if (dto.floorNumber === undefined || dto.floorNumber === null || !Number.isFinite(Number(dto.floorNumber))) {
+        throw AppError.validation('Please select a floor level');
+      }
+      const floorNum = Number(dto.floorNumber);
+      // Match both primary resident unit floor AND any active leased unit on that floor (multi-unit aware)
+      rows = await prisma.$queryRaw<Array<{ userId: string }>>`
+        SELECT DISTINCT r."user_id" AS "userId"
+        FROM "residents" r
+        LEFT JOIN "units" un ON un."id" = r."unit_id"
+        LEFT JOIN "leases" l
+          ON l."company_id" = r."company_id"
+          AND l."tenant_id" = r."tenant_id"
+          AND l."status" IN ('active', 'expiring_soon', 'renewed')
+          AND l."deleted_at" IS NULL
+        LEFT JOIN "units" lun ON lun."id" = l."unit_id"
+        WHERE r."company_id" = ${companyId}::uuid
+          AND r."is_active" = TRUE
+          AND r."has_portal_access" = TRUE
+          AND r."user_id" IS NOT NULL
+          AND (${propertyId}::uuid IS NULL OR r."property_id" = ${propertyId}::uuid)
+          AND (un."floor_number" = ${floorNum} OR lun."floor_number" = ${floorNum})
+      `;
+    } else {
+      rows = await prisma.$queryRaw<Array<{ userId: string }>>`
+        SELECT DISTINCT r."user_id" AS "userId"
+        FROM "residents" r
+        WHERE r."company_id" = ${companyId}::uuid
+          AND r."is_active" = TRUE
+          AND r."has_portal_access" = TRUE
+          AND r."user_id" IS NOT NULL
+          AND (${propertyId}::uuid IS NULL OR r."property_id" = ${propertyId}::uuid)
+      `;
+    }
+
+    const uniqueUserIds = Array.from(new Set(rows.map((r) => r.userId).filter(Boolean)));
+    if (uniqueUserIds.length === 0) {
+      throw AppError.validation('No active Tenant Portal users found for the selected target');
+    }
+
+    let pushSentCount = 0;
+    await Promise.all(
+      uniqueUserIds.map(async (uid) => {
+        try {
+          const notif = await prisma.inAppNotification.create({
+            data: {
+              companyId,
+              userId: uid,
+              title,
+              body,
+              icon: 'bell',
+              actionType: 'navigate',
+              actionUrl: '/portal',
+              entityType: 'announcement',
+            },
+          });
+          emitNotification(uid, {
+            id: notif.id,
+            title: notif.title,
+            body: notif.body,
+            icon: notif.icon,
+            actionUrl: notif.actionUrl,
+          });
+        } catch {
+          // Continue even if in-app insert fails
+        }
+        const sent = await webPushService.sendToPortalUser(uid, {
+          title,
+          body,
+          url: '/portal',
+          tag: `pms-portal-msg-${Date.now()}`,
+        });
+        if (sent > 0) pushSentCount += sent;
+      }),
+    );
+
+    return {
+      targetCount: uniqueUserIds.length,
+      pushSentCount,
+    };
   }
 }
 

@@ -82,6 +82,23 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
+/** True if the browser's existing PushSubscription was created with the server's current VAPID public key */
+export function subscriptionMatchesVapidKey(sub: PushSubscription, expectedPublicKey: string): boolean {
+  try {
+    const currentKeyBuf = sub.options?.applicationServerKey;
+    if (!currentKeyBuf || !expectedPublicKey) return true;
+    const currentBytes = new Uint8Array(currentKeyBuf);
+    const expectedBytes = urlBase64ToUint8Array(expectedPublicKey);
+    if (currentBytes.length !== expectedBytes.length) return false;
+    for (let i = 0; i < currentBytes.length; i++) {
+      if (currentBytes[i] !== expectedBytes[i]) return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 export async function getPortalSwRegistration(): Promise<ServiceWorkerRegistration> {
   const existing = await navigator.serviceWorker.getRegistration('/');
   if (existing) return existing;

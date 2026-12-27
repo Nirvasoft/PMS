@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
+import toast from 'react-hot-toast';
 import {
   Smartphone,
   Wifi,
@@ -9,8 +11,19 @@ import {
   RefreshCw,
   Users,
   Monitor,
+  Send,
+  Layers,
+  User,
+  X,
+  Loader2,
+  ChevronDown,
+  Search,
+  Check,
 } from 'lucide-react';
-import { useGetAdminPortalAppMonitorQuery } from '../../../store/api/portalApi';
+import {
+  useGetAdminPortalAppMonitorQuery,
+  useSendAdminPortalPushMutation,
+} from '../../../store/api/portalApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
@@ -102,6 +115,111 @@ export default function PortalAppMonitorTab() {
   const { data, isLoading, isFetching, refetch } = useGetAdminPortalAppMonitorQuery(
     propertyFilter ? { propertyId: propertyFilter } : undefined,
   );
+  const [sendPush, { isLoading: sendingPush }] = useSendAdminPortalPushMutation();
+
+  const [pushModalOpen, setPushModalOpen] = useState(false);
+  const [pushTargetType, setPushTargetType] = useState<'all' | 'floor' | 'tenant'>('all');
+  const [pushFloor, setPushFloor] = useState<string>('');
+  const [pushSelectedUserIds, setPushSelectedUserIds] = useState<string[]>([]);
+  const [pushTenantSearch, setPushTenantSearch] = useState('');
+  const [pushTitle, setPushTitle] = useState('');
+  const [pushBody, setPushBody] = useState('');
+
+  const availableFloors = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const item of data?.items ?? []) {
+      if (item.floorNumber !== null && item.floorNumber !== undefined) {
+        map.set(item.floorNumber, (map.get(item.floorNumber) ?? 0) + 1);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([floor, count]) => ({ floor, count }))
+      .sort((a, b) => a.floor - b.floor);
+  }, [data?.items]);
+
+  const selectableTenants = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ userId: string; name: string; unitNumber: string; pushEnabled: boolean }> = [];
+    for (const item of data?.items ?? []) {
+      if (!item.userId || seen.has(item.userId)) continue;
+      seen.add(item.userId);
+      list.push({
+        userId: item.userId,
+        name: cleanDisplayLastName(item.tenantName),
+        unitNumber: item.unitNumber,
+        pushEnabled: item.pushEnabled,
+      });
+    }
+    const q = pushTenantSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (t) => t.name.toLowerCase().includes(q) || t.unitNumber.toLowerCase().includes(q),
+    );
+  }, [data?.items, pushTenantSearch]);
+
+  const targetPreviewCount = useMemo(() => {
+    const items = data?.items ?? [];
+    if (pushTargetType === 'all') return items.length;
+    if (pushTargetType === 'floor') {
+      if (pushFloor === '') return 0;
+      const fn = Number(pushFloor);
+      return items.filter((i) => i.floorNumber === fn).length;
+    }
+    return pushSelectedUserIds.length;
+  }, [data?.items, pushTargetType, pushFloor, pushSelectedUserIds]);
+
+  const handleOpenPushModal = () => {
+    setPushTargetType('all');
+    setPushFloor(availableFloors[0] ? String(availableFloors[0].floor) : '');
+    setPushSelectedUserIds([]);
+    setPushTenantSearch('');
+    setPushTitle('');
+    setPushBody('');
+    setPushModalOpen(true);
+  };
+
+  const togglePushTenant = (uid: string) => {
+    setPushSelectedUserIds((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid],
+    );
+  };
+
+  const handleSendPush = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pushTitle.trim()) {
+      toast.error('Please enter a notification title');
+      return;
+    }
+    if (!pushBody.trim()) {
+      toast.error('Please enter a notification message');
+      return;
+    }
+    if (pushTargetType === 'floor' && pushFloor === '') {
+      toast.error('Please select a floor level');
+      return;
+    }
+    if (pushTargetType === 'tenant' && pushSelectedUserIds.length === 0) {
+      toast.error('Please select at least one tenant');
+      return;
+    }
+
+    try {
+      const res = await sendPush({
+        targetType: pushTargetType,
+        propertyId: propertyFilter || undefined,
+        floorNumber: pushTargetType === 'floor' ? Number(pushFloor) : undefined,
+        userIds: pushTargetType === 'tenant' ? pushSelectedUserIds : undefined,
+        title: pushTitle.trim(),
+        body: pushBody.trim(),
+      }).unwrap();
+      toast.success(
+        `Sent to ${res.targetCount} tenant${res.targetCount === 1 ? '' : 's'} (${res.pushSentCount} phone${res.pushSentCount === 1 ? '' : 's'} notified)`,
+      );
+      setPushModalOpen(false);
+    } catch (err: any) {
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to send notification');
+    }
+  };
 
   const summary = data?.summary ?? {
     totalPortalUsers: 0,
@@ -267,15 +385,26 @@ export default function PortalAppMonitorTab() {
             }}
           />
         </div>
-        <button
-          type="button"
-          className="pms-act-btn pms-act-btn--outline"
-          disabled={isFetching}
-          onClick={() => refetch()}
-        >
-          <RefreshCw size={13} className={isFetching ? 'spin' : undefined} />
-          <span>Refresh</span>
-        </button>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--primary"
+            onClick={handleOpenPushModal}
+            disabled={(data?.items?.length ?? 0) === 0}
+          >
+            <Send size={13} />
+            <span>Send Push</span>
+          </button>
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            disabled={isFetching}
+            onClick={() => refetch()}
+          >
+            <RefreshCw size={13} className={isFetching ? 'spin' : undefined} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Table with Column Sorting */}
@@ -463,6 +592,393 @@ export default function PortalAppMonitorTab() {
           </table>
         </TableScrollWrapper>
       </div>
+
+      {/* Send Push Notification Modal (All / By Floor / Single Tenant) */}
+      {pushModalOpen &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => !sendingPush && setPushModalOpen(false)}>
+            <div
+              className="modal-box"
+              style={{
+                maxWidth: 500,
+                width: '94vw',
+                padding: 0,
+                overflow: 'hidden',
+                borderRadius: 16,
+                display: 'flex',
+                flexDirection: 'column',
+                maxHeight: '90vh',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  padding: '16px 20px',
+                  borderBottom: '1px solid var(--border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 10,
+                      background: 'rgba(16, 185, 129, 0.14)',
+                      color: '#10b981',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <BellRing size={18} />
+                  </div>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 700 }}>Send Push Notification</h3>
+                    <p style={{ margin: '2px 0 0', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                      Send instant phone alert &amp; portal notice to tenants
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={sendingPush}
+                  onClick={() => setPushModalOpen(false)}
+                  aria-label="Close"
+                  style={{
+                    background: 'transparent',
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    width: 30,
+                    height: 30,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSendPush} style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  {/* Target Audience Segmented Picker */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)', marginBottom: 7 }}>
+                      Target Audience
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                      {[
+                        { key: 'all' as const, label: 'All Tenants', icon: <Users size={14} /> },
+                        { key: 'floor' as const, label: 'By Floor', icon: <Layers size={14} /> },
+                        { key: 'tenant' as const, label: 'Select Tenants', icon: <User size={14} /> },
+                      ].map((opt) => {
+                        const active = pushTargetType === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => setPushTargetType(opt.key)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 6,
+                              padding: '9px 8px',
+                              borderRadius: 10,
+                              border: `1px solid ${active ? 'rgba(16, 185, 129, 0.55)' : 'var(--border)'}`,
+                              background: active ? 'rgba(16, 185, 129, 0.14)' : 'rgba(255,255,255,0.02)',
+                              color: active ? '#10b981' : 'var(--text-secondary)',
+                              fontSize: '0.78rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {opt.icon}
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Floor Selector */}
+                  {pushTargetType === 'floor' && (
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)', marginBottom: 6 }}>
+                        Floor Level *
+                      </label>
+                      <div style={{ position: 'relative' }}>
+                        <select
+                          value={pushFloor}
+                          onChange={(e) => setPushFloor(e.target.value)}
+                          style={{
+                            width: '100%',
+                            height: 40,
+                            padding: '0 36px 0 12px',
+                            borderRadius: 10,
+                            border: '1px solid var(--border)',
+                            background: 'var(--bg-input, #0f1c17)',
+                            color: 'var(--text-primary)',
+                            fontSize: '0.86rem',
+                            outline: 'none',
+                            appearance: 'none',
+                            WebkitAppearance: 'none',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {availableFloors.length === 0 ? (
+                            <option value="">No floors available</option>
+                          ) : (
+                            availableFloors.map((f) => (
+                              <option key={f.floor} value={String(f.floor)}>
+                                {f.floor === 0 ? 'Ground Floor (0)' : f.floor < 0 ? `Basement ${Math.abs(f.floor)}` : `Floor ${f.floor}`} ({f.count} {f.count === 1 ? 'tenant' : 'tenants'})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                        <ChevronDown
+                          size={16}
+                          style={{
+                            position: 'absolute',
+                            right: 12,
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            color: 'var(--text-muted)',
+                            pointerEvents: 'none',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Multi-Tenant Selector with Search */}
+                  {pushTargetType === 'tenant' && (
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <label style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                          Select Tenants ({pushSelectedUserIds.length} selected) *
+                        </label>
+                        <div style={{ display: 'inline-flex', gap: 8 }}>
+                          <button
+                            type="button"
+                            onClick={() => setPushSelectedUserIds(selectableTenants.map((t) => t.userId))}
+                            style={{ background: 'none', border: 'none', color: '#10b981', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                          >
+                            Select All
+                          </button>
+                          {pushSelectedUserIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setPushSelectedUserIds([])}
+                              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ position: 'relative', marginBottom: 8 }}>
+                        <Search
+                          size={14}
+                          style={{
+                            position: 'absolute',
+                            left: 11,
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            color: 'var(--text-muted)',
+                            pointerEvents: 'none',
+                          }}
+                        />
+                        <input
+                          type="text"
+                          value={pushTenantSearch}
+                          onChange={(e) => setPushTenantSearch(e.target.value)}
+                          placeholder="Search tenant name or unit…"
+                          style={{
+                            width: '100%',
+                            height: 36,
+                            padding: '0 12px 0 32px',
+                            borderRadius: 9,
+                            border: '1px solid var(--border)',
+                            background: 'var(--bg-input, rgba(255,255,255,0.03))',
+                            color: 'var(--text-primary)',
+                            fontSize: '0.82rem',
+                            outline: 'none',
+                          }}
+                        />
+                      </div>
+                      <div
+                        style={{
+                          maxHeight: 165,
+                          overflowY: 'auto',
+                          borderRadius: 10,
+                          border: '1px solid var(--border)',
+                          background: 'rgba(255,255,255,0.02)',
+                          padding: 6,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 4,
+                        }}
+                      >
+                        {selectableTenants.length === 0 ? (
+                          <div style={{ padding: 14, textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                            No matching portal tenants found
+                          </div>
+                        ) : (
+                          selectableTenants.map((t) => {
+                            const checked = pushSelectedUserIds.includes(t.userId);
+                            return (
+                              <button
+                                key={t.userId}
+                                type="button"
+                                onClick={() => togglePushTenant(t.userId)}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 8,
+                                  width: '100%',
+                                  padding: '7px 10px',
+                                  borderRadius: 8,
+                                  border: `1px solid ${checked ? 'rgba(16, 185, 129, 0.45)' : 'transparent'}`,
+                                  background: checked ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
+                                  color: 'var(--text-primary)',
+                                  cursor: 'pointer',
+                                  textAlign: 'left',
+                                }}
+                              >
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                  <span
+                                    style={{
+                                      width: 16,
+                                      height: 16,
+                                      borderRadius: 4,
+                                      border: `1px solid ${checked ? '#10b981' : 'var(--border)'}`,
+                                      background: checked ? '#10b981' : 'transparent',
+                                      color: '#ffffff',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    {checked && <Check size={11} strokeWidth={3} />}
+                                  </span>
+                                  <span style={{ fontSize: '0.82rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {t.name}
+                                  </span>
+                                  <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', flexShrink: 0 }}>
+                                    Unit {t.unitNumber}
+                                  </span>
+                                </span>
+                                {t.pushEnabled && (
+                                  <span style={{ fontSize: '0.68rem', fontWeight: 600, color: '#10b981', flexShrink: 0 }}>
+                                    Push On
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Title */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)', marginBottom: 6 }}>
+                      Title *
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={pushTitle}
+                      onChange={(e) => setPushTitle(e.target.value)}
+                      placeholder="e.g., Building Notice / ရေပိုက်ပြင်ဆင်မှု အသိပေးချက်"
+                      style={{
+                        width: '100%',
+                        height: 40,
+                        padding: '0 12px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-input, rgba(255,255,255,0.03))',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.86rem',
+                        outline: 'none',
+                      }}
+                    />
+                  </div>
+
+                  {/* Message */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)', marginBottom: 6 }}>
+                      Message *
+                    </label>
+                    <textarea
+                      rows={3}
+                      maxLength={500}
+                      value={pushBody}
+                      onChange={(e) => setPushBody(e.target.value)}
+                      placeholder="Write the notification message to send to tenant phones…"
+                      style={{
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-input, rgba(255,255,255,0.03))',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.86rem',
+                        fontFamily: 'inherit',
+                        resize: 'vertical',
+                        outline: 'none',
+                      }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      <span>
+                        Will notify <strong style={{ color: '#10b981' }}>{targetPreviewCount}</strong> portal {targetPreviewCount === 1 ? 'tenant' : 'tenants'}
+                      </span>
+                      <span>{pushBody.length}/500</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: '12px 20px',
+                    borderTop: '1px solid var(--border)',
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                    gap: 8,
+                    flexShrink: 0,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="pms-act-btn pms-act-btn--outline"
+                    disabled={sendingPush}
+                    onClick={() => setPushModalOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="pms-act-btn pms-act-btn--primary"
+                    disabled={sendingPush || targetPreviewCount === 0}
+                  >
+                    {sendingPush ? <Loader2 size={14} className="spin" /> : <Send size={14} />}
+                    <span>{sendingPush ? 'Sending…' : 'Send Notification'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

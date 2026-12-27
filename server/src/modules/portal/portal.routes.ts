@@ -61,7 +61,7 @@ portalRouter.get('/dashboard', asyncHandler(async (req, res) => {
 
 /** GET /portal/push/vapid-key */
 portalRouter.get('/push/vapid-key', asyncHandler(async (_req, res) => {
-  const data = webPushService.getPublicKey();
+  const data = await webPushService.getPublicKey();
   res.json({ success: true, data });
 }));
 
@@ -512,6 +512,21 @@ adminPortalAnalyticsRouter.get('/app-monitor', asyncHandler(async (req, res) => 
     req.user!.companyId,
     req.query.propertyId as string | undefined,
   );
+  res.json({ success: true, data });
+}));
+
+/** POST /admin/portal/analytics/send-push — Broadcast push notification to all, by floor, or selected tenants */
+adminPortalAnalyticsRouter.post('/send-push', asyncHandler(async (req, res) => {
+  const data = await portalExtrasService.sendAdminPortalPush(req.user!.companyId, {
+    targetType: req.body?.targetType,
+    propertyId: req.body?.propertyId,
+    floorNumber: req.body?.floorNumber !== undefined && req.body?.floorNumber !== '' ? Number(req.body.floorNumber) : undefined,
+    tenantId: req.body?.tenantId,
+    userId: req.body?.userId,
+    userIds: Array.isArray(req.body?.userIds) ? req.body.userIds : undefined,
+    title: req.body?.title,
+    body: req.body?.body,
+  });
   res.json({ success: true, data });
 }));
 

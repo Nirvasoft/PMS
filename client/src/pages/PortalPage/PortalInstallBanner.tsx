@@ -11,6 +11,7 @@ import {
   isStandalonePwa,
   getExistingPushSubscription,
   subscribeBrowserPush,
+  subscriptionMatchesVapidKey,
   getDeferredInstallPrompt,
   clearDeferredInstallPrompt,
   onDeferredInstallPromptChange,
@@ -57,6 +58,7 @@ export default function PortalInstallBanner() {
 
   const standalone = isStandalonePwa();
   const isIos = isIosDevice();
+  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 960;
   const pushSupported = isPushSupported() && typeof window !== 'undefined' && window.isSecureContext;
   const permission = typeof Notification !== 'undefined' ? Notification.permission : 'denied';
 
@@ -87,15 +89,29 @@ export default function PortalInstallBanner() {
         if (!active) return;
 
         if (existing) {
-          setPushSubscribed(true);
-          const json = existing.toJSON();
-          if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
-            subscribePush({
-              endpoint: json.endpoint,
-              keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-            }).catch(() => {});
+          // If the server's VAPID key changed (e.g. after an older deploy), silently rotate
+          // the browser subscription so push notifications start working immediately!
+          if (vapidData?.publicKey && !subscriptionMatchesVapidKey(existing, vapidData.publicKey)) {
+            try {
+              await existing.unsubscribe();
+              const freshSub = await subscribeBrowserPush(vapidData.publicKey);
+              await subscribePush(freshSub).unwrap();
+              if (active) setPushSubscribed(true);
+              return;
+            } catch {
+              // Fall through to prompt if silent rotation fails
+            }
+          } else {
+            setPushSubscribed(true);
+            const json = existing.toJSON();
+            if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
+              subscribePush({
+                endpoint: json.endpoint,
+                keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+              }).catch(() => {});
+            }
+            return;
           }
-          return;
         }
 
         if (permission === 'granted' && !optedOut && vapidData?.publicKey) {
@@ -120,9 +136,9 @@ export default function PortalInstallBanner() {
     };
   }, [pushSupported, permission, vapidData?.publicKey, subscribePush]);
 
-  // Step 1: Large Prominent Install App Modal (when not yet installed)
-  const showAndroidInstall = !standalone && !installDismissed && Boolean(deferredPrompt);
-  const showIosInstall = !standalone && !installDismissed && !showAndroidInstall && isIos;
+  // Step 1: Large Prominent Install App Modal (mobile only, when not yet installed)
+  const showAndroidInstall = isMobileViewport && !standalone && !installDismissed && Boolean(deferredPrompt);
+  const showIosInstall = isMobileViewport && !standalone && !installDismissed && !showAndroidInstall && isIos;
 
   if (showAndroidInstall || showIosInstall) {
     const handleDismissInstall = () => {
@@ -237,12 +253,9 @@ export default function PortalInstallBanner() {
     );
   }
 
-  // Step 2: Large Prominent Enable Phone Notifications Modal
-  // Flow #1: Ask for notifications once inside the installed PWA App (standalone).
-  // In the browser tab, NEVER ask right after the user just installed the app — wait
-  // until they open the installed app icon. Only ask in browser if the user explicitly
-  // tapped "Maybe Later" to stay in the browser (non-iOS).
-  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 960;
+  // Step 2: Large Prominent Enable Notifications Modal
+  // Flow #1: On mobile, ask for notifications once inside the installed PWA App (standalone).
+  // On desktop/laptop, show Enable Notifications directly without a phone-install popup.
   const allowPushPromptHere = standalone
     ? true
     : !justInstalledInBrowser && !isIos && (installDismissed || !isMobileViewport);
