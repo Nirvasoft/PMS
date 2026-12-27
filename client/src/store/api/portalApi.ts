@@ -53,9 +53,22 @@ export interface PortalTicket {
   createdAt: string;
 }
 
+export interface PortalUnitOption {
+  unitId: string;
+  unitNumber: string;
+  unitType: string;
+  floorNumber: number | null;
+  propertyId: string;
+  propertyName: string;
+  leaseId: string | null;
+  leaseNumber: string | null;
+  leaseStatus: string | null;
+}
+
 export interface PortalDashboardData {
   resident: PortalResident;
   unit: PortalUnit;
+  units?: PortalUnitOption[];
   property: PortalProperty;
   lease: PortalLease | null;
   invoiceSummary: InvoiceSummary;
@@ -269,8 +282,11 @@ export const portalApi = createApi({
     }),
 
     // Dashboard
-    getPortalDashboard: builder.query<PortalDashboardData, void>({
-      query: () => '/portal/dashboard',
+    getPortalDashboard: builder.query<PortalDashboardData, { unitId?: string } | void>({
+      query: (arg) => ({
+        url: '/portal/dashboard',
+        params: arg?.unitId ? { unitId: arg.unitId } : undefined,
+      }),
       transformResponse: (r: any) => r.data,
       providesTags: ['PortalDashboard'],
     }),
@@ -336,7 +352,7 @@ export const portalApi = createApi({
     }),
 
     // Invoices
-    getPortalInvoices: builder.query<{ data: PortalInvoice[]; meta: any }, { status?: string; page?: number; limit?: number }>({
+    getPortalInvoices: builder.query<{ data: PortalInvoice[]; meta: any }, { status?: string; page?: number; limit?: number; unitId?: string }>({
       query: (params) => ({ url: '/portal/invoices', params }),
       transformResponse: (r: any) => ({ data: r.data, meta: r.meta }),
       providesTags: ['PortalInvoices'],
@@ -377,21 +393,30 @@ export const portalApi = createApi({
     }),
 
     // Lease
-    getPortalLease: builder.query<PortalLeaseDetail, void>({
-      query: () => '/portal/lease',
+    getPortalLease: builder.query<PortalLeaseDetail, { unitId?: string } | void>({
+      query: (arg) => ({
+        url: '/portal/lease',
+        params: arg?.unitId ? { unitId: arg.unitId } : undefined,
+      }),
       transformResponse: (r: any) => r.data,
       providesTags: ['PortalLease'],
     }),
 
     // Lease Documents
-    getPortalLeaseDocuments: builder.query<any[], void>({
-      query: () => '/portal/lease/documents',
+    getPortalLeaseDocuments: builder.query<any[], { unitId?: string } | void>({
+      query: (arg) => ({
+        url: '/portal/lease/documents',
+        params: arg?.unitId ? { unitId: arg.unitId } : undefined,
+      }),
       transformResponse: (r: any) => r.data,
     }),
 
     // Maintenance
-    getPortalMaintenanceTickets: builder.query<any[], void>({
-      query: () => '/portal/maintenance',
+    getPortalMaintenanceTickets: builder.query<any[], { unitId?: string } | void>({
+      query: (arg) => ({
+        url: '/portal/maintenance',
+        params: arg?.unitId ? { unitId: arg.unitId } : undefined,
+      }),
       transformResponse: (r: any) => r.data,
       providesTags: ['PortalMaintenance'],
     }),
@@ -404,7 +429,7 @@ export const portalApi = createApi({
 
     submitPortalMaintenance: builder.mutation<any, {
       title: string; description: string; categoryId?: string; priority?: string;
-      locationDetail?: string; requiresAccess?: boolean;
+      locationDetail?: string; requiresAccess?: boolean; unitId?: string;
     }>({
       query: (body) => ({ url: '/portal/maintenance', method: 'POST', body }),
       invalidatesTags: ['PortalDashboard', 'PortalMaintenance'],

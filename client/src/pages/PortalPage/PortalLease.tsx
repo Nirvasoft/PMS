@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
 import { formatFullAmount, getAdaptiveAmountFontSize } from '../../utils/formatCurrency';
 import { useGetPortalLeaseQuery, useGetPortalLeaseDocumentsQuery } from '../../store/api/portalApi';
+import { useSelectedPortalUnitId } from '../../utils/portalActiveUnit';
 import { TableScrollWrapper } from '../admin/BillingPage/components/TableScrollWrapper';
 import {
   FileText,
@@ -18,8 +19,10 @@ import '../admin/BillingPage/BillingPage.css';
 
 export default function PortalLease() {
   const navigate = useNavigate();
-  const { data: lease, isLoading, error } = useGetPortalLeaseQuery();
-  const { data: documents } = useGetPortalLeaseDocumentsQuery();
+  const selectedUnitId = useSelectedPortalUnitId();
+  const unitArg = selectedUnitId ? { unitId: selectedUnitId } : undefined;
+  const { data: lease, isLoading, error } = useGetPortalLeaseQuery(unitArg);
+  const { data: documents } = useGetPortalLeaseDocumentsQuery(unitArg);
 
   if (isLoading) {
     return (

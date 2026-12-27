@@ -10,6 +10,7 @@ export const submitMaintenanceSchema = z.object({
     locationDetail: z.string().max(255).optional(),
     requiresAccess: z.boolean().default(false),
     preferredAccessTime: z.string().optional(),
+    unitId: z.string().uuid().optional(),
   }),
 });
 

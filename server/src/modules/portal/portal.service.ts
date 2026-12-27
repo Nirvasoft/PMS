@@ -5,10 +5,10 @@ import { KycService } from '../tenants/tenants.service';
 
 class PortalService {
   /**
-   * Get full dashboard data for a portal user.
+   * Resolve active resident + all active leased units for multi-unit tenants,
+   * selecting the requested unitId when valid or falling back to the primary resident unit.
    */
-  async getDashboardData(companyId: string, userId: string) {
-    // Find the active resident record for this user
+  private async resolvePortalUnitContext(companyId: string, userId: string, requestedUnitId?: string) {
     const resident = await prisma.resident.findFirst({
       where: { companyId, userId, isActive: true },
       include: {
@@ -27,12 +27,107 @@ class PortalService {
       throw AppError.notFound('No active residence found for this user');
     }
 
+    const activeLeases = resident.tenantId
+      ? await prisma.lease.findMany({
+          where: {
+            companyId,
+            tenantId: resident.tenantId,
+            status: { in: ['active', 'expiring_soon', 'renewed'] },
+            deletedAt: null,
+          },
+          include: {
+            unit: {
+              include: {
+                property: {
+                  include: { contacts: true },
+                },
+              },
+            },
+          },
+          orderBy: { startDate: 'desc' },
+        })
+      : [];
+
+    type UnitOption = {
+      unitId: string;
+      unitNumber: string;
+      unitType: string;
+      floorNumber: number | null;
+      propertyId: string;
+      propertyName: string;
+      leaseId: string | null;
+      leaseNumber: string | null;
+      leaseStatus: string | null;
+      unitRecord: typeof resident.unit;
+      leaseRecord: typeof resident.lease;
+    };
+
+    const byUnitId = new Map<string, UnitOption>();
+    for (const l of activeLeases) {
+      if (!l.unit || byUnitId.has(l.unitId)) continue;
+      byUnitId.set(l.unitId, {
+        unitId: l.unit.id,
+        unitNumber: l.unit.unitNumber,
+        unitType: l.unit.unitType,
+        floorNumber: l.unit.floorNumber,
+        propertyId: l.unit.property.id,
+        propertyName: l.unit.property.name,
+        leaseId: l.id,
+        leaseNumber: l.leaseNumber,
+        leaseStatus: l.status,
+        unitRecord: l.unit,
+        leaseRecord: l,
+      });
+    }
+
+    if (!byUnitId.has(resident.unit.id)) {
+      byUnitId.set(resident.unit.id, {
+        unitId: resident.unit.id,
+        unitNumber: resident.unit.unitNumber,
+        unitType: resident.unit.unitType,
+        floorNumber: resident.unit.floorNumber,
+        propertyId: resident.unit.property.id,
+        propertyName: resident.unit.property.name,
+        leaseId: resident.lease?.id ?? resident.leaseId ?? null,
+        leaseNumber: resident.lease?.leaseNumber ?? null,
+        leaseStatus: resident.lease?.status ?? null,
+        unitRecord: resident.unit,
+        leaseRecord: resident.lease,
+      });
+    }
+
+    const units = Array.from(byUnitId.values());
+    const selected =
+      (requestedUnitId && byUnitId.get(requestedUnitId)) ||
+      byUnitId.get(resident.unit.id) ||
+      units[0]!;
+
+    return {
+      resident,
+      selected,
+      units,
+      isFilteredByUnit: Boolean(requestedUnitId && byUnitId.has(requestedUnitId)),
+    };
+  }
+
+  /**
+   * Get full dashboard data for a portal user (supports optional unitId for multi-unit tenants).
+   */
+  async getDashboardData(companyId: string, userId: string, requestedUnitId?: string) {
+    const { resident, selected, units, isFilteredByUnit } = await this.resolvePortalUnitContext(
+      companyId,
+      userId,
+      requestedUnitId,
+    );
+    const activeUnit = selected.unitRecord;
+    const activeLease = selected.leaseRecord;
+
     const [invoiceSummary, openTickets, recentAnnouncements, quickActions] = await Promise.all([
-      this.getInvoiceSummary(companyId, resident.tenantId),
-      this.getOpenTickets(companyId, resident.unitId),
-      this.getRecentAnnouncements(companyId, resident.propertyId),
+      this.getInvoiceSummary(companyId, resident.tenantId, isFilteredByUnit ? selected.leaseId : null),
+      this.getOpenTickets(companyId, activeUnit.id),
+      this.getRecentAnnouncements(companyId, activeUnit.property.id),
       prisma.portalQuickAction.findMany({
-        where: { companyId, propertyId: resident.propertyId, isActive: true },
+        where: { companyId, propertyId: activeUnit.property.id, isActive: true },
         orderBy: { sortOrder: 'asc' },
         select: { id: true, label: true, icon: true, actionType: true, actionUrl: true, sortOrder: true },
       }),
@@ -40,9 +135,9 @@ class PortalService {
 
     // Calculate days until lease expiry
     let daysUntilExpiry: number | null = null;
-    if (resident.lease?.endDate) {
+    if (activeLease?.endDate) {
       const now = new Date();
-      const end = new Date(resident.lease.endDate);
+      const end = new Date(activeLease.endDate);
       daysUntilExpiry = Math.ceil((end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
     }
 
@@ -55,48 +150,59 @@ class PortalService {
         residentType: resident.residentType,
       },
       unit: {
-        id: resident.unit.id,
-        unitNumber: resident.unit.unitNumber,
-        unitType: resident.unit.unitType,
-        floorNumber: resident.unit.floorNumber,
+        id: activeUnit.id,
+        unitNumber: activeUnit.unitNumber,
+        unitType: activeUnit.unitType,
+        floorNumber: activeUnit.floorNumber,
       },
+      units: units.map((u) => ({
+        unitId: u.unitId,
+        unitNumber: u.unitNumber,
+        unitType: u.unitType,
+        floorNumber: u.floorNumber,
+        propertyId: u.propertyId,
+        propertyName: u.propertyName,
+        leaseId: u.leaseId,
+        leaseNumber: u.leaseNumber,
+        leaseStatus: u.leaseStatus,
+      })),
       property: {
-        id: resident.unit.property.id,
-        name: resident.unit.property.name,
+        id: activeUnit.property.id,
+        name: activeUnit.property.name,
         address: [
-          resident.unit.property.addressLine1,
-          resident.unit.property.city,
-          resident.unit.property.state,
+          activeUnit.property.addressLine1,
+          activeUnit.property.city,
+          activeUnit.property.state,
         ].filter(Boolean).join(', '),
-        coverImageUrl: resident.unit.property.coverImageUrl,
-        contacts: resident.unit.property.contacts?.map((c: any) => ({
+        coverImageUrl: activeUnit.property.coverImageUrl,
+        contacts: activeUnit.property.contacts?.map((c: any) => ({
           role: c.role,
           name: c.name,
           phone: c.phone,
         })) || [],
       },
-      lease: resident.lease ? {
-        id: resident.lease.id,
-        leaseNumber: resident.lease.leaseNumber,
-        startDate: resident.lease.startDate,
-        endDate: resident.lease.endDate,
-        rentAmount: resident.lease.rentAmount,
-        currency: resident.lease.currency,
+      lease: activeLease ? {
+        id: activeLease.id,
+        leaseNumber: activeLease.leaseNumber,
+        startDate: activeLease.startDate,
+        endDate: activeLease.endDate,
+        rentAmount: activeLease.rentAmount,
+        currency: activeLease.currency,
         daysUntilExpiry,
-        status: resident.lease.status,
+        status: activeLease.status,
       } : null,
       invoiceSummary,
       openTickets,
       recentAnnouncements,
       quickActions,
       branding: (() => {
-        const s = (resident.unit.property as any).settings || {};
+        const s = (activeUnit.property as any).settings || {};
         const p = s.portal || {};
         return {
           logoUrl: p.logoUrl || null,
           primaryColor: p.primaryColor || '#6366f1',
           accentColor: p.accentColor || '#a78bfa',
-          welcomeMessage: p.welcomeMessage || `Welcome to ${resident.unit.property.name}`,
+          welcomeMessage: p.welcomeMessage || `Welcome to ${activeUnit.property.name}`,
           supportEmail: p.supportEmail || null,
           supportPhone: p.supportPhone || null,
         };
@@ -104,18 +210,28 @@ class PortalService {
     };
   }
 
-  private async getInvoiceSummary(companyId: string, tenantId: string | null) {
+  private async getInvoiceSummary(companyId: string, tenantId: string | null, leaseId?: string | null) {
     if (!tenantId) return { outstanding: 0, overdueCount: 0, paidThisMonth: 0, nextDueDate: null };
 
-    const result = await prisma.$queryRaw<any[]>`
-      SELECT
-        COALESCE(SUM(GREATEST(COALESCE(total_amount, 0) - COALESCE(paid_amount, 0), 0)) FILTER (WHERE status IN ('issued','sent','overdue','partially_paid')), 0) AS outstanding,
-        COUNT(*) FILTER (WHERE status = 'overdue') AS overdue_count,
-        COALESCE(SUM(paid_amount) FILTER (WHERE status IN ('paid','partially_paid') AND invoice_date >= date_trunc('month', NOW())), 0) AS paid_this_month,
-        MIN(due_date) FILTER (WHERE status IN ('issued','sent','partially_paid')) AS next_due_date
-      FROM invoices
-      WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid
-    `;
+    const result = leaseId
+      ? await prisma.$queryRaw<any[]>`
+          SELECT
+            COALESCE(SUM(GREATEST(COALESCE(total_amount, 0) - COALESCE(paid_amount, 0), 0)) FILTER (WHERE status IN ('issued','sent','overdue','partially_paid')), 0) AS outstanding,
+            COUNT(*) FILTER (WHERE status = 'overdue') AS overdue_count,
+            COALESCE(SUM(paid_amount) FILTER (WHERE status IN ('paid','partially_paid') AND invoice_date >= date_trunc('month', NOW())), 0) AS paid_this_month,
+            MIN(due_date) FILTER (WHERE status IN ('issued','sent','partially_paid')) AS next_due_date
+          FROM invoices
+          WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid AND lease_id = ${leaseId}::uuid
+        `
+      : await prisma.$queryRaw<any[]>`
+          SELECT
+            COALESCE(SUM(GREATEST(COALESCE(total_amount, 0) - COALESCE(paid_amount, 0), 0)) FILTER (WHERE status IN ('issued','sent','overdue','partially_paid')), 0) AS outstanding,
+            COUNT(*) FILTER (WHERE status = 'overdue') AS overdue_count,
+            COALESCE(SUM(paid_amount) FILTER (WHERE status IN ('paid','partially_paid') AND invoice_date >= date_trunc('month', NOW())), 0) AS paid_this_month,
+            MIN(due_date) FILTER (WHERE status IN ('issued','sent','partially_paid')) AS next_due_date
+          FROM invoices
+          WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid
+        `;
 
     const row = result[0] || {};
     return {
@@ -154,12 +270,16 @@ class PortalService {
   }
 
   /**
-   * Get paginated invoices for the portal user's tenant account.
+   * Get paginated invoices for the portal user's tenant account (optionally filtered by unitId).
    */
   async getInvoices(companyId: string, userId: string, filters: {
-    status?: string; page?: number; limit?: number;
+    status?: string; page?: number; limit?: number; unitId?: string;
   }) {
-    const resident = await this.getActiveResident(companyId, userId);
+    const { resident, selected, isFilteredByUnit } = await this.resolvePortalUnitContext(
+      companyId,
+      userId,
+      filters.unitId,
+    );
     if (!resident.tenantId) throw AppError.notFound('No tenant account linked');
 
     const { page = 1, limit = 10 } = filters;
@@ -167,6 +287,9 @@ class PortalService {
       companyId,
       tenantId: resident.tenantId,
     };
+    if (isFilteredByUnit && selected.leaseId) {
+      where.leaseId = selected.leaseId;
+    }
     if (filters.status) {
       where.status = { in: filters.status.split(',') };
     }
@@ -228,14 +351,14 @@ class PortalService {
   }
 
   /**
-   * Get current active lease detail for portal user.
+   * Get current active lease detail for portal user (supports optional unitId for multi-unit tenants).
    */
-  async getLeaseDetail(companyId: string, userId: string) {
-    const resident = await this.getActiveResident(companyId, userId);
-    if (!resident.leaseId) throw AppError.notFound('No active lease found');
+  async getLeaseDetail(companyId: string, userId: string, unitId?: string) {
+    const { selected } = await this.resolvePortalUnitContext(companyId, userId, unitId);
+    if (!selected.leaseId) throw AppError.notFound('No active lease found');
 
     const lease = await prisma.lease.findFirst({
-      where: { id: resident.leaseId, companyId },
+      where: { id: selected.leaseId, companyId },
       include: {
         escalationSchedule: { orderBy: { effectiveDate: 'asc' } },
         property: { select: { name: true, code: true } },
@@ -248,18 +371,18 @@ class PortalService {
   }
 
   /**
-   * Get documents linked to the portal user's lease.
+   * Get documents linked to the portal user's lease (supports optional unitId).
    */
-  async getLeaseDocuments(companyId: string, userId: string) {
-    const resident = await this.getActiveResident(companyId, userId);
-    if (!resident.leaseId) return [];
+  async getLeaseDocuments(companyId: string, userId: string, unitId?: string) {
+    const { selected } = await this.resolvePortalUnitContext(companyId, userId, unitId);
+    if (!selected.leaseId) return [];
 
     // Get documents linked to this lease via entityType/entityId
     const documents = await prisma.document.findMany({
       where: {
         companyId,
         entityType: 'lease',
-        entityId: resident.leaseId,
+        entityId: selected.leaseId,
       },
       select: {
         id: true,
@@ -275,15 +398,16 @@ class PortalService {
   }
 
   /**
-   * Get maintenance tickets for portal user's unit.
+   * Get maintenance tickets for portal user's selected unit (or all their units when unfiltered).
    */
-  async getMaintenanceTickets(companyId: string, userId: string) {
-    const resident = await this.getActiveResident(companyId, userId);
+  async getMaintenanceTickets(companyId: string, userId: string, unitId?: string) {
+    const { selected, units, isFilteredByUnit } = await this.resolvePortalUnitContext(companyId, userId, unitId);
+    const unitIds = isFilteredByUnit ? [selected.unitId] : units.map((u) => u.unitId);
 
     return prisma.maintenanceTicket.findMany({
       where: {
         companyId,
-        unitId: resident.unitId,
+        unitId: { in: unitIds },
         deletedAt: null,
       },
       include: {
@@ -299,13 +423,14 @@ class PortalService {
    * Get single maintenance ticket detail.
    */
   async getMaintenanceTicketById(companyId: string, userId: string, ticketId: string) {
-    const resident = await this.getActiveResident(companyId, userId);
+    const { units } = await this.resolvePortalUnitContext(companyId, userId);
+    const unitIds = units.map((u) => u.unitId);
 
     const ticket = await prisma.maintenanceTicket.findFirst({
       where: {
         id: ticketId,
         companyId,
-        unitId: resident.unitId,
+        unitId: { in: unitIds },
         deletedAt: null,
       },
       include: {
@@ -329,7 +454,7 @@ class PortalService {
   }
 
   /**
-   * Submit a new maintenance request from the portal.
+   * Submit a new maintenance request from the portal (supports optional unitId for multi-unit tenants).
    */
   async submitMaintenanceRequest(companyId: string, userId: string, data: {
     title: string;
@@ -339,8 +464,9 @@ class PortalService {
     locationDetail?: string;
     requiresAccess?: boolean;
     preferredAccessTime?: string;
+    unitId?: string;
   }) {
-    const resident = await this.getActiveResident(companyId, userId);
+    const { resident, selected } = await this.resolvePortalUnitContext(companyId, userId, data.unitId);
 
     // Generate ticket number
     const count = await prisma.maintenanceTicket.count({ where: { companyId } });
@@ -361,8 +487,8 @@ class PortalService {
     const ticket = await prisma.maintenanceTicket.create({
       data: {
         companyId,
-        propertyId: resident.propertyId,
-        unitId: resident.unitId,
+        propertyId: selected.propertyId,
+        unitId: selected.unitId,
         ticketNumber,
         title: data.title,
         description: data.description,

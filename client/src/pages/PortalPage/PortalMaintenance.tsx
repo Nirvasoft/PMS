@@ -18,6 +18,7 @@ import {
 import { TableScrollWrapper } from '../admin/BillingPage/components/TableScrollWrapper';
 import toast from 'react-hot-toast';
 import { Wrench, X, Star } from 'lucide-react';
+import { useSelectedPortalUnitId } from '../../utils/portalActiveUnit';
 import '../admin/BillingPage/BillingPage.css';
 
 const PRIORITY_LABELS: Record<string, string> = {
@@ -109,7 +110,8 @@ export default function PortalMaintenance() {
   const [locationDetail, setLocationDetail] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const { data: tickets, isFetching } = useGetPortalMaintenanceTicketsQuery();
+  const selectedUnitId = useSelectedPortalUnitId();
+  const { data: tickets, isFetching } = useGetPortalMaintenanceTicketsQuery(selectedUnitId ? { unitId: selectedUnitId } : undefined);
   const [submitRequest, { isLoading: submitting }] = useSubmitPortalMaintenanceMutation();
   const [rateTicket, { isLoading: rating }] = useRatePortalTicketMutation();
 
@@ -170,6 +172,7 @@ export default function PortalMaintenance() {
         description: description.trim(),
         priority,
         locationDetail: locationDetail.trim() || undefined,
+        unitId: selectedUnitId,
       }).unwrap();
       toast.success('Maintenance request submitted');
       closeForm();

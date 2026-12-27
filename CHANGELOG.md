@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.52 - 2026-12-27
+- Added Portal: Multi-unit switcher and theme-color sync
+
 ## v2.17.51 - 2026-12-27
 - Added Auth,portal: Hide company code in portal login
 

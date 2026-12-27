@@ -12,6 +12,18 @@ const initialTheme = storedTheme === 'light' || storedTheme === 'dark'
   : prefersDark ? 'dark' : 'dark';
 document.documentElement.setAttribute('data-theme', initialTheme);
 
+// Keep Android status bar / gesture bar theme-color synced with dark/light theme
+const syncThemeColor = () => {
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', isLight ? '#ffffff' : '#080f0d');
+};
+syncThemeColor();
+new MutationObserver(syncThemeColor).observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ['data-theme'],
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

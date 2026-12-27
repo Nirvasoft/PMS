@@ -50,7 +50,8 @@ const upload = multer({
 
 /** GET /portal/dashboard */
 portalRouter.get('/dashboard', asyncHandler(async (req, res) => {
-  const data = await portalService.getDashboardData(req.user!.companyId, req.user!.sub);
+  const unitId = typeof req.query.unitId === 'string' && req.query.unitId.trim() ? req.query.unitId.trim() : undefined;
+  const data = await portalService.getDashboardData(req.user!.companyId, req.user!.sub, unitId);
   res.json({ success: true, data });
 }));
 
@@ -101,10 +102,12 @@ portalRouter.post('/push/unsubscribe', asyncHandler(async (req, res) => {
 
 /** GET /portal/invoices */
 portalRouter.get('/invoices', asyncHandler(async (req, res) => {
+  const unitId = typeof req.query.unitId === 'string' && req.query.unitId.trim() ? req.query.unitId.trim() : undefined;
   const result = await portalService.getInvoices(req.user!.companyId, req.user!.sub, {
     status: req.query.status as string,
     page: parseInt(req.query.page as string) || 1,
     limit: Math.min(parseInt(req.query.limit as string) || 10, 50),
+    unitId,
   });
   res.json({ success: true, ...result });
 }));
@@ -206,13 +209,15 @@ portalRouter.get('/payments/history', asyncHandler(async (req, res) => {
 
 /** GET /portal/lease */
 portalRouter.get('/lease', asyncHandler(async (req, res) => {
-  const data = await portalService.getLeaseDetail(req.user!.companyId, req.user!.sub);
+  const unitId = typeof req.query.unitId === 'string' && req.query.unitId.trim() ? req.query.unitId.trim() : undefined;
+  const data = await portalService.getLeaseDetail(req.user!.companyId, req.user!.sub, unitId);
   res.json({ success: true, data });
 }));
 
 /** GET /portal/lease/documents */
 portalRouter.get('/lease/documents', asyncHandler(async (req, res) => {
-  const data = await portalService.getLeaseDocuments(req.user!.companyId, req.user!.sub);
+  const unitId = typeof req.query.unitId === 'string' && req.query.unitId.trim() ? req.query.unitId.trim() : undefined;
+  const data = await portalService.getLeaseDocuments(req.user!.companyId, req.user!.sub, unitId);
   res.json({ success: true, data });
 }));
 
@@ -222,7 +227,8 @@ portalRouter.get('/lease/documents', asyncHandler(async (req, res) => {
 
 /** GET /portal/maintenance */
 portalRouter.get('/maintenance', asyncHandler(async (req, res) => {
-  const data = await portalService.getMaintenanceTickets(req.user!.companyId, req.user!.sub);
+  const unitId = typeof req.query.unitId === 'string' && req.query.unitId.trim() ? req.query.unitId.trim() : undefined;
+  const data = await portalService.getMaintenanceTickets(req.user!.companyId, req.user!.sub, unitId);
   res.json({ success: true, data });
 }));
 

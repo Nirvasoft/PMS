@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { portalApi, useGetPortalDashboardQuery, useSendPortalAppHeartbeatMutation } from '../../store/api/portalApi';
 import { isIosDevice, isStandalonePwa } from '../../utils/portalPush';
+import { setSelectedPortalUnitId, useSelectedPortalUnitId } from '../../utils/portalActiveUnit';
 import { useLogoutMutation } from '../../store/api/authApi';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import NotificationBell from '../../components/notifications/NotificationBell';
@@ -88,7 +89,9 @@ export default function PortalLayout() {
   const location = useLocation();
   const { user } = useAppSelector((s) => s.auth);
   const [logout] = useLogoutMutation();
-  const { data: dashboard } = useGetPortalDashboardQuery();
+  const selectedUnitId = useSelectedPortalUnitId();
+  const { data: dashboard } = useGetPortalDashboardQuery(selectedUnitId ? { unitId: selectedUnitId } : undefined);
+  const portalUnits = dashboard?.units ?? [];
   const [sendAppHeartbeat] = useSendPortalAppHeartbeatMutation();
 
   // Track PWA install state, live online presence & active minutes every 60s
@@ -767,6 +770,56 @@ export default function PortalLayout() {
           )}
 
           <PortalInstallBanner />
+          {/* Multi-Unit Switcher — ONLY visible when tenant has 2+ active units */}
+          {portalUnits.length > 1 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '8px 12px',
+                marginBottom: 12,
+                borderRadius: 12,
+                background: 'rgba(16, 185, 129, 0.08)',
+                border: '1px solid rgba(16, 185, 129, 0.24)',
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 700, color: '#10b981', whiteSpace: 'nowrap' }}>
+                <Building2 size={14} />
+                <span>Unit ({portalUnits.length})</span>
+              </span>
+              <select
+                aria-label="Switch Unit"
+                value={selectedUnitId || ''}
+                onChange={(e) => {
+                  triggerHaptic();
+                  setSelectedPortalUnitId(e.target.value || undefined);
+                }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  maxWidth: 260,
+                  height: 32,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                  background: 'var(--bg-card, #0f1c17)',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  outline: 'none',
+                }}
+              >
+                <option value="">All Units ({portalUnits.length})</option>
+                {portalUnits.map((u) => (
+                  <option key={u.unitId} value={u.unitId}>
+                    Unit {u.unitNumber} · {u.propertyName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {/* #4 Smooth Page Transition */}
           <div key={location.pathname} className="portal-page-transition">
             <Outlet />

@@ -8,6 +8,7 @@ import {
   useGetPortalPaymentProofsQuery,
 } from '../../store/api/portalApi';
 import PaymentSlipUploadModal from './PaymentSlipUploadModal';
+import { useSelectedPortalUnitId } from '../../utils/portalActiveUnit';
 import { TableSkeletonRows } from '../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
@@ -77,10 +78,12 @@ export default function PortalInvoices() {
     order: 'desc',
   });
 
+  const selectedUnitId = useSelectedPortalUnitId();
   const { data: invoiceData, isFetching: fetchingInvoices } = useGetPortalInvoicesQuery({
     status: statusFilter || undefined,
     page,
     limit: PAGE_SIZE,
+    unitId: selectedUnitId,
   });
 
   const { data: payments, isFetching: fetchingPayments } = useGetPortalPaymentHistoryQuery(undefined, {

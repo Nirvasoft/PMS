@@ -3,6 +3,7 @@ import { TableSkeleton } from '../../components/common/SkeletonLoaders';
 import { isSafeExternalUrl, isSafeInternalPath } from '../../utils/sanitize';
 import { formatFullAmount, getAdaptiveAmountFontSize } from '../../utils/formatCurrency';
 import { useGetPortalDashboardQuery } from '../../store/api/portalApi';
+import { useSelectedPortalUnitId } from '../../utils/portalActiveUnit';
 import PortalUtilityUsageCard from './PortalUtilityUsageCard';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -24,7 +25,8 @@ function formatResidentDisplayName(firstName?: string | null, lastName?: string 
 }
 
 export default function PortalDashboard() {
-  const { data, isLoading, error } = useGetPortalDashboardQuery();
+  const selectedUnitId = useSelectedPortalUnitId();
+  const { data, isLoading, error } = useGetPortalDashboardQuery(selectedUnitId ? { unitId: selectedUnitId } : undefined);
   const navigate = useNavigate();
 
   if (isLoading) {
