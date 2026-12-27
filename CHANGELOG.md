@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.53 - 2026-12-27
+- Changed Portal: Refine unit switcher and safe-area viewport
+
 ## v2.17.52 - 2026-12-27
 - Added Portal: Multi-unit switcher and theme-color sync
 
