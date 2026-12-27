@@ -8,6 +8,7 @@ import AuthLayout from '../../components/AuthLayout';
 import { getDefaultRoute } from '../../utils/defaultRoute';
 import { getDeviceFingerprint, getDeviceName } from '../../utils/deviceFingerprint';
 import { detectAutomationSignals } from '../../utils/automationDetector';
+import { isStandalonePwa } from '../../utils/portalPush';
 import { PORTAL_PREFILL_CODE_KEY, PORTAL_PREFILL_EMAIL_KEY } from '../PortalPage/PortalInstallPage';
 
 interface LoginApiError {
@@ -126,11 +127,18 @@ export default function LoginPage() {
     }
   })();
 
+  const isPortalContext =
+    isStandalonePwa() ||
+    searchParams.get('portal') === '1' ||
+    Boolean(searchParams.get('email') && searchParams.get('code'));
+  const [forceShowCode, setForceShowCode] = useState(false);
+  const hideCompanyCodeField = isPortalContext && !forceShowCode;
+
   const [companyCode, setCompanyCode] = useState(initialCode);
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(Boolean(initialCode || initialEmail));
+  const [rememberMe, setRememberMe] = useState(Boolean(isPortalContext || initialCode || initialEmail));
   const [ssoProviders, setSsoProviders] = useState<{ id: string; name: string; provider: string; companyId: string }[]>([]);
   const [lockoutUntil, setLockoutUntil] = useState<Date | null>(null);
   const [lockoutDisplay, setLockoutDisplay] = useState('');
@@ -181,7 +189,7 @@ export default function LoginPage() {
     if (!password) {
       nextErrors.password = 'Password is required';
     }
-    if (!trimmedCode) {
+    if (!hideCompanyCodeField && !trimmedCode) {
       nextErrors.companyCode = 'Code is required';
     }
 
@@ -211,7 +219,10 @@ export default function LoginPage() {
       navigate(getDefaultRoute(user?.permissions ?? [], user?.roles ?? []));
     } catch (err: unknown) {
       const parsed = parseLoginError(err);
-      if (parsed.code === 'ACCOUNT_LOCKED' && parsed.unlockAt) {
+      if (parsed.code === 'COMPANY_CODE_REQUIRED') {
+        setForceShowCode(true);
+        setSubmitError(parsed.message);
+      } else if (parsed.code === 'ACCOUNT_LOCKED' && parsed.unlockAt) {
         setLockoutUntil(new Date(parsed.unlockAt));
       } else {
         setSubmitError(parsed.message);
@@ -344,25 +355,27 @@ export default function LoginPage() {
             {fieldErrors.password && <span className="field-error-text">{fieldErrors.password}</span>}
           </div>
 
-          <div className="form-group">
-            <label htmlFor="companyCode">Code</label>
-            <div className="input-with-icon">
-              <Building2 size={18} className="input-icon" />
-              <input
-                id="companyCode"
-                type="text"
-                className={fieldErrors.companyCode || authFailed ? 'input-error' : undefined}
-                aria-invalid={!!(fieldErrors.companyCode || authFailed)}
-                value={companyCode}
-                onChange={(e) => handleCompanyCodeChange(e.target.value)}
-                placeholder="Enter code"
-                autoComplete="organization"
-                maxLength={20}
-                style={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}
-              />
+          {!hideCompanyCodeField && (
+            <div className="form-group">
+              <label htmlFor="companyCode">Code</label>
+              <div className="input-with-icon">
+                <Building2 size={18} className="input-icon" />
+                <input
+                  id="companyCode"
+                  type="text"
+                  className={fieldErrors.companyCode || authFailed ? 'input-error' : undefined}
+                  aria-invalid={!!(fieldErrors.companyCode || authFailed)}
+                  value={companyCode}
+                  onChange={(e) => handleCompanyCodeChange(e.target.value)}
+                  placeholder="Enter code"
+                  autoComplete="organization"
+                  maxLength={20}
+                  style={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}
+                />
+              </div>
+              {fieldErrors.companyCode && <span className="field-error-text">{fieldErrors.companyCode}</span>}
             </div>
-            {fieldErrors.companyCode && <span className="field-error-text">{fieldErrors.companyCode}</span>}
-          </div>
+          )}
 
           <div className="form-row">
             <label className="checkbox-label">

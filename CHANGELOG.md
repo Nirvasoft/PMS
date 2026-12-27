@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.51 - 2026-12-27
+- Added Auth,portal: Hide company code in portal login
+
 ## v2.17.50 - 2026-12-27
 - Added Portal,tenant: Capacitor Android, install page, and email validation
 

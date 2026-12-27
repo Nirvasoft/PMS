@@ -84,10 +84,10 @@ export default function PortalInstallPage() {
 
   const loginHref = (() => {
     const qs = new URLSearchParams();
+    qs.set('portal', '1');
     if (codeParam) qs.set('code', codeParam);
     if (emailParam) qs.set('email', emailParam);
-    const str = qs.toString();
-    return str ? `/login?${str}` : '/login';
+    return `/login?${qs.toString()}`;
   })();
 
   return (

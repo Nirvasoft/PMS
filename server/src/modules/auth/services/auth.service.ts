@@ -27,15 +27,27 @@ export class AuthService {
     const email = dto.email.toLowerCase().trim();
     const companyCode = (dto.companyCode || '').toUpperCase().trim();
 
-    // Resolve company: if no code provided, auto-select when only one company exists
+    // Resolve company: if no code provided, auto-select when only one company exists,
+    // or dynamically resolve from the user's unique email across active companies.
     let company;
     if (!companyCode) {
       const companies = await prisma.company.findMany({ where: { isActive: true }, take: 2 });
       if (companies.length === 1) {
         company = companies[0];
       } else {
-        await passwordService.dummyCompare();
-        throw AppError.invalidCredentials();
+        const matchedUsers = await prisma.user.findMany({
+          where: { email, deletedAt: null, company: { isActive: true } },
+          include: { company: true },
+          take: 2,
+        });
+        if (matchedUsers.length === 1) {
+          company = matchedUsers[0].company;
+        } else if (matchedUsers.length > 1) {
+          throw new AppError(400, 'COMPANY_CODE_REQUIRED', 'Multiple companies found for this email. Please enter your Company Code.');
+        } else {
+          await passwordService.dummyCompare();
+          throw AppError.invalidCredentials();
+        }
       }
     } else {
       company = await prisma.company.findUnique({ where: { code: companyCode } });
