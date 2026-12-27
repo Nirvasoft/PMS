@@ -79,13 +79,6 @@ export default function PortalInstallBanner() {
       return;
     }
     let active = true;
-    const optedOut = (() => {
-      try {
-        return localStorage.getItem(PUSH_OPT_OUT_KEY) === '1';
-      } catch {
-        return false;
-      }
-    })();
 
     (async () => {
       try {
@@ -118,7 +111,7 @@ export default function PortalInstallBanner() {
           }
         }
 
-        if (permission === 'granted' && !optedOut && vapidData?.publicKey) {
+        if (permission === 'granted' && vapidData?.publicKey) {
           try {
             const sub = await subscribeBrowserPush(vapidData.publicKey);
             await subscribePush(sub).unwrap();

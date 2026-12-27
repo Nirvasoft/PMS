@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.57 - 2026-12-27
+- Added Portal: Push delivery diagnostics and simplify profile
+
 ## v2.17.56 - 2026-12-27
 - Fixed Portal: Rotate stale VAPID push subscriptions
 

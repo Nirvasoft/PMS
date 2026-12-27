@@ -353,7 +353,13 @@ export const portalApi = createApi({
     }),
 
     sendAdminPortalPush: builder.mutation<
-      { targetCount: number; pushSentCount: number },
+      {
+        targetCount: number;
+        deviceCount?: number;
+        pushSentCount: number;
+        pushFailedCount?: number;
+        lastPushError?: string | null;
+      },
       {
         targetType: 'all' | 'floor' | 'tenant';
         propertyId?: string;

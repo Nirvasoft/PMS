@@ -212,9 +212,18 @@ export default function PortalAppMonitorTab() {
         title: pushTitle.trim(),
         body: pushBody.trim(),
       }).unwrap();
-      toast.success(
-        `Sent to ${res.targetCount} tenant${res.targetCount === 1 ? '' : 's'} (${res.pushSentCount} phone${res.pushSentCount === 1 ? '' : 's'} notified)`,
-      );
+      if (res.pushSentCount > 0) {
+        toast.success(
+          `Sent to ${res.targetCount} tenant${res.targetCount === 1 ? '' : 's'} (${res.pushSentCount} device${res.pushSentCount === 1 ? '' : 's'} notified)`,
+        );
+      } else if (res.lastPushError) {
+        toast.error(`In-app sent, but phone push failed: ${res.lastPushError}`, { duration: 6000 });
+      } else {
+        toast.success(
+          `In-app sent to ${res.targetCount} tenant${res.targetCount === 1 ? '' : 's'} (0 phones subscribed — tenant needs to enable notifications on phone)`,
+          { duration: 5000 },
+        );
+      }
       setPushModalOpen(false);
     } catch (err: any) {
       toast.error(err?.data?.errors?.[0]?.message || 'Failed to send notification');

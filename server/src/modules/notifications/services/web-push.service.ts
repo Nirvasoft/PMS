@@ -183,11 +183,17 @@ class WebPushService {
   }
 
   /**
-   * Send Web Push notification to all subscribed Tenant Portal devices of this user.
+   * Send Web Push notification to all subscribed Tenant Portal devices of this user,
+   * returning detailed delivery stats for diagnostics.
    */
-  async sendToPortalUser(userId: string, payload: PortalPushPayload): Promise<number> {
+  async sendToPortalUserDetailed(
+    userId: string,
+    payload: PortalPushPayload,
+  ): Promise<{ deviceCount: number; sentCount: number; failedCount: number; lastError: string | null }> {
     const keys = await this.ensureInit();
-    if (!keys) return 0;
+    if (!keys) {
+      return { deviceCount: 0, sentCount: 0, failedCount: 0, lastError: 'VAPID keys not initialized' };
+    }
 
     let subs: Array<{ id: string; endpoint: string; p256dh: string; auth: string }> = [];
     try {
@@ -197,12 +203,14 @@ class WebPushService {
         FROM "push_subscriptions"
         WHERE "user_id" = ${userId}::uuid
       `;
-    } catch (err) {
+    } catch (err: any) {
       logger.warn('Failed to query push_subscriptions', { userId, err });
-      return 0;
+      return { deviceCount: 0, sentCount: 0, failedCount: 0, lastError: err?.message || 'DB query failed' };
     }
 
-    if (subs.length === 0) return 0;
+    if (subs.length === 0) {
+      return { deviceCount: 0, sentCount: 0, failedCount: 0, lastError: null };
+    }
 
     const jsonPayload = JSON.stringify({
       title: payload.title || 'Tenant Portal',
@@ -211,7 +219,9 @@ class WebPushService {
       tag: payload.tag || 'pms-portal-noti',
     });
 
-    let sent = 0;
+    let sentCount = 0;
+    let failedCount = 0;
+    let lastError: string | null = null;
     await Promise.all(
       subs.map(async (s) => {
         try {
@@ -223,11 +233,12 @@ class WebPushService {
             jsonPayload,
             { TTL: 86400, urgency: 'high' },
           );
-          sent++;
+          sentCount++;
         } catch (err: any) {
+          failedCount++;
           const status = err?.statusCode;
+          lastError = `${status ? `HTTP ${status}: ` : ''}${err?.body || err?.message || 'Push send failed'}`.slice(0, 180);
           if (status === 401 || status === 403 || status === 404 || status === 410) {
-            // Subscription expired, revoked, or bound to a stale VAPID key — remove cleanly
             logger.warn('Removing invalid/stale Web Push subscription', { userId, status, message: err?.message });
             await prisma.$executeRaw`
               DELETE FROM "push_subscriptions" WHERE "id" = ${s.id}::uuid
@@ -239,7 +250,15 @@ class WebPushService {
       }),
     );
 
-    return sent;
+    return { deviceCount: subs.length, sentCount, failedCount, lastError };
+  }
+
+  /**
+   * Send Web Push notification to all subscribed Tenant Portal devices of this user.
+   */
+  async sendToPortalUser(userId: string, payload: PortalPushPayload): Promise<number> {
+    const res = await this.sendToPortalUserDetailed(userId, payload);
+    return res.sentCount;
   }
 }
 

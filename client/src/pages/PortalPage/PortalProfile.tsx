@@ -4,21 +4,9 @@ import { TableSkeleton } from '../../components/common/SkeletonLoaders';
 import {
   useGetPortalProfileQuery,
   useUpdatePortalProfileMutation,
-  useGetPortalPushVapidKeyQuery,
-  useSubscribePortalPushMutation,
-  useUnsubscribePortalPushMutation,
 } from '../../store/api/portalApi';
-import {
-  isPushSupported,
-  isIosDevice,
-  isStandalonePwa,
-  getExistingPushSubscription,
-  subscribeBrowserPush,
-  unsubscribeBrowserPush,
-} from '../../utils/portalPush';
 import toast from 'react-hot-toast';
-import { User, Shield, BellRing, BellOff } from 'lucide-react';
-import { PUSH_OPT_OUT_KEY } from './PortalInstallBanner';
+import { User, Shield } from 'lucide-react';
 import '../admin/BillingPage/BillingPage.css';
 
 const TIMEZONES = [
@@ -54,77 +42,6 @@ export default function PortalProfile() {
   const [mobile, setMobile] = useState('');
   const [timezone, setTimezone] = useState('Asia/Yangon');
   const [locale, setLocale] = useState('en');
-
-  // Phone Push Notifications state (Tenant Portal only)
-  const { data: vapidData } = useGetPortalPushVapidKeyQuery();
-  const [subscribePush, { isLoading: subscribingPush }] = useSubscribePortalPushMutation();
-  const [unsubscribePush, { isLoading: unsubscribingPush }] = useUnsubscribePortalPushMutation();
-  const [pushSubscribed, setPushSubscribed] = useState(false);
-  const [checkingPush, setCheckingPush] = useState(true);
-
-  const pushSupported = isPushSupported();
-  const isInsecureHttp = typeof window !== 'undefined' && !window.isSecureContext;
-  const permissionDenied = typeof Notification !== 'undefined' && Notification.permission === 'denied';
-  const needsIosInstall = isIosDevice() && !isStandalonePwa();
-
-  useEffect(() => {
-    let active = true;
-    getExistingPushSubscription()
-      .then((sub) => {
-        if (!active) return;
-        setPushSubscribed(Boolean(sub));
-        // Re-sync existing browser subscription with server in case DB was reset
-        const json = sub?.toJSON();
-        if (json?.endpoint && json?.keys?.p256dh && json?.keys?.auth) {
-          subscribePush({
-            endpoint: json.endpoint,
-            keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-          }).catch(() => {});
-        }
-      })
-      .finally(() => {
-        if (active) setCheckingPush(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [subscribePush]);
-
-  const handleEnablePush = async () => {
-    if (!vapidData?.publicKey) {
-      toast.error('Push notifications are not configured on the server.');
-      return;
-    }
-    try {
-      const sub = await subscribeBrowserPush(vapidData.publicKey);
-      await subscribePush(sub).unwrap();
-      try {
-        localStorage.removeItem(PUSH_OPT_OUT_KEY);
-      } catch {
-        // ignore
-      }
-      setPushSubscribed(true);
-      toast.success('Phone notifications enabled!');
-    } catch (err: any) {
-      toast.error(err?.message || err?.data?.errors?.[0]?.message || 'Failed to enable notifications');
-    }
-  };
-
-  const handleDisablePush = async () => {
-    try {
-      const endpoint = await unsubscribeBrowserPush();
-      await unsubscribePush({ endpoint: endpoint || undefined }).unwrap();
-      try {
-        localStorage.setItem(PUSH_OPT_OUT_KEY, '1');
-      } catch {
-        // ignore
-      }
-      setPushSubscribed(false);
-      toast.success('Phone notifications disabled');
-    } catch {
-      toast.error('Failed to disable notifications');
-    }
-  };
 
   useEffect(() => {
     if (profile) {
@@ -298,66 +215,6 @@ export default function PortalProfile() {
               </div>
             </div>
           </form>
-        </div>
-      </div>
-
-      {/* Phone Push Notifications Card (Tenant Portal Only) */}
-      <div className="portal-dash-card" style={{ marginTop: 16 }} id="portal-phone-push-card">
-        <div className="portal-dash-card-head">
-          <div className="portal-dash-card-title">
-            <BellRing size={15} />
-            <h3>Phone Push Notifications</h3>
-          </div>
-          <span className={`inv-status inv-status--${pushSubscribed ? 'paid' : 'draft'}`}>
-            {checkingPush ? 'Checking…' : pushSubscribed ? 'Enabled' : 'Disabled'}
-          </span>
-        </div>
-        <div className="portal-dash-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-            Receive real-time alerts on your phone screen for new invoices, maintenance updates, and announcements — even when Tenant Portal is closed.
-          </p>
-
-          {needsIosInstall ? (
-            <div className="portal-inv-desc-box">
-              On iPhone, tap <strong>Share → Add to Home Screen</strong> first, then open Tenant Portal from your Home Screen icon to enable phone notifications.
-            </div>
-          ) : isInsecureHttp ? (
-            <div className="portal-inv-desc-box">
-              Phone push notifications require <strong>HTTPS</strong>. You are currently viewing an insecure HTTP link — open Tenant Portal via HTTPS to enable lock-screen notifications.
-            </div>
-          ) : !pushSupported ? (
-            <div className="portal-inv-desc-box">
-              Push notifications are not supported by this browser. Please use Chrome (Android) or Safari (iOS 16.4+ Add to Home Screen).
-            </div>
-          ) : permissionDenied ? (
-            <div className="portal-inv-desc-box">
-              Notifications are blocked for this site. Please allow notifications in your phone browser&apos;s Site Settings, then refresh.
-            </div>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {pushSubscribed ? (
-                <button
-                  type="button"
-                  className="pms-act-btn pms-act-btn--danger"
-                  disabled={unsubscribingPush}
-                  onClick={handleDisablePush}
-                >
-                  <BellOff size={13} />
-                  <span>{unsubscribingPush ? 'Disabling…' : 'Disable'}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="pms-act-btn pms-act-btn--primary"
-                  disabled={subscribingPush || checkingPush || !vapidData?.enabled}
-                  onClick={handleEnablePush}
-                >
-                  <BellRing size={13} />
-                  <span>{subscribingPush ? 'Enabling…' : 'Enable Phone Notifications'}</span>
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </div>
     </div>

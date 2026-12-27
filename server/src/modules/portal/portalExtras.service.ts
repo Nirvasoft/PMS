@@ -825,7 +825,10 @@ class PortalExtrasService {
       throw AppError.validation('No active Tenant Portal users found for the selected target');
     }
 
+    let deviceCount = 0;
     let pushSentCount = 0;
+    let pushFailedCount = 0;
+    let lastPushError: string | null = null;
     await Promise.all(
       uniqueUserIds.map(async (uid) => {
         try {
@@ -851,19 +854,25 @@ class PortalExtrasService {
         } catch {
           // Continue even if in-app insert fails
         }
-        const sent = await webPushService.sendToPortalUser(uid, {
+        const pushRes = await webPushService.sendToPortalUserDetailed(uid, {
           title,
           body,
           url: '/portal',
           tag: `pms-portal-msg-${Date.now()}`,
         });
-        if (sent > 0) pushSentCount += sent;
+        deviceCount += pushRes.deviceCount;
+        pushSentCount += pushRes.sentCount;
+        pushFailedCount += pushRes.failedCount;
+        if (pushRes.lastError && !lastPushError) lastPushError = pushRes.lastError;
       }),
     );
 
     return {
       targetCount: uniqueUserIds.length,
+      deviceCount,
       pushSentCount,
+      pushFailedCount,
+      lastPushError,
     };
   }
 }
