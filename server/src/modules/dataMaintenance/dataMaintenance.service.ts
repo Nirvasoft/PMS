@@ -467,10 +467,12 @@ class DataMaintenanceService {
       prisma.bylawViolation.count({ where: propFilter }),
     ]);
 
-    // Wave 6: Workflows, Notifications, Logs, History
+    // Wave 6: Workflows, Documents, Notifications, Audit & Activity Logs
     const [
       workflowInstances,
       unitStatusHistory,
+      documentsCount,
+      portalSessionsCount,
       integrationEntityMapTx,
       integrationSyncLogs,
       notificationQueue,
@@ -479,12 +481,22 @@ class DataMaintenanceService {
       scheduledNotifications,
       webhookDeliveries,
       cronJobLogs,
+      authAuditLogs,
+      userActivityTraces,
       biForecasts,
       biAnomalies,
       bmsReadings,
     ] = await Promise.all([
       this.countMatchingWorkflowInstances(companyId, propId),
       prisma.unitStatusHistory.count({ where: unitPropFilter }),
+      prisma.document.count({ where: propFilter }),
+      propId
+        ? prisma.$queryRaw<Array<{ cnt: number }>>(Prisma.sql`
+            SELECT COUNT(*)::int AS cnt FROM "portal_sessions" ps
+            WHERE ps.company_id = ${companyId}::uuid
+              AND EXISTS (SELECT 1 FROM "units" u WHERE u.id = ps.unit_id AND u.property_id = ${propId}::uuid)
+          `).then((r) => Number(r[0]?.cnt || 0))
+        : prisma.portalSession.count({ where: { companyId } }),
       this.countMatchingIntegrationTxMaps(companyId, propId),
       propId ? Promise.resolve(0) : prisma.integrationSyncLog.count({ where: { companyId } }),
       propId ? Promise.resolve(0) : prisma.notificationQueueItem.count({ where: { companyId } }),
@@ -493,6 +505,8 @@ class DataMaintenanceService {
       propId ? Promise.resolve(0) : prisma.scheduledNotification.count({ where: { companyId } }),
       propId ? Promise.resolve(0) : prisma.webhookDelivery.count({ where: { companyId } }),
       propId ? Promise.resolve(0) : prisma.cronJobLog.count(),
+      propId ? Promise.resolve(0) : prisma.authAuditLog.count({ where: { companyId } }),
+      propId ? Promise.resolve(0) : prisma.userActivityTrace.count({ where: { companyId } }),
       prisma.biForecast.count({ where: propFilter }),
       prisma.biAnomaly.count({ where: propFilter }),
       prisma.bmsReading.count({
@@ -580,11 +594,13 @@ class DataMaintenanceService {
         { key: 'mall_txns', label: 'GTO, CAM Billings, Events, Booths & Footfall', count: gtoSubmissions + camBillings + camReconciliations + mallEvents + boothRentals + footfallCounts },
         { key: 'condo_txns', label: 'Fund Transactions, AGM & Violations', count: fundTransactions + generalMeetings + bylawViolations },
       ]),
-      makeGroup('system_logs', 'Workflows, Notifications & Sync Logs', [
+      makeGroup('system_logs', 'Workflows, Documents, Notifications & Audit Logs', [
         { key: 'workflows', label: 'Workflow Instances', count: workflowInstances },
+        { key: 'documents', label: 'Documents & Portal Sessions', count: documentsCount + portalSessionsCount },
         { key: 'unit_status_history', label: 'Unit Status History', count: unitStatusHistory },
         { key: 'integration_maps', label: 'ERP Transaction Entity Maps', count: integrationEntityMapTx },
         { key: 'notifications', label: 'Notifications & Queue', count: notificationQueue + inAppNotifications + notificationLogs + scheduledNotifications },
+        { key: 'audit_activity', label: 'Auth Audit Logs & Activity Traces', count: authAuditLogs + userActivityTraces },
         { key: 'sync_logs', label: 'Integration / Webhook / Cron / BI / BMS Logs', count: integrationSyncLogs + webhookDeliveries + cronJobLogs + biForecasts + biAnomalies + bmsReadings },
       ]),
     ];
@@ -956,7 +972,22 @@ class DataMaintenanceService {
         addCount('meeting_resolutions', (await tx.meetingResolution.deleteMany({ where: { meeting: propFilter } })).count);
         addCount('general_meetings', (await tx.generalMeeting.deleteMany({ where: propFilter })).count);
 
-        // 2i. Unit Occupancy History, BI, BMS & Global Logs (global logs cleared only on company-wide purge)
+        // 2i. Documents, Portal Sessions, Unit Occupancy History, BI, BMS & Global Audit/Activity/System Logs
+        addCount('document_access_logs', (await tx.documentAccessLog.deleteMany({ where: { document: propFilter } })).count);
+        addCount('document_shares', (await tx.documentShare.deleteMany({ where: { document: propFilter } })).count);
+        addCount('document_versions', (await tx.documentVersion.deleteMany({ where: { document: propFilter } })).count);
+        addCount('documents', (await tx.document.deleteMany({ where: propFilter })).count);
+        if (!propId) {
+          addCount('portal_sessions', (await tx.portalSession.deleteMany({ where: { companyId } })).count);
+        } else {
+          const psDel = await tx.$executeRaw(Prisma.sql`
+            DELETE FROM "portal_sessions" ps
+            WHERE ps.company_id = ${companyId}::uuid
+              AND EXISTS (SELECT 1 FROM "units" u WHERE u.id = ps.unit_id AND u.property_id = ${propId}::uuid)
+          `);
+          addCount('portal_sessions', Number(psDel || 0));
+        }
+
         addCount('unit_status_history', (await tx.unitStatusHistory.deleteMany({ where: unitPropFilter })).count);
         addCount('bi_forecasts', (await tx.biForecast.deleteMany({ where: propFilter })).count);
         addCount('bi_anomalies', (await tx.biAnomaly.deleteMany({ where: propFilter })).count);
@@ -975,6 +1006,8 @@ class DataMaintenanceService {
           addCount('integration_sync_logs', (await tx.integrationSyncLog.deleteMany({ where: { companyId } })).count);
           addCount('webhook_deliveries', (await tx.webhookDelivery.deleteMany({ where: { companyId } })).count);
           addCount('cron_job_logs', (await tx.cronJobLog.deleteMany()).count);
+          addCount('auth_audit_logs', (await tx.authAuditLog.deleteMany({ where: { companyId } })).count);
+          addCount('user_activity_traces', (await tx.userActivityTrace.deleteMany({ where: { companyId } })).count);
         }
 
         // 2j. Reset Master State cleanly (keep Units, UtilityMeters, ParkingSlots, Tenants, Prefixes!)
