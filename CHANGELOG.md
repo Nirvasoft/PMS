@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.54 - 2026-12-27
+- Added Portal: Custom unit picker sheet
+
 ## v2.17.53 - 2026-12-27
 - Changed Portal: Refine unit switcher and safe-area viewport
 

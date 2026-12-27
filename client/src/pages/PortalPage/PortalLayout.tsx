@@ -13,6 +13,7 @@ import PortalSearchModal from './PortalSearchModal';
 import toast from 'react-hot-toast';
 import {
   Building2,
+  Check,
   ChevronDown,
   Menu,
   X,
@@ -92,6 +93,8 @@ export default function PortalLayout() {
   const selectedUnitId = useSelectedPortalUnitId();
   const { data: dashboard } = useGetPortalDashboardQuery(selectedUnitId ? { unitId: selectedUnitId } : undefined);
   const portalUnits = dashboard?.units ?? [];
+  const [unitPickerOpen, setUnitPickerOpen] = useState(false);
+  const activeUnitOption = portalUnits.find((u) => u.unitId === selectedUnitId);
   const [sendAppHeartbeat] = useSendPortalAppHeartbeatMutation();
 
   // Track PWA install state, live online presence & active minutes every 60s
@@ -780,24 +783,83 @@ export default function PortalLayout() {
                 <span className="portal-unit-switcher-label">My Units</span>
                 <span className="portal-unit-switcher-count">{portalUnits.length}</span>
               </div>
-              <div className="portal-unit-switcher-select-wrap">
-                <select
-                  aria-label="Switch Unit"
-                  className="portal-unit-switcher-select"
-                  value={selectedUnitId || ''}
-                  onChange={(e) => {
+              <button
+                type="button"
+                aria-label="Switch Unit"
+                aria-expanded={unitPickerOpen}
+                className="portal-unit-switcher-trigger"
+                onClick={() => {
+                  triggerHaptic();
+                  setUnitPickerOpen(true);
+                }}
+              >
+                <span className="portal-unit-switcher-trigger-text">
+                  {activeUnitOption ? `Unit ${activeUnitOption.unitNumber}` : 'All Units'}
+                </span>
+                <ChevronDown size={15} className="portal-unit-switcher-chevron-icon" />
+              </button>
+            </div>
+          )}
+
+          {/* Custom Unit Picker Sheet / Modal */}
+          {unitPickerOpen && portalUnits.length > 1 && (
+            <div
+              className="portal-unit-picker-overlay"
+              onClick={() => setUnitPickerOpen(false)}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Select Unit"
+            >
+              <div className="portal-unit-picker-sheet" onClick={(e) => e.stopPropagation()}>
+                <div className="portal-more-handle" />
+                <div className="portal-more-head">
+                  <span className="portal-more-title">Select Unit ({portalUnits.length})</span>
+                  <button
+                    type="button"
+                    className="portal-more-close"
+                    onClick={() => setUnitPickerOpen(false)}
+                    aria-label="Close"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className={`portal-unit-option-all${!selectedUnitId ? ' active' : ''}`}
+                  onClick={() => {
                     triggerHaptic();
-                    setSelectedPortalUnitId(e.target.value || undefined);
+                    setSelectedPortalUnitId(undefined);
+                    setUnitPickerOpen(false);
                   }}
                 >
-                  <option value="">All Units</option>
-                  {portalUnits.map((u) => (
-                    <option key={u.unitId} value={u.unitId}>
-                      Unit {u.unitNumber}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={14} className="portal-unit-switcher-chevron" />
+                  <span className="portal-unit-option-left">
+                    <Building2 size={15} />
+                    <span>All Units ({portalUnits.length})</span>
+                  </span>
+                  {!selectedUnitId && <Check size={16} />}
+                </button>
+
+                <div className="portal-unit-option-grid">
+                  {portalUnits.map((u) => {
+                    const isSelected = selectedUnitId === u.unitId;
+                    return (
+                      <button
+                        key={u.unitId}
+                        type="button"
+                        className={`portal-unit-option-chip${isSelected ? ' active' : ''}`}
+                        onClick={() => {
+                          triggerHaptic();
+                          setSelectedPortalUnitId(u.unitId);
+                          setUnitPickerOpen(false);
+                        }}
+                      >
+                        <span className="portal-unit-option-name">Unit {u.unitNumber}</span>
+                        {isSelected && <Check size={14} className="portal-unit-option-check" />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}
