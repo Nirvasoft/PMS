@@ -379,6 +379,28 @@ export class TenantsService {
 
     const v6Active = await isV6ErpActive(companyId, tenant.propertyId);
 
+    // Duplicate email check (case-insensitive, exclude self; empty email allowed)
+    if (rest.email !== undefined) {
+      const cleanEmail = String(rest.email || '').trim().toLowerCase();
+      if (cleanEmail) {
+        const dupEmail = await prisma.tenant.findFirst({
+          where: {
+            companyId,
+            email: { equals: cleanEmail, mode: 'insensitive' },
+            deletedAt: null,
+            NOT: { id },
+          },
+          select: { id: true },
+        });
+        if (dupEmail) {
+          throw new AppError(409, 'DUPLICATE_TENANT', 'This email is already used by another tenant.', { existingId: dupEmail.id });
+        }
+        (rest as any).email = cleanEmail;
+      } else {
+        (rest as any).email = null;
+      }
+    }
+
     // Duplicate code (firstName) check — scoped by property, exclude self
     if (tenant.tenantType === 'individual' && rest.firstName) {
       const cleanCode = (rest.firstName as string).trim();
@@ -920,6 +942,49 @@ export class TenantPortalAccessService {
       throw new AppError(400, 'INVALID_EMAIL', 'A valid email address is required for Tenant Portal login.');
     }
 
+    // Reject duplicate email already used by another tenant in this company
+    const dupTenantEmail = await prisma.tenant.findFirst({
+      where: {
+        companyId,
+        email: { equals: email, mode: 'insensitive' },
+        deletedAt: null,
+        NOT: { id: tenant.id },
+      },
+      select: { id: true },
+    });
+    if (dupTenantEmail) {
+      throw new AppError(409, 'DUPLICATE_EMAIL', 'This email is already used by another tenant. Please use a unique email.');
+    }
+
+    let user = await prisma.user.findFirst({
+      where: { companyId, email: { equals: email, mode: 'insensitive' }, deletedAt: null },
+      select: {
+        id: true,
+        email: true,
+        isActive: true,
+        userRoles: { include: { role: { select: { name: true } } } },
+      },
+    });
+
+    if (user) {
+      // Block if this user account belongs to a staff/admin role
+      const hasStaffRole = user.userRoles.some(
+        (ur) => !['tenant', 'resident'].includes(ur.role.name.trim().toLowerCase()),
+      );
+      if (hasStaffRole) {
+        throw new AppError(409, 'DUPLICATE_EMAIL', 'This email belongs to a staff/admin account and cannot be used for Tenant Portal.');
+      }
+
+      // Block if this user account is already linked to a different tenant's resident record
+      const linkedOtherResident = await prisma.resident.findFirst({
+        where: { companyId, userId: user.id, tenantId: { not: tenant.id } },
+        select: { id: true },
+      });
+      if (linkedOtherResident) {
+        throw new AppError(409, 'DUPLICATE_EMAIL', 'This email is already linked to another tenant\'s Portal account.');
+      }
+    }
+
     // If tenant doesn't have an email in Contact Details yet, save this email to Contact Details
     if (!tenant.email?.trim()) {
       await prisma.tenant.update({
@@ -959,18 +1024,13 @@ export class TenantPortalAccessService {
       (tenant.companyName || '').trim().split(/\s+/).slice(1).join(' ') ||
       'User';
 
-    let user = await prisma.user.findFirst({
-      where: { companyId, email, deletedAt: null },
-      select: { id: true, email: true, isActive: true },
-    });
-
     let alreadyHadAccount = false;
     let issuedPassword: string | null = null;
 
     if (!user) {
       issuedPassword = rawPassword || generatePortalPassword();
       const passwordHash = await passwordService.hash(issuedPassword);
-      user = await prisma.user.create({
+      const createdUser = await prisma.user.create({
         data: {
           companyId,
           email,
@@ -988,6 +1048,7 @@ export class TenantPortalAccessService {
         },
         select: { id: true, email: true, isActive: true },
       });
+      user = { ...createdUser, userRoles: [] };
     } else {
       alreadyHadAccount = true;
       const updateData: Record<string, unknown> = { isActive: true };

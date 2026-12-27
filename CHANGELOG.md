@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.50 - 2026-12-27
+- Added Portal,tenant: Capacitor Android, install page, and email validation
+
 ## v2.17.49 - 2026-12-27
 - Fixed Portal: Defer push prompt after PWA install
 

@@ -8,6 +8,7 @@ import AuthLayout from '../../components/AuthLayout';
 import { getDefaultRoute } from '../../utils/defaultRoute';
 import { getDeviceFingerprint, getDeviceName } from '../../utils/deviceFingerprint';
 import { detectAutomationSignals } from '../../utils/automationDetector';
+import { PORTAL_PREFILL_CODE_KEY, PORTAL_PREFILL_EMAIL_KEY } from '../PortalPage/PortalInstallPage';
 
 interface LoginApiError {
   status?: number | string;
@@ -106,11 +107,30 @@ export default function LoginPage() {
   const [fetchSsoProviders] = useLazyGetSsoProvidersQuery();
   const { mfaPending } = useAppSelector((s) => s.auth);
 
-  const [companyCode, setCompanyCode] = useState('');
-  const [email, setEmail] = useState('');
+  const initialCode = (() => {
+    const fromUrl = (searchParams.get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (fromUrl) return fromUrl;
+    try {
+      return (localStorage.getItem(PORTAL_PREFILL_CODE_KEY) || '').trim().toUpperCase();
+    } catch {
+      return '';
+    }
+  })();
+  const initialEmail = (() => {
+    const fromUrl = (searchParams.get('email') || '').trim();
+    if (fromUrl) return fromUrl;
+    try {
+      return (localStorage.getItem(PORTAL_PREFILL_EMAIL_KEY) || '').trim();
+    } catch {
+      return '';
+    }
+  })();
+
+  const [companyCode, setCompanyCode] = useState(initialCode);
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(Boolean(initialCode || initialEmail));
   const [ssoProviders, setSsoProviders] = useState<{ id: string; name: string; provider: string; companyId: string }[]>([]);
   const [lockoutUntil, setLockoutUntil] = useState<Date | null>(null);
   const [lockoutDisplay, setLockoutDisplay] = useState('');

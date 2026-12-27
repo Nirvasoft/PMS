@@ -74,6 +74,8 @@ export default function TenantDetailPage() {
   const confirmDialog = useConfirm();
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const canEditAvatar = usePermission('tenants.update');
+  const { data: portalStatusRes } = useGetTenantPortalAccessQuery(id!, { skip: !id });
+  const portalEnabled = Boolean(portalStatusRes?.data?.enabled);
 
   const tenant = data?.data;
 
@@ -219,6 +221,32 @@ export default function TenantDetailPage() {
                   <span className="kyc-badge" style={{ color: kycColor, background: kycColor + '18', borderColor: kycColor + '40' }}>
                     {tenant.kycStatus.replace(/_/g, ' ')}
                   </span>
+                  {portalEnabled && (
+                    <span
+                      className="kyc-badge"
+                      title="Tenant Portal login is enabled"
+                      style={{
+                        color: '#10b981',
+                        background: 'rgba(16, 185, 129, 0.14)',
+                        borderColor: 'rgba(16, 185, 129, 0.38)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          background: '#10b981',
+                          boxShadow: '0 0 6px rgba(16, 185, 129, 0.85)',
+                          display: 'inline-block',
+                        }}
+                      />
+                      Portal Active
+                    </span>
+                  )}
                   {tenant.isBlacklisted && (
                     <span className="bl-badge"><ShieldOff size={10} /> Blacklisted</span>
                   )}
@@ -468,7 +496,7 @@ function WhitelistButton({ tenantId }: { tenantId: string }) {
 function PortalAccessButton({ tenantId, tenantEmail }: { tenantId: string; tenantEmail: string }) {
   const confirmDialog = useConfirm();
   const [open, setOpen] = useState(false);
-  const { data: statusRes, isFetching } = useGetTenantPortalAccessQuery(tenantId, { skip: !open });
+  const { data: statusRes, isFetching } = useGetTenantPortalAccessQuery(tenantId);
   const [enablePortal, { isLoading: enabling }] = useEnableTenantPortalAccessMutation();
   const [disablePortal, { isLoading: disabling }] = useDisableTenantPortalAccessMutation();
 
@@ -530,29 +558,64 @@ function PortalAccessButton({ tenantId, tenantEmail }: { tenantId: string; tenan
     }
   };
 
+  const buildPortalInstallUrl = (code?: string | null, loginEmail?: string | null) => {
+    const qs = new URLSearchParams();
+    if (code?.trim()) qs.set('code', code.trim().toUpperCase());
+    if (loginEmail?.trim()) qs.set('email', loginEmail.trim().toLowerCase());
+    const str = qs.toString();
+    return `${window.location.origin}/portal/install${str ? `?${str}` : ''}`;
+  };
+
+  const activeInstallUrl =
+    status?.enabled || issuedResult
+      ? buildPortalInstallUrl(
+          issuedResult?.companyCode || status?.companyCode,
+          issuedResult?.email || status?.email || email,
+        )
+      : '';
+
+  const copyInstallLink = () => {
+    if (!activeInstallUrl) return;
+    navigator.clipboard.writeText(activeInstallUrl);
+    toast.success('App install link copied');
+  };
+
   const copyCredentials = () => {
     if (!issuedResult) return;
-    const loginUrl = `${window.location.origin}/login`;
+    const installUrl = buildPortalInstallUrl(issuedResult.companyCode, issuedResult.email);
     const lines = [
-      `Tenant Portal Login: ${loginUrl}`,
+      `Install Tenant Portal App: ${installUrl}`,
       `Company Code: ${issuedResult.companyCode}`,
       `Email: ${issuedResult.email}`,
       ...(issuedResult.temporaryPassword ? [`Password: ${issuedResult.temporaryPassword}`] : []),
     ];
     navigator.clipboard.writeText(lines.join('\n'));
-    toast.success('Portal login details copied');
+    toast.success('Portal install link & login details copied');
   };
 
   return (
     <>
       <button
         type="button"
-        className="pms-act-btn pms-act-btn--outline"
+        className={`pms-act-btn ${status?.enabled ? 'pms-act-btn--accent-soft' : 'pms-act-btn--outline'}`}
         onClick={() => setOpen(true)}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
       >
-        <Globe size={14} />
-        <span>Portal Access</span>
+        {status?.enabled ? (
+          <span
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: '50%',
+              background: '#10b981',
+              boxShadow: '0 0 6px rgba(16, 185, 129, 0.85)',
+              display: 'inline-block',
+            }}
+          />
+        ) : (
+          <Globe size={14} />
+        )}
+        <span>{status?.enabled ? 'Portal Active' : 'Portal Access'}</span>
       </button>
 
       {open && (
@@ -563,9 +626,15 @@ function PortalAccessButton({ tenantId, tenantEmail }: { tenantId: string; tenan
             role="dialog"
             aria-modal="true"
             aria-labelledby="td-portal-title"
-            style={{ maxWidth: 480 }}
+            style={{
+              maxWidth: 480,
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            }}
           >
-            <div className="td-modal-header">
+            <div className="td-modal-header" style={{ flexShrink: 0 }}>
               <div className="td-modal-title-group">
                 <div className="td-modal-icon is-success"><KeyRound size={18} /></div>
                 <div>
@@ -582,7 +651,7 @@ function PortalAccessButton({ tenantId, tenantEmail }: { tenantId: string; tenan
               </button>
             </div>
 
-            <div className="td-modal-body">
+            <div className="td-modal-body" style={{ overflowY: 'auto', flex: 1, minHeight: 0 }}>
               {isFetching && !status ? (
                 <div className="td-modal-hint" style={{ padding: '14px 0', textAlign: 'center' }}>
                   Loading portal status…
@@ -617,6 +686,59 @@ function PortalAccessButton({ tenantId, tenantEmail }: { tenantId: string; tenan
                       <span className={`status-badge ${status.enabled ? 'active' : 'inactive'}`}>
                         {status.enabled ? 'Enabled' : 'Not Enabled'}
                       </span>
+                    </div>
+                  )}
+
+                  {activeInstallUrl && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 14,
+                        padding: '12px 14px',
+                        borderRadius: 12,
+                        background: 'rgba(16, 185, 129, 0.06)',
+                        border: '1px solid rgba(16, 185, 129, 0.24)',
+                        marginBottom: 14,
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: 82,
+                          height: 82,
+                          borderRadius: 10,
+                          background: '#ffffff',
+                          padding: 5,
+                          flexShrink: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <img
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(activeInstallUrl)}`}
+                          alt="Tenant Portal App Install QR"
+                          style={{ width: '100%', height: '100%', display: 'block', borderRadius: 6 }}
+                        />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 700, marginBottom: 3 }}>
+                          Direct App Install QR &amp; Link
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: 8, lineHeight: 1.4 }}>
+                          Tenant scans QR or opens link → sees only the Install App screen with Code &amp; Email auto-filled.
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="pms-act-btn pms-act-btn--accent-soft"
+                            onClick={copyInstallLink}
+                            style={{ height: 28, padding: '0 10px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                          >
+                            <Copy size={12} /> Copy Install Link
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   )}
 

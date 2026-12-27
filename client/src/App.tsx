@@ -228,6 +228,7 @@ const PatrolScanPage = lazy(() => import('./pages/admin/SecurityPage/PatrolScanP
 const AccessEventsPage = lazy(() => import('./pages/admin/SecurityPage/AccessEventsPage'));
 const VisitorBlacklistPage = lazy(() => import('./pages/admin/SecurityPage/VisitorBlacklistPage'));
 const PortalLayout = lazy(() => import('./pages/PortalPage/PortalLayout'));
+const PortalInstallPage = lazy(() => import('./pages/PortalPage/PortalInstallPage'));
 const PortalDashboard = lazy(() => import('./pages/PortalPage/PortalDashboard'));
 const PortalInvoices = lazy(() => import('./pages/PortalPage/PortalInvoices'));
 const PaymentSuccessPage = lazy(() => import('./pages/PortalPage/PaymentSuccessPage'));
@@ -331,9 +332,10 @@ function AppRoutes() {
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/sso/complete" element={<SsoCompletePage />} />
 
-      {/* Public shared document viewer & Mall Indoor Navigation — no auth required */}
+      {/* Public shared document viewer, Mall Indoor Navigation & Tenant Portal Install — no auth required */}
       <Route path="/shared/documents/:token" element={<SharedDocumentPage />} />
       <Route path="/mall/navigate" element={<PublicMallNavigationPage />} />
+      <Route path="/portal/install" element={<PortalInstallPage />} />
 
       {/* Protected routes */}
       <Route element={<ProtectedRoute />}>
