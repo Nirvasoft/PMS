@@ -226,8 +226,9 @@ class WebPushService {
           sent++;
         } catch (err: any) {
           const status = err?.statusCode;
-          if (status === 404 || status === 410) {
-            // Subscription expired or revoked — remove cleanly
+          if (status === 401 || status === 403 || status === 404 || status === 410) {
+            // Subscription expired, revoked, or bound to a stale VAPID key — remove cleanly
+            logger.warn('Removing invalid/stale Web Push subscription', { userId, status, message: err?.message });
             await prisma.$executeRaw`
               DELETE FROM "push_subscriptions" WHERE "id" = ${s.id}::uuid
             `.catch(() => {});

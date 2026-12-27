@@ -108,8 +108,10 @@ export async function getPortalSwRegistration(): Promise<ServiceWorkerRegistrati
 export async function getExistingPushSubscription(): Promise<PushSubscription | null> {
   if (!isPushSupported()) return null;
   try {
-    const reg = await navigator.serviceWorker.getRegistration('/');
-    if (!reg) return null;
+    let reg = await navigator.serviceWorker.getRegistration('/');
+    if (!reg) {
+      reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    }
     return await reg.pushManager.getSubscription();
   } catch {
     return null;
@@ -123,7 +125,10 @@ export async function subscribeBrowserPush(vapidPublicKey: string): Promise<{
   if (!isPushSupported()) {
     throw new Error('Push notifications are not supported in this browser.');
   }
-  const permission = await Notification.requestPermission();
+  const permission =
+    Notification.permission === 'granted'
+      ? 'granted'
+      : await Notification.requestPermission();
   if (permission !== 'granted') {
     throw new Error('Notification permission was denied. Please allow notifications in your browser settings.');
   }
@@ -132,6 +137,15 @@ export async function subscribeBrowserPush(vapidPublicKey: string): Promise<{
   await navigator.serviceWorker.ready;
 
   let sub = await reg.pushManager.getSubscription();
+  // Always rotate if existing subscription was bound to a stale/older VAPID key
+  if (sub && !subscriptionMatchesVapidKey(sub, vapidPublicKey)) {
+    try {
+      await sub.unsubscribe();
+    } catch {
+      // ignore unsubscribe error
+    }
+    sub = null;
+  }
   if (!sub) {
     sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,

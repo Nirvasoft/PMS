@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.56 - 2026-12-27
+- Fixed Portal: Rotate stale VAPID push subscriptions
+
 ## v2.17.55 - 2026-12-27
 - Added Portal: Admin push broadcast and DB VAPID storage
 

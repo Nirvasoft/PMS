@@ -68,10 +68,14 @@ export default function PortalInstallBanner() {
     });
   }, []);
 
-  // Check existing subscription & auto-subscribe silently if permission is already granted
+  // Check existing subscription & auto-subscribe/rotate silently if permission is already granted
   useEffect(() => {
     if (!pushSupported) {
       setPushChecked(true);
+      return;
+    }
+    if (!vapidData?.publicKey) {
+      // Wait for server VAPID key before checking/rotating existing subscriptions
       return;
     }
     let active = true;
