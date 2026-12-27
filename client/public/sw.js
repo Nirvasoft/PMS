@@ -38,7 +38,8 @@ self.addEventListener('push', (event) => {
       tag: payload.tag,
       renotify: true,
       silent: false,
-      vibrate: [200, 100, 200],
+      vibrate: [300, 120, 300, 120, 300],
+      timestamp: Date.now(),
       data: { url: payload.url },
     }),
   );

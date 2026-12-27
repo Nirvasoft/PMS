@@ -39,20 +39,7 @@ import {
 } from 'lucide-react';
 import '../../components/HorizontalNavbar.css';
 import './PortalTheme.css';
-
-let lastHapticAt = 0;
-function triggerHaptic(pattern: number | number[] = 40): void {
-  try {
-    const now = Date.now();
-    if (now - lastHapticAt < 60) return;
-    lastHapticAt = now;
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(pattern);
-    }
-  } catch {
-    // Ignore on browsers/OS (e.g. iOS Safari) that do not support Vibration API
-  }
-}
+import { triggerHaptic } from '../../utils/haptics';
 
 interface PortalMenuItem {
   to: string;
@@ -889,7 +876,6 @@ export default function PortalLayout() {
           to="/portal"
           end
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
-          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
@@ -900,7 +886,6 @@ export default function PortalLayout() {
         <NavLink
           to="/portal/invoices"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
-          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
@@ -916,7 +901,6 @@ export default function PortalLayout() {
         <NavLink
           to="/portal/maintenance"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
-          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
@@ -932,7 +916,6 @@ export default function PortalLayout() {
         <NavLink
           to="/portal/lease"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
-          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen(false); }}
         >
           <span className="portal-bnav-icon-wrap">
@@ -943,7 +926,6 @@ export default function PortalLayout() {
         <button
           type="button"
           className={`portal-bnav-item${mobileOpen || isServicesActive || isAccountActive ? ' active' : ''}`}
-          onPointerDown={() => triggerHaptic()}
           onClick={() => { triggerHaptic(); setMobileOpen((p) => !p); }}
           aria-expanded={mobileOpen}
           aria-label="More menu"

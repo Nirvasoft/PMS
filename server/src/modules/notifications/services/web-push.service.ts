@@ -167,21 +167,6 @@ class WebPushService {
     `;
   }
 
-  async unsubscribe(userId: string, endpoint?: string): Promise<void> {
-    await this.ensureTable();
-    if (endpoint) {
-      await prisma.$executeRaw`
-        DELETE FROM "push_subscriptions"
-        WHERE "user_id" = ${userId}::uuid AND "endpoint" = ${endpoint}
-      `;
-    } else {
-      await prisma.$executeRaw`
-        DELETE FROM "push_subscriptions"
-        WHERE "user_id" = ${userId}::uuid
-      `;
-    }
-  }
-
   /**
    * Send Web Push notification to all subscribed Tenant Portal devices of this user,
    * returning detailed delivery stats for diagnostics.

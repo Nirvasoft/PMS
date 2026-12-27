@@ -7,6 +7,7 @@ import { authApi } from '../store/api/authApi';
 import { getDeviceFingerprint } from '../utils/deviceFingerprint';
 import { showIncomingNotificationToast } from '../components/notifications/notificationAlert';
 import toast from 'react-hot-toast';
+import { triggerNotificationHaptic } from '../utils/haptics';
 
 type AuthTag =
   | 'Devices'
@@ -81,6 +82,8 @@ export function useRealtimeNotifications() {
     sock.on('notification', (payload: { id: string; title: string; body?: string; icon?: string; actionUrl?: string | null }) => {
       dispatch(notificationsApi.util.invalidateTags(['InAppNotifications']));
       showIncomingNotificationToast(payload);
+      // Vibrate the phone when a notification arrives while the app is open on screen
+      triggerNotificationHaptic();
     });
 
     sock.on('devices:updated', () => {

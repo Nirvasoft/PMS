@@ -89,13 +89,6 @@ portalRouter.post('/push/subscribe', asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: { subscribed: true } });
 }));
 
-/** POST /portal/push/unsubscribe */
-portalRouter.post('/push/unsubscribe', asyncHandler(async (req, res) => {
-  const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : undefined;
-  await webPushService.unsubscribe(req.user!.sub, endpoint);
-  res.json({ success: true, data: { unsubscribed: true } });
-}));
-
 // ────────────────────────────────────────────────
 // INVOICES
 // ────────────────────────────────────────────────

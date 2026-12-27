@@ -99,7 +99,7 @@ export function subscriptionMatchesVapidKey(sub: PushSubscription, expectedPubli
   }
 }
 
-export async function getPortalSwRegistration(): Promise<ServiceWorkerRegistration> {
+async function getPortalSwRegistration(): Promise<ServiceWorkerRegistration> {
   const existing = await navigator.serviceWorker.getRegistration('/');
   if (existing) return existing;
   return navigator.serviceWorker.register('/sw.js', { scope: '/' });
@@ -108,10 +108,7 @@ export async function getPortalSwRegistration(): Promise<ServiceWorkerRegistrati
 export async function getExistingPushSubscription(): Promise<PushSubscription | null> {
   if (!isPushSupported()) return null;
   try {
-    let reg = await navigator.serviceWorker.getRegistration('/');
-    if (!reg) {
-      reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-    }
+    const reg = await getPortalSwRegistration();
     return await reg.pushManager.getSubscription();
   } catch {
     return null;
@@ -164,12 +161,4 @@ export async function subscribeBrowserPush(vapidPublicKey: string): Promise<{
       auth: json.keys.auth,
     },
   };
-}
-
-export async function unsubscribeBrowserPush(): Promise<string | null> {
-  const sub = await getExistingPushSubscription();
-  if (!sub) return null;
-  const endpoint = sub.endpoint;
-  await sub.unsubscribe();
-  return endpoint;
 }

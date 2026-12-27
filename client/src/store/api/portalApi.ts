@@ -277,11 +277,6 @@ export const portalApi = createApi({
       transformResponse: (r: any) => r.data,
     }),
 
-    unsubscribePortalPush: builder.mutation<{ unsubscribed: boolean }, { endpoint?: string }>({
-      query: (body) => ({ url: '/portal/push/unsubscribe', method: 'POST', body }),
-      transformResponse: (r: any) => r.data,
-    }),
-
     // Dashboard
     getPortalDashboard: builder.query<PortalDashboardData, { unitId?: string } | void>({
       query: (arg) => ({
@@ -669,7 +664,6 @@ export const {
   useSendAdminPortalPushMutation,
   useGetPortalPushVapidKeyQuery,
   useSubscribePortalPushMutation,
-  useUnsubscribePortalPushMutation,
   useGetPortalInvoicesQuery,
   useLazyGetPortalInvoicePdfQuery,
   useGetPortalPaymentHistoryQuery,

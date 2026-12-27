@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.58 - 2026-12-27
+- Added Portal: Cross-platform haptics and clean push code
+
 ## v2.17.57 - 2026-12-27
 - Added Portal: Push delivery diagnostics and simplify profile
 

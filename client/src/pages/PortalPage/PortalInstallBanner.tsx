@@ -21,7 +21,6 @@ import {
 const INSTALL_DISMISS_KEY = 'pms_portal_install_banner_dismissed';
 const PUSH_DISMISS_KEY = 'pms_portal_push_banner_dismissed';
 const JUST_INSTALLED_KEY = 'pms_portal_just_installed_session';
-export const PUSH_OPT_OUT_KEY = 'pms_portal_push_opted_out';
 
 export default function PortalInstallBanner() {
   const { data: vapidData } = useGetPortalPushVapidKeyQuery();
@@ -273,11 +272,6 @@ export default function PortalInstallBanner() {
     try {
       const sub = await subscribeBrowserPush(vapidData.publicKey);
       await subscribePush(sub).unwrap();
-      try {
-        localStorage.removeItem(PUSH_OPT_OUT_KEY);
-      } catch {
-        // ignore
-      }
       setPushSubscribed(true);
       toast.success('Phone notifications enabled!');
     } catch (err: any) {
