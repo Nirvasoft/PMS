@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.59 - 2026-12-27
+- Added Portal: PWA app icon unread badge
+
 ## v2.17.58 - 2026-12-27
 - Added Portal: Cross-platform haptics and clean push code
 

@@ -15,6 +15,7 @@ import {
   showIncomingNotificationToast,
   type IncomingNotificationPayload,
 } from './notificationAlert';
+import { syncAppBadge } from '../../utils/appBadge';
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);
@@ -43,6 +44,12 @@ export default function NotificationBell() {
 
   const notifications = data?.data ?? [];
   const unreadCount = data?.meta?.unreadCount ?? 0;
+
+  // Keep the installed app icon badge in sync with the unread count (clears at 0)
+  useEffect(() => {
+    if (!data) return;
+    syncAppBadge(unreadCount);
+  }, [data, unreadCount]);
 
   const triggerBellRing = useCallback(() => {
     setIsRinging(false);

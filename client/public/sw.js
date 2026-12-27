@@ -14,6 +14,7 @@ self.addEventListener('push', (event) => {
     body: 'You have a new notification.',
     url: '/portal',
     tag: 'pms-portal-noti',
+    badgeCount: 0,
   };
 
   if (event.data) {
@@ -24,24 +25,34 @@ self.addEventListener('push', (event) => {
         body: parsed.body || payload.body,
         url: parsed.url || payload.url,
         tag: parsed.tag || payload.tag,
+        badgeCount: Number(parsed.badgeCount) || 0,
       };
     } catch {
       payload.body = event.data.text() || payload.body;
     }
   }
 
+  // Update installed app icon badge with the unread count (iOS 16.4+ / desktop Chrome & Edge)
+  const badgePromise =
+    payload.badgeCount > 0 && self.navigator && 'setAppBadge' in self.navigator
+      ? self.navigator.setAppBadge(payload.badgeCount).catch(() => {})
+      : Promise.resolve();
+
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/pwa-icon-192.png?v=3',
-      badge: '/pwa-icon-192.png?v=3',
-      tag: payload.tag,
-      renotify: true,
-      silent: false,
-      vibrate: [300, 120, 300, 120, 300],
-      timestamp: Date.now(),
-      data: { url: payload.url },
-    }),
+    Promise.all([
+      self.registration.showNotification(payload.title, {
+        body: payload.body,
+        icon: '/pwa-icon-192.png?v=3',
+        badge: '/pwa-icon-192.png?v=3',
+        tag: payload.tag,
+        renotify: true,
+        silent: false,
+        vibrate: [300, 120, 300, 120, 300],
+        timestamp: Date.now(),
+        data: { url: payload.url },
+      }),
+      badgePromise,
+    ]),
   );
 });
 

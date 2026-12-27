@@ -40,6 +40,7 @@ import {
 import '../../components/HorizontalNavbar.css';
 import './PortalTheme.css';
 import { triggerHaptic } from '../../utils/haptics';
+import { clearAppBadge } from '../../utils/appBadge';
 
 interface PortalMenuItem {
   to: string;
@@ -350,6 +351,7 @@ export default function PortalLayout() {
   }, [openDropdown]);
 
   const handleLogout = async () => {
+    clearAppBadge();
     await logout({ allDevices: false });
     toast.success('Signed out successfully');
     navigate('/login');

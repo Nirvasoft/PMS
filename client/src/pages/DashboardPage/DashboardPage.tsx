@@ -26,6 +26,7 @@ import GlobalSearch from '../../components/GlobalSearch';
 import UserAvatarMenu, { type NavLayoutMode } from '../../components/UserAvatarMenu';
 import HorizontalNavbar from '../../components/HorizontalNavbar';
 import { isAdminRole } from '../../utils/permissions';
+import { clearAppBadge } from '../../utils/appBadge';
 import { setSuperAdminHiddenPerms } from '../../utils/superAdminMenuPrefs';
 import { useRolePreview, clearRolePreview } from '../../utils/rolePreview';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
@@ -241,6 +242,7 @@ export default function DashboardLayout() {
 
   const handleLogout = async () => {
     clearRolePreview();
+    clearAppBadge();
     await logout({ allDevices: false });
     toast.success('Signed out successfully');
     navigate('/login');

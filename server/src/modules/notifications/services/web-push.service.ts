@@ -197,11 +197,20 @@ class WebPushService {
       return { deviceCount: 0, sentCount: 0, failedCount: 0, lastError: null };
     }
 
+    // Unread in-app count drives the installed app icon badge on the device
+    let badgeCount = 0;
+    try {
+      badgeCount = await prisma.inAppNotification.count({ where: { userId, isRead: false } });
+    } catch {
+      badgeCount = 0;
+    }
+
     const jsonPayload = JSON.stringify({
       title: payload.title || 'Tenant Portal',
       body: payload.body || '',
       url: payload.url || '/portal',
       tag: payload.tag || 'pms-portal-noti',
+      badgeCount,
     });
 
     let sentCount = 0;
