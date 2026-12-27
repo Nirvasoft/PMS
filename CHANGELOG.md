@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.49 - 2026-12-27
+- Fixed Portal: Defer push prompt after PWA install
+
 ## v2.17.48 - 2026-12-26
 - Changed Security: Unify lock screen form styles
 

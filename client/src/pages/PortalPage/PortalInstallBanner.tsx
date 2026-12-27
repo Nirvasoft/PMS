@@ -19,6 +19,7 @@ import {
 
 const INSTALL_DISMISS_KEY = 'pms_portal_install_banner_dismissed';
 const PUSH_DISMISS_KEY = 'pms_portal_push_banner_dismissed';
+const JUST_INSTALLED_KEY = 'pms_portal_just_installed_session';
 export const PUSH_OPT_OUT_KEY = 'pms_portal_push_opted_out';
 
 export default function PortalInstallBanner() {
@@ -29,6 +30,13 @@ export default function PortalInstallBanner() {
     getDeferredInstallPrompt(),
   );
   const [installing, setInstalling] = useState(false);
+  const [justInstalledInBrowser, setJustInstalledInBrowser] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(JUST_INSTALLED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [installDismissed, setInstallDismissed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(INSTALL_DISMISS_KEY) === '1';
@@ -133,7 +141,14 @@ export default function PortalInstallBanner() {
         await deferredPrompt.prompt();
         const choice = await deferredPrompt.userChoice;
         if (choice.outcome === 'accepted') {
+          setJustInstalledInBrowser(true);
+          try {
+            sessionStorage.setItem(JUST_INSTALLED_KEY, '1');
+          } catch {
+            // ignore
+          }
           clearDeferredInstallPrompt();
+          toast.success('App installed! Open Tenant Portal from your Home Screen to enable notifications.');
         }
       } finally {
         setInstalling(false);
@@ -223,14 +238,23 @@ export default function PortalInstallBanner() {
   }
 
   // Step 2: Large Prominent Enable Phone Notifications Modal
+  // Flow #1: Ask for notifications once inside the installed PWA App (standalone).
+  // In the browser tab, NEVER ask right after the user just installed the app — wait
+  // until they open the installed app icon. Only ask in browser if the user explicitly
+  // tapped "Maybe Later" to stay in the browser (non-iOS).
+  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 960;
+  const allowPushPromptHere = standalone
+    ? true
+    : !justInstalledInBrowser && !isIos && (installDismissed || !isMobileViewport);
+
   const canPromptPush =
+    allowPushPromptHere &&
     pushChecked &&
     pushSupported &&
     !pushSubscribed &&
     !pushDismissed &&
     permission !== 'denied' &&
-    Boolean(vapidData?.enabled && vapidData?.publicKey) &&
-    (!isIos || standalone);
+    Boolean(vapidData?.enabled && vapidData?.publicKey);
 
   if (!canPromptPush) return null;
 
