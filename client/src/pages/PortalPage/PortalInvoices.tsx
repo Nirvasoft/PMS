@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import {
+  useGetPortalDashboardQuery,
   useGetPortalInvoicesQuery,
   useLazyGetPortalInvoicePdfQuery,
   useGetPortalPaymentHistoryQuery,
@@ -79,6 +80,8 @@ export default function PortalInvoices() {
   });
 
   const selectedUnitId = useSelectedPortalUnitId();
+  const { data: dashboard } = useGetPortalDashboardQuery(selectedUnitId ? { unitId: selectedUnitId } : undefined);
+  const showOnlinePayment = dashboard?.branding?.showOnlinePayment !== false;
   const { data: invoiceData, isFetching: fetchingInvoices } = useGetPortalInvoicesQuery({
     status: statusFilter || undefined,
     page,
@@ -233,18 +236,20 @@ export default function PortalInvoices() {
         >
           Payments
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'slips'}
-          className={`portal-seg-tab${tab === 'slips' ? ' active' : ''}`}
-          onClick={() => {
-            setTab('slips');
-            setSearch('');
-          }}
-        >
-          Payment Slips{paymentProofs.filter((p) => p.status === 'pending').length > 0 ? ` (${paymentProofs.filter((p) => p.status === 'pending').length})` : ''}
-        </button>
+        {showOnlinePayment && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'slips'}
+            className={`portal-seg-tab${tab === 'slips' ? ' active' : ''}`}
+            onClick={() => {
+              setTab('slips');
+              setSearch('');
+            }}
+          >
+            Payment Slips{paymentProofs.filter((p) => p.status === 'pending').length > 0 ? ` (${paymentProofs.filter((p) => p.status === 'pending').length})` : ''}
+          </button>
+        )}
       </div>
 
       {tab === 'invoices' && (
@@ -456,7 +461,7 @@ export default function PortalInvoices() {
                                 <Eye size={12} />
                                 <span>View</span>
                               </button>
-                              {inv.status !== 'paid' && Math.max(0, totalNum - paidNum) > 0 && (
+                              {showOnlinePayment && inv.status !== 'paid' && Math.max(0, totalNum - paidNum) > 0 && (
                                 <button
                                   type="button"
                                   className="pms-act-btn pms-act-btn--accent-soft portal-mobile-only-act"
@@ -828,7 +833,7 @@ export default function PortalInvoices() {
               >
                 Close
               </button>
-              {detailTotals.balance > 0 && selectedInvoice.status !== 'paid' && (
+              {showOnlinePayment && detailTotals.balance > 0 && selectedInvoice.status !== 'paid' && (
                 <button
                   type="button"
                   className="pms-act-btn pms-act-btn--accent-soft"

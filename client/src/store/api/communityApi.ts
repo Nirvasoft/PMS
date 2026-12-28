@@ -155,8 +155,8 @@ export const communityApi = createApi({
 
     // ── Admin Announcements ──────────────────────
     getAdminAnnouncements: builder.query<
-      { data: any[]; meta: { total: number; page: number; limit: number } },
-      { propertyId?: string; status?: string; page?: number; limit?: number } | void
+      { data: any[]; meta: { total: number; page: number; limit: number; totalPages?: number } },
+      { propertyId?: string; status?: string; search?: string; page?: number; limit?: number } | void
     >({
       query: (params) => ({ url: '/admin/community/announcements', params: params || {} }),
       providesTags: ['Announcements'],
@@ -177,11 +177,27 @@ export const communityApi = createApi({
       query: (body) => ({ url: '/admin/community/announcements', method: 'POST', body }),
       invalidatesTags: ['Announcements'],
     }),
+    updateAnnouncement: builder.mutation<any, {
+      id: string;
+      title?: string;
+      content?: string;
+      category?: string;
+      priority?: string;
+      isPinned?: boolean;
+      status?: string;
+    }>({
+      query: ({ id, ...body }) => ({ url: `/admin/community/announcements/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Announcements'],
+    }),
+    deleteAnnouncement: builder.mutation<any, string>({
+      query: (id) => ({ url: `/admin/community/announcements/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Announcements'],
+    }),
 
     // ── Admin Polls ──────────────────────────────
     getAdminPolls: builder.query<
-      { data: any[]; meta: { total: number; page: number; limit: number } },
-      { propertyId?: string; page?: number; limit?: number } | void
+      { data: any[]; meta: { total: number; page: number; limit: number; totalPages?: number } },
+      { propertyId?: string; search?: string; page?: number; limit?: number } | void
     >({
       query: (params) => ({ url: '/admin/community/polls', params: params || {} }),
       providesTags: ['Polls'],
@@ -199,11 +215,19 @@ export const communityApi = createApi({
       query: (body) => ({ url: '/admin/community/polls', method: 'POST', body }),
       invalidatesTags: ['Polls'],
     }),
+    closePoll: builder.mutation<any, string>({
+      query: (id) => ({ url: `/admin/community/polls/${id}/close`, method: 'PATCH' }),
+      invalidatesTags: ['Polls'],
+    }),
+    deletePoll: builder.mutation<any, string>({
+      query: (id) => ({ url: `/admin/community/polls/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Polls'],
+    }),
 
     // ── Admin Complaints ────────────────────────
     getAdminComplaints: builder.query<
-      { data: any[]; meta: { total: number; page: number; limit: number } },
-      { propertyId?: string; status?: string; page?: number; limit?: number } | void
+      { data: any[]; meta: { total: number; page: number; limit: number; totalPages?: number } },
+      { propertyId?: string; status?: string; search?: string; page?: number; limit?: number } | void
     >({
       query: (params) => ({ url: '/admin/community/complaints', params: params || {} }),
       providesTags: ['Complaints'],
@@ -218,9 +242,11 @@ export const communityApi = createApi({
     }),
 
     // ── Admin Move Requests ─────────────────────
-    getAdminMoveRequests: builder.query<any[], { propertyId?: string; status?: string; type?: string } | void>({
+    getAdminMoveRequests: builder.query<
+      { data: any[]; meta: { total: number; page: number; limit: number; totalPages?: number } },
+      { propertyId?: string; status?: string; type?: string; search?: string; page?: number; limit?: number } | void
+    >({
       query: (params) => ({ url: '/admin/community/move-requests', params: params || {} }),
-      transformResponse: (res: any) => res.data,
       providesTags: ['MoveRequests'],
     }),
     approveMoveRequest: builder.mutation<any, { id: string; inspectionAt?: string; notes?: string }>({
@@ -228,6 +254,14 @@ export const communityApi = createApi({
         url: `/admin/community/move-requests/${id}/approve`,
         method: 'POST',
         body,
+      }),
+      invalidatesTags: ['MoveRequests'],
+    }),
+    rejectMoveRequest: builder.mutation<any, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/admin/community/move-requests/${id}/reject`,
+        method: 'POST',
+        body: { reason },
       }),
       invalidatesTags: ['MoveRequests'],
     }),
@@ -249,11 +283,16 @@ export const {
   // Admin hooks
   useGetAdminAnnouncementsQuery,
   useCreateAnnouncementMutation,
+  useUpdateAnnouncementMutation,
+  useDeleteAnnouncementMutation,
   useGetAdminPollsQuery,
   useCreatePollMutation,
+  useClosePollMutation,
+  useDeletePollMutation,
   useGetAdminComplaintsQuery,
   useRespondToComplaintMutation,
   useGetAdminMoveRequestsQuery,
   useApproveMoveRequestMutation,
+  useRejectMoveRequestMutation,
 } = communityApi;
 

@@ -111,26 +111,34 @@ export default function PortalBookings() {
         <div className="pms-action-bar">
           <button
             type="button"
-            className={`pms-act-btn ${tab === 'facilities' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
-            onClick={() => setTab('facilities')}
-          >
-            Facilities
-          </button>
-          <button
-            type="button"
-            className={`pms-act-btn ${tab === 'my_bookings' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
-            onClick={() => setTab('my_bookings')}
-          >
-            My Bookings ({myBookings.length})
-          </button>
-          <button
-            type="button"
             className="pms-act-btn pms-act-btn--outline"
             onClick={() => navigate('/portal')}
           >
             Close
           </button>
         </div>
+      </div>
+
+      {/* Segmented Tab Bar (Facilities | My Bookings) — matches Invoices mobile/desktop standard */}
+      <div className="portal-segmented-tabs" role="tablist" aria-label="Facility booking sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'facilities'}
+          className={`portal-seg-tab${tab === 'facilities' ? ' active' : ''}`}
+          onClick={() => setTab('facilities')}
+        >
+          Facilities
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'my_bookings'}
+          className={`portal-seg-tab${tab === 'my_bookings' ? ' active' : ''}`}
+          onClick={() => setTab('my_bookings')}
+        >
+          My Bookings ({myBookings.length})
+        </button>
       </div>
 
       {/* Facilities Tab */}

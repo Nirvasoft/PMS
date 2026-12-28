@@ -401,8 +401,13 @@ export default function PortalShopPage() {
                       rel="noopener noreferrer"
                       className="portal-shop-quick-btn"
                       onClick={() => triggerHaptic()}
+                      title={
+                        unit.placedOnMap === false
+                          ? 'Will appear on the map after Management approves your shop profile'
+                          : 'View this shop highlighted on the Public Mall Map'
+                      }
                     >
-                      <MapPin size={13} /> View on Map
+                      <MapPin size={13} /> {unit.placedOnMap === false ? 'Map (Pending)' : 'View on Map'}
                     </a>
                     <button
                       type="button"
@@ -453,7 +458,8 @@ export default function PortalShopPage() {
               <div>
                 <h3>{editingUnit.pendingRequest ? 'Update Pending Shop Request' : 'Edit Shop Profile'}</h3>
                 <span className="portal-shop-modal-sub">
-                  Unit {editingUnit.unitNumber} · {editingUnit.propertyName}
+                  Unit {editingUnit.unitNumber}
+                  {resolveUnitFloorKey(editingUnit) ? ` · ${resolveUnitFloorKey(editingUnit)}` : ''} · {editingUnit.propertyName}
                 </span>
               </div>
               <button type="button" className="portal-shop-modal-close" onClick={closeEditor}>
@@ -516,6 +522,28 @@ export default function PortalShopPage() {
                 </div>
 
                 <div className="portal-shop-form-grid">
+                  <div className="portal-shop-field">
+                    <label>Unit / Shop No.</label>
+                    <input
+                      type="text"
+                      value={editingUnit.unitNumber}
+                      readOnly
+                      disabled
+                      style={{ opacity: 0.72, cursor: 'not-allowed' }}
+                    />
+                  </div>
+
+                  <div className="portal-shop-field">
+                    <label>Floor</label>
+                    <input
+                      type="text"
+                      value={resolveUnitFloorKey(editingUnit) || '—'}
+                      readOnly
+                      disabled
+                      style={{ opacity: 0.72, cursor: 'not-allowed' }}
+                    />
+                  </div>
+
                   <div className="portal-shop-field full">
                     <label>Shop / Brand Name *</label>
                     <input

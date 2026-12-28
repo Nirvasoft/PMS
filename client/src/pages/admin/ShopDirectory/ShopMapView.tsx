@@ -5897,10 +5897,16 @@ export default function ShopMapView({
                       />
                     )}
                     <div className="grow">
-                      {shopDisplayName(s)}
-                      <small>{unitNumberOf(s)} · {s.unit?.areaSqft ?? '—'} sqft</small>
+                      <span className="shop-map-tray-name" title={shopDisplayName(s)}>
+                        {shopDisplayName(s)}
+                      </span>
+                      <small title={`${unitNumberOf(s)} · ${s.unit?.areaSqft ?? '—'} sqft`}>
+                        {unitNumberOf(s)} · {s.unit?.areaSqft ?? '—'} sqft
+                      </small>
                     </div>
-                    <button className="btn btn-secondary" onClick={() => place(s)}>Place</button>
+                    <button className="btn btn-secondary btn-sm shop-map-tray-place-btn" onClick={() => place(s)}>
+                      Place
+                    </button>
                   </div>
                 );
               })

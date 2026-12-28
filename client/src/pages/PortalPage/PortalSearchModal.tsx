@@ -7,6 +7,7 @@ import {
   Receipt,
   Wrench,
   FileText,
+  Store,
   UserPlus,
   CalendarDays,
   Megaphone,
@@ -17,6 +18,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import {
+  useGetPortalDashboardQuery,
   useGetPortalInvoicesQuery,
   useGetPortalMaintenanceTicketsQuery,
   useGetPortalLeaseQuery,
@@ -34,18 +36,26 @@ interface SearchResultItem {
   icon: React.ReactNode;
 }
 
-const PORTAL_PAGES: Array<{ title: string; subtitle: string; to: string; keywords: string; icon: React.ReactNode }> = [
+const PORTAL_PAGES: Array<{
+  title: string;
+  subtitle: string;
+  to: string;
+  keywords: string;
+  icon: React.ReactNode;
+  featureFlag?: 'showMaintenance' | 'showShop' | 'showVisitors' | 'showBookings' | 'showCommunity' | 'showMoveRequests' | 'showResidents' | 'showKyc';
+}> = [
   { title: 'Dashboard', subtitle: 'Overview, balance & lease summary', to: '/portal', keywords: 'home overview summary balance', icon: <LayoutDashboard size={15} /> },
   { title: 'Invoices & Payments', subtitle: 'View invoices, PDFs & payment history', to: '/portal/invoices', keywords: 'bill billing receipt pay pdf due', icon: <Receipt size={15} /> },
-  { title: 'Maintenance', subtitle: 'Submit & track maintenance requests', to: '/portal/maintenance', keywords: 'repair ticket issue fix support', icon: <Wrench size={15} /> },
+  { title: 'Maintenance', subtitle: 'Submit & track maintenance requests', to: '/portal/maintenance', keywords: 'repair ticket issue fix support', icon: <Wrench size={15} />, featureFlag: 'showMaintenance' },
   { title: 'My Lease', subtitle: 'Lease contract, terms & documents', to: '/portal/lease', keywords: 'contract rent deposit unit agreement', icon: <FileText size={15} /> },
-  { title: 'Visitors', subtitle: 'Pre-register guests & visitor passes', to: '/portal/visitors', keywords: 'guest pass qr entry', icon: <UserPlus size={15} /> },
-  { title: 'Facility Bookings', subtitle: 'Reserve amenities & common areas', to: '/portal/bookings', keywords: 'amenity gym pool room reserve', icon: <CalendarDays size={15} /> },
-  { title: 'Community', subtitle: 'Announcements, notices & events', to: '/portal/community', keywords: 'news notice announcement board', icon: <Megaphone size={15} /> },
-  { title: 'Move Requests', subtitle: 'Move-in / move-out schedules', to: '/portal/move-requests', keywords: 'moving elevator lorry', icon: <Truck size={15} /> },
-  { title: 'Residents', subtitle: 'Household members & co-residents', to: '/portal/residents', keywords: 'family member occupant', icon: <Users size={15} /> },
+  { title: 'My Shop', subtitle: 'Shopping directory profile & QR code', to: '/portal/shop', keywords: 'shop store brand directory qr map', icon: <Store size={15} />, featureFlag: 'showShop' },
+  { title: 'Visitors', subtitle: 'Pre-register guests & visitor passes', to: '/portal/visitors', keywords: 'guest pass qr entry', icon: <UserPlus size={15} />, featureFlag: 'showVisitors' },
+  { title: 'Facility Bookings', subtitle: 'Reserve amenities & common areas', to: '/portal/bookings', keywords: 'amenity gym pool room reserve', icon: <CalendarDays size={15} />, featureFlag: 'showBookings' },
+  { title: 'Community', subtitle: 'Announcements, notices & events', to: '/portal/community', keywords: 'news notice announcement board', icon: <Megaphone size={15} />, featureFlag: 'showCommunity' },
+  { title: 'Move Requests', subtitle: 'Move-in / move-out schedules', to: '/portal/move-requests', keywords: 'moving elevator lorry', icon: <Truck size={15} />, featureFlag: 'showMoveRequests' },
+  { title: 'Residents', subtitle: 'Household members & co-residents', to: '/portal/residents', keywords: 'family member occupant', icon: <Users size={15} />, featureFlag: 'showResidents' },
   { title: 'My Profile', subtitle: 'Contact info & phone notifications', to: '/portal/profile', keywords: 'account phone push notification settings', icon: <User size={15} /> },
-  { title: 'KYC Documents', subtitle: 'ID & verification documents', to: '/portal/kyc', keywords: 'nrc passport id verification', icon: <FileCheck size={15} /> },
+  { title: 'KYC Documents', subtitle: 'ID & verification documents', to: '/portal/kyc', keywords: 'nrc passport id verification', icon: <FileCheck size={15} />, featureFlag: 'showKyc' },
 ];
 
 const FILTER_OPTIONS: Array<{ key: SearchFilter; label: string }> = [
@@ -68,13 +78,17 @@ export default function PortalSearchModal({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SearchFilter>('all');
 
+  const { data: dashboard } = useGetPortalDashboardQuery(undefined, { skip: !open });
+  const branding = dashboard?.branding;
+  const showMaintenance = branding?.showMaintenance !== false;
+
   const { data: invoicesRes, isFetching: loadingInvoices } = useGetPortalInvoicesQuery(
     { limit: 50 },
     { skip: !open },
   );
   const { data: tickets = [], isFetching: loadingTickets } = useGetPortalMaintenanceTicketsQuery(
     undefined,
-    { skip: !open },
+    { skip: !open || !showMaintenance },
   );
   const { data: lease } = useGetPortalLeaseQuery(undefined, { skip: !open });
 
@@ -101,6 +115,7 @@ export default function PortalSearchModal({
 
     if (filter === 'all' || filter === 'pages') {
       for (const p of PORTAL_PAGES) {
+        if (p.featureFlag && branding && branding[p.featureFlag] === false) continue;
         const hay = `${p.title} ${p.subtitle} ${p.keywords}`.toLowerCase();
         if (!q || hay.includes(q)) {
           items.push({
@@ -135,7 +150,7 @@ export default function PortalSearchModal({
       }
     }
 
-    if (filter === 'all' || filter === 'maintenance') {
+    if (showMaintenance && (filter === 'all' || filter === 'maintenance')) {
       for (const t of tickets) {
         const hay = `${t.ticketNumber || ''} ${t.title || ''} ${t.status || ''} ${t.priority || ''} ${t.category?.name || ''}`.toLowerCase();
         if (!q || hay.includes(q)) {
@@ -168,7 +183,7 @@ export default function PortalSearchModal({
     }
 
     return items.slice(0, 30);
-  }, [query, filter, invoicesRes, tickets, lease]);
+  }, [query, filter, invoicesRes, tickets, lease, branding, showMaintenance]);
 
   if (!open) return null;
 
@@ -223,7 +238,7 @@ export default function PortalSearchModal({
         {/* Filter Chips */}
         <div className="portal-search-filters">
           <div className="portal-search-chips">
-            {FILTER_OPTIONS.map((opt) => (
+            {FILTER_OPTIONS.filter((opt) => opt.key !== 'maintenance' || showMaintenance).map((opt) => (
               <button
                 key={opt.key}
                 type="button"

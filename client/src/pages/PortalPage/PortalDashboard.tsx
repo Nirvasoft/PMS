@@ -49,7 +49,9 @@ export default function PortalDashboard() {
     );
   }
 
-  const { resident, unit, property, lease, invoiceSummary, openTickets } = data;
+  const { resident, unit, property, lease, invoiceSummary, openTickets, branding } = data;
+  const showMaintenance = branding?.showMaintenance !== false;
+  const hasSupportContact = Boolean(branding?.supportEmail || branding?.supportPhone);
   const currency = lease?.currency || 'MMK';
   const displayName = formatResidentDisplayName(resident.firstName, resident.lastName);
 
@@ -86,6 +88,11 @@ export default function PortalDashboard() {
             </>
           )}
         </p>
+        {branding?.welcomeMessage && (
+          <p className="portal-hero-wallet-prop" style={{ marginTop: 4, opacity: 0.9 }}>
+            {branding.welcomeMessage}
+          </p>
+        )}
 
         <div className="portal-hero-wallet-balance-row">
           <div style={{ minWidth: 0, flex: 1 }}>
@@ -202,24 +209,26 @@ export default function PortalDashboard() {
         </div>
 
         {/* 3. Open Requests */}
-        <button
-          type="button"
-          className="portal-kpi-card is-clickable"
-          onClick={() => navigate('/portal/maintenance')}
-        >
-          <div className="portal-kpi-top">
-            <span className="portal-kpi-label">Open Requests</span>
-            <span className="portal-kpi-icon is-warning">
-              <Wrench size={15} />
-            </span>
-          </div>
-          <div className="portal-kpi-value">{openTickets.length}</div>
-          <div className="portal-kpi-foot">
-            <span className="portal-kpi-meta">
-              {openTickets.length === 0 ? 'No open requests' : 'View maintenance tickets'}
-            </span>
-          </div>
-        </button>
+        {showMaintenance && (
+          <button
+            type="button"
+            className="portal-kpi-card is-clickable"
+            onClick={() => navigate('/portal/maintenance')}
+          >
+            <div className="portal-kpi-top">
+              <span className="portal-kpi-label">Open Requests</span>
+              <span className="portal-kpi-icon is-warning">
+                <Wrench size={15} />
+              </span>
+            </div>
+            <div className="portal-kpi-value">{openTickets.length}</div>
+            <div className="portal-kpi-foot">
+              <span className="portal-kpi-meta">
+                {openTickets.length === 0 ? 'No open requests' : 'View maintenance tickets'}
+              </span>
+            </div>
+          </button>
+        )}
 
         {/* 4. Lease Status */}
         <button
@@ -344,58 +353,60 @@ export default function PortalDashboard() {
         )}
 
         {/* Open Maintenance Requests Card */}
-        <div className="portal-dash-card" id="portal-open-tickets">
-          <div className="portal-dash-card-head">
-            <div className="portal-dash-card-title">
-              <Wrench size={15} />
-              <h3>Open Maintenance Requests</h3>
-            </div>
-            <button
-              type="button"
-              className="portal-dash-link"
-              onClick={() => navigate('/portal/maintenance')}
-            >
-              <span>View All</span>
-              <ChevronRight size={14} />
-            </button>
-          </div>
-
-          <div className="portal-dash-card-body">
-            {openTickets.length === 0 ? (
-              <div className="portal-dash-empty">
-                <p>No open maintenance requests.</p>
-                <button
-                  type="button"
-                  className="pms-act-btn pms-act-btn--primary"
-                  onClick={() => navigate('/portal/maintenance', { state: { showForm: true } })}
-                >
-                  <Plus size={14} />
-                  <span>Submit a Request</span>
-                </button>
+        {showMaintenance && (
+          <div className="portal-dash-card" id="portal-open-tickets">
+            <div className="portal-dash-card-head">
+              <div className="portal-dash-card-title">
+                <Wrench size={15} />
+                <h3>Open Maintenance Requests</h3>
               </div>
-            ) : (
-              <div className="portal-ticket-list">
-                {openTickets.map((t) => (
-                  <div
-                    key={t.id}
-                    className="portal-ticket-row"
-                    onClick={() => navigate('/portal/maintenance')}
+              <button
+                type="button"
+                className="portal-dash-link"
+                onClick={() => navigate('/portal/maintenance')}
+              >
+                <span>View All</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
+
+            <div className="portal-dash-card-body">
+              {openTickets.length === 0 ? (
+                <div className="portal-dash-empty">
+                  <p>No open maintenance requests.</p>
+                  <button
+                    type="button"
+                    className="pms-act-btn pms-act-btn--primary"
+                    onClick={() => navigate('/portal/maintenance', { state: { showForm: true } })}
                   >
-                    <div className="portal-ticket-row-left">
-                      <span className="portal-ticket-row-title">{t.title}</span>
-                      <span className="portal-ticket-row-meta">
-                        {t.ticketNumber} · {format(new Date(t.createdAt), 'dd MMM yyyy')}
+                    <Plus size={14} />
+                    <span>Submit a Request</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="portal-ticket-list">
+                  {openTickets.map((t) => (
+                    <div
+                      key={t.id}
+                      className="portal-ticket-row"
+                      onClick={() => navigate('/portal/maintenance')}
+                    >
+                      <div className="portal-ticket-row-left">
+                        <span className="portal-ticket-row-title">{t.title}</span>
+                        <span className="portal-ticket-row-meta">
+                          {t.ticketNumber} · {format(new Date(t.createdAt), 'dd MMM yyyy')}
+                        </span>
+                      </div>
+                      <span className={`portal-status-badge status-${t.status.replace(/_/g, '-')}`}>
+                        {t.status.replace(/_/g, ' ')}
                       </span>
                     </div>
-                    <span className={`portal-status-badge status-${t.status.replace(/_/g, '-')}`}>
-                      {t.status.replace(/_/g, ' ')}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* #1 Monthly Utility Meter Usage Chart */}
@@ -403,8 +414,8 @@ export default function PortalDashboard() {
         <PortalUtilityUsageCard />
       </div>
 
-      {/* Property Contacts */}
-      {property.contacts.length > 0 && (
+      {/* Property Contacts & Portal Support */}
+      {(property.contacts.length > 0 || hasSupportContact) && (
         <div className="portal-dash-card" style={{ marginTop: 14 }}>
           <div className="portal-dash-card-head">
             <div className="portal-dash-card-title">
@@ -414,6 +425,24 @@ export default function PortalDashboard() {
           </div>
           <div className="portal-dash-card-body">
             <div className="portal-contacts-grid">
+              {branding?.supportPhone && (
+                <div className="portal-contact-tile">
+                  <span className="portal-contact-tile-role">Portal Support</span>
+                  <span className="portal-contact-tile-name">Support Hotline</span>
+                  <a href={`tel:${branding.supportPhone}`} className="portal-contact-tile-phone">
+                    {branding.supportPhone}
+                  </a>
+                </div>
+              )}
+              {branding?.supportEmail && (
+                <div className="portal-contact-tile">
+                  <span className="portal-contact-tile-role">Portal Support</span>
+                  <span className="portal-contact-tile-name">Support Email</span>
+                  <a href={`mailto:${branding.supportEmail}`} className="portal-contact-tile-phone">
+                    {branding.supportEmail}
+                  </a>
+                </div>
+              )}
               {property.contacts.map((c, i) => (
                 <div key={i} className="portal-contact-tile">
                   <span className="portal-contact-tile-role">{c.role.replace(/_/g, ' ')}</span>

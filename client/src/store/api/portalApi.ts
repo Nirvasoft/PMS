@@ -65,6 +65,25 @@ export interface PortalUnitOption {
   leaseStatus: string | null;
 }
 
+export interface PortalDashboardBranding {
+  portalTitle?: string | null;
+  logoUrl: string | null;
+  primaryColor: string | null;
+  accentColor: string | null;
+  welcomeMessage: string | null;
+  supportEmail: string | null;
+  supportPhone: string | null;
+  showOnlinePayment: boolean;
+  showMaintenance: boolean;
+  showShop?: boolean;
+  showVisitors?: boolean;
+  showCommunity: boolean;
+  showBookings: boolean;
+  showMoveRequests?: boolean;
+  showResidents?: boolean;
+  showKyc?: boolean;
+}
+
 export interface PortalDashboardData {
   resident: PortalResident;
   unit: PortalUnit;
@@ -75,6 +94,7 @@ export interface PortalDashboardData {
   openTickets: PortalTicket[];
   recentAnnouncements: any[];
   quickActions: QuickAction[];
+  branding?: PortalDashboardBranding;
 }
 
 export interface QuickAction {
@@ -306,6 +326,7 @@ export interface PortalShopUnitItem {
   propertyName: string;
   leaseId: string | null;
   leaseNumber: string | null;
+  placedOnMap?: boolean;
   photoUrl: string | null;
   profile: PortalShopProfileData | null;
   pendingRequest: PortalShopProfileRequest | null;
@@ -669,7 +690,7 @@ export const portalApi = createApi({
     }),
 
     // ── Admin Portal Analytics ──────────────────
-    getPortalAnalytics: builder.query<PortalAnalyticsData, { startDate?: string; endDate?: string } | void>({
+    getPortalAnalytics: builder.query<PortalAnalyticsData, { startDate?: string; endDate?: string; propertyId?: string } | void>({
       query: (params) => ({ url: '/admin/portal/analytics', params: params || {} }),
       transformResponse: (r: any) => r.data,
     }),
@@ -706,10 +727,11 @@ export const portalApi = createApi({
       lastName: string;
       residentType?: string;
       unit?: { unitNumber?: string };
-    }>, { propertyId: string; limit?: number }>({
+      leaseEndDate?: string | null;
+    }>, { propertyId?: string; limit?: number }>({
       query: ({ propertyId, limit = 200 }) => ({
-        url: '/residents',
-        params: { propertyId, limit },
+        url: '/admin/access-cards/residents',
+        params: { ...(propertyId ? { propertyId } : {}), limit },
       }),
       transformResponse: (r: any) => r?.data || [],
     }),
@@ -724,6 +746,10 @@ export const portalApi = createApi({
       query: ({ propertyId, data }) => ({ url: '/admin/portal/branding', method: 'PUT', params: { propertyId }, body: data }),
       transformResponse: (r: any) => r.data,
       invalidatesTags: ['Branding', 'PortalDashboard'],
+    }),
+    uploadPortalBrandingLogo: builder.mutation<{ logoUrl: string }, FormData>({
+      query: (formData) => ({ url: '/admin/portal/branding/logo', method: 'POST', body: formData }),
+      transformResponse: (r: any) => r.data,
     }),
   }),
 });
@@ -791,12 +817,16 @@ export const {
   useGetResidentsByPropertyQuery,
   useGetPortalBrandingQuery,
   useUpdatePortalBrandingMutation,
+  useUploadPortalBrandingLogoMutation,
 } = portalApi;
 
 export interface PortalBranding {
   propertyId: string;
   propertyName: string;
+  portalTitle?: string | null;
   logoUrl: string | null;
+  propertyCoverImageUrl?: string | null;
+  companyLogoUrl?: string | null;
   primaryColor: string;
   accentColor: string;
   welcomeMessage: string;
@@ -804,8 +834,13 @@ export interface PortalBranding {
   supportPhone: string | null;
   showOnlinePayment: boolean;
   showMaintenance: boolean;
+  showShop?: boolean;
+  showVisitors?: boolean;
   showCommunity: boolean;
   showBookings: boolean;
+  showMoveRequests?: boolean;
+  showResidents?: boolean;
+  showKyc?: boolean;
   customCss: string | null;
 }
 

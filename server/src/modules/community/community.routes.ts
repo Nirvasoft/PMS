@@ -3,9 +3,9 @@ import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { communityService } from './community.service';
 import {
-  createAnnouncementSchema, createPollSchema, votePollSchema,
+  createAnnouncementSchema, updateAnnouncementSchema, createPollSchema, votePollSchema,
   submitComplaintSchema, respondComplaintSchema, rateComplaintSchema,
-  submitMoveRequestSchema, approveMoveRequestSchema,
+  submitMoveRequestSchema, approveMoveRequestSchema, rejectMoveRequestSchema,
 } from './community.schema';
 
 const p = (req: Request, key: string) => req.params[key] as string;
@@ -105,8 +105,9 @@ adminCommunityRouter.get('/announcements', asyncHandler(async (req, res) => {
   const data = await communityService.getAdminAnnouncements(req.user!.companyId, {
     propertyId: req.query.propertyId as string,
     status: req.query.status as string,
+    search: (req.query.search as string) || undefined,
     page: parseInt(req.query.page as string) || 1,
-    limit: Math.min(parseInt(req.query.limit as string) || 20, 50),
+    limit: Math.min(parseInt(req.query.limit as string) || 25, 100),
   });
   res.json({ success: true, ...data });
 }));
@@ -117,12 +118,25 @@ adminCommunityRouter.post('/announcements', validateRequest(createAnnouncementSc
   res.status(201).json({ success: true, data });
 }));
 
+/** PATCH /admin/community/announcements/:id */
+adminCommunityRouter.patch('/announcements/:id', validateRequest(updateAnnouncementSchema), asyncHandler(async (req, res) => {
+  const data = await communityService.updateAnnouncement(req.user!.companyId, p(req, 'id'), req.body);
+  res.json({ success: true, data });
+}));
+
+/** DELETE /admin/community/announcements/:id */
+adminCommunityRouter.delete('/announcements/:id', asyncHandler(async (req, res) => {
+  const data = await communityService.deleteAnnouncement(req.user!.companyId, p(req, 'id'));
+  res.json({ success: true, data });
+}));
+
 /** GET /admin/community/polls */
 adminCommunityRouter.get('/polls', asyncHandler(async (req, res) => {
   const data = await communityService.getAdminPolls(req.user!.companyId, {
     propertyId: req.query.propertyId as string,
+    search: (req.query.search as string) || undefined,
     page: parseInt(req.query.page as string) || 1,
-    limit: Math.min(parseInt(req.query.limit as string) || 20, 50),
+    limit: Math.min(parseInt(req.query.limit as string) || 25, 100),
   });
   res.json({ success: true, ...data });
 }));
@@ -132,8 +146,9 @@ adminCommunityRouter.get('/complaints', asyncHandler(async (req, res) => {
   const data = await communityService.getAdminComplaints(req.user!.companyId, {
     propertyId: req.query.propertyId as string,
     status: req.query.status as string,
+    search: (req.query.search as string) || undefined,
     page: parseInt(req.query.page as string) || 1,
-    limit: Math.min(parseInt(req.query.limit as string) || 20, 50),
+    limit: Math.min(parseInt(req.query.limit as string) || 25, 100),
   });
   res.json({ success: true, ...data });
 }));
@@ -142,6 +157,18 @@ adminCommunityRouter.get('/complaints', asyncHandler(async (req, res) => {
 adminCommunityRouter.post('/polls', validateRequest(createPollSchema), asyncHandler(async (req, res) => {
   const data = await communityService.createPoll(req.user!.companyId, req.user!.sub, req.body);
   res.status(201).json({ success: true, data });
+}));
+
+/** PATCH /admin/community/polls/:id/close */
+adminCommunityRouter.patch('/polls/:id/close', asyncHandler(async (req, res) => {
+  const data = await communityService.closePoll(req.user!.companyId, p(req, 'id'));
+  res.json({ success: true, data });
+}));
+
+/** DELETE /admin/community/polls/:id */
+adminCommunityRouter.delete('/polls/:id', asyncHandler(async (req, res) => {
+  const data = await communityService.deletePoll(req.user!.companyId, p(req, 'id'));
+  res.json({ success: true, data });
 }));
 
 /** POST /admin/community/complaints/:id/respond */
@@ -158,14 +185,25 @@ adminCommunityRouter.get('/move-requests', asyncHandler(async (req, res) => {
     propertyId: req.query.propertyId as string,
     status: req.query.status as string,
     requestType: req.query.type as string,
+    search: (req.query.search as string) || undefined,
+    page: parseInt(req.query.page as string) || 1,
+    limit: Math.min(parseInt(req.query.limit as string) || 25, 100),
   });
-  res.json({ success: true, data });
+  res.json({ success: true, ...data });
 }));
 
 /** POST /admin/community/move-requests/:id/approve */
 adminCommunityRouter.post('/move-requests/:id/approve', validateRequest(approveMoveRequestSchema), asyncHandler(async (req, res) => {
   const data = await communityService.approveMoveRequest(
     req.user!.companyId, req.user!.sub, p(req, 'id'), req.body,
+  );
+  res.json({ success: true, data });
+}));
+
+/** POST /admin/community/move-requests/:id/reject */
+adminCommunityRouter.post('/move-requests/:id/reject', validateRequest(rejectMoveRequestSchema), asyncHandler(async (req, res) => {
+  const data = await communityService.rejectMoveRequest(
+    req.user!.companyId, req.user!.sub, p(req, 'id'), req.body.reason,
   );
   res.json({ success: true, data });
 }));

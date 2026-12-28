@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import {
@@ -335,7 +336,7 @@ export default function PortalVisitors() {
       </div>
 
       {/* Pre-Register Visitor Modal */}
-      {showForm && (
+      {showForm && createPortal(
         <div className="portal-inv-overlay" onClick={closeForm}>
           <div className="portal-inv-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="portal-inv-modal-head">
@@ -456,11 +457,12 @@ export default function PortalVisitors() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {/* #12 Shareable Visitor Pass QR Card Modal */}
-      {qrModal && (
+      {qrModal && createPortal(
         <div className="portal-inv-overlay" onClick={() => setQrModal(null)}>
           <div className="portal-inv-modal" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
             <div className="portal-inv-modal-head">
@@ -506,7 +508,8 @@ export default function PortalVisitors() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

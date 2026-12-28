@@ -1648,16 +1648,32 @@
 .shop-map-tile-btn.layer.active { background: #8b5cf6; }
 
 .shop-map-tray {
-  width: 230px; flex-shrink: 0; border-radius: 12px; padding: 10px; max-height: 70vh; overflow: auto;
+  width: 256px; flex-shrink: 0; border-radius: 12px; padding: 10px; max-height: 70vh; overflow: auto;
   border: 1px solid var(--border-color, var(--border)); background: var(--card-bg, var(--surface));
 }
 .shop-map-tray h4 { margin: 0 0 8px; font-size: 0.82rem; color: var(--text-primary); }
 .shop-map-tray-item {
-  display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px; margin-bottom: 4px;
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; margin-bottom: 6px;
   border: 1px solid var(--border-color, var(--border)); font-size: 0.74rem; color: var(--text-primary);
+  overflow: hidden;
 }
-.shop-map-tray-item .grow { flex: 1; min-width: 0; }
-.shop-map-tray-item small { display: block; color: var(--text-secondary); }
+.shop-map-tray-item .shop-photo-thumb-frame { flex-shrink: 0; }
+.shop-map-tray-item .grow { flex: 1; min-width: 0; overflow: hidden; }
+.shop-map-tray-name {
+  display: block;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-map-tray-item small {
+  display: block;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-map-tray-place-btn { flex-shrink: 0; }
 .shop-map-tray-empty { font-size: 0.76rem; color: var(--text-secondary); }
 
 .shop-map-directory-overlays {

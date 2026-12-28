@@ -199,12 +199,22 @@ class PortalService {
         const s = (activeUnit.property as any).settings || {};
         const p = s.portal || {};
         return {
+          portalTitle: p.portalTitle || null,
           logoUrl: p.logoUrl || null,
-          primaryColor: p.primaryColor || '#6366f1',
-          accentColor: p.accentColor || '#a78bfa',
-          welcomeMessage: p.welcomeMessage || `Welcome to ${activeUnit.property.name}`,
+          primaryColor: p.primaryColor || null,
+          accentColor: p.accentColor || null,
+          welcomeMessage: p.welcomeMessage || null,
           supportEmail: p.supportEmail || null,
           supportPhone: p.supportPhone || null,
+          showOnlinePayment: p.showOnlinePayment !== false,
+          showMaintenance: p.showMaintenance !== false,
+          showShop: p.showShop !== false,
+          showVisitors: p.showVisitors !== false,
+          showCommunity: p.showCommunity !== false,
+          showBookings: p.showBookings !== false,
+          showMoveRequests: p.showMoveRequests !== false,
+          showResidents: p.showResidents !== false,
+          showKyc: p.showKyc !== false,
         };
       })(),
     };
@@ -766,9 +776,15 @@ class PortalService {
     residentId: string; propertyId: string; cardNumber: string;
     cardType?: string; issuedAt?: string; expiresAt?: string; notes?: string;
   }) {
+    const trimmedCardNumber = (dto.cardNumber || '').trim();
+    if (!trimmedCardNumber) throw AppError.validation('Card number is required');
+    if (trimmedCardNumber.length > 32) {
+      throw AppError.validation('Card number must be 32 characters or fewer');
+    }
+
     // Check duplicate card number in same company
     const existing = await prisma.residentAccessCard.findFirst({
-      where: { companyId, cardNumber: dto.cardNumber, status: { in: ['active', 'suspended'] } },
+      where: { companyId, cardNumber: trimmedCardNumber, status: { in: ['active', 'suspended'] } },
     });
     if (existing) throw AppError.conflict('Card number already in use');
 
@@ -777,7 +793,7 @@ class PortalService {
         companyId,
         residentId: dto.residentId,
         propertyId: dto.propertyId,
-        cardNumber: dto.cardNumber,
+        cardNumber: trimmedCardNumber,
         cardType: dto.cardType || 'rfid',
         issuedAt: dto.issuedAt ? new Date(dto.issuedAt) : new Date(),
         expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
@@ -841,7 +857,12 @@ class PortalService {
   async getPortalBranding(companyId: string, propertyId: string) {
     const property = await prisma.property.findFirst({
       where: { id: propertyId, companyId },
-      select: { settings: true, name: true, coverImageUrl: true },
+      select: {
+        settings: true,
+        name: true,
+        coverImageUrl: true,
+        company: { select: { logoUrl: true } },
+      },
     });
     if (!property) throw AppError.notFound('Property');
     const settings = (property.settings || {}) as Record<string, any>;
@@ -849,7 +870,10 @@ class PortalService {
     return {
       propertyId,
       propertyName: property.name,
+      portalTitle: portal.portalTitle || null,
       logoUrl: portal.logoUrl || null,
+      propertyCoverImageUrl: property.coverImageUrl || null,
+      companyLogoUrl: property.company?.logoUrl || null,
       primaryColor: portal.primaryColor || '#6366f1',
       accentColor: portal.accentColor || '#a78bfa',
       welcomeMessage: portal.welcomeMessage || `Welcome to ${property.name}`,
@@ -857,17 +881,25 @@ class PortalService {
       supportPhone: portal.supportPhone || null,
       showOnlinePayment: portal.showOnlinePayment !== false,
       showMaintenance: portal.showMaintenance !== false,
+      showShop: portal.showShop !== false,
+      showVisitors: portal.showVisitors !== false,
       showCommunity: portal.showCommunity !== false,
       showBookings: portal.showBookings !== false,
+      showMoveRequests: portal.showMoveRequests !== false,
+      showResidents: portal.showResidents !== false,
+      showKyc: portal.showKyc !== false,
       customCss: portal.customCss || null,
     };
   }
 
   async updatePortalBranding(companyId: string, propertyId: string, dto: {
-    logoUrl?: string; primaryColor?: string; accentColor?: string;
+    portalTitle?: string | null; logoUrl?: string | null; primaryColor?: string; accentColor?: string;
     welcomeMessage?: string; supportEmail?: string; supportPhone?: string;
     showOnlinePayment?: boolean; showMaintenance?: boolean;
-    showCommunity?: boolean; showBookings?: boolean; customCss?: string;
+    showShop?: boolean; showVisitors?: boolean;
+    showCommunity?: boolean; showBookings?: boolean;
+    showMoveRequests?: boolean; showResidents?: boolean; showKyc?: boolean;
+    customCss?: string;
   }) {
     const property = await prisma.property.findFirst({
       where: { id: propertyId, companyId },
@@ -875,8 +907,24 @@ class PortalService {
     });
     if (!property) throw AppError.notFound('Property');
 
+    const sanitizedDto = { ...dto };
+    if (typeof sanitizedDto.portalTitle === 'string') {
+      const trimmedTitle = sanitizedDto.portalTitle.trim();
+      if (trimmedTitle.length > 60) {
+        throw AppError.badRequest('Portal title must be 60 characters or fewer');
+      }
+      sanitizedDto.portalTitle = trimmedTitle || null;
+    }
+    if (typeof sanitizedDto.welcomeMessage === 'string') {
+      const trimmedWelcome = sanitizedDto.welcomeMessage.trim();
+      if (trimmedWelcome.length > 100) {
+        throw AppError.badRequest('Welcome message must be 100 characters or fewer');
+      }
+      sanitizedDto.welcomeMessage = trimmedWelcome;
+    }
+
     const settings = (property.settings || {}) as Record<string, any>;
-    settings.portal = { ...(settings.portal || {}), ...dto };
+    settings.portal = { ...(settings.portal || {}), ...sanitizedDto };
 
     await prisma.property.update({
       where: { id: propertyId },
@@ -906,15 +954,15 @@ class PortalService {
   }
 
   async endSession(sessionId: string) {
-    return prisma.portalSession.update({
-      where: { id: sessionId },
+    return prisma.portalSession.updateMany({
+      where: { id: sessionId, endedAt: null },
       data: { endedAt: new Date() },
     });
   }
 
   async heartbeatSession(sessionId: string) {
-    return prisma.portalSession.update({
-      where: { id: sessionId },
+    return prisma.portalSession.updateMany({
+      where: { id: sessionId, endedAt: null },
       data: { pagesVisited: { increment: 1 } },
     });
   }
@@ -926,77 +974,168 @@ class PortalService {
   }) {
     const start = filters.startDate || new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0];
     const end = filters.endDate || new Date().toISOString().split('T')[0];
+    const propId = filters.propertyId && filters.propertyId.trim() ? filters.propertyId.trim() : null;
 
     // Daily session counts
-    const dailyCounts = await prisma.$queryRaw<{ date: string; count: bigint }[]>`
-      SELECT DATE(started_at) AS date, COUNT(*) AS count
-      FROM portal_sessions
-      WHERE company_id = ${companyId}::uuid
-        AND started_at >= ${start}::date
-        AND started_at <= (${end}::date + INTERVAL '1 day')
-      GROUP BY DATE(started_at)
-      ORDER BY date
-    `;
+    const dailyCounts = propId
+      ? await prisma.$queryRaw<{ date: string; count: bigint }[]>`
+          SELECT DATE(ps.started_at) AS date, COUNT(*) AS count
+          FROM portal_sessions ps
+          LEFT JOIN units u2 ON u2.id = ps.unit_id
+          WHERE ps.company_id = ${companyId}::uuid
+            AND u2.property_id = ${propId}::uuid
+            AND ps.started_at >= ${start}::date
+            AND ps.started_at < (${end}::date + INTERVAL '1 day')
+          GROUP BY DATE(ps.started_at)
+          ORDER BY date
+        `
+      : await prisma.$queryRaw<{ date: string; count: bigint }[]>`
+          SELECT DATE(started_at) AS date, COUNT(*) AS count
+          FROM portal_sessions
+          WHERE company_id = ${companyId}::uuid
+            AND started_at >= ${start}::date
+            AND started_at < (${end}::date + INTERVAL '1 day')
+          GROUP BY DATE(started_at)
+          ORDER BY date
+        `;
 
-    // Summary stats
-    const summary = await prisma.$queryRaw<{
-      total_sessions: bigint;
-      unique_users: bigint;
-      avg_duration_minutes: number;
-      avg_pages: number;
-    }[]>`
-      SELECT
-        COUNT(*) AS total_sessions,
-        COUNT(DISTINCT user_id) AS unique_users,
-        ROUND(AVG(EXTRACT(EPOCH FROM (COALESCE(ended_at, NOW()) - started_at)) / 60)::NUMERIC, 1) AS avg_duration_minutes,
-        ROUND(AVG(pages_visited)::NUMERIC, 1) AS avg_pages
-      FROM portal_sessions
-      WHERE company_id = ${companyId}::uuid
-        AND started_at >= ${start}::date
-        AND started_at <= (${end}::date + INTERVAL '1 day')
-    `;
+    // Summary stats (cap unclosed sessions at 30 min so abandoned tabs don't skew average)
+    const summary = propId
+      ? await prisma.$queryRaw<{
+          total_sessions: bigint;
+          unique_users: bigint;
+          avg_duration_minutes: number;
+          avg_pages: number;
+        }[]>`
+          SELECT
+            COUNT(*) AS total_sessions,
+            COUNT(DISTINCT ps.user_id) AS unique_users,
+            ROUND(AVG(
+              CASE
+                WHEN ps.ended_at IS NOT NULL THEN GREATEST(EXTRACT(EPOCH FROM (ps.ended_at - ps.started_at)) / 60, 0)
+                ELSE LEAST(GREATEST(EXTRACT(EPOCH FROM (NOW() - ps.started_at)) / 60, 0), 30)
+              END
+            )::NUMERIC, 1) AS avg_duration_minutes,
+            ROUND(AVG(ps.pages_visited)::NUMERIC, 1) AS avg_pages
+          FROM portal_sessions ps
+          LEFT JOIN units u2 ON u2.id = ps.unit_id
+          WHERE ps.company_id = ${companyId}::uuid
+            AND u2.property_id = ${propId}::uuid
+            AND ps.started_at >= ${start}::date
+            AND ps.started_at < (${end}::date + INTERVAL '1 day')
+        `
+      : await prisma.$queryRaw<{
+          total_sessions: bigint;
+          unique_users: bigint;
+          avg_duration_minutes: number;
+          avg_pages: number;
+        }[]>`
+          SELECT
+            COUNT(*) AS total_sessions,
+            COUNT(DISTINCT user_id) AS unique_users,
+            ROUND(AVG(
+              CASE
+                WHEN ended_at IS NOT NULL THEN GREATEST(EXTRACT(EPOCH FROM (ended_at - started_at)) / 60, 0)
+                ELSE LEAST(GREATEST(EXTRACT(EPOCH FROM (NOW() - started_at)) / 60, 0), 30)
+              END
+            )::NUMERIC, 1) AS avg_duration_minutes,
+            ROUND(AVG(pages_visited)::NUMERIC, 1) AS avg_pages
+          FROM portal_sessions
+          WHERE company_id = ${companyId}::uuid
+            AND started_at >= ${start}::date
+            AND started_at < (${end}::date + INTERVAL '1 day')
+        `;
 
     // Top users by session count
-    const topUsers = await prisma.$queryRaw<{
-      user_id: string; email: string; first_name: string; last_name: string;
-      session_count: bigint; total_pages: bigint;
-    }[]>`
-      SELECT
-        ps.user_id, u.email,
-        COALESCE(up.first_name, '') AS first_name,
-        COALESCE(up.last_name, '') AS last_name,
-        COUNT(*) AS session_count,
-        SUM(ps.pages_visited) AS total_pages
-      FROM portal_sessions ps
-      JOIN users u ON u.id = ps.user_id
-      LEFT JOIN user_profiles up ON up.user_id = ps.user_id
-      WHERE ps.company_id = ${companyId}::uuid
-        AND ps.started_at >= ${start}::date
-        AND ps.started_at <= (${end}::date + INTERVAL '1 day')
-      GROUP BY ps.user_id, u.email, up.first_name, up.last_name
-      ORDER BY session_count DESC
-      LIMIT 10
-    `;
+    const topUsers = propId
+      ? await prisma.$queryRaw<{
+          user_id: string; email: string; first_name: string; last_name: string;
+          session_count: bigint; total_pages: bigint;
+        }[]>`
+          SELECT
+            ps.user_id, u.email,
+            COALESCE(up.first_name, '') AS first_name,
+            COALESCE(up.last_name, '') AS last_name,
+            COUNT(*) AS session_count,
+            SUM(ps.pages_visited) AS total_pages
+          FROM portal_sessions ps
+          JOIN users u ON u.id = ps.user_id
+          LEFT JOIN user_profiles up ON up.user_id = ps.user_id
+          LEFT JOIN units u2 ON u2.id = ps.unit_id
+          WHERE ps.company_id = ${companyId}::uuid
+            AND u2.property_id = ${propId}::uuid
+            AND ps.started_at >= ${start}::date
+            AND ps.started_at < (${end}::date + INTERVAL '1 day')
+          GROUP BY ps.user_id, u.email, up.first_name, up.last_name
+          ORDER BY session_count DESC
+          LIMIT 20
+        `
+      : await prisma.$queryRaw<{
+          user_id: string; email: string; first_name: string; last_name: string;
+          session_count: bigint; total_pages: bigint;
+        }[]>`
+          SELECT
+            ps.user_id, u.email,
+            COALESCE(up.first_name, '') AS first_name,
+            COALESCE(up.last_name, '') AS last_name,
+            COUNT(*) AS session_count,
+            SUM(ps.pages_visited) AS total_pages
+          FROM portal_sessions ps
+          JOIN users u ON u.id = ps.user_id
+          LEFT JOIN user_profiles up ON up.user_id = ps.user_id
+          WHERE ps.company_id = ${companyId}::uuid
+            AND ps.started_at >= ${start}::date
+            AND ps.started_at < (${end}::date + INTERVAL '1 day')
+          GROUP BY ps.user_id, u.email, up.first_name, up.last_name
+          ORDER BY session_count DESC
+          LIMIT 20
+        `;
 
     // Peak hours (0-23)
-    const peakHours = await prisma.$queryRaw<{ hour: number; count: bigint }[]>`
-      SELECT EXTRACT(HOUR FROM started_at)::INT AS hour, COUNT(*) AS count
-      FROM portal_sessions
-      WHERE company_id = ${companyId}::uuid
-        AND started_at >= ${start}::date
-        AND started_at <= (${end}::date + INTERVAL '1 day')
-      GROUP BY hour
-      ORDER BY hour
-    `;
+    const peakHours = propId
+      ? await prisma.$queryRaw<{ hour: number; count: bigint }[]>`
+          SELECT EXTRACT(HOUR FROM ps.started_at)::INT AS hour, COUNT(*) AS count
+          FROM portal_sessions ps
+          LEFT JOIN units u2 ON u2.id = ps.unit_id
+          WHERE ps.company_id = ${companyId}::uuid
+            AND u2.property_id = ${propId}::uuid
+            AND ps.started_at >= ${start}::date
+            AND ps.started_at < (${end}::date + INTERVAL '1 day')
+          GROUP BY hour
+          ORDER BY hour
+        `
+      : await prisma.$queryRaw<{ hour: number; count: bigint }[]>`
+          SELECT EXTRACT(HOUR FROM started_at)::INT AS hour, COUNT(*) AS count
+          FROM portal_sessions
+          WHERE company_id = ${companyId}::uuid
+            AND started_at >= ${start}::date
+            AND started_at < (${end}::date + INTERVAL '1 day')
+          GROUP BY hour
+          ORDER BY hour
+        `;
 
     // Active now (sessions without ended_at in last 15 min)
-    const activeNow = await prisma.portalSession.count({
-      where: {
-        companyId,
-        endedAt: null,
-        startedAt: { gte: new Date(Date.now() - 15 * 60 * 1000) },
-      },
-    });
+    const activeNow = propId
+      ? Number(
+          (
+            await prisma.$queryRaw<{ cnt: bigint }[]>`
+              SELECT COUNT(*) AS cnt
+              FROM portal_sessions ps
+              LEFT JOIN units u2 ON u2.id = ps.unit_id
+              WHERE ps.company_id = ${companyId}::uuid
+                AND u2.property_id = ${propId}::uuid
+                AND ps.ended_at IS NULL
+                AND ps.started_at >= ${new Date(Date.now() - 15 * 60 * 1000)}
+            `
+          )[0]?.cnt || 0,
+        )
+      : await prisma.portalSession.count({
+          where: {
+            companyId,
+            endedAt: null,
+            startedAt: { gte: new Date(Date.now() - 15 * 60 * 1000) },
+          },
+        });
 
     return {
       period: { start, end },
@@ -1011,7 +1150,7 @@ class PortalService {
       topUsers: topUsers.map(u => ({
         userId: u.user_id,
         email: u.email,
-        name: `${u.first_name} ${u.last_name}`.trim(),
+        name: (u.last_name || '').trim(),
         sessionCount: Number(u.session_count),
         totalPages: Number(u.total_pages),
       })),

@@ -1,332 +1,675 @@
-import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  useGetQuickActionsQuery, useCreateQuickActionMutation,
-  useUpdateQuickActionMutation, useDeleteQuickActionMutation,
+  useGetQuickActionsQuery,
+  useCreateQuickActionMutation,
+  useUpdateQuickActionMutation,
+  useDeleteQuickActionMutation,
+  type QuickAction,
 } from '../../../store/api/portalApi';
 import { useGetPropertiesQuery, useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
+import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { SearchInput } from '../../../components/common/SearchInput';
+import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
+import {
+  SortHeaderButton,
+  cycleSortState,
+  getAriaSort,
+  type SortState,
+} from '../../../components/common/SortHeaderButton';
+import {
+  useTableSettings,
+  TableSettingsButton,
+  type TableColumnDef,
+} from '../../../components/common/TableSettings';
+import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
+import { useConfirm } from '../../../components/DialogProvider';
 import {
   Plus,
   Zap,
   X,
   Trash2,
-  ToggleLeft,
-  ToggleRight,
+  Edit2,
   Loader2,
   ExternalLink,
-  ArrowUpDown,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { useConfirm } from '../../../components/DialogProvider';
-import { PermissionGuard } from '../../../components/guards/PermissionGuard';
-import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
-import '../MaintenancePage/MaintenancePage.css';
+import '../BillingPage/BillingPage.css';
+import './QuickActionsAdminPage.css';
 
 const ACTION_TYPES = [
-  { value: 'page', label: 'Internal Page', desc: 'Navigate to a portal page (e.g. /portal/invoices)' },
-  { value: 'link', label: 'External Link', desc: 'Open a URL in new tab' },
-  { value: 'modal', label: 'Modal Dialog', desc: 'Show a dialog (custom implementation)' },
+  { value: 'page', label: 'Internal Page' },
+  { value: 'link', label: 'External Link' },
+] as const;
+
+const PORTAL_PAGE_OPTIONS = [
+  { value: '/portal/invoices', label: 'Invoices & Payments' },
+  { value: '/portal/maintenance', label: 'Maintenance Requests' },
+  { value: '/portal/lease', label: 'My Lease' },
+  { value: '/portal/visitors', label: 'Visitors' },
+  { value: '/portal/bookings', label: 'Facility Bookings' },
+  { value: '/portal/community', label: 'Community' },
+  { value: '/portal/move-requests', label: 'Move Requests' },
+  { value: '/portal/residents', label: 'Residents' },
+  { value: '/portal/profile', label: 'My Profile' },
+  { value: '/portal/kyc', label: 'KYC Documents' },
+  { value: '/portal/notifications', label: 'Notifications' },
+  { value: '/portal/settings/notifications', label: 'Notification Preferences' },
 ];
+
+const PORTAL_PAGE_LABELS: Record<string, string> = Object.fromEntries(
+  PORTAL_PAGE_OPTIONS.map((o) => [o.value, o.label]),
+);
 
 const ICON_OPTIONS = [
   '💳', '🔧', '📝', '📞', '🏠', '🚗', '📋', '🔑', '📦', '🎉',
   '⚡', '🛡️', '📊', '💰', '🔔', '👤', '📧', '🏢', '🗓️', '✉️',
 ];
 
+const FILTER_FIELDS: FilterFieldDef[] = [
+  {
+    key: 'type',
+    label: 'Type',
+    options: [
+      { value: 'page', label: 'Internal Page' },
+      { value: 'link', label: 'External Link' },
+    ],
+  },
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { value: 'active', label: 'Active' },
+      { value: 'inactive', label: 'Inactive' },
+    ],
+  },
+];
+
+const TABLE_COLUMNS: TableColumnDef[] = [
+  { key: 'icon', label: 'Icon' },
+  { key: 'label', label: 'Label', required: true },
+  { key: 'type', label: 'Type' },
+  { key: 'url', label: 'Destination' },
+  { key: 'order', label: 'Order' },
+  { key: 'status', label: 'Status' },
+];
+
+type SortField = 'label' | 'actionType' | 'sortOrder' | 'status';
+
+interface FormState {
+  propertyId: string;
+  label: string;
+  icon: string;
+  actionType: 'page' | 'link';
+  actionUrl: string;
+  sortOrder: number;
+}
+
+const DEFAULT_FORM: FormState = {
+  propertyId: '',
+  label: '',
+  icon: '⚡',
+  actionType: 'page',
+  actionUrl: '/portal/invoices',
+  sortOrder: 0,
+};
+
 export default function QuickActionsAdminPage() {
+  const navigate = useNavigate();
   const confirmDialog = useConfirm();
+  const canWrite = usePermission('community-quick-actions.write');
   const propertyFilter = useSelectedPropertyFilter();
+
   const { data: actions = [], isLoading } = useGetQuickActionsQuery(
     propertyFilter ? { propertyId: propertyFilter } : undefined,
   );
   const { data: propertiesData } = useGetPropertiesQuery({ page: 1, limit: 100 });
   const properties = propertiesData?.data || [];
-  // /properties requires properties.read, which a community-only role may lack — use the
-  // permission-free /properties/my-scope endpoint so the locked field still resolves
-  // a name instead of silently rendering as unselected. See useSelectedPropertyId.ts.
   const { data: scopeData } = useGetMyPropertyScopeQuery();
   const scopeProperties = scopeData?.data || [];
-
-  // New quick actions bind to the sidebar's Active Property; only "All Properties" allows
-  // picking one here.
-  const propertyLocked = !!propertyFilter;
-  const lockedPropertyName = scopeProperties.find((p) => p.id === propertyFilter)?.name;
+  const resolvedPropertyId = propertyFilter || scopeProperties[0]?.id || properties[0]?.id || '';
 
   const [createAction, { isLoading: creating }] = useCreateQuickActionMutation();
-  const [updateAction] = useUpdateQuickActionMutation();
+  const [updateAction, { isLoading: updating }] = useUpdateQuickActionMutation();
   const [deleteAction] = useDeleteQuickActionMutation();
 
-  const [showForm, setShowForm] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [form, setForm] = useState({
-    propertyId: '', label: '', icon: '⚡', actionType: 'page', actionUrl: '', sortOrder: 0,
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [sortState, setSortState] = useState<SortState<SortField>>({
+    field: 'sortOrder',
+    order: 'asc',
   });
 
-  // Clears back to "Select Property" (or re-locks to the new property) if the sidebar
-  // changes while the create form is open.
-  const prevPropertyLockedRef = useRef(propertyLocked);
-  useEffect(() => {
-    if (showForm) {
-      if (propertyLocked) {
-        if (form.propertyId !== propertyFilter) setForm((f) => ({ ...f, propertyId: propertyFilter }));
-      } else if (prevPropertyLockedRef.current) {
-        setForm((f) => ({ ...f, propertyId: '' }));
-      }
-    }
-    prevPropertyLockedRef.current = propertyLocked;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [propertyLocked, propertyFilter, showForm]);
+  const tableSettings = useTableSettings('portal-quick-actions', TABLE_COLUMNS);
+  const isColVisible = (key: string) => tableSettings.visibleKeys.includes(key);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingAction, setEditingAction] = useState<QuickAction | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [form, setForm] = useState<FormState>(DEFAULT_FORM);
+
+  const filteredActions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = actions.filter((qa) => {
+      if (typeFilter && qa.actionType !== typeFilter) return false;
+      if (statusFilter === 'active' && qa.isActive === false) return false;
+      if (statusFilter === 'inactive' && qa.isActive !== false) return false;
+      if (q) {
+        const hay = `${qa.label} ${qa.actionUrl || ''} ${qa.property?.name || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!sortState) return list;
+    const dir = sortState.order === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      switch (sortState.field) {
+        case 'label':
+          return (a.label || '').localeCompare(b.label || '') * dir;
+        case 'actionType':
+          return (a.actionType || '').localeCompare(b.actionType || '') * dir;
+        case 'status':
+          return ((a.isActive !== false ? 1 : 0) - (b.isActive !== false ? 1 : 0)) * dir;
+        case 'sortOrder':
+        default:
+          return ((a.sortOrder ?? 0) - (b.sortOrder ?? 0)) * dir;
+      }
+    });
+  }, [actions, search, typeFilter, statusFilter, sortState]);
+
+  const openCreateModal = () => {
+    setEditingAction(null);
+    setSubmitted(false);
+    setForm({
+      ...DEFAULT_FORM,
+      propertyId: resolvedPropertyId,
+      sortOrder: actions.length,
+    });
+    setModalOpen(true);
+  };
+
+  const openEditModal = (qa: QuickAction) => {
+    setEditingAction(qa);
+    setSubmitted(false);
+    const normalizedType: 'page' | 'link' = qa.actionType === 'link' ? 'link' : 'page';
+    setForm({
+      propertyId: qa.propertyId || propertyFilter || '',
+      label: qa.label || '',
+      icon: qa.icon || '⚡',
+      actionType: normalizedType,
+      actionUrl: qa.actionUrl || (normalizedType === 'page' ? '/portal/invoices' : ''),
+      sortOrder: qa.sortOrder ?? 0,
+    });
+    setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditingAction(null);
+    setSubmitted(false);
+  };
+
+  const isUrlValid = () => {
+    const url = form.actionUrl.trim();
+    if (!url) return false;
+    if (form.actionType === 'page') return url.startsWith('/portal');
+    return /^https?:\/\/.+/i.test(url);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (!form.propertyId || !form.label.trim()) return;
+    if (!form.label.trim() || !isUrlValid()) return;
+    const targetPropertyId = form.propertyId || resolvedPropertyId;
+    if (!editingAction && !targetPropertyId) {
+      toast.error('No active property selected');
+      return;
+    }
+
     try {
-      await createAction({
-        propertyId: form.propertyId,
-        label: form.label,
-        icon: form.icon || undefined,
-        actionType: form.actionType,
-        actionUrl: form.actionUrl || undefined,
-        sortOrder: form.sortOrder,
-      }).unwrap();
-      toast.success('Quick action created');
-      setShowForm(false);
-      setSubmitted(false);
-      setForm({ propertyId: '', label: '', icon: '⚡', actionType: 'page', actionUrl: '', sortOrder: 0 });
+      if (editingAction) {
+        await updateAction({
+          id: editingAction.id,
+          label: form.label.trim(),
+          icon: form.icon || '⚡',
+          actionType: form.actionType,
+          actionUrl: form.actionUrl.trim(),
+          sortOrder: form.sortOrder,
+        }).unwrap();
+        toast.success('Quick action updated');
+      } else {
+        await createAction({
+          propertyId: targetPropertyId,
+          label: form.label.trim(),
+          icon: form.icon || '⚡',
+          actionType: form.actionType,
+          actionUrl: form.actionUrl.trim(),
+          sortOrder: form.sortOrder,
+        }).unwrap();
+        toast.success('Quick action created');
+      }
+      closeModal();
     } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to create');
+      toast.error(err?.data?.errors?.[0]?.message || 'Failed to save quick action');
     }
   };
 
-  const handleToggle = async (id: string, currentlyActive: boolean) => {
+  const handleToggle = async (qa: QuickAction) => {
+    const currentlyActive = qa.isActive !== false;
     try {
-      await updateAction({ id, isActive: !currentlyActive }).unwrap();
+      await updateAction({ id: qa.id, isActive: !currentlyActive }).unwrap();
       toast.success(currentlyActive ? 'Deactivated' : 'Activated');
     } catch {
-      toast.error('Failed to update');
+      toast.error('Failed to update status');
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!(await confirmDialog('Delete this quick action?', { danger: true, confirmText: 'Delete' }))) return;
+  const handleDelete = async (qa: QuickAction) => {
+    if (
+      !(await confirmDialog(`Delete "${qa.label}"?`, {
+        danger: true,
+        confirmText: 'Delete',
+      }))
+    ) {
+      return;
+    }
     try {
-      await deleteAction(id).unwrap();
-      toast.success('Deleted');
+      await deleteAction(qa.id).unwrap();
+      toast.success('Quick action deleted');
     } catch {
       toast.error('Failed to delete');
     }
   };
 
+  const visibleColCount = tableSettings.visibleKeys.length + (canWrite ? 1 : 0);
+
   return (
-    <div className="page-content maint-page">
+    <div className="billing-page qa-page">
+      {/* Standard Header + Top-Right Action Bar */}
       <div className="page-header">
         <div className="page-title-row">
-          <div className="page-icon-lg"><Zap size={22} /></div>
+          <div className="page-icon-lg">
+            <Zap size={22} />
+          </div>
           <div>
             <h1>Portal Quick Actions</h1>
-            <p>{actions.length} total</p>
           </div>
+        </div>
+        <div className="pms-action-bar">
+          <PermissionGuard permission="community-quick-actions.write">
+            <button
+              type="button"
+              className="pms-act-btn pms-act-btn--primary"
+              onClick={openCreateModal}
+              id="add-quick-action-btn"
+            >
+              <Plus size={15} />
+              <span>New</span>
+            </button>
+          </PermissionGuard>
+          <TableSettingsButton settings={tableSettings} />
+          <button
+            type="button"
+            className="pms-act-btn pms-act-btn--outline"
+            onClick={() => navigate('/dashboard')}
+          >
+            Close
+          </button>
         </div>
       </div>
 
-      <div className="section-toolbar" style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16 }}>
-        {/* Follows the sidebar's "Active Property" selector — not independently choosable here. */}
-        <select value={propertyFilter} disabled className="form-select" style={{ width: 220 }}>
-          {!propertyFilter && <option value="">All Properties</option>}
-          {propertyFilter && (
-            <option value={propertyFilter}>{properties.find((p) => p.id === propertyFilter)?.name || ''}</option>
-          )}
-        </select>
-        <div style={{ flex: 1 }} />
-        <PermissionGuard permission="community-quick-actions.write">
-          <button
-            className="btn btn-primary"
-            onClick={() => { setForm((f) => ({ ...f, propertyId: propertyFilter })); setSubmitted(false); setShowForm(true); }}
-            id="add-quick-action-btn"
-          ><Plus size={14} /> New</button>
-        </PermissionGuard>
+      {/* Standard Filter Toolbar */}
+      <div className="billing-filters">
+        <div className="billing-filters-left">
+          <SearchInput
+            id="quick-actions-search"
+            value={search}
+            onChange={setSearch}
+            placeholder="Search..."
+          />
+          <AddFilterBar
+            fields={FILTER_FIELDS}
+            values={{ type: typeFilter, status: statusFilter }}
+            onChange={(key, val) => {
+              if (key === 'type') setTypeFilter(val);
+              if (key === 'status') setStatusFilter(val);
+            }}
+            onClearAll={() => {
+              setTypeFilter('');
+              setStatusFilter('');
+            }}
+          />
+        </div>
       </div>
 
-      {/* Create Form */}
-      {showForm && (
-        <div className="info-card" style={{ marginBottom: 20, padding: 20, borderLeft: '4px solid var(--primary, #6366f1)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h3 style={{ margin: 0 }}>New Quick Action</h3>
-            <button className="btn-icon" onClick={() => { setShowForm(false); setSubmitted(false); }}><X size={18} /></button>
-          </div>
-          <form onSubmit={handleCreate} noValidate>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div className="form-group">
-                <label>Property *</label>
-                <select
-                  value={form.propertyId}
-                  disabled={propertyLocked}
-                  onChange={(e) => setForm({ ...form, propertyId: e.target.value })}
-                  className={`form-select ${submitted && !form.propertyId ? 'input-error' : ''}`}
-                >
-                  {propertyLocked ? (
-                    <option value={form.propertyId}>{lockedPropertyName || 'Loading…'}</option>
-                  ) : (
-                    <>
-                      <option value="">Select Property</option>
-                      {properties.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </>
-                  )}
-                </select>
-                {submitted && !form.propertyId && <span className="field-error-text">Property is required</span>}
-              </div>
-              <div className="form-group">
-                <label>Label *</label>
-                <input
-                  value={form.label}
-                  onChange={(e) => setForm({ ...form, label: e.target.value })}
-                  placeholder="e.g. Pay Invoice"
-                  className={submitted && !form.label.trim() ? 'input-error' : ''}
-                />
-                {submitted && !form.label.trim() && <span className="field-error-text">Label is required</span>}
-              </div>
-              <div className="form-group">
-                <label>Icon</label>
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {ICON_OPTIONS.map((ic) => (
-                    <button
-                      key={ic}
-                      type="button"
-                      onClick={() => setForm({ ...form, icon: ic })}
-                      style={{
-                        padding: '4px 8px',
-                        borderRadius: 6,
-                        border: form.icon === ic ? '2px solid var(--primary, #6366f1)' : '1px solid var(--border-color, #ddd)',
-                        background: form.icon === ic ? 'rgba(99,102,241,0.08)' : 'transparent',
-                        cursor: 'pointer',
-                        fontSize: '1.2rem',
+      {/* Standard PMS Table */}
+      <div className="billing-table-wrap">
+        <TableScrollWrapper>
+          <table className="billing-table" id="quick-actions-table">
+            <thead>
+              <tr>
+                {isColVisible('icon') && <th className="text-center" style={{ width: 64 }}>Icon</th>}
+                <th style={{ minWidth: 180 }} aria-sort={getAriaSort(sortState?.field === 'label' ? sortState.order : null)}>
+                  <SortHeaderButton
+                    label="Label"
+                    order={sortState?.field === 'label' ? sortState.order : null}
+                    onClick={() => setSortState((prev) => cycleSortState(prev, 'label'))}
+                    kind="text"
+                    align="left"
+                  />
+                </th>
+                {isColVisible('type') && (
+                  <th
+                    style={{ width: 150 }}
+                    aria-sort={getAriaSort(sortState?.field === 'actionType' ? sortState.order : null)}
+                  >
+                    <SortHeaderButton
+                      label="Type"
+                      order={sortState?.field === 'actionType' ? sortState.order : null}
+                      onClick={() => setSortState((prev) => cycleSortState(prev, 'actionType'))}
+                      kind="text"
+                      align="left"
+                    />
+                  </th>
+                )}
+                {isColVisible('url') && <th style={{ minWidth: 200 }}>Destination</th>}
+                {isColVisible('order') && (
+                  <th
+                    className="text-right"
+                    style={{ width: 96 }}
+                    aria-sort={getAriaSort(sortState?.field === 'sortOrder' ? sortState.order : null)}
+                  >
+                    <SortHeaderButton
+                      label="Order"
+                      order={sortState?.field === 'sortOrder' ? sortState.order : null}
+                      onClick={() => setSortState((prev) => cycleSortState(prev, 'sortOrder'))}
+                      kind="number"
+                      align="right"
+                    />
+                  </th>
+                )}
+                {isColVisible('status') && (
+                  <th
+                    className="text-center"
+                    style={{ width: 100 }}
+                    aria-sort={getAriaSort(sortState?.field === 'status' ? sortState.order : null)}
+                  >
+                    <SortHeaderButton
+                      label="Status"
+                      order={sortState?.field === 'status' ? sortState.order : null}
+                      onClick={() => setSortState((prev) => cycleSortState(prev, 'status'))}
+                      kind="text"
+                      align="center"
+                    />
+                  </th>
+                )}
+                {canWrite && (
+                  <th className="text-right" style={{ width: 96 }}>
+                    Actions
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <TableSkeletonRows columns={visibleColCount} />
+              ) : filteredActions.length === 0 ? (
+                <tr>
+                  <td colSpan={visibleColCount}>
+                    <div className="billing-empty">No quick actions configured.</div>
+                  </td>
+                </tr>
+              ) : (
+                filteredActions.map((qa) => {
+                  const isActive = qa.isActive !== false;
+                  return (
+                    <tr key={qa.id} className={!isActive ? 'qa-row-inactive' : undefined}>
+                      {isColVisible('icon') && (
+                        <td className="text-center qa-icon-cell">{qa.icon || '⚡'}</td>
+                      )}
+                      <td>
+                        {canWrite ? (
+                          <span className="user-name-link" onClick={() => openEditModal(qa)}>
+                            {qa.label}
+                          </span>
+                        ) : (
+                          <span className="cell-primary">{qa.label}</span>
+                        )}
+                      </td>
+                      {isColVisible('type') && (
+                        <td>
+                          <span className={`inv-status inv-status--${qa.actionType === 'link' ? 'sent' : 'paid'}`}>
+                            {qa.actionType === 'link' ? 'External Link' : 'Internal Page'}
+                          </span>
+                        </td>
+                      )}
+                      {isColVisible('url') && (
+                        <td>
+                          {qa.actionUrl ? (
+                            <span
+                              className="qa-url-cell"
+                              title={
+                                qa.actionType === 'page'
+                                  ? PORTAL_PAGE_LABELS[qa.actionUrl] || qa.actionUrl
+                                  : qa.actionUrl
+                              }
+                            >
+                              {qa.actionType === 'page'
+                                ? PORTAL_PAGE_LABELS[qa.actionUrl] || qa.actionUrl
+                                : qa.actionUrl}
+                              {qa.actionType === 'link' && <ExternalLink size={12} />}
+                            </span>
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
+                      )}
+                      {isColVisible('order') && (
+                        <td className="text-right">{qa.sortOrder}</td>
+                      )}
+                      {isColVisible('status') && (
+                        <td className="text-center">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isActive}
+                            aria-label={`${isActive ? 'Deactivate' : 'Activate'} ${qa.label}`}
+                            className={`qa-switch${isActive ? ' is-on' : ''}`}
+                            disabled={!canWrite}
+                            onClick={() => handleToggle(qa)}
+                          >
+                            <span className="qa-switch-thumb" />
+                          </button>
+                        </td>
+                      )}
+                      {canWrite && (
+                        <td className="text-right">
+                          <div className="qa-row-actions">
+                            <button
+                              type="button"
+                              className="btn-icon"
+                              onClick={() => openEditModal(qa)}
+                              title="Edit"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-icon"
+                              title="Delete"
+                              style={{ color: 'var(--text-muted)' }}
+                              onMouseEnter={(e) => {
+                                (e.currentTarget as HTMLButtonElement).style.color = '#f87171';
+                                (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.1)';
+                              }}
+                              onMouseLeave={(e) => {
+                                (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-muted)';
+                                (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
+                              }}
+                              onClick={() => handleDelete(qa)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </TableScrollWrapper>
+      </div>
+
+      {/* Create / Edit Modal */}
+      {modalOpen && (
+        <div className="qa-modal-overlay" onClick={closeModal} role="dialog" aria-modal="true">
+          <div className="qa-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="qa-modal-head">
+              <h2>{editingAction ? 'Edit Quick Action' : 'New Quick Action'}</h2>
+              <button type="button" className="qa-modal-close" onClick={closeModal} aria-label="Close">
+                <X size={17} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} noValidate>
+              <div className="qa-modal-body">
+                <div className="qa-form-grid">
+                  <div className="qa-field">
+                    <label htmlFor="qa-label">Label *</label>
+                    <input
+                      id="qa-label"
+                      type="text"
+                      className={`qa-input${submitted && !form.label.trim() ? ' input-error' : ''}`}
+                      value={form.label}
+                      onChange={(e) => setForm({ ...form, label: e.target.value })}
+                      placeholder="e.g. Pay Invoice"
+                    />
+                    {submitted && !form.label.trim() && (
+                      <span className="field-error-text">Label is required</span>
+                    )}
+                  </div>
+
+                  <div className="qa-field">
+                    <label htmlFor="qa-order">Sort Order</label>
+                    <input
+                      id="qa-order"
+                      type="number"
+                      min={0}
+                      className="qa-input"
+                      value={form.sortOrder}
+                      onChange={(e) => setForm({ ...form, sortOrder: parseInt(e.target.value, 10) || 0 })}
+                    />
+                  </div>
+
+                  <div className="qa-field">
+                    <label htmlFor="qa-type">Action Type *</label>
+                    <select
+                      id="qa-type"
+                      className="qa-select"
+                      value={form.actionType}
+                      onChange={(e) => {
+                        const nextType = e.target.value as 'page' | 'link';
+                        setForm({
+                          ...form,
+                          actionType: nextType,
+                          actionUrl: nextType === 'page' ? '/portal/invoices' : '',
+                        });
                       }}
                     >
-                      {ic}
-                    </button>
-                  ))}
+                      {ACTION_TYPES.map((at) => (
+                        <option key={at.value} value={at.value}>
+                          {at.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="qa-field">
+                    <label htmlFor="qa-url">
+                      {form.actionType === 'page' ? 'Portal Page *' : 'External URL *'}
+                    </label>
+                    {form.actionType === 'page' ? (
+                      <select
+                        id="qa-url"
+                        className={`qa-select${submitted && !isUrlValid() ? ' input-error' : ''}`}
+                        value={form.actionUrl}
+                        onChange={(e) => setForm({ ...form, actionUrl: e.target.value })}
+                      >
+                        {PORTAL_PAGE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        id="qa-url"
+                        type="url"
+                        className={`qa-input${submitted && !isUrlValid() ? ' input-error' : ''}`}
+                        value={form.actionUrl}
+                        onChange={(e) => setForm({ ...form, actionUrl: e.target.value })}
+                        placeholder="https://example.com"
+                      />
+                    )}
+                    {submitted && !isUrlValid() && (
+                      <span className="field-error-text">
+                        {form.actionType === 'page'
+                          ? 'Please select a portal page'
+                          : 'Enter a valid URL starting with https:// or http://'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="qa-field qa-field--full">
+                    <label>Icon</label>
+                    <div className="qa-icon-grid">
+                      {ICON_OPTIONS.map((ic) => (
+                        <button
+                          key={ic}
+                          type="button"
+                          className={`qa-icon-opt${form.icon === ic ? ' is-selected' : ''}`}
+                          onClick={() => setForm({ ...form, icon: ic })}
+                        >
+                          {ic}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div className="form-group">
-                <label>Action Type *</label>
-                <select
-                  value={form.actionType}
-                  onChange={(e) => setForm({ ...form, actionType: e.target.value })}
-                  className="form-select"
-                >
-                  {ACTION_TYPES.map((at) => (
-                    <option key={at.value} value={at.value}>{at.label}</option>
-                  ))}
-                </select>
-                <span className="text-muted" style={{ fontSize: '0.8rem' }}>
-                  {ACTION_TYPES.find(a => a.value === form.actionType)?.desc}
-                </span>
-              </div>
-              <div className="form-group">
-                <label>Action URL</label>
-                <input
-                  value={form.actionUrl}
-                  onChange={(e) => setForm({ ...form, actionUrl: e.target.value })}
-                  placeholder={form.actionType === 'page' ? '/portal/invoices' : 'https://...'}
-                />
-              </div>
-              <div className="form-group">
-                <label>Sort Order</label>
-                <input
-                  type="number"
-                  value={form.sortOrder}
-                  onChange={(e) => setForm({ ...form, sortOrder: parseInt(e.target.value) || 0 })}
-                  min={0}
-                />
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'flex-end' }}>
-              <button type="button" className="btn" onClick={() => { setShowForm(false); setSubmitted(false); }}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={creating}>{creating ? <><Loader2 size={14} className="spin" /> Creating...</> : 'Create'}</button>
-            </div>
-          </form>
-        </div>
-      )}
 
-      {/* Table */}
-      {isLoading ? (
-        <TableSkeleton columns={5} rows={5} />
-      ) : !actions.length ? (
-        <div className="info-card" style={{ textAlign: 'center', padding: 40, opacity: 0.5 }}>
-          <Zap size={40} />
-          <p>No quick actions configured</p>
-          <p className="text-muted">Quick actions appear as shortcut buttons on the portal dashboard</p>
-        </div>
-      ) : (
-        <div className="maint-table-wrap">
-          <TableScrollWrapper>
-            <table className="maint-table" id="quick-actions-table">
-              <thead>
-                <tr>
-                  <th>Icon</th>
-                  <th>Label</th>
-                  <th>Property</th>
-                  <th>Type</th>
-                  <th>URL</th>
-                  <th><ArrowUpDown size={14} /> Order</th>
-                  <th>Status</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {actions.map((qa) => (
-                  <tr key={qa.id} style={{ opacity: qa.isActive === false ? 0.5 : 1 }}>
-                    <td style={{ fontSize: '1.3rem' }}>{qa.icon || '⚡'}</td>
-                    <td style={{ fontWeight: 600 }}>{qa.label}</td>
-                    <td>{qa.property?.name || '—'}</td>
-                    <td>
-                      <span className={`status-badge ${qa.actionType === 'page' ? 'status-active' : qa.actionType === 'link' ? 'status-pending' : 'status-closed'}`}>
-                        {qa.actionType}
-                      </span>
-                    </td>
-                    <td>
-                      {qa.actionUrl ? (
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.85rem' }}>
-                          {qa.actionUrl}
-                          {qa.actionType === 'link' && <ExternalLink size={12} />}
-                        </span>
-                      ) : '—'}
-                    </td>
-                    <td>{qa.sortOrder}</td>
-                    <td>
-                      <span className={`status-badge ${qa.isActive !== false ? 'status-active' : 'status-cancelled'}`}>
-                        {qa.isActive !== false ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td>
-                      <PermissionGuard permission="community-quick-actions.write">
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          <button
-                            className="btn-icon"
-                            onClick={() => handleToggle(qa.id, qa.isActive !== false)}
-                            title={qa.isActive !== false ? 'Deactivate' : 'Activate'}
-                          >
-                            {qa.isActive !== false ? <ToggleRight size={16} className="text-success" /> : <ToggleLeft size={16} />}
-                          </button>
-                          <button
-                            className="btn-icon btn-danger"
-                            onClick={() => handleDelete(qa.id)}
-                            title="Delete"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </PermissionGuard>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScrollWrapper>
+              <div className="qa-modal-foot">
+                <button
+                  type="button"
+                  className="pms-act-btn pms-act-btn--outline"
+                  onClick={closeModal}
+                  disabled={creating || updating}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="pms-act-btn pms-act-btn--primary"
+                  disabled={creating || updating}
+                >
+                  {(creating || updating) && <Loader2 size={14} className="spin" />}
+                  <span>
+                    {creating || updating
+                      ? 'Saving...'
+                      : editingAction
+                        ? 'Save Changes'
+                        : 'Create'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

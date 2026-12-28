@@ -100,7 +100,7 @@ export const mallApi = createApi({
         method: 'POST',
         body: { reviewNote },
       }),
-      invalidatesTags: ['ShopRequests', 'Shops', 'MallDashboard'],
+      invalidatesTags: ['ShopRequests', 'Shops', 'FloorPlan', 'MallDashboard'],
     }),
     rejectShopProfileRequest: builder.mutation<any, { id: string; reviewNote: string }>({
       query: ({ id, reviewNote }) => ({

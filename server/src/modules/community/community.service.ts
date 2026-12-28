@@ -1,7 +1,71 @@
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
+import { emitNotification } from '../../common/socket';
+import { webPushService } from '../notifications/services/web-push.service';
 
 class CommunityService {
+  /** Send In-App + Socket + Phone Web Push notification to specific user IDs (best-effort) */
+  private async notifyPortalUsers(
+    companyId: string,
+    userIds: string[],
+    payload: { title: string; body: string; icon?: string; actionUrl: string; entityType: string },
+  ) {
+    const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+
+    await Promise.all(
+      uniqueIds.map(async (uid) => {
+        try {
+          const notif = await prisma.inAppNotification.create({
+            data: {
+              companyId,
+              userId: uid,
+              title: payload.title,
+              body: payload.body,
+              icon: payload.icon || 'bell',
+              actionType: 'navigate',
+              actionUrl: payload.actionUrl,
+              entityType: payload.entityType,
+            },
+          });
+          emitNotification(uid, {
+            id: notif.id,
+            title: notif.title,
+            body: notif.body,
+            icon: notif.icon,
+            actionUrl: notif.actionUrl,
+          });
+        } catch {
+          // Continue even if in-app insert fails
+        }
+        try {
+          await webPushService.sendToPortalUserDetailed(uid, {
+            title: payload.title,
+            body: payload.body,
+            url: payload.actionUrl,
+            tag: `community-${payload.entityType}-${Date.now()}`,
+          });
+        } catch {
+          // Best-effort web push
+        }
+      }),
+    );
+  }
+
+  private async getPropertyPortalUserIds(companyId: string, propertyId: string): Promise<string[]> {
+    const rows = await prisma.resident.findMany({
+      where: {
+        companyId,
+        propertyId,
+        isActive: true,
+        hasPortalAccess: true,
+        userId: { not: null },
+      },
+      select: { userId: true },
+      distinct: ['userId'],
+    });
+    return rows.map((r) => r.userId).filter((id): id is string => Boolean(id));
+  }
   // ══════════════════════════════════════════════
   //  ANNOUNCEMENTS
   // ══════════════════════════════════════════════
@@ -89,7 +153,7 @@ class CommunityService {
     sendPush?: boolean;
     sendEmail?: boolean;
   }) {
-    return prisma.announcement.create({
+    const created = await prisma.announcement.create({
       data: {
         companyId,
         propertyId: data.propertyId,
@@ -109,6 +173,46 @@ class CommunityService {
         createdBy: userId,
       },
     });
+
+    if (created.sendPush) {
+      const targetUserIds = await this.getPropertyPortalUserIds(companyId, data.propertyId);
+      const preview =
+        data.content.trim().length > 140
+          ? `${data.content.trim().slice(0, 140)}…`
+          : data.content.trim();
+      void this.notifyPortalUsers(companyId, targetUserIds, {
+        title: data.title,
+        body: preview,
+        icon: 'bell',
+        actionUrl: '/portal/community',
+        entityType: 'announcement',
+      });
+    }
+
+    return created;
+  }
+
+  async updateAnnouncement(companyId: string, id: string, data: {
+    title?: string;
+    content?: string;
+    category?: string;
+    priority?: string;
+    isPinned?: boolean;
+    status?: string;
+  }) {
+    const existing = await prisma.announcement.findFirst({ where: { id, companyId } });
+    if (!existing) throw AppError.notFound('Announcement');
+    return prisma.announcement.update({
+      where: { id },
+      data,
+    });
+  }
+
+  async deleteAnnouncement(companyId: string, id: string) {
+    const existing = await prisma.announcement.findFirst({ where: { id, companyId } });
+    if (!existing) throw AppError.notFound('Announcement');
+    await prisma.announcement.delete({ where: { id } });
+    return { deleted: true, id };
   }
 
   // ══════════════════════════════════════════════
@@ -227,7 +331,7 @@ class CommunityService {
   }) {
     const optionsWithCounts = data.options.map(o => ({ ...o, voteCount: 0 }));
 
-    return prisma.poll.create({
+    const created = await prisma.poll.create({
       data: {
         companyId,
         propertyId: data.propertyId,
@@ -241,6 +345,33 @@ class CommunityService {
         createdBy: userId,
       },
     });
+
+    const targetUserIds = await this.getPropertyPortalUserIds(companyId, data.propertyId);
+    void this.notifyPortalUsers(companyId, targetUserIds, {
+      title: `New Poll: ${data.title}`,
+      body: data.description?.trim() || 'Share your vote now in Tenant Portal Community.',
+      icon: 'bell',
+      actionUrl: '/portal/community',
+      entityType: 'poll',
+    });
+
+    return created;
+  }
+
+  async closePoll(companyId: string, pollId: string) {
+    const poll = await prisma.poll.findFirst({ where: { id: pollId, companyId } });
+    if (!poll) throw AppError.notFound('Poll');
+    return prisma.poll.update({
+      where: { id: pollId },
+      data: { status: 'closed', endAt: new Date() },
+    });
+  }
+
+  async deletePoll(companyId: string, pollId: string) {
+    const poll = await prisma.poll.findFirst({ where: { id: pollId, companyId } });
+    if (!poll) throw AppError.notFound('Poll');
+    await prisma.poll.delete({ where: { id: pollId } });
+    return { deleted: true, id: pollId };
   }
 
   // ══════════════════════════════════════════════
@@ -289,7 +420,7 @@ class CommunityService {
     });
     if (!complaint) throw AppError.notFound('Complaint');
 
-    return prisma.communityComplaint.update({
+    const updated = await prisma.communityComplaint.update({
       where: { id: complaintId },
       data: {
         response,
@@ -298,6 +429,18 @@ class CommunityService {
         status: 'resolved',
       },
     });
+
+    if (complaint.submittedBy) {
+      void this.notifyPortalUsers(companyId, [complaint.submittedBy], {
+        title: 'Complaint Response Received',
+        body: `Management responded to "${complaint.title}": ${response.slice(0, 140)}`,
+        icon: 'check-circle',
+        actionUrl: '/portal/community',
+        entityType: 'complaint',
+      });
+    }
+
+    return updated;
   }
 
   async rateComplaint(companyId: string, userId: string, complaintId: string, score: number) {
@@ -352,23 +495,45 @@ class CommunityService {
   }
 
   async getAdminMoveRequests(companyId: string, filters: {
-    propertyId?: string; status?: string; requestType?: string;
+    propertyId?: string; status?: string; requestType?: string; search?: string; page?: number; limit?: number;
   }) {
+    const { page = 1, limit = 25 } = filters;
     const where: any = { companyId };
     if (filters.propertyId) where.propertyId = filters.propertyId;
     if (filters.status) where.status = filters.status;
     if (filters.requestType) where.requestType = filters.requestType;
+    if (filters.search) {
+      const q = filters.search.trim();
+      if (q) {
+        where.OR = [
+          { resident: { firstName: { contains: q, mode: 'insensitive' } } },
+          { resident: { lastName: { contains: q, mode: 'insensitive' } } },
+          { unit: { unitNumber: { contains: q, mode: 'insensitive' } } },
+          { requestType: { contains: q, mode: 'insensitive' } },
+          { notes: { contains: q, mode: 'insensitive' } },
+        ];
+      }
+    }
 
-    return prisma.moveRequest.findMany({
-      where,
-      include: {
-        resident: { select: { firstName: true, lastName: true } },
-        unit: { select: { unitNumber: true } },
-        property: { select: { name: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+    const [data, total] = await Promise.all([
+      prisma.moveRequest.findMany({
+        where,
+        include: {
+          resident: { select: { firstName: true, lastName: true } },
+          unit: { select: { unitNumber: true } },
+          property: { select: { name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.moveRequest.count({ where }),
+    ]);
+
+    return {
+      data,
+      meta: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async approveMoveRequest(companyId: string, userId: string, requestId: string, data: {
@@ -376,10 +541,11 @@ class CommunityService {
   }) {
     const request = await prisma.moveRequest.findFirst({
       where: { id: requestId, companyId, status: 'pending' },
+      include: { resident: { select: { userId: true } } },
     });
     if (!request) throw AppError.notFound('Move request');
 
-    return prisma.moveRequest.update({
+    const updated = await prisma.moveRequest.update({
       where: { id: requestId },
       data: {
         status: 'approved',
@@ -389,6 +555,52 @@ class CommunityService {
         notes: data.notes,
       },
     });
+
+    if (request.resident?.userId) {
+      const label = request.requestType === 'move_in' ? 'Move-In' : 'Move-Out';
+      void this.notifyPortalUsers(companyId, [request.resident.userId], {
+        title: `${label} Request Approved`,
+        body: data.notes?.trim()
+          ? `Your ${label} request has been approved. Note: ${data.notes.trim()}`
+          : `Your ${label} request for ${new Date(request.requestedDate).toLocaleDateString()} has been approved.`,
+        icon: 'check-circle',
+        actionUrl: '/portal/move-requests',
+        entityType: 'move_request',
+      });
+    }
+
+    return updated;
+  }
+
+  async rejectMoveRequest(companyId: string, userId: string, requestId: string, reason: string) {
+    const request = await prisma.moveRequest.findFirst({
+      where: { id: requestId, companyId, status: 'pending' },
+      include: { resident: { select: { userId: true } } },
+    });
+    if (!request) throw AppError.notFound('Move request');
+
+    const updated = await prisma.moveRequest.update({
+      where: { id: requestId },
+      data: {
+        status: 'rejected',
+        approvedBy: userId,
+        approvedAt: new Date(),
+        notes: reason.trim(),
+      },
+    });
+
+    if (request.resident?.userId) {
+      const label = request.requestType === 'move_in' ? 'Move-In' : 'Move-Out';
+      void this.notifyPortalUsers(companyId, [request.resident.userId], {
+        title: `${label} Request Declined`,
+        body: `Your ${label} request was declined: ${reason.trim()}`,
+        icon: 'alert-triangle',
+        actionUrl: '/portal/move-requests',
+        entityType: 'move_request',
+      });
+    }
+
+    return updated;
   }
 
   // ══════════════════════════════════════════════
@@ -396,12 +608,22 @@ class CommunityService {
   // ══════════════════════════════════════════════
 
   async getAdminAnnouncements(companyId: string, filters: {
-    propertyId?: string; status?: string; page?: number; limit?: number;
+    propertyId?: string; status?: string; search?: string; page?: number; limit?: number;
   }) {
-    const { page = 1, limit = 20 } = filters;
+    const { page = 1, limit = 25 } = filters;
     const where: any = { companyId };
     if (filters.propertyId) where.propertyId = filters.propertyId;
     if (filters.status) where.status = filters.status;
+    if (filters.search) {
+      const q = filters.search.trim();
+      if (q) {
+        where.OR = [
+          { title: { contains: q, mode: 'insensitive' } },
+          { category: { contains: q, mode: 'insensitive' } },
+          { content: { contains: q, mode: 'insensitive' } },
+        ];
+      }
+    }
 
     const [data, total] = await Promise.all([
       prisma.announcement.findMany({
@@ -418,15 +640,27 @@ class CommunityService {
       prisma.announcement.count({ where }),
     ]);
 
-    return { data, meta: { total, page, limit } };
+    return {
+      data,
+      meta: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async getAdminPolls(companyId: string, filters: {
-    propertyId?: string; page?: number; limit?: number;
+    propertyId?: string; search?: string; page?: number; limit?: number;
   }) {
-    const { page = 1, limit = 20 } = filters;
+    const { page = 1, limit = 25 } = filters;
     const where: any = { companyId };
     if (filters.propertyId) where.propertyId = filters.propertyId;
+    if (filters.search) {
+      const q = filters.search.trim();
+      if (q) {
+        where.OR = [
+          { title: { contains: q, mode: 'insensitive' } },
+          { description: { contains: q, mode: 'insensitive' } },
+        ];
+      }
+    }
 
     const [data, total] = await Promise.all([
       prisma.poll.findMany({
@@ -442,16 +676,31 @@ class CommunityService {
       prisma.poll.count({ where }),
     ]);
 
-    return { data, meta: { total, page, limit } };
+    return {
+      data,
+      meta: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async getAdminComplaints(companyId: string, filters: {
-    propertyId?: string; status?: string; page?: number; limit?: number;
+    propertyId?: string; status?: string; search?: string; page?: number; limit?: number;
   }) {
-    const { page = 1, limit = 20 } = filters;
+    const { page = 1, limit = 25 } = filters;
     const where: any = { companyId };
     if (filters.propertyId) where.propertyId = filters.propertyId;
     if (filters.status) where.status = filters.status;
+    if (filters.search) {
+      const q = filters.search.trim();
+      if (q) {
+        where.OR = [
+          { title: { contains: q, mode: 'insensitive' } },
+          { description: { contains: q, mode: 'insensitive' } },
+          { unit: { unitNumber: { contains: q, mode: 'insensitive' } } },
+          { resident: { firstName: { contains: q, mode: 'insensitive' } } },
+          { resident: { lastName: { contains: q, mode: 'insensitive' } } },
+        ];
+      }
+    }
 
     const [data, total] = await Promise.all([
       prisma.communityComplaint.findMany({
@@ -468,7 +717,10 @@ class CommunityService {
       prisma.communityComplaint.count({ where }),
     ]);
 
-    return { data, meta: { total, page, limit } };
+    return {
+      data,
+      meta: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   // ── Helper ─────────────────────────────────

@@ -1,0 +1,230 @@
+/* ─── Portal Session Analytics — PMS Standard UI (Dark + Light) ─── */
+
+.pa-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pa-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pa-date-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pa-date-input {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card, #0f1714);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+}
+
+[data-theme="light"] .pa-date-input {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.pa-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pa-preset-btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.pa-preset-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--text-muted);
+}
+
+.pa-preset-btn.is-active {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: var(--accent, #10b981);
+  color: var(--accent, #10b981);
+  font-weight: 600;
+}
+
+/* KPI Grid */
+.pa-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pa-kpi-card {
+  background: var(--bg-card, #0f1714);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-theme="light"] .pa-kpi-card {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.pa-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pa-kpi-icon {
+  color: var(--accent, #10b981);
+}
+
+.pa-kpi-val {
+  font-size: 1.48rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pa-live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  margin-right: 6px;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
+}
+
+/* Charts Row */
+.pa-charts-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 14px;
+}
+
+.pa-card {
+  background: var(--bg-card, #0f1714);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+
+[data-theme="light"] .pa-card {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.pa-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.pa-card-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pa-card-title svg {
+  color: var(--accent, #10b981);
+}
+
+.pa-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 150px;
+  padding-top: 8px;
+}
+
+.pa-bar {
+  flex: 1;
+  min-width: 4px;
+  max-width: 24px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(to top, #059669, #34d399);
+  transition: opacity 0.14s ease;
+  cursor: pointer;
+}
+
+.pa-bar:hover {
+  opacity: 0.78;
+}
+
+.pa-bar--empty {
+  background: rgba(148, 163, 184, 0.16);
+  cursor: default;
+}
+
+.pa-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.pa-engage-track {
+  width: 100%;
+  min-width: 90px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.pa-engage-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #059669, #34d399);
+}
+
+@media (max-width: 1100px) {
+  .pa-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pa-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .pa-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

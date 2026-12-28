@@ -1,0 +1,343 @@
+/* ─── Resident Access Cards — PMS Standard Table & Modal (Dark + Light) ─── */
+
+.ac-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ac-card-code {
+  font-family: 'SF Mono', 'Fira Code', ui-monospace, monospace;
+  font-weight: 600;
+  font-size: 0.84rem;
+}
+
+.ac-resident-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  text-transform: capitalize;
+  margin-top: 1px;
+}
+
+.ac-expired-date {
+  color: var(--error, #ef4444);
+  font-weight: 600;
+}
+
+/* Standard PMS Modal */
+.ac-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.ac-modal {
+  width: 100%;
+  max-width: 540px;
+  background: var(--bg-card, #0f1714);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-theme="light"] .ac-modal {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
+}
+
+.ac-modal--sm {
+  max-width: 460px;
+}
+
+.ac-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+[data-theme="light"] .ac-modal-head {
+  border-bottom-color: #e2e8f0;
+}
+
+.ac-modal-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ac-modal-sub {
+  margin: 3px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.ac-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ac-modal-close:hover {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-primary);
+}
+
+.ac-modal-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 74vh;
+  overflow-y: auto;
+}
+
+.ac-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.ac-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ac-field--full {
+  grid-column: 1 / -1;
+}
+
+.ac-field label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary, var(--text-muted));
+}
+
+.ac-input,
+.ac-select,
+.ac-textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-primary, rgba(0, 0, 0, 0.2));
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  outline: none;
+}
+
+[data-theme="light"] .ac-input,
+[data-theme="light"] .ac-select,
+[data-theme="light"] .ac-textarea {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.ac-input:focus,
+.ac-select:focus,
+.ac-textarea:focus {
+  border-color: var(--accent, #10b981);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+}
+
+.ac-input.input-error,
+.ac-select.input-error {
+  border-color: var(--error, #ef4444);
+}
+
+.ac-textarea {
+  resize: vertical;
+  min-height: 68px;
+  font-family: inherit;
+}
+
+/* Searchable Resident Combobox */
+.ac-combo {
+  position: relative;
+  width: 100%;
+}
+
+.ac-combo-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ac-combo-input {
+  padding-right: 54px;
+}
+
+.ac-combo-controls {
+  position: absolute;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ac-combo-clear,
+.ac-combo-toggle {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ac-combo-clear:hover,
+.ac-combo-toggle:hover {
+  color: var(--text-primary);
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.ac-combo-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--bg-card, #0f1714);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+  padding: 4px;
+}
+
+[data-theme="light"] .ac-combo-dropdown {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+}
+
+.ac-combo-option {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84rem;
+  transition: background-color 0.12s ease;
+}
+
+.ac-combo-option:hover {
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.ac-combo-option.is-selected {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--accent, #10b981);
+}
+
+.ac-combo-opt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ac-combo-opt-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-combo-opt-meta {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  text-transform: capitalize;
+}
+
+.ac-combo-empty {
+  padding: 12px 10px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Expiry Quick Preset Chips */
+.ac-expiry-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ac-preset-chip {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.73rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.ac-preset-chip:hover {
+  border-color: var(--accent, #10b981);
+  color: var(--accent, #10b981);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.ac-preset-chip.is-active {
+  border-color: var(--accent, #10b981);
+  color: var(--accent, #10b981);
+  background: rgba(16, 185, 129, 0.14);
+  font-weight: 600;
+}
+
+.ac-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+}
+
+[data-theme="light"] .ac-modal-foot {
+  border-top-color: #e2e8f0;
+}
+
+@media (max-width: 600px) {
+  .ac-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

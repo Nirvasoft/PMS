@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.63 - 2026-12-28
+- Added Portal: Upgrade portal and admin pages
+
 ## v2.17.62 - 2026-12-28
 - Added Portal: Shop profile and lock UI
 

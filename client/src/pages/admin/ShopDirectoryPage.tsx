@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAppDispatch } from '../../store';
 import {
@@ -197,13 +198,21 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
   const [showForm, setShowForm] = useState(false);
   const [detailShop, setDetailShop] = useState<any>(null);
   const [formData, setFormData] = useState<any>({});
+  const location = useLocation();
+  const navigate = useNavigate();
   const [showCreateShop, setShowCreateShop] = useState(false);
   const [showRequestsModal, setShowRequestsModal] = useState(
-    () => new URLSearchParams(window.location.search).get('tab') === 'requests',
+    () => new URLSearchParams(location.search).get('tab') === 'requests',
   );
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('tab') === 'requests') {
+      setShowRequestsModal(true);
+    }
+  }, [location.search]);
+
   const { data: pendingRequestsRes } = useGetShopProfileRequestsQuery(
     { propertyId: propertyId || undefined, status: 'pending' },
-    { skip: !propertyId },
+    { skip: !propertyId, pollingInterval: 30000, refetchOnFocus: true, refetchOnMountOrArgChange: true },
   );
   const pendingRequestsCount: number = pendingRequestsRes?.pendingCount ?? 0;
   const [createSubmitted, setCreateSubmitted] = useState(false);
@@ -1341,7 +1350,12 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
       {showRequestsModal && propertyId && (
         <ShopProfileRequestsModal
           propertyId={propertyId}
-          onClose={() => setShowRequestsModal(false)}
+          onClose={() => {
+            setShowRequestsModal(false);
+            if (new URLSearchParams(location.search).get('tab') === 'requests') {
+              navigate(location.pathname, { replace: true });
+            }
+          }}
         />
       )}
 
@@ -1352,7 +1366,12 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
             <div className="mall-modal-header">
               <div>
                 <h3>Edit Shop Profile</h3>
-                <span className="shop-edit-unit-label">{detailShop?.shopNumber || detailShop?.unit?.unitNumber}</span>
+                <span className="shop-edit-unit-label">
+                  {detailShop?.shopNumber || detailShop?.unit?.unitNumber}
+                  {(detailShop?.unit?.floorLabel || (detailShop?.unit?.floorNumber !== null && detailShop?.unit?.floorNumber !== undefined))
+                    ? ` · ${detailShop?.unit?.floorLabel || `Floor ${detailShop.unit.floorNumber}`}`
+                    : ''}
+                </span>
               </div>
               <button className="mall-modal-close" onClick={() => setShowForm(false)}><X size={18} /></button>
             </div>
@@ -1379,6 +1398,20 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
                 <label className="shop-edit-field">
                   <span>Shop Number</span>
                   <input value={formData.shopNumber} onChange={e => setFormData({ ...formData, shopNumber: e.target.value })} />
+                </label>
+                <label className="shop-edit-field">
+                  <span>Floor</span>
+                  <input
+                    value={
+                      detailShop?.unit?.floorLabel ||
+                      (detailShop?.unit?.floorNumber !== null && detailShop?.unit?.floorNumber !== undefined
+                        ? `Floor ${detailShop.unit.floorNumber}`
+                        : '—')
+                    }
+                    readOnly
+                    disabled
+                    style={{ opacity: 0.72, cursor: 'not-allowed' }}
+                  />
                 </label>
                 <label className="shop-edit-field">
                   <span>Brand Name</span>

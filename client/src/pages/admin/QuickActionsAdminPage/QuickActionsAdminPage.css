@@ -1,0 +1,250 @@
+/* ─── Portal Quick Actions — PMS Standard Table & Modal (Dark + Light) ─── */
+
+.qa-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.qa-icon-cell {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.qa-url-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qa-row-inactive {
+  opacity: 0.58;
+}
+
+.qa-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Crisp PMS Pill Switch */
+.qa-switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(148, 163, 184, 0.35);
+  cursor: pointer;
+  padding: 2px;
+  vertical-align: middle;
+  transition: background-color 0.16s ease;
+}
+
+.qa-switch.is-on {
+  background: var(--accent, #10b981);
+}
+
+.qa-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.qa-switch-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transform: translateX(0);
+  transition: transform 0.16s ease;
+}
+
+.qa-switch.is-on .qa-switch-thumb {
+  transform: translateX(16px);
+}
+
+/* Standard PMS Modal */
+.qa-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.qa-modal {
+  width: 100%;
+  max-width: 580px;
+  background: var(--bg-card, #0f1714);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-theme="light"] .qa-modal {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
+}
+
+.qa-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+[data-theme="light"] .qa-modal-head {
+  border-bottom-color: #e2e8f0;
+}
+
+.qa-modal-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.qa-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.qa-modal-close:hover {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-primary);
+}
+
+.qa-modal-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+.qa-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.qa-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qa-field--full {
+  grid-column: 1 / -1;
+}
+
+.qa-field label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary, var(--text-muted));
+}
+
+.qa-input,
+.qa-select {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-primary, rgba(0, 0, 0, 0.2));
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  outline: none;
+}
+
+[data-theme="light"] .qa-input,
+[data-theme="light"] .qa-select {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.qa-input:focus,
+.qa-select:focus {
+  border-color: var(--accent, #10b981);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+}
+
+.qa-input.input-error,
+.qa-select.input-error {
+  border-color: var(--error, #ef4444);
+}
+
+.qa-icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qa-icon-opt {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  font-size: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.qa-icon-opt:hover {
+  border-color: var(--text-muted);
+}
+
+.qa-icon-opt.is-selected {
+  border-color: var(--accent, #10b981);
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.qa-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+}
+
+[data-theme="light"] .qa-modal-foot {
+  border-top-color: #e2e8f0;
+}
+
+@media (max-width: 600px) {
+  .qa-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

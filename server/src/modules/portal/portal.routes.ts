@@ -17,6 +17,7 @@ import path from 'path';
 import fs from 'fs';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
+import { logoUpload, saveUploadedFileToSpaces } from '../../common/upload';
 
 const p = (req: Request, key: string) => req.params[key] as string;
 
@@ -382,6 +383,13 @@ adminPortalBrandingRouter.put('/', asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
+/** POST /admin/portal/branding/logo — Upload custom portal logo */
+adminPortalBrandingRouter.post('/logo', logoUpload.single('logo'), asyncHandler(async (req, res) => {
+  if (!req.file) throw AppError.validation('No logo image uploaded');
+  const logoUrl = await saveUploadedFileToSpaces(req.file, 'logos');
+  res.json({ success: true, data: { logoUrl } });
+}));
+
 // ════════════════════════════════════════════════
 // ADMIN ACCESS CARDS — /api/v1/admin/access-cards
 // ════════════════════════════════════════════════
@@ -399,6 +407,54 @@ adminAccessCardsRouter.get('/', asyncHandler(async (req, res) => {
     limit: Math.min(parseInt(req.query.limit as string) || 25, 50),
   });
   res.json({ success: true, ...data });
+}));
+
+/** GET /admin/access-cards/residents — Active residents for a property (used by Issue Card modal) */
+adminAccessCardsRouter.get('/residents', asyncHandler(async (req, res) => {
+  const companyId = req.user!.companyId;
+  const propertyId = req.query.propertyId as string | undefined;
+  const limit = Math.min(Number(req.query.limit) || 200, 500);
+
+  const rows = await prisma.resident.findMany({
+    where: {
+      companyId,
+      isActive: true,
+      ...(propertyId ? { unit: { propertyId } } : {}),
+    },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      residentType: true,
+      unit: { select: { unitNumber: true } },
+      tenant: {
+        select: {
+          leases: {
+            where: { status: 'active' },
+            orderBy: { endDate: 'desc' },
+            take: 1,
+            select: { endDate: true },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  });
+
+  const data = rows.map((r) => {
+    const endDate = r.tenant?.leases?.[0]?.endDate;
+    return {
+      id: r.id,
+      firstName: r.firstName,
+      lastName: r.lastName,
+      residentType: r.residentType,
+      unit: r.unit,
+      leaseEndDate: endDate ? new Date(endDate).toISOString().split('T')[0] : null,
+    };
+  });
+
+  res.json({ success: true, data });
 }));
 
 /** GET /admin/access-cards/stats — Summary stats */

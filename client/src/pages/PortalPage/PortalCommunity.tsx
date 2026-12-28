@@ -119,27 +119,6 @@ export default function PortalCommunity() {
           </div>
         </div>
         <div className="pms-action-bar">
-          <button
-            type="button"
-            className={`pms-act-btn ${tab === 'announcements' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
-            onClick={() => setTab('announcements')}
-          >
-            Announcements
-          </button>
-          <button
-            type="button"
-            className={`pms-act-btn ${tab === 'polls' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
-            onClick={() => setTab('polls')}
-          >
-            Polls
-          </button>
-          <button
-            type="button"
-            className={`pms-act-btn ${tab === 'complaints' ? 'pms-act-btn--primary' : 'pms-act-btn--accent-soft'}`}
-            onClick={() => setTab('complaints')}
-          >
-            Complaints
-          </button>
           {tab === 'complaints' && (
             <button
               type="button"
@@ -159,6 +138,37 @@ export default function PortalCommunity() {
         </div>
       </div>
 
+      {/* Segmented Tab Bar (Announcements | Polls | Complaints) — matches Invoices mobile/desktop standard */}
+      <div className="portal-segmented-tabs portal-segmented-tabs--3" role="tablist" aria-label="Community sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'announcements'}
+          className={`portal-seg-tab${tab === 'announcements' ? ' active' : ''}`}
+          onClick={() => setTab('announcements')}
+        >
+          Announcements
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'polls'}
+          className={`portal-seg-tab${tab === 'polls' ? ' active' : ''}`}
+          onClick={() => setTab('polls')}
+        >
+          Polls
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'complaints'}
+          className={`portal-seg-tab${tab === 'complaints' ? ' active' : ''}`}
+          onClick={() => setTab('complaints')}
+        >
+          Complaints
+        </button>
+      </div>
+
       {/* Announcements */}
       {tab === 'announcements' && (
         announcements.length === 0 ? (
@@ -176,9 +186,9 @@ export default function PortalCommunity() {
                   style={{ cursor: 'pointer' }}
                   onClick={() => handleExpandAnnouncement(a.id, a.isRead)}
                 >
-                  <div className="portal-dash-card-head">
-                    <div className="portal-dash-card-title" style={{ minWidth: 0 }}>
-                      {a.isPinned && <Pin size={14} />}
+                  <div className="portal-dash-card-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    <div className="portal-dash-card-title" style={{ minWidth: 0, flex: '1 1 180px' }}>
+                      {a.isPinned && <Pin size={14} style={{ flexShrink: 0 }} />}
                       <h3 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {a.title}
                       </h3>
@@ -194,7 +204,7 @@ export default function PortalCommunity() {
                         />
                       )}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                       <span className="inv-status inv-status--issued">{a.category}</span>
                       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {a.publishedAt ? format(new Date(a.publishedAt), 'dd MMM yyyy') : '—'}

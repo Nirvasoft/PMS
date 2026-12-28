@@ -161,12 +161,21 @@ class ShopProfileRequestsService {
       : units;
     const unitIds = filteredUnits.map((u) => u.unitId);
 
-    const requests = unitIds.length
-      ? await prisma.shopProfileUpdateRequest.findMany({
-          where: { companyId, unitId: { in: unitIds } },
-          orderBy: { createdAt: 'desc' },
-        })
-      : [];
+    const [requests, placedTiles] = unitIds.length
+      ? await Promise.all([
+          prisma.shopProfileUpdateRequest.findMany({
+            where: { companyId, unitId: { in: unitIds } },
+            orderBy: { createdAt: 'desc' },
+          }),
+          prisma.mallFloorPlanItem.findMany({
+            where: { companyId, unitId: { in: unitIds }, kind: 'unit' },
+            select: { unitId: true },
+            distinct: ['unitId'],
+          }),
+        ])
+      : [[], []];
+
+    const placedUnitIds = new Set(placedTiles.map((t) => t.unitId).filter((id): id is string => Boolean(id)));
 
     const reqsByUnit = new Map<string, typeof requests>();
     for (const r of requests) {
@@ -193,6 +202,7 @@ class ShopProfileRequestsService {
           propertyName: u.propertyName,
           leaseId: u.leaseId,
           leaseNumber: u.leaseNumber,
+          placedOnMap: placedUnitIds.has(u.unitId),
           photoUrl: u.floorPlanUrl || p?.logoUrl || null,
           profile: p
             ? {
@@ -446,10 +456,10 @@ class ShopProfileRequestsService {
     if (params.propertyId) where.propertyId = params.propertyId;
     if (params.status && params.status !== 'all') where.status = params.status;
 
-    const pendingWhere: any = { companyId, status: 'pending' };
-    if (params.propertyId) pendingWhere.propertyId = params.propertyId;
+    const baseCountWhere: any = { companyId };
+    if (params.propertyId) baseCountWhere.propertyId = params.propertyId;
 
-    const [rows, pendingCount] = await Promise.all([
+    const [rows, pendingCount, approvedCount, rejectedCount] = await Promise.all([
       prisma.shopProfileUpdateRequest.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }],
@@ -483,7 +493,9 @@ class ShopProfileRequestsService {
           },
         },
       }),
-      prisma.shopProfileUpdateRequest.count({ where: pendingWhere }),
+      prisma.shopProfileUpdateRequest.count({ where: { ...baseCountWhere, status: 'pending' } }),
+      prisma.shopProfileUpdateRequest.count({ where: { ...baseCountWhere, status: 'approved' } }),
+      prisma.shopProfileUpdateRequest.count({ where: { ...baseCountWhere, status: 'rejected' } }),
     ]);
 
     const userIds = Array.from(
@@ -504,19 +516,27 @@ class ShopProfileRequestsService {
         })
       : [];
     const userMap = new Map(
-      users.map((u) => [
-        u.id,
-        `${u.profile?.firstName || ''} ${u.profile?.lastName || ''}`.trim() || u.email,
-      ]),
+      users.map((u) => {
+        const last = (u.profile?.lastName || '').trim();
+        const first = (u.profile?.firstName || '').trim();
+        const isNumericFirst = /^\d+$/.test(first);
+        const display = isNumericFirst && last ? last : `${first} ${last}`.trim() || u.email;
+        return [u.id, display];
+      }),
     );
 
     return {
       pendingCount,
+      approvedCount,
+      rejectedCount,
       data: rows.map((r) => {
         const lease = r.unit?.leases?.[0];
+        const tLast = (lease?.tenant?.lastName || '').trim();
+        const tFirst = (lease?.tenant?.firstName || '').trim();
+        const cleanTenantPerson = /^\d+$/.test(tFirst) && tLast ? tLast : `${tFirst} ${tLast}`.trim();
         const tenantName =
           lease?.tenant?.companyName ||
-          `${lease?.tenant?.firstName || ''} ${lease?.tenant?.lastName || ''}`.trim() ||
+          cleanTenantPerson ||
           userMap.get(r.submittedByUserId) ||
           'Tenant';
         const cur = r.unit?.shopProfile;
@@ -546,12 +566,108 @@ class ShopProfileRequestsService {
     };
   }
 
+  /** Auto-place a unit tile in a free non-overlapping spot on its floor plan if not already placed */
+  private async ensureUnitPlacedOnFloorPlan(
+    companyId: string,
+    propertyId: string,
+    unit: { id: string; floorLabel: string | null; floorNumber: number | null; areaSqft: any },
+  ): Promise<boolean> {
+    const existingTile = await prisma.mallFloorPlanItem.findFirst({
+      where: { companyId, propertyId, unitId: unit.id, kind: 'unit' },
+      select: { id: true },
+    });
+    if (existingTile) return false;
+
+    const floorKey =
+      (unit.floorLabel || '').trim() ||
+      (unit.floorNumber !== null && unit.floorNumber !== undefined
+        ? `Floor ${unit.floorNumber}`
+        : 'Ground Floor');
+
+    const [setting, items] = await Promise.all([
+      prisma.mallFloorPlanSetting.findFirst({ where: { companyId, propertyId, floorKey } }),
+      prisma.mallFloorPlanItem.findMany({
+        where: { companyId, propertyId, floorKey },
+        select: { x: true, y: true, w: true, h: true },
+      }),
+    ]);
+
+    const columns = Math.max(20, setting?.columns ?? 60);
+    const sqftPerCell = Math.max(1, Number(setting?.sqftPerCell ?? 50) || 50);
+    const areaSqft = Number(unit.areaSqft || 0);
+
+    let w = 4;
+    let h = 3;
+    if (areaSqft > 0) {
+      const cells = Math.max(4, Math.min(36, Math.round(areaSqft / sqftPerCell)));
+      w = Math.max(2, Math.min(8, Math.round(Math.sqrt(cells))));
+      h = Math.max(2, Math.min(8, Math.round(cells / w)));
+    }
+    w = Math.min(w, columns - 2);
+
+    const overlaps = (cx: number, cy: number, cw: number, ch: number, pad: number) =>
+      items.some(
+        (it) =>
+          cx < it.x + it.w + pad &&
+          cx + cw + pad > it.x &&
+          cy < it.y + it.h + pad &&
+          cy + ch + pad > it.y,
+      );
+
+    const maxBottom = items.reduce((m, it) => Math.max(m, it.y + it.h), 0);
+    let spot: { x: number; y: number } | null = null;
+
+    // Pass 1: find free spot with 1-cell breathing margin; Pass 2: exact fit
+    for (const pad of [1, 0]) {
+      for (let y = 1; y <= maxBottom + 12 && !spot; y++) {
+        for (let x = 1; x <= Math.max(1, columns - w); x++) {
+          if (!overlaps(x, y, w, h, pad)) {
+            spot = { x, y };
+            break;
+          }
+        }
+      }
+      if (spot) break;
+    }
+
+    if (!spot) {
+      spot = { x: 1, y: maxBottom + 2 };
+    }
+
+    await prisma.mallFloorPlanItem.create({
+      data: {
+        companyId,
+        propertyId,
+        floorKey,
+        kind: 'unit',
+        unitId: unit.id,
+        label: null,
+        x: spot.x,
+        y: spot.y,
+        w,
+        h,
+        angle: 0,
+      },
+    });
+    return true;
+  }
+
   /** Admin: approve request and publish live to ShopProfile + Public Directory */
   async approveRequest(companyId: string, adminUserId: string, requestId: string, reviewNote?: string) {
     const req = await prisma.shopProfileUpdateRequest.findFirst({
       where: { id: requestId, companyId },
       include: {
-        unit: { select: { id: true, unitNumber: true, propertyId: true, zone: true } },
+        unit: {
+          select: {
+            id: true,
+            unitNumber: true,
+            propertyId: true,
+            zone: true,
+            floorLabel: true,
+            floorNumber: true,
+            areaSqft: true,
+          },
+        },
       },
     });
     if (!req) throw AppError.notFound('Shop profile request');
@@ -626,6 +742,9 @@ class ShopProfileRequestsService {
       },
       update: profileFields,
     });
+
+    // 3b. Auto-place unit tile on its 2D Floor Plan if not placed yet so View on Map & QR immediately find it
+    await this.ensureUnitPlacedOnFloorPlan(companyId, propertyId, req.unit);
 
     // 4. Mark request approved (drop raw base64 blob now that it's saved in unitPhotoBlob)
     const updated = await prisma.shopProfileUpdateRequest.update({

@@ -1,7 +1,14 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store';
-import { portalApi, useGetPortalDashboardQuery, useSendPortalAppHeartbeatMutation } from '../../store/api/portalApi';
+import {
+  portalApi,
+  useGetPortalDashboardQuery,
+  useSendPortalAppHeartbeatMutation,
+  useStartPortalSessionMutation,
+  useHeartbeatSessionMutation,
+  useEndPortalSessionMutation,
+} from '../../store/api/portalApi';
 import { isIosDevice, isStandalonePwa } from '../../utils/portalPush';
 import { setSelectedPortalUnitId, useSelectedPortalUnitId } from '../../utils/portalActiveUnit';
 import { useLogoutMutation } from '../../store/api/authApi';
@@ -298,61 +305,77 @@ export default function PortalLayout() {
       }
     };
     document.addEventListener('mousedown', onOutside);
-    const mobileDrawerContent = mobileOpen && (
-    <>
-      <div
-        className="portal-mobile-backdrop"
-        onClick={() => setMobileOpen(false)}
-        aria-hidden="true"
-      />
-      <div className="hnav-mobile-drawer portal-mobile-drawer">
-        {DIRECT_LINKS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) => `hnav-mobile-link${isActive ? ' active' : ''}`}
-          >
-            <span className="portal-mobile-link-inner">
-              {item.icon}
-              <span>{item.label}</span>
-            </span>
-          </NavLink>
-        ))}
-        <div className="portal-mobile-section-label">Site Services</div>
-        {SERVICE_LINKS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) => `hnav-mobile-link${isActive ? ' active' : ''}`}
-          >
-            <span className="portal-mobile-link-inner">
-              {item.icon}
-              <span>{item.label}</span>
-            </span>
-          </NavLink>
-        ))}
-        <div className="portal-mobile-section-label">My Account</div>
-        {ACCOUNT_LINKS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) => `hnav-mobile-link${isActive ? ' active' : ''}`}
-          >
-            <span className="portal-mobile-link-inner">
-              {item.icon}
-              <span>{item.label}</span>
-            </span>
-          </NavLink>
-        ))}
-      </div>
-    </>
-  );
-
-  return () => document.removeEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
   }, [openDropdown]);
 
+  const [startPortalSession] = useStartPortalSessionMutation();
+  const [heartbeatPortalSession] = useHeartbeatSessionMutation();
+  const [endPortalSession] = useEndPortalSessionMutation();
+  const portalSessionIdRef = useRef<string | null>(null);
+  const lastTrackedPathRef = useRef<string>(location.pathname);
+  const accessToken = useAppSelector((s) => s.auth.accessToken);
+
+  // Track Portal Session lifecycle (start on mount, heartbeat on route change, end on close/unmount)
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+
+    startPortalSession()
+      .unwrap()
+      .then((res) => {
+        if (cancelled) {
+          if (res?.id) void endPortalSession(res.id);
+          return;
+        }
+        portalSessionIdRef.current = res?.id || null;
+      })
+      .catch(() => { /* silent — analytics must never block portal */ });
+
+    const endWithKeepalive = () => {
+      const sid = portalSessionIdRef.current;
+      if (!sid) return;
+      portalSessionIdRef.current = null;
+      try {
+        void fetch(`/api/v1/portal/session/${encodeURIComponent(sid)}/end`, {
+          method: 'POST',
+          keepalive: true,
+          credentials: 'include',
+          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        });
+      } catch { /* ignore */ }
+    };
+
+    window.addEventListener('pagehide', endWithKeepalive);
+    window.addEventListener('beforeunload', endWithKeepalive);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('pagehide', endWithKeepalive);
+      window.removeEventListener('beforeunload', endWithKeepalive);
+      const sid = portalSessionIdRef.current;
+      if (sid) {
+        portalSessionIdRef.current = null;
+        void endPortalSession(sid);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // Increment pagesVisited on each portal page navigation
+  useEffect(() => {
+    if (lastTrackedPathRef.current === location.pathname) return;
+    lastTrackedPathRef.current = location.pathname;
+    if (portalSessionIdRef.current) {
+      void heartbeatPortalSession(portalSessionIdRef.current);
+    }
+  }, [location.pathname, heartbeatPortalSession]);
+
   const handleLogout = async () => {
+    const sid = portalSessionIdRef.current;
+    if (sid) {
+      portalSessionIdRef.current = null;
+      try { await endPortalSession(sid).unwrap(); } catch { /* ignore */ }
+    }
     clearAppBadge();
     await logout({ allDevices: false });
     toast.success('Signed out successfully');
@@ -371,9 +394,49 @@ export default function PortalLayout() {
     user?.roles?.some((r) => !['tenant', 'resident'].includes(r.trim().toLowerCase())),
   );
 
-  const branding = (dashboard as { branding?: { logoUrl?: string; primaryColor?: string } } | undefined)?.branding;
-  const isServicesActive = SERVICE_LINKS.some((l) => location.pathname.startsWith(l.to));
-  const isAccountActive = ACCOUNT_LINKS.some((l) => location.pathname.startsWith(l.to));
+  const branding = dashboard?.branding;
+  const portalTitle = branding?.portalTitle?.trim() || 'Tenant Portal';
+  const showMaintenance = branding?.showMaintenance !== false;
+  const showShop = branding?.showShop !== false;
+  const showVisitors = branding?.showVisitors !== false;
+  const showBookings = branding?.showBookings !== false;
+  const showCommunity = branding?.showCommunity !== false;
+  const showMoveRequests = branding?.showMoveRequests !== false;
+  const showResidents = branding?.showResidents !== false;
+  const showKyc = branding?.showKyc !== false;
+
+  const visibleDirectLinks = DIRECT_LINKS.filter(
+    (l) => l.to !== '/portal/maintenance' || showMaintenance,
+  );
+  const visibleServiceLinks = SERVICE_LINKS.filter(
+    (l) =>
+      (l.to !== '/portal/shop' || showShop) &&
+      (l.to !== '/portal/visitors' || showVisitors) &&
+      (l.to !== '/portal/bookings' || showBookings) &&
+      (l.to !== '/portal/community' || showCommunity) &&
+      (l.to !== '/portal/move-requests' || showMoveRequests),
+  );
+  const visibleAccountLinks = ACCOUNT_LINKS.filter(
+    (l) =>
+      (l.to !== '/portal/residents' || showResidents) &&
+      (l.to !== '/portal/kyc' || showKyc),
+  );
+
+  // Route guard: redirect to /portal if tenant navigates directly to a disabled feature URL
+  const isCurrentRouteDisabled = Boolean(
+    branding &&
+      ((location.pathname.startsWith('/portal/maintenance') && !showMaintenance) ||
+        (location.pathname.startsWith('/portal/shop') && !showShop) ||
+        (location.pathname.startsWith('/portal/visitors') && !showVisitors) ||
+        (location.pathname.startsWith('/portal/bookings') && !showBookings) ||
+        (location.pathname.startsWith('/portal/community') && !showCommunity) ||
+        (location.pathname.startsWith('/portal/move-requests') && !showMoveRequests) ||
+        (location.pathname.startsWith('/portal/residents') && !showResidents) ||
+        (location.pathname.startsWith('/portal/kyc') && !showKyc)),
+  );
+
+  const isServicesActive = visibleServiceLinks.some((l) => location.pathname.startsWith(l.to));
+  const isAccountActive = visibleAccountLinks.some((l) => location.pathname.startsWith(l.to));
   const isDashboard = location.pathname === '/portal' || location.pathname === '/portal/';
 
   const rightControls = (
@@ -417,7 +480,7 @@ export default function PortalLayout() {
         aria-hidden="true"
       />
       <div className="hnav-mobile-drawer portal-mobile-drawer">
-        {DIRECT_LINKS.map((item) => (
+        {visibleDirectLinks.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
@@ -430,21 +493,25 @@ export default function PortalLayout() {
             </span>
           </NavLink>
         ))}
-        <div className="portal-mobile-section-label">Site Services</div>
-        {SERVICE_LINKS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) => `hnav-mobile-link${isActive ? ' active' : ''}`}
-          >
-            <span className="portal-mobile-link-inner">
-              {item.icon}
-              <span>{item.label}</span>
-            </span>
-          </NavLink>
-        ))}
+        {visibleServiceLinks.length > 0 && (
+          <>
+            <div className="portal-mobile-section-label">Site Services</div>
+            {visibleServiceLinks.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) => `hnav-mobile-link${isActive ? ' active' : ''}`}
+              >
+                <span className="portal-mobile-link-inner">
+                  {item.icon}
+                  <span>{item.label}</span>
+                </span>
+              </NavLink>
+            ))}
+          </>
+        )}
         <div className="portal-mobile-section-label">My Account</div>
-        {ACCOUNT_LINKS.map((item) => (
+        {visibleAccountLinks.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
@@ -474,12 +541,12 @@ export default function PortalLayout() {
                   <img
                     src={branding.logoUrl}
                     alt={propertyName}
-                    style={{ height: 24, maxWidth: 36, objectFit: 'contain' }}
+                    style={{ height: 34, width: 'auto', maxWidth: 120, objectFit: 'contain', borderRadius: 6 }}
                   />
                 ) : (
                   <Building2 size={20} className="hnav-brand-icon" />
                 )}
-                <span className="hnav-brand-text">Tenant Portal</span>
+                <span className="hnav-brand-text">{portalTitle}</span>
               </NavLink>
 
               {unitInfo && (
@@ -508,7 +575,7 @@ export default function PortalLayout() {
           {/* Row 2: Horizontal Menu Bar */}
           <nav className="hnav-menubar" aria-label="Tenant Portal Navigation">
             <div className="hnav-links">
-              {DIRECT_LINKS.map((item) => (
+              {visibleDirectLinks.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -519,34 +586,36 @@ export default function PortalLayout() {
                 </NavLink>
               ))}
 
-              <div className="hnav-dropdown-wrap">
-                <button
-                  type="button"
-                  className={`hnav-trigger${isServicesActive ? ' active' : ''}${openDropdown === 'services' ? ' is-open' : ''}`}
-                  onClick={() => setOpenDropdown((p) => (p === 'services' ? null : 'services'))}
-                >
-                  <span>Site Services</span>
-                  <ChevronDown size={14} className={`hnav-chevron${openDropdown === 'services' ? ' open' : ''}`} />
-                </button>
-                {openDropdown === 'services' && (
-                  <div className="hnav-dropdown-panel hnav-dd-cols-1">
-                    <div className="hnav-dd-section">
-                      <div className="hnav-dd-section-title">Resident Services</div>
-                      <div className="hnav-dd-items">
-                        {SERVICE_LINKS.map((item) => (
-                          <NavLink
-                            key={item.to}
-                            to={item.to}
-                            className={({ isActive }) => `hnav-dd-item${isActive ? ' active' : ''}`}
-                          >
-                            {item.label}
-                          </NavLink>
-                        ))}
+              {visibleServiceLinks.length > 0 && (
+                <div className="hnav-dropdown-wrap">
+                  <button
+                    type="button"
+                    className={`hnav-trigger${isServicesActive ? ' active' : ''}${openDropdown === 'services' ? ' is-open' : ''}`}
+                    onClick={() => setOpenDropdown((p) => (p === 'services' ? null : 'services'))}
+                  >
+                    <span>Site Services</span>
+                    <ChevronDown size={14} className={`hnav-chevron${openDropdown === 'services' ? ' open' : ''}`} />
+                  </button>
+                  {openDropdown === 'services' && (
+                    <div className="hnav-dropdown-panel hnav-dd-cols-1">
+                      <div className="hnav-dd-section">
+                        <div className="hnav-dd-section-title">Resident Services</div>
+                        <div className="hnav-dd-items">
+                          {visibleServiceLinks.map((item) => (
+                            <NavLink
+                              key={item.to}
+                              to={item.to}
+                              className={({ isActive }) => `hnav-dd-item${isActive ? ' active' : ''}`}
+                            >
+                              {item.label}
+                            </NavLink>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
 
               <div className="hnav-dropdown-wrap">
                 <button
@@ -562,7 +631,7 @@ export default function PortalLayout() {
                     <div className="hnav-dd-section">
                       <div className="hnav-dd-section-title">My Account</div>
                       <div className="hnav-dd-items">
-                        {ACCOUNT_LINKS.map((item) => (
+                        {visibleAccountLinks.map((item) => (
                           <NavLink
                             key={item.to}
                             to={item.to}
@@ -593,10 +662,19 @@ export default function PortalLayout() {
             onClick={isCollapsed ? toggleCollapse : undefined}
           >
             <span className="sidebar-logo-wrap">
-              <Building2 size={24} className="sidebar-logo-icon logo-default" />
+              {branding?.logoUrl ? (
+                <img
+                  src={branding.logoUrl}
+                  alt={propertyName}
+                  className="logo-default"
+                  style={{ height: 32, width: 'auto', maxWidth: isCollapsed ? 32 : 110, objectFit: 'contain', borderRadius: 6 }}
+                />
+              ) : (
+                <Building2 size={24} className="sidebar-logo-icon logo-default" />
+              )}
               {isCollapsed && <PanelLeftOpen size={24} className="logo-hover" />}
             </span>
-            {!isCollapsed && <span className="sidebar-brand">Tenant Portal</span>}
+            {!isCollapsed && <span className="sidebar-brand">{portalTitle}</span>}
             {!isCollapsed && (
               <button
                 type="button"
@@ -610,7 +688,7 @@ export default function PortalLayout() {
           </div>
 
           <nav className={`sidebar-nav${isCollapsed ? ' sidebar-nav--collapsed' : ''}`}>
-            {DIRECT_LINKS.map((item) => (
+            {visibleDirectLinks.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -623,9 +701,9 @@ export default function PortalLayout() {
               </NavLink>
             ))}
 
-            {isCollapsed ? (
+            {visibleServiceLinks.length > 0 && (isCollapsed ? (
               <div className="nav-section nav-section--collapsed">
-                {SERVICE_LINKS.map((item) => (
+                {visibleServiceLinks.map((item) => (
                   <NavLink
                     key={item.to}
                     to={item.to}
@@ -642,7 +720,7 @@ export default function PortalLayout() {
                   <span className="nav-section-label-text">Site Services</span>
                 </div>
                 <div className="nav-section-items expanded">
-                  {SERVICE_LINKS.map((item) => (
+                  {visibleServiceLinks.map((item) => (
                     <NavLink
                       key={item.to}
                       to={item.to}
@@ -654,11 +732,11 @@ export default function PortalLayout() {
                   ))}
                 </div>
               </div>
-            )}
+            ))}
 
             {isCollapsed ? (
               <div className="nav-section nav-section--collapsed">
-                {ACCOUNT_LINKS.map((item) => (
+                {visibleAccountLinks.map((item) => (
                   <NavLink
                     key={item.to}
                     to={item.to}
@@ -675,7 +753,7 @@ export default function PortalLayout() {
                   <span className="nav-section-label-text">My Account</span>
                 </div>
                 <div className="nav-section-items expanded">
-                  {ACCOUNT_LINKS.map((item) => (
+                  {visibleAccountLinks.map((item) => (
                     <NavLink
                       key={item.to}
                       to={item.to}
@@ -713,8 +791,16 @@ export default function PortalLayout() {
                   {mobileOpen ? <X size={18} /> : <Menu size={18} />}
                 </button>
                 <NavLink to="/portal" className="hnav-brand portal-mobile-brand">
-                  <Building2 size={19} className="hnav-brand-icon" />
-                  <span className="hnav-brand-text">Tenant Portal</span>
+                  {branding?.logoUrl ? (
+                    <img
+                      src={branding.logoUrl}
+                      alt={propertyName}
+                      style={{ height: 30, width: 'auto', maxWidth: 100, objectFit: 'contain', borderRadius: 6 }}
+                    />
+                  ) : (
+                    <Building2 size={19} className="hnav-brand-icon" />
+                  )}
+                  <span className="hnav-brand-text">{portalTitle}</span>
                 </NavLink>
               </div>
               {rightControls}
@@ -854,9 +940,9 @@ export default function PortalLayout() {
               </div>
             </div>
           )}
-          {/* #4 Smooth Page Transition */}
+          {/* #4 Smooth Page Transition + Feature Route Guard */}
           <div key={location.pathname} className="portal-page-transition">
-            <Outlet />
+            {isCurrentRouteDisabled ? <Navigate to="/portal" replace /> : <Outlet />}
           </div>
         </div>
       </main>
@@ -902,21 +988,23 @@ export default function PortalLayout() {
           </span>
           <span>Invoices</span>
         </NavLink>
-        <NavLink
-          to="/portal/maintenance"
-          className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
-          onClick={() => { triggerHaptic(); setMobileOpen(false); }}
-        >
-          <span className="portal-bnav-icon-wrap">
-            <Wrench size={19} />
-            {openTicketsBadgeCount > 0 && (
-              <span className="portal-bnav-badge is-accent">
-                {openTicketsBadgeCount > 99 ? '99+' : openTicketsBadgeCount}
-              </span>
-            )}
-          </span>
-          <span>Maintenance</span>
-        </NavLink>
+        {showMaintenance && (
+          <NavLink
+            to="/portal/maintenance"
+            className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
+            onClick={() => { triggerHaptic(); setMobileOpen(false); }}
+          >
+            <span className="portal-bnav-icon-wrap">
+              <Wrench size={19} />
+              {openTicketsBadgeCount > 0 && (
+                <span className="portal-bnav-badge is-accent">
+                  {openTicketsBadgeCount > 99 ? '99+' : openTicketsBadgeCount}
+                </span>
+              )}
+            </span>
+            <span>Maintenance</span>
+          </NavLink>
+        )}
         <NavLink
           to="/portal/lease"
           className={({ isActive }) => `portal-bnav-item${isActive && !mobileOpen ? ' active' : ''}`}
@@ -964,24 +1052,28 @@ export default function PortalLayout() {
               </button>
             </div>
 
-            <div className="portal-more-section-label">Site Services</div>
-            <div className="portal-more-grid">
-              {SERVICE_LINKS.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) => `portal-more-tile${isActive ? ' active' : ''}`}
-                  onClick={() => { triggerHaptic(); setMobileOpen(false); }}
-                >
-                  <span className="portal-more-tile-icon">{item.icon}</span>
-                  <span className="portal-more-tile-label">{item.label}</span>
-                </NavLink>
-              ))}
-            </div>
+            {visibleServiceLinks.length > 0 && (
+              <>
+                <div className="portal-more-section-label">Site Services</div>
+                <div className="portal-more-grid">
+                  {visibleServiceLinks.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      className={({ isActive }) => `portal-more-tile${isActive ? ' active' : ''}`}
+                      onClick={() => { triggerHaptic(); setMobileOpen(false); }}
+                    >
+                      <span className="portal-more-tile-icon">{item.icon}</span>
+                      <span className="portal-more-tile-label">{item.label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              </>
+            )}
 
             <div className="portal-more-section-label">My Account</div>
             <div className="portal-more-grid">
-              {ACCOUNT_LINKS.map((item) => (
+              {visibleAccountLinks.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}

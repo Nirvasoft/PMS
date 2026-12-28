@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import {
@@ -314,7 +315,7 @@ export default function PortalResidents() {
       </div>
 
       {/* Add / Edit Resident Modal */}
-      {showForm && (
+      {showForm && createPortal(
         <div className="portal-inv-overlay" onClick={resetForm}>
           <div
             className="portal-inv-modal"
@@ -453,11 +454,12 @@ export default function PortalResidents() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {/* Invite to Portal Modal (replaces window.prompt) */}
-      {inviteTarget && (
+      {inviteTarget && createPortal(
         <div className="portal-inv-overlay" onClick={() => setInviteTarget(null)}>
           <div className="portal-inv-modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
             <div className="portal-inv-modal-head">
@@ -500,7 +502,8 @@ export default function PortalResidents() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
