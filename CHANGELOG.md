@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.61 - 2026-12-28
+- Added Portal: Push enable banner in NotificationBell
+
 ## v2.17.60 - 2026-12-28
 - Fixed Portal: Improve push permission and SW readiness
 

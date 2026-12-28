@@ -126,15 +126,19 @@ export default function PortalInstallBanner() {
               // Fall through to prompt if silent rotation fails
             }
           } else {
-            setPushSubscribed(true);
             const json = existing.toJSON();
             if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
-              subscribePush({
-                endpoint: json.endpoint,
-                keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-              }).catch(() => {});
+              try {
+                await subscribePush({
+                  endpoint: json.endpoint,
+                  keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+                }).unwrap();
+                if (active) setPushSubscribed(true);
+                return;
+              } catch {
+                // Server did not record subscription yet — fall through so user can retry or next focus syncs
+              }
             }
-            return;
           }
         }
 
@@ -302,6 +306,7 @@ export default function PortalInstallBanner() {
       await subscribePush(sub).unwrap();
       if (typeof Notification !== 'undefined') setPermission(Notification.permission);
       setPushSubscribed(true);
+      window.dispatchEvent(new Event('pms-portal-push-updated'));
       toast.success('Phone notifications enabled!');
     } catch (err: any) {
       if (typeof Notification !== 'undefined') setPermission(Notification.permission);

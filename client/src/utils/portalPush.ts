@@ -24,9 +24,14 @@ if (typeof window !== 'undefined') {
 
   // Register Service Worker early on page load so Chrome reliably fires beforeinstallprompt
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    window.addEventListener('load', () => {
+    const registerSw = () => {
       navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
-    });
+    };
+    if (document.readyState === 'complete') {
+      registerSw();
+    } else {
+      window.addEventListener('load', registerSw, { once: true });
+    }
   }
 }
 

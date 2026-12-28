@@ -1,11 +1,23 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Bell } from 'lucide-react';
+import { Bell, BellOff, BellRing } from 'lucide-react';
+import toast from 'react-hot-toast';
 import {
   useGetInAppNotificationsQuery,
   useMarkAsReadMutation,
   useMarkAllReadMutation,
 } from '../../store/api/notificationsApi';
+import {
+  useGetPortalPushVapidKeyQuery,
+  useSubscribePortalPushMutation,
+} from '../../store/api/portalApi';
+import {
+  getExistingPushSubscription,
+  isIosDevice,
+  isPushSupported,
+  isStandalonePwa,
+  subscribeBrowserPush,
+} from '../../utils/portalPush';
 import { useAppSelector } from '../../store';
 import { isPortalOnlyUser } from '../RouteGuards';
 import {
@@ -41,6 +53,52 @@ export default function NotificationBell() {
 
   const [markAsRead] = useMarkAsReadMutation();
   const [markAllRead] = useMarkAllReadMutation();
+  const { data: vapidData } = useGetPortalPushVapidKeyQuery(undefined, { skip: !isPortalContext });
+  const [subscribePush, { isLoading: enablingPhonePush }] = useSubscribePortalPushMutation();
+  const [phonePushState, setPhonePushState] = useState<'checking' | 'enabled' | 'off' | 'denied' | 'unsupported'>('checking');
+
+  const refreshPhonePushState = useCallback(async () => {
+    if (!isPortalContext) return;
+    if (!isPushSupported() || typeof window === 'undefined' || !window.isSecureContext) {
+      setPhonePushState('unsupported');
+      return;
+    }
+    if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+      setPhonePushState('denied');
+      return;
+    }
+    const existing = await getExistingPushSubscription();
+    setPhonePushState(existing && Notification.permission === 'granted' ? 'enabled' : 'off');
+  }, [isPortalContext]);
+
+  useEffect(() => {
+    if (!isPortalContext || !open) return;
+    void refreshPhonePushState();
+  }, [isPortalContext, open, refreshPhonePushState]);
+
+  useEffect(() => {
+    if (!isPortalContext) return;
+    const onUpdated = () => { void refreshPhonePushState(); };
+    window.addEventListener('pms-portal-push-updated', onUpdated);
+    return () => window.removeEventListener('pms-portal-push-updated', onUpdated);
+  }, [isPortalContext, refreshPhonePushState]);
+
+  const handleEnablePhonePush = async () => {
+    if (!vapidData?.publicKey) {
+      toast.error('Push notification server key is not ready yet.');
+      return;
+    }
+    try {
+      const sub = await subscribeBrowserPush(vapidData.publicKey);
+      await subscribePush(sub).unwrap();
+      setPhonePushState('enabled');
+      window.dispatchEvent(new Event('pms-portal-push-updated'));
+      toast.success('Phone notifications enabled on this device!');
+    } catch (err: any) {
+      await refreshPhonePushState();
+      toast.error(err?.message || err?.data?.errors?.[0]?.message || 'Could not enable phone notifications on this device');
+    }
+  };
 
   const notifications = data?.data ?? [];
   const unreadCount = data?.meta?.unreadCount ?? 0;
@@ -222,6 +280,51 @@ export default function NotificationBell() {
               <button className="btn-link" onClick={handleMarkAllRead}>Mark all read</button>
             )}
           </div>
+
+          {isPortalContext && phonePushState !== 'checking' && phonePushState !== 'enabled' && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                padding: '9px 14px',
+                borderBottom: '1px solid var(--border)',
+                background:
+                  phonePushState === 'off'
+                    ? 'rgba(16, 185, 129, 0.08)'
+                    : 'rgba(245, 158, 11, 0.1)',
+                fontSize: '0.76rem',
+                lineHeight: 1.35,
+              }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--text-primary)' }}>
+                {phonePushState === 'off' ? (
+                  <BellRing size={14} style={{ color: '#10b981', flexShrink: 0 }} />
+                ) : (
+                  <BellOff size={14} style={{ color: '#f59e0b', flexShrink: 0 }} />
+                )}
+                {phonePushState === 'off'
+                  ? 'Phone push alerts are off on this device.'
+                  : phonePushState === 'denied'
+                    ? 'Blocked — enable Notifications in Chrome Site Settings.'
+                    : isIosDevice() && !isStandalonePwa()
+                      ? 'Add to Home Screen in Safari to enable iPhone alerts.'
+                      : 'Open in Google Chrome to receive phone alerts.'}
+              </span>
+              {phonePushState === 'off' && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={enablingPhonePush}
+                  onClick={handleEnablePhonePush}
+                  style={{ flexShrink: 0, padding: '4px 10px', fontSize: '0.73rem' }}
+                >
+                  {enablingPhonePush ? 'Enabling...' : 'Enable'}
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="notification-dropdown-list">
             {notifications.length === 0 ? (
