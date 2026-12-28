@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { mallService } from './mall.service';
+import { shopProfileRequestsService } from './shopProfileRequests.service';
 import { cachedPublic } from './publicCache';
 import { createRateLimiter } from './publicRateLimit';
 import { requirePermission } from '../auth/guards/roleGuard';
@@ -92,6 +93,38 @@ router.delete('/shops/:unitId/profile', requirePermission('mall-shops.write'), a
 
 router.get('/tenant-mix', asyncHandler(async (req, res) => {
   const data = await mallService.getTenantMix(req.query.propertyId as string, getCompanyId(req));
+  res.json({ success: true, data });
+}));
+
+// ═══════════════════════════════════════
+//  TENANT SELF-SERVICE SHOP PROFILE REQUESTS
+// ═══════════════════════════════════════
+
+router.get('/shop-requests', asyncHandler(async (req, res) => {
+  const result = await shopProfileRequestsService.listForAdmin(getCompanyId(req), {
+    propertyId: req.query.propertyId as string | undefined,
+    status: req.query.status as string | undefined,
+  });
+  res.json({ success: true, ...result });
+}));
+
+router.post('/shop-requests/:id/approve', requirePermission('mall-shops.write'), asyncHandler(async (req, res) => {
+  const data = await shopProfileRequestsService.approveRequest(
+    getCompanyId(req),
+    getUserId(req),
+    String(req.params.id),
+    req.body?.reviewNote,
+  );
+  res.json({ success: true, data });
+}));
+
+router.post('/shop-requests/:id/reject', requirePermission('mall-shops.write'), asyncHandler(async (req, res) => {
+  const data = await shopProfileRequestsService.rejectRequest(
+    getCompanyId(req),
+    getUserId(req),
+    String(req.params.id),
+    req.body?.reviewNote,
+  );
   res.json({ success: true, data });
 }));
 

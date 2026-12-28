@@ -193,9 +193,10 @@ model Company {
   moveRequests         MoveRequest[]
 
   // Relations â€” Mall (Module 6.1)
-  mallProperties     MallProperty[]
-  shopProfiles       ShopProfile[]
-  commercialLeases   CommercialLease[]
+  mallProperties            MallProperty[]
+  shopProfiles              ShopProfile[]
+  shopProfileUpdateRequests ShopProfileUpdateRequest[]
+  commercialLeases          CommercialLease[]
   gtoSubmissions     GtoSubmission[]
   camCostPools       CamCostPool[]
   camBillings        CamBilling[]
@@ -1103,9 +1104,10 @@ model Property {
   moveRequests         MoveRequest[]
 
   // Relations â€” Mall (Module 6.1)
-  mallProperty       MallProperty?
-  shopProfiles       ShopProfile[]
-  gtoSubmissions     GtoSubmission[]
+  mallProperty              MallProperty?
+  shopProfiles              ShopProfile[]
+  shopProfileUpdateRequests ShopProfileUpdateRequest[]
+  gtoSubmissions            GtoSubmission[]
   camCostPools       CamCostPool[]
   camBillings        CamBilling[]
   camReconciliations CamReconciliation[]
@@ -1396,8 +1398,9 @@ model Unit {
   moveRequests        MoveRequest[]
 
   // Relations â€” Mall (Module 6.1)
-  shopProfile        ShopProfile?
-  gtoSubmissions     GtoSubmission[]
+  shopProfile               ShopProfile?
+  shopProfileUpdateRequests ShopProfileUpdateRequest[]
+  gtoSubmissions            GtoSubmission[]
   camBillings        CamBilling[]
   camReconciliations CamReconciliation[]
 
@@ -5222,6 +5225,11 @@ model ShopProfile {
   tradeCategory    String?  @map("trade_category") @db.VarChar(100)
   tradeSubcategory String?  @map("trade_subcategory") @db.VarChar(100)
   franchiseGroup   String?  @map("franchise_group") @db.VarChar(150)
+  description      String?  @db.Text
+  openingHours     String?  @map("opening_hours") @db.VarChar(150)
+  contactPhone     String?  @map("contact_phone") @db.VarChar(50)
+  viberNumber      String?  @map("viber_number") @db.VarChar(50)
+  facebookUrl      String?  @map("facebook_url") @db.VarChar(300)
   logoUrl          String?  @map("logo_url") @db.VarChar(500)
   shopfrontUrl     String?  @map("shopfront_url") @db.VarChar(500)
   isAnchor         Boolean  @default(false) @map("is_anchor")
@@ -5241,6 +5249,42 @@ model ShopProfile {
   @@index([propertyId])
   @@index([tradeCategory])
   @@map("shop_profiles")
+}
+
+model ShopProfileUpdateRequest {
+  id                String    @id @default(uuid()) @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  propertyId        String    @map("property_id") @db.Uuid
+  unitId            String    @map("unit_id") @db.Uuid
+  residentId        String?   @map("resident_id") @db.Uuid
+  submittedByUserId String    @map("submitted_by_user_id") @db.Uuid
+  brandName         String?   @map("brand_name") @db.VarChar(150)
+  tradeCategory     String?   @map("trade_category") @db.VarChar(100)
+  tradeSubcategory  String?   @map("trade_subcategory") @db.VarChar(100)
+  description       String?   @db.Text
+  openingHours      String?   @map("opening_hours") @db.VarChar(150)
+  contactPhone      String?   @map("contact_phone") @db.VarChar(50)
+  viberNumber       String?   @map("viber_number") @db.VarChar(50)
+  facebookUrl       String?   @map("facebook_url") @db.VarChar(300)
+  photoDataUrl      String?   @map("photo_data_url") @db.Text
+  photoFilename     String?   @map("photo_filename") @db.VarChar(255)
+  photoMimeType     String?   @map("photo_mime_type") @db.VarChar(100)
+  removePhoto       Boolean   @default(false) @map("remove_photo")
+  status            String    @default("pending") @db.VarChar(20)
+  reviewedByUserId  String?   @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt        DateTime? @map("reviewed_at") @db.Timestamptz
+  reviewNote        String?   @map("review_note") @db.Text
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  unit     Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, propertyId, status])
+  @@index([unitId, status])
+  @@index([submittedByUserId])
+  @@map("shop_profile_update_requests")
 }
 
 model CommercialLease {

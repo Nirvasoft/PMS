@@ -320,7 +320,7 @@ authRouter.post('/logout', validateRequest(logoutSchema), asyncHandler(async (re
 // ─── Idle Session Lock Screen ──────────────────────────
 
 authRouter.get('/session/status', asyncHandler(async (req: Request, res: Response) => {
-  const [locked, user, policy] = await Promise.all([
+  const [locked, user, resident, policy] = await Promise.all([
     tokenService.isSessionLocked(req.user!.sessionId),
     prisma.user.findUnique({
       where: { id: req.user!.sub },
@@ -330,17 +330,25 @@ authRouter.get('/session/status', asyncHandler(async (req: Request, res: Respons
         company: { select: { code: true, name: true } },
       },
     }),
+    prisma.resident.findFirst({
+      where: { companyId: req.user!.companyId, userId: req.user!.sub, isActive: true },
+      select: { firstName: true, lastName: true },
+    }),
     prisma.passwordPolicy.findUnique({
       where: { companyId: req.user!.companyId },
       select: { sessionTimeoutMins: true },
     }),
   ]);
+  const firstName = (resident?.firstName || user?.profile?.firstName || '').trim() || null;
+  const lastName = (resident?.lastName || user?.profile?.lastName || '').trim() || null;
   const fullName = user?.profile ? `${user.profile.firstName} ${user.profile.lastName}`.trim() : '';
   res.json({
     success: true,
     data: {
       locked,
       email: user?.email ?? req.user!.email,
+      firstName,
+      lastName,
       fullName: fullName || user?.email || req.user!.email,
       companyCode: user?.company?.code ?? null,
       companyName: user?.company?.name ?? null,

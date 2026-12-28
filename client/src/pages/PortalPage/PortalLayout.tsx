@@ -24,6 +24,7 @@ import {
   Receipt,
   Wrench,
   FileText,
+  Store,
   UserPlus,
   CalendarDays,
   Megaphone,
@@ -57,6 +58,7 @@ const DIRECT_LINKS: PortalMenuItem[] = [
 ];
 
 const SERVICE_LINKS: PortalMenuItem[] = [
+  { to: '/portal/shop', label: 'My Shop', icon: <Store size={18} /> },
   { to: '/portal/visitors', label: 'Visitors', icon: <UserPlus size={18} /> },
   { to: '/portal/bookings', label: 'Facility Bookings', icon: <CalendarDays size={18} /> },
   { to: '/portal/community', label: 'Community', icon: <Megaphone size={18} /> },

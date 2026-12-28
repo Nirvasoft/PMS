@@ -94,13 +94,14 @@ export default function PublicMallNavigationPage() {
   const [highlightAvailable, setHighlightAvailable] = useState(false);
 
   useEffect(() => {
-    if (!propertyId || isLoading || !hasAvailable || adShownRef.current) return;
+    // Skip Available Units popup when visitor scanned a direct shop QR (?to=u:...)
+    if (!propertyId || isLoading || !hasAvailable || adShownRef.current || urlParams.get('to')) return;
     const t = window.setTimeout(() => {
       adShownRef.current = true;
       setAdOpen(true);
     }, 1200);
     return () => window.clearTimeout(t);
-  }, [propertyId, isLoading, hasAvailable]);
+  }, [propertyId, isLoading, hasAvailable, urlParams]);
 
   const closeAd = () => setAdOpen(false);
 

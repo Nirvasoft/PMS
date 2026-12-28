@@ -30,7 +30,7 @@ export const mallApi = createApi({
     }
     return rawMallBaseQuery(args, api, extraOptions);
   },
-  tagTypes: ['Shops', 'FloorPlan', 'GtoSubmissions', 'CamPools', 'CamBillings', 'Events', 'Footfall', 'MallDashboard'],
+  tagTypes: ['Shops', 'ShopRequests', 'FloorPlan', 'GtoSubmissions', 'CamPools', 'CamBillings', 'Events', 'Footfall', 'MallDashboard'],
   endpoints: (builder) => ({
     // ── Mall Config ──
     getMallProperty: builder.query<any, { propertyId: string }>({
@@ -87,6 +87,28 @@ export const mallApi = createApi({
     getAvailableUnits: builder.query<any, { propertyId: string }>({
       query: ({ propertyId }) => ({ url: '/shops/available-units', params: { propertyId } }),
       providesTags: ['Shops'],
+    }),
+
+    // ── Tenant Self-Service Shop Profile Requests ──
+    getShopProfileRequests: builder.query<any, { propertyId?: string; status?: string }>({
+      query: (params) => ({ url: '/shop-requests', params }),
+      providesTags: ['ShopRequests'],
+    }),
+    approveShopProfileRequest: builder.mutation<any, { id: string; reviewNote?: string }>({
+      query: ({ id, reviewNote }) => ({
+        url: `/shop-requests/${id}/approve`,
+        method: 'POST',
+        body: { reviewNote },
+      }),
+      invalidatesTags: ['ShopRequests', 'Shops', 'MallDashboard'],
+    }),
+    rejectShopProfileRequest: builder.mutation<any, { id: string; reviewNote: string }>({
+      query: ({ id, reviewNote }) => ({
+        url: `/shop-requests/${id}/reject`,
+        method: 'POST',
+        body: { reviewNote },
+      }),
+      invalidatesTags: ['ShopRequests'],
     }),
 
     // ── Commercial Leases ──
@@ -313,6 +335,9 @@ export const {
   useDeleteShopProfileMutation,
   useGetTenantMixQuery,
   useGetAvailableUnitsQuery,
+  useGetShopProfileRequestsQuery,
+  useApproveShopProfileRequestMutation,
+  useRejectShopProfileRequestMutation,
   useGetCommercialLeaseQuery,
   useUpsertCommercialLeaseMutation,
   useGetGtoSubmissionsQuery,

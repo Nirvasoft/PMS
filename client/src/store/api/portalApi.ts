@@ -259,12 +259,70 @@ export interface PortalAppMonitorData {
   items: PortalAppMonitorItem[];
 }
 
+export interface PortalShopProfileData {
+  shopNumber: string | null;
+  brandName: string | null;
+  tradeCategory: string | null;
+  tradeSubcategory: string | null;
+  description: string | null;
+  openingHours: string | null;
+  contactPhone: string | null;
+  viberNumber: string | null;
+  facebookUrl: string | null;
+  isAnchor: boolean;
+  updatedAt: string | null;
+}
+
+export interface PortalShopProfileRequest {
+  id: string;
+  unitId: string;
+  propertyId: string;
+  brandName: string | null;
+  tradeCategory: string | null;
+  tradeSubcategory: string | null;
+  description: string | null;
+  openingHours: string | null;
+  contactPhone: string | null;
+  viberNumber: string | null;
+  facebookUrl: string | null;
+  photoDataUrl: string | null;
+  photoFilename: string | null;
+  removePhoto: boolean;
+  status: 'pending' | 'approved' | 'rejected' | string;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PortalShopUnitItem {
+  unitId: string;
+  unitNumber: string;
+  floorLabel: string | null;
+  floorNumber: number | null;
+  areaSqft: number | null;
+  unitStatus: string;
+  propertyId: string;
+  propertyName: string;
+  leaseId: string | null;
+  leaseNumber: string | null;
+  photoUrl: string | null;
+  profile: PortalShopProfileData | null;
+  pendingRequest: PortalShopProfileRequest | null;
+  latestRequest: PortalShopProfileRequest | null;
+}
+
+export interface PortalShopProfilesResponse {
+  totalUnits: number;
+  units: PortalShopUnitItem[];
+}
+
 // ── API ──────────────────────────────────────
 
 export const portalApi = createApi({
   reducerPath: 'portalApi',
   baseQuery: baseQueryWithReauth,
-  tagTypes: ['PortalDashboard', 'PortalInvoices', 'PortalMaintenance', 'PortalResidents', 'PortalLease', 'PortalProfile', 'PortalKyc', 'QuickActions', 'AccessCards', 'Branding', 'PortalPaymentProofs'],
+  tagTypes: ['PortalDashboard', 'PortalInvoices', 'PortalMaintenance', 'PortalResidents', 'PortalLease', 'PortalProfile', 'PortalKyc', 'QuickActions', 'AccessCards', 'Branding', 'PortalPaymentProofs', 'PortalShopProfiles'],
   endpoints: (builder) => ({
     // ── Portal Phone Push Notifications (PWA Web Push) ──
     getPortalPushVapidKey: builder.query<{ publicKey: string; enabled: boolean }, void>({
@@ -285,6 +343,38 @@ export const portalApi = createApi({
       }),
       transformResponse: (r: any) => r.data,
       providesTags: ['PortalDashboard'],
+    }),
+
+    // Tenant Self-Service Shop Profiles
+    getPortalShopProfiles: builder.query<PortalShopProfilesResponse, { unitId?: string } | void>({
+      query: (arg) => ({
+        url: '/portal/shop-profiles',
+        params: arg?.unitId ? { unitId: arg.unitId } : undefined,
+      }),
+      transformResponse: (r: any) => r.data,
+      providesTags: ['PortalShopProfiles'],
+    }),
+
+    submitPortalShopProfileRequest: builder.mutation<
+      PortalShopProfileRequest,
+      { unitId: string; formData: FormData }
+    >({
+      query: ({ unitId, formData }) => ({
+        url: `/portal/shop-profiles/${unitId}/request`,
+        method: 'POST',
+        body: formData,
+      }),
+      transformResponse: (r: any) => r.data,
+      invalidatesTags: ['PortalShopProfiles'],
+    }),
+
+    cancelPortalShopProfileRequest: builder.mutation<{ deleted: boolean; id: string }, string>({
+      query: (requestId) => ({
+        url: `/portal/shop-profiles/requests/${requestId}`,
+        method: 'DELETE',
+      }),
+      transformResponse: (r: any) => r.data,
+      invalidatesTags: ['PortalShopProfiles'],
     }),
 
     // #1 Monthly Utility Meter Usage Chart
@@ -654,6 +744,9 @@ export interface PortalAnalyticsData {
 
 export const {
   useGetPortalDashboardQuery,
+  useGetPortalShopProfilesQuery,
+  useSubmitPortalShopProfileRequestMutation,
+  useCancelPortalShopProfileRequestMutation,
   useGetPortalUtilityUsageQuery,
   useGetPortalPaymentProofsQuery,
   useSubmitPortalPaymentProofMutation,

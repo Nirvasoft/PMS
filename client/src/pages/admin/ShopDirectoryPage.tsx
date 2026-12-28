@@ -6,6 +6,7 @@ import {
   mallApi,
   useGetShopsQuery, useGetTenantMixQuery, useUpsertShopProfileMutation, useDeleteShopProfileMutation,
   useGetAvailableUnitsQuery, useGetCommercialLeaseQuery, useUpsertCommercialLeaseMutation,
+  useGetShopProfileRequestsQuery,
 } from '../../store/api/mallApi';
 import {
   useUploadFloorPlanMutation,
@@ -42,10 +43,15 @@ import {
   Upload,
   Trash2,
   FileImage,
+  Clock,
+  Phone,
+  MessageCircle,
+  ClipboardCheck,
 } from 'lucide-react';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { CachedUnitPhoto } from '../../components/common/CachedUnitPhoto';
 import ShopMapView from './ShopDirectory/ShopMapView';
+import ShopProfileRequestsModal from './ShopDirectory/ShopProfileRequestsModal';
 import {
   SHOP_CATEGORIES as CATEGORIES,
   getCachedDirectory,
@@ -192,6 +198,14 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
   const [detailShop, setDetailShop] = useState<any>(null);
   const [formData, setFormData] = useState<any>({});
   const [showCreateShop, setShowCreateShop] = useState(false);
+  const [showRequestsModal, setShowRequestsModal] = useState(
+    () => new URLSearchParams(window.location.search).get('tab') === 'requests',
+  );
+  const { data: pendingRequestsRes } = useGetShopProfileRequestsQuery(
+    { propertyId: propertyId || undefined, status: 'pending' },
+    { skip: !propertyId },
+  );
+  const pendingRequestsCount: number = pendingRequestsRes?.pendingCount ?? 0;
   const [createSubmitted, setCreateSubmitted] = useState(false);
   const [createForm, setCreateForm] = useState<any>(INITIAL_CREATE_FORM);
   const [unitSearch, setUnitSearch] = useState('');
@@ -337,6 +351,11 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
       tradeCategory: shop.tradeCategory || 'Other',
       tradeSubcategory: shop.tradeSubcategory || '',
       franchiseGroup: shop.franchiseGroup || '',
+      description: shop.description || '',
+      openingHours: shop.openingHours || '',
+      contactPhone: shop.contactPhone || '',
+      viberNumber: shop.viberNumber || '',
+      facebookUrl: shop.facebookUrl || '',
       isAnchor: shop.isAnchor || false,
       posSystem: shop.posSystem || '',
       posStoreId: shop.posStoreId || '',
@@ -557,9 +576,34 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
               <p>{shops.length} total</p>
             </div>
           </div>
-          <PermissionGuard permission="mall-shops.write">
-            <button className="btn btn-primary" onClick={() => { setCreateSubmitted(false); setUnitFloorFilter(''); setUnitStatusFilter(''); setUnitSearch(''); setShowCreateShop(true); }}><Plus size={14} /> New</button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setShowRequestsModal(true)}
+              style={{ position: 'relative' }}
+            >
+              <ClipboardCheck size={15} /> Tenant Requests
+              {pendingRequestsCount > 0 && (
+                <span
+                  style={{
+                    marginLeft: 4,
+                    padding: '1px 7px',
+                    borderRadius: 999,
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    background: '#f59e0b',
+                    color: '#1f1300',
+                  }}
+                >
+                  {pendingRequestsCount}
+                </span>
+              )}
+            </button>
+            <PermissionGuard permission="mall-shops.write">
+              <button className="btn btn-primary" onClick={() => { setCreateSubmitted(false); setUnitFloorFilter(''); setUnitStatusFilter(''); setUnitSearch(''); setShowCreateShop(true); }}><Plus size={14} /> New</button>
+            </PermissionGuard>
+          </div>
         </div>
 
         {/* Stats Bar */}
@@ -1056,6 +1100,52 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
               </div>
             </div>
 
+            {/* Public Shop Contact & Hours (from Tenant Self-Service / Admin) */}
+            {(detailShop.openingHours || detailShop.contactPhone || detailShop.viberNumber || detailShop.facebookUrl || detailShop.description) && (
+              <div className="shop-detail-section">
+                <h4 className="shop-detail-section-title">Public Directory Info</h4>
+                <div className="shop-detail-lease-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {detailShop.description && (
+                    <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      {detailShop.description}
+                    </p>
+                  )}
+                  {detailShop.openingHours && (
+                    <div className="shop-detail-lease-row">
+                      <span className="shop-detail-lease-label"><Clock size={12} /> Opening Hours</span>
+                      <span className="shop-detail-lease-val">{detailShop.openingHours}</span>
+                    </div>
+                  )}
+                  {detailShop.contactPhone && (
+                    <div className="shop-detail-lease-row">
+                      <span className="shop-detail-lease-label"><Phone size={12} /> Phone</span>
+                      <span className="shop-detail-lease-val">{detailShop.contactPhone}</span>
+                    </div>
+                  )}
+                  {detailShop.viberNumber && (
+                    <div className="shop-detail-lease-row">
+                      <span className="shop-detail-lease-label"><MessageCircle size={12} /> Viber</span>
+                      <span className="shop-detail-lease-val">{detailShop.viberNumber}</span>
+                    </div>
+                  )}
+                  {detailShop.facebookUrl && (
+                    <div className="shop-detail-lease-row">
+                      <span className="shop-detail-lease-label"><ExternalLink size={12} /> Facebook</span>
+                      <a
+                        href={detailShop.facebookUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shop-detail-lease-val"
+                        style={{ color: 'var(--accent, #10b981)' }}
+                      >
+                        {detailShop.facebookUrl.replace(/^https?:\/\/(www\.)?/i, '')}
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Lease Section */}
             {(() => {
               const lease = detailShop.unit?.leases?.[0];
@@ -1248,6 +1338,13 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
         </div>
       , document.body)}
 
+      {showRequestsModal && propertyId && (
+        <ShopProfileRequestsModal
+          propertyId={propertyId}
+          onClose={() => setShowRequestsModal(false)}
+        />
+      )}
+
       {/* ── Edit Modal ── */}
       {showForm && createPortal(
         <div className="mall-modal-overlay">
@@ -1296,6 +1393,41 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
                 <label className="shop-edit-field">
                   <span>Sub-category</span>
                   <input value={formData.tradeSubcategory} onChange={e => setFormData({ ...formData, tradeSubcategory: e.target.value })} placeholder="e.g., Coffee, Sportswear" />
+                </label>
+                <label className="shop-edit-field">
+                  <span>Opening Hours</span>
+                  <input value={formData.openingHours || ''} onChange={e => setFormData({ ...formData, openingHours: e.target.value })} placeholder="e.g., 09:00 AM - 08:00 PM" />
+                </label>
+                <label className="shop-edit-field">
+                  <span>Contact Phone</span>
+                  <input value={formData.contactPhone || ''} onChange={e => setFormData({ ...formData, contactPhone: e.target.value })} placeholder="e.g., 09-791234567" />
+                </label>
+                <label className="shop-edit-field">
+                  <span>Viber Number</span>
+                  <input value={formData.viberNumber || ''} onChange={e => setFormData({ ...formData, viberNumber: e.target.value })} placeholder="e.g., 09-791234567" />
+                </label>
+                <label className="shop-edit-field">
+                  <span>Facebook Page URL</span>
+                  <input value={formData.facebookUrl || ''} onChange={e => setFormData({ ...formData, facebookUrl: e.target.value })} placeholder="e.g., https://facebook.com/..." />
+                </label>
+                <label className="shop-edit-field" style={{ gridColumn: '1 / -1' }}>
+                  <span>Shop Description</span>
+                  <textarea
+                    rows={3}
+                    value={formData.description || ''}
+                    onChange={e => setFormData({ ...formData, description: e.target.value })}
+                    placeholder="Products, specialties, or short introduction shown on Public Directory"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-color, var(--border))',
+                      background: 'var(--bg-body, var(--surface))',
+                      color: 'var(--text-primary)',
+                      fontFamily: 'inherit',
+                      fontSize: '0.85rem',
+                    }}
+                  />
                 </label>
                 <label className="shop-edit-field">
                   <span>POS System</span>

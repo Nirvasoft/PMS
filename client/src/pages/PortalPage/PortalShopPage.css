@@ -1,0 +1,674 @@
+.portal-shop-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.portal-shop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-card, var(--surface));
+  color: var(--text-secondary);
+}
+
+.portal-shop-pill.pending {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.12);
+  color: #f59e0b;
+}
+
+.portal-shop-pill-btn {
+  cursor: pointer;
+  color: var(--accent, #10b981);
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.portal-shop-pill-btn:hover {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+.portal-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 320px));
+  gap: 14px;
+  width: 100%;
+}
+
+.portal-shop-card {
+  background: var(--surface-card, var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.portal-shop-card:hover {
+  border-color: rgba(16, 185, 129, 0.38);
+}
+
+.portal-shop-card-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface, #12231d);
+  flex-wrap: wrap;
+}
+
+.portal-shop-card-top {
+  position: relative;
+  height: 118px;
+  background: var(--bg-body, #0b1612);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+
+.portal-shop-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.portal-shop-card-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  opacity: 0.7;
+  font-size: 0.74rem;
+}
+
+.portal-shop-unit-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.portal-shop-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.portal-shop-status-badge.live {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.portal-shop-status-badge.pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+}
+
+.portal-shop-status-badge.rejected {
+  background: rgba(239, 68, 68, 0.16);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.38);
+}
+
+.portal-shop-status-badge.empty {
+  background: rgba(100, 116, 139, 0.16);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+
+.portal-shop-card-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.portal-shop-brand-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.portal-shop-brand {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.portal-shop-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.portal-shop-cat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent, #10b981);
+  font-weight: 600;
+}
+
+.portal-shop-desc {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.portal-shop-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.06);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+}
+
+.portal-shop-info-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.portal-shop-info-item svg {
+  color: var(--accent, #10b981);
+  flex-shrink: 0;
+}
+
+.portal-shop-info-item a {
+  color: var(--accent, #10b981);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-shop-info-item a:hover {
+  text-decoration: underline;
+}
+
+.portal-shop-notice {
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.portal-shop-notice.pending {
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: var(--text-primary);
+}
+
+.portal-shop-notice.rejected {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: var(--text-primary);
+}
+
+.portal-shop-notice-title {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.portal-shop-notice.pending .portal-shop-notice-title {
+  color: #f59e0b;
+}
+
+.portal-shop-notice.rejected .portal-shop-notice-title {
+  color: #ef4444;
+}
+
+.portal-shop-card-actions {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.portal-shop-card-actions .btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.portal-shop-quick-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.portal-shop-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-body, var(--surface));
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.portal-shop-quick-btn:hover {
+  border-color: var(--accent, #10b981);
+  color: var(--accent, #10b981);
+}
+
+/* Interactive 16:9 Photo Crop Stage */
+.portal-shop-crop-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0b1612;
+  border: 1px solid var(--border);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.portal-shop-crop-stage:active {
+  cursor: grabbing;
+}
+
+.portal-shop-crop-img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  max-height: none;
+  pointer-events: none;
+}
+
+.portal-shop-crop-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.18) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.18) 1px, transparent 1px);
+  background-size: 33.333% 33.333%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.portal-shop-crop-hint {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(8, 15, 13, 0.78);
+  color: #f1f5f9;
+  font-size: 0.7rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.portal-shop-crop-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Direct-to-Shop QR Card */
+.portal-shop-qr-card {
+  width: 100%;
+  border-radius: 14px;
+  padding: 18px 16px;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+.portal-shop-qr-prop {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #059669;
+}
+
+.portal-shop-qr-brand {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.portal-shop-qr-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.portal-shop-qr-box {
+  width: 210px;
+  height: 210px;
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.portal-shop-qr-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.portal-shop-qr-caption {
+  font-size: 0.74rem;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.portal-shop-qr-actions {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Modal */
+.portal-shop-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.portal-shop-modal {
+  width: 100%;
+  max-width: 580px;
+  max-height: 90vh;
+  background: var(--surface, #12231d);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.portal-shop-modal-head {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.portal-shop-modal-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.portal-shop-modal-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.portal-shop-modal-close {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.portal-shop-modal-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.portal-shop-photo-upload {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--border);
+  background: var(--bg-body, var(--surface-elevated));
+}
+
+.portal-shop-photo-preview {
+  width: 78px;
+  height: 78px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.portal-shop-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.portal-shop-photo-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.portal-shop-photo-controls strong {
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+
+.portal-shop-photo-controls span {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.portal-shop-photo-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.portal-shop-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.portal-shop-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.portal-shop-field.full {
+  grid-column: 1 / -1;
+}
+
+.portal-shop-field label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.portal-shop-field input,
+.portal-shop-field select,
+.portal-shop-field textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-body, var(--surface));
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.portal-shop-field textarea {
+  resize: vertical;
+  min-height: 78px;
+}
+
+.portal-shop-field input:focus,
+.portal-shop-field select:focus,
+.portal-shop-field textarea:focus {
+  outline: none;
+  border-color: var(--accent, #10b981);
+}
+
+.portal-shop-hour-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.portal-shop-preset-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.portal-shop-preset-chip:hover {
+  border-color: var(--accent, #10b981);
+  color: var(--accent, #10b981);
+}
+
+.portal-shop-approval-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.portal-shop-approval-hint svg {
+  color: var(--accent, #10b981);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.portal-shop-modal-foot {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .portal-shop-grid {
+    grid-template-columns: 1fr;
+  }
+  .portal-shop-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .portal-shop-modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .portal-shop-modal {
+    max-width: 100%;
+    max-height: 92vh;
+    border-radius: 20px 20px 0 0;
+  }
+}

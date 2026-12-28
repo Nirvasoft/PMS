@@ -198,6 +198,8 @@ export const authApi = createApi({
       ApiResponse<{
         locked: boolean;
         email: string;
+        firstName?: string | null;
+        lastName?: string | null;
         fullName: string;
         companyCode: string | null;
         companyName: string | null;

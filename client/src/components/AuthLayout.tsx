@@ -99,21 +99,31 @@ function AuthOptionsMenu() {
 interface AuthLayoutProps {
   title?: string;
   subtitle?: string;
+  disableBrandLink?: boolean;
   children: ReactNode;
 }
 
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.17.0';
 
-export default function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
+export default function AuthLayout({ title, subtitle, disableBrandLink = false, children }: AuthLayoutProps) {
   return (
     <div className="auth-page auth-page--login">
       <header className="auth-topbar">
-        <Link to="/login" className="auth-topbar-brand">
-          <div className="auth-topbar-badge">
-            <Building2 size={18} strokeWidth={1.9} />
+        {disableBrandLink ? (
+          <div className="auth-topbar-brand">
+            <div className="auth-topbar-badge">
+              <Building2 size={18} strokeWidth={1.9} />
+            </div>
+            <span className="auth-topbar-title">PMS</span>
           </div>
-          <span className="auth-topbar-title">PMS</span>
-        </Link>
+        ) : (
+          <Link to="/login" className="auth-topbar-brand">
+            <div className="auth-topbar-badge">
+              <Building2 size={18} strokeWidth={1.9} />
+            </div>
+            <span className="auth-topbar-title">PMS</span>
+          </Link>
+        )}
         <AuthOptionsMenu />
       </header>
 

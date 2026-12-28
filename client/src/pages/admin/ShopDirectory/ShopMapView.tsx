@@ -8,6 +8,7 @@ import {
   RotateCw, X, Pencil, Save, Plus, Maximize2, Trash2, LayoutGrid,
   Map as MapIcon, QrCode, Navigation, MapPin, Layers, Magnet,
   Printer, Copy, ExternalLink, Info, ArrowRight, WifiOff, ChevronDown,
+  Clock, Phone, MessageCircle,
   Compass, CornerUpLeft, CornerUpRight, MoveUp,
   Image as ImageIcon, Eye, EyeOff, Lock, Unlock, Wand2,
   KeyRound, Wrench, Ban, Undo2, Redo2, Shapes, ClipboardPaste, FlipHorizontal2, FlipVertical2, Spline,
@@ -4369,6 +4370,62 @@ export default function ShopMapView({
                     {selectedStatusNote.kind === 'available' && selectedShop?.unit?.areaSqft ? ` · ${selectedShop.unit.areaSqft} sqft` : ''}
                   </span>
                 )}
+                {publicMode &&
+                  selectedShop &&
+                  selectedStatusNote?.kind !== 'available' &&
+                  (selectedShop.description ||
+                    selectedShop.openingHours ||
+                    selectedShop.contactPhone ||
+                    selectedShop.viberNumber ||
+                    selectedShop.facebookUrl) && (
+                    <div
+                      style={{
+                        marginTop: 6,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 5,
+                        fontSize: '0.78rem',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      {selectedShop.description && (
+                        <div style={{ lineHeight: 1.4 }}>{selectedShop.description}</div>
+                      )}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                        {selectedShop.openingHours && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Clock size={12} /> {selectedShop.openingHours}
+                          </span>
+                        )}
+                        {selectedShop.contactPhone && (
+                          <a
+                            href={`tel:${String(selectedShop.contactPhone).replace(/[^\d+]/g, '')}`}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--accent, #10b981)', fontWeight: 600, textDecoration: 'none' }}
+                          >
+                            <Phone size={12} /> {selectedShop.contactPhone}
+                          </a>
+                        )}
+                        {selectedShop.viberNumber && (
+                          <a
+                            href={`viber://chat?number=${encodeURIComponent(String(selectedShop.viberNumber).replace(/[^\d+]/g, ''))}`}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#7c3aed', fontWeight: 600, textDecoration: 'none' }}
+                          >
+                            <MessageCircle size={12} /> Viber
+                          </a>
+                        )}
+                        {selectedShop.facebookUrl && (
+                          <a
+                            href={selectedShop.facebookUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#2563eb', fontWeight: 600, textDecoration: 'none' }}
+                          >
+                            <ExternalLink size={12} /> Facebook
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
               </div>
 
               <div className="shop-map-route-actions">

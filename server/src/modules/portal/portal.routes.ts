@@ -3,6 +3,7 @@ import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { portalService } from './portal.service';
 import { portalExtrasService } from './portalExtras.service';
+import { shopProfileRequestsService } from '../mall/shopProfileRequests.service';
 import { residentsService } from './residents.service';
 import { invoicePdfService } from '../billing/pdf.service';
 import { webPushService } from '../notifications/services/web-push.service';
@@ -38,6 +39,15 @@ const upload = multer({
     },
   }),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed'));
+  },
+});
+
+const memoryPhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => {
     if (file.mimetype.startsWith('image/')) cb(null, true);
     else cb(new Error('Only image files are allowed'));
@@ -480,6 +490,49 @@ portalRouter.post('/app/heartbeat', asyncHandler(async (req, res) => {
       isNewSession: Boolean(req.body?.isNewSession),
       userAgent: req.headers['user-agent'],
     },
+  );
+  res.json({ success: true, data });
+}));
+
+// ────────────────────────────────────────────────
+// TENANT SELF-SERVICE SHOP PROFILES
+// ────────────────────────────────────────────────
+
+/** GET /portal/shop-profiles — List tenant's leased units with published ShopProfile & pending/latest request */
+portalRouter.get('/shop-profiles', asyncHandler(async (req, res) => {
+  const unitId = typeof req.query.unitId === 'string' && req.query.unitId.trim() ? req.query.unitId.trim() : undefined;
+  const data = await shopProfileRequestsService.listForPortalTenant(req.user!.companyId, req.user!.sub, unitId);
+  res.json({ success: true, data });
+}));
+
+/** POST /portal/shop-profiles/:unitId/request — Submit shop profile changes for Admin approval */
+portalRouter.post('/shop-profiles/:unitId/request', memoryPhotoUpload.single('photo'), asyncHandler(async (req, res) => {
+  const data = await shopProfileRequestsService.submitPortalRequest(
+    req.user!.companyId,
+    req.user!.sub,
+    p(req, 'unitId'),
+    {
+      brandName: req.body?.brandName,
+      tradeCategory: req.body?.tradeCategory,
+      tradeSubcategory: req.body?.tradeSubcategory,
+      description: req.body?.description,
+      openingHours: req.body?.openingHours,
+      contactPhone: req.body?.contactPhone,
+      viberNumber: req.body?.viberNumber,
+      facebookUrl: req.body?.facebookUrl,
+      removePhoto: req.body?.removePhoto === 'true' || req.body?.removePhoto === true,
+    },
+    req.file,
+  );
+  res.status(201).json({ success: true, data });
+}));
+
+/** DELETE /portal/shop-profiles/requests/:requestId — Withdraw own pending shop profile request */
+portalRouter.delete('/shop-profiles/requests/:requestId', asyncHandler(async (req, res) => {
+  const data = await shopProfileRequestsService.cancelPortalRequest(
+    req.user!.companyId,
+    req.user!.sub,
+    p(req, 'requestId'),
   );
   res.json({ success: true, data });
 }));

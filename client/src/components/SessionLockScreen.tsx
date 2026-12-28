@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Lock, Eye, EyeOff, Loader2, AlertTriangle } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Building2, Mail, Lock, Eye, EyeOff, Loader2, AlertTriangle, User } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../store';
 import { clearAuth, setSessionLocked } from '../store/slices/authSlice';
@@ -11,9 +11,9 @@ import {
   useUnlockSessionMutation,
 } from '../store/api/authApi';
 import { broadcastSessionLock } from '../utils/sessionLockGate';
+import { isPortalOnlyUser } from './RouteGuards';
+import AuthLayout from './AuthLayout';
 import './SessionLockScreen.css';
-
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
 
 function formatIdleDuration(mins: number): string {
   if (mins >= 60 && mins % 60 === 0) {
@@ -26,6 +26,7 @@ function formatIdleDuration(mins: number): string {
 export default function SessionLockScreen({ fallbackTimeoutMins }: { fallbackTimeoutMins: number }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const authUser = useAppSelector((s) => s.auth.user);
   const { data: statusData } = useGetSessionStatusQuery(undefined, { refetchOnMountOrArgChange: true });
   const [unlockSession, { isLoading: unlocking }] = useUnlockSessionMutation();
@@ -37,10 +38,16 @@ export default function SessionLockScreen({ fallbackTimeoutMins }: { fallbackTim
   const [submitted, setSubmitted] = useState(false);
 
   const status = statusData?.data;
-  const fullName = status?.fullName || authUser?.email || 'User';
   const email = status?.email || authUser?.email || '';
   const companyCode = status?.companyCode || authUser?.companyCode || '';
   const timeoutMins = status?.sessionTimeoutMins ?? fallbackTimeoutMins;
+  const isPortalContext =
+    location.pathname.startsWith('/portal') ||
+    isPortalOnlyUser(authUser?.roles ?? [], authUser?.permissions ?? []);
+  const portalDisplayName =
+    (status?.lastName || '').trim() ||
+    (status?.firstName || '').trim() ||
+    email;
 
   // Prevent the underlying page from scrolling while locked
   useEffect(() => {
@@ -88,32 +95,53 @@ export default function SessionLockScreen({ fallbackTimeoutMins }: { fallbackTim
   };
 
   return (
-    <div className="lock-screen-overlay" role="dialog" aria-modal="true" aria-labelledby="lock-screen-title">
-      <div className="lock-screen-card">
-        <div className="lock-screen-icon" aria-hidden="true">
-          <Lock size={24} strokeWidth={2} />
-        </div>
+    <div className="lock-screen-overlay" role="dialog" aria-modal="true" aria-label="Session locked">
+      <AuthLayout
+        title="Locked"
+        subtitle={`${isPortalContext ? 'Tenant Portal' : 'PMS'} locked after ${formatIdleDuration(timeoutMins)} without use. Sign in to continue.`}
+        disableBrandLink
+      >
+        {error && (
+          <div className="alert alert-error" role="alert">
+            <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+            <span>{error}</span>
+          </div>
+        )}
 
-        <h1 id="lock-screen-title" className="lock-screen-title">Locked</h1>
-        <p className="lock-screen-desc">
-          PMS locked after {formatIdleDuration(timeoutMins)} without use. Sign in to carry on where you left off.
-        </p>
-
-        <div className="lock-screen-user">
-          <span className="lock-screen-user-name">{fullName}</span>
-          <span className="lock-screen-user-meta">
-            {email}
-            {companyCode ? ` · ${companyCode}` : ''}
-          </span>
-        </div>
-
-        <form onSubmit={handleUnlock} className="auth-form lock-screen-form" noValidate>
-          {error && (
-            <div className="alert alert-error" role="alert">
-              <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-              <span>{error}</span>
+        <form onSubmit={handleUnlock} className="auth-form" noValidate>
+          {isPortalContext && portalDisplayName && (
+            <div className="form-group">
+              <label htmlFor="lock-screen-name">Name</label>
+              <div className="input-with-icon">
+                <User size={18} className="input-icon" />
+                <input
+                  id="lock-screen-name"
+                  type="text"
+                  className="lock-screen-readonly-input"
+                  value={portalDisplayName}
+                  readOnly
+                  disabled
+                  tabIndex={-1}
+                />
+              </div>
             </div>
           )}
+
+          <div className="form-group">
+            <label htmlFor="lock-screen-email">Email Address</label>
+            <div className="input-with-icon">
+              <Mail size={18} className="input-icon" />
+              <input
+                id="lock-screen-email"
+                type="email"
+                className="lock-screen-readonly-input"
+                value={email}
+                readOnly
+                disabled
+                tabIndex={-1}
+              />
+            </div>
+          </div>
 
           <div className="form-group">
             <label htmlFor="lock-screen-password">Password</label>
@@ -148,6 +176,25 @@ export default function SessionLockScreen({ fallbackTimeoutMins }: { fallbackTim
             )}
           </div>
 
+          {!isPortalContext && companyCode && (
+            <div className="form-group">
+              <label htmlFor="lock-screen-code">Code</label>
+              <div className="input-with-icon">
+                <Building2 size={18} className="input-icon" />
+                <input
+                  id="lock-screen-code"
+                  type="text"
+                  className="lock-screen-readonly-input"
+                  value={companyCode}
+                  readOnly
+                  disabled
+                  tabIndex={-1}
+                  style={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}
+                />
+              </div>
+            </div>
+          )}
+
           <button type="submit" className="btn btn-primary btn-block" disabled={unlocking || signingOut}>
             {unlocking ? (
               <>
@@ -159,17 +206,17 @@ export default function SessionLockScreen({ fallbackTimeoutMins }: { fallbackTim
           </button>
         </form>
 
-        <button
-          type="button"
-          className="lock-screen-signout"
-          onClick={() => void handleSignOut()}
-          disabled={signingOut || unlocking}
-        >
-          {signingOut ? 'Signing Out...' : 'Sign Out'}
-        </button>
-
-        <div className="lock-screen-footer">PMS Enterprise{APP_VERSION ? ` ${APP_VERSION}` : ''}</div>
-      </div>
+        <div className="lock-screen-signout-wrap">
+          <button
+            type="button"
+            className="lock-screen-signout"
+            onClick={() => void handleSignOut()}
+            disabled={signingOut || unlocking}
+          >
+            {signingOut ? 'Signing Out...' : 'Sign Out'}
+          </button>
+        </div>
+      </AuthLayout>
     </div>
   );
 }

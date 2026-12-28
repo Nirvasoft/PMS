@@ -241,6 +241,7 @@ const PortalVisitors = lazy(() => import('./pages/PortalPage/PortalVisitors'));
 const PortalBookings = lazy(() => import('./pages/PortalPage/PortalBookings'));
 const PortalCommunity = lazy(() => import('./pages/PortalPage/PortalCommunity'));
 const PortalMoveRequests = lazy(() => import('./pages/PortalPage/PortalMoveRequests'));
+const PortalShopPage = lazy(() => import('./pages/PortalPage/PortalShopPage'));
 const CommunityAdminPage = lazy(() => import('./pages/admin/CommunityAdminPage/CommunityAdminPage'));
 const QuickActionsAdminPage = lazy(() => import('./pages/admin/QuickActionsAdminPage/QuickActionsAdminPage'));
 const PortalAnalyticsPage = lazy(() => import('./pages/admin/PortalAnalyticsPage/PortalAnalyticsPage'));
@@ -799,6 +800,7 @@ function AppRoutes() {
           <Route path="/portal/bookings" element={<PortalBookings />} />
           <Route path="/portal/community" element={<PortalCommunity />} />
           <Route path="/portal/move-requests" element={<PortalMoveRequests />} />
+          <Route path="/portal/shop" element={<PortalShopPage />} />
           <Route path="/portal/notifications" element={<NotificationsPage />} />
           <Route path="/portal/settings/notifications" element={<NotificationPreferencesPage />} />
         </Route>

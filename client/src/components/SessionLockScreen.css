@@ -1,120 +1,46 @@
-/* ─── Idle Session Locked Screen (Emerald, Dark + Light) ─────── */
+/* ─── Idle Session Locked Screen (Matches AuthLayout / LoginPage) ─────── */
 
 .lock-screen-overlay {
   position: fixed;
   inset: 0;
   z-index: 10050;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(3, 7, 6, 0.86);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   overflow-y: auto;
+  background: var(--bg-primary, #060d0a);
 }
 
-[data-theme="light"] .lock-screen-overlay {
-  background: rgba(241, 245, 249, 0.9);
+.lock-screen-overlay .auth-page--login {
+  min-height: 100vh;
 }
 
-.lock-screen-card {
-  width: 100%;
-  max-width: 440px;
-  padding: 36px 32px 22px;
-  border-radius: 20px;
-  background: var(--surface, #0f1714);
-  border: 1px solid var(--border, rgba(143, 181, 162, 0.18));
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.lock-screen-readonly-input:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+[data-theme="light"] .lock-screen-readonly-input:disabled {
+  opacity: 0.85;
+  color: #334155;
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+.lock-screen-signout-wrap {
+  margin-top: 14px;
   text-align: center;
 }
 
-[data-theme="light"] .lock-screen-card {
-  background: #ffffff;
-  border-color: #e2e8f0;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.12);
-}
-
-.lock-screen-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(16, 185, 129, 0.14);
-  color: var(--accent, #10b981);
-  margin-bottom: 16px;
-}
-
-[data-theme="light"] .lock-screen-icon {
-  background: #ecfdf5;
-  color: #059669;
-}
-
-.lock-screen-title {
-  margin: 0;
-  font-size: 1.6rem;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-.lock-screen-desc {
-  margin: 8px 0 22px;
-  font-size: 0.9rem;
-  line-height: 1.55;
-  color: var(--text-muted);
-  max-width: 340px;
-}
-
-.lock-screen-user {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: var(--bg-primary, rgba(255, 255, 255, 0.03));
-  border: 1px solid var(--border, rgba(143, 181, 162, 0.14));
-  text-align: left;
-  margin-bottom: 18px;
-}
-
-[data-theme="light"] .lock-screen-user {
-  background: #f8fafc;
-  border-color: #e2e8f0;
-}
-
-.lock-screen-user-name {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.lock-screen-user-meta {
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  word-break: break-all;
-}
-
-.lock-screen-form {
-  width: 100%;
-  text-align: left;
-}
-
 .lock-screen-signout {
-  margin-top: 14px;
   border: none;
   background: transparent;
   color: var(--text-muted);
   font-size: 0.88rem;
+  font-weight: 500;
   cursor: pointer;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border-radius: 8px;
+  transition: color 0.15s ease;
 }
 
 .lock-screen-signout:hover:not(:disabled) {
@@ -124,24 +50,4 @@
 .lock-screen-signout:disabled {
   opacity: 0.6;
   cursor: not-allowed;
-}
-
-.lock-screen-footer {
-  width: 100%;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border, rgba(143, 181, 162, 0.14));
-  font-family: 'SF Mono', 'Fira Code', ui-monospace, monospace;
-  font-size: 0.74rem;
-  color: var(--text-muted);
-}
-
-[data-theme="light"] .lock-screen-footer {
-  border-top-color: #e2e8f0;
-}
-
-@media (max-width: 480px) {
-  .lock-screen-card {
-    padding: 28px 20px 18px;
-  }
 }

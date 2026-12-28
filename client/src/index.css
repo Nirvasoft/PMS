@@ -4210,8 +4210,8 @@ button.pms-filter-btn .pms-filter-count {
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--surface-card, #162a23);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--table-header-bg, #14251f);
+  box-shadow: none;
 }
 
 .positions-pagination {
@@ -4298,8 +4298,8 @@ button.pms-filter-btn .pms-filter-count {
 }
 
 [data-theme="light"] .positions-table-scroll.has-overflow thead th {
-  background: #ffffff;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
+  background: var(--table-header-bg, #059669);
+  box-shadow: none;
 }
 
 [data-theme="light"] .positions-pagination {
@@ -15174,12 +15174,10 @@ textarea.input-error,
   z-index: 45;
   overflow: hidden;
   background: var(--table-header-bg, #14251f);
-  border-bottom: 1px solid var(--table-header-border, rgba(143, 181, 162, 0.24));
-  border-radius: 0;
-  box-shadow:
-    inset 1px 0 0 rgba(143, 181, 162, 0.18),
-    inset -1px 0 0 rgba(143, 181, 162, 0.18),
-    0 8px 22px rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--table-header-border, rgba(143, 181, 162, 0.20));
+  border-radius: 14px 14px 0 0;
+  box-shadow: none;
   box-sizing: border-box;
   transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: opacity, transform;
@@ -15255,8 +15253,8 @@ textarea.input-error,
 .table-scroll-container.has-overflow.pms-inner-stuck .req-table-header,
 .table-scroll-container.has-overflow.pms-inner-stuck .ul-header,
 .table-scroll-container.has-overflow.pms-inner-stuck [data-sticky-table-header] {
-  border-radius: 0;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+  border-radius: 14px 14px 0 0;
+  box-shadow: none;
 }
 
 .table-scroll-container.has-overflow.pms-inner-scrolling table > thead,
@@ -15274,12 +15272,10 @@ textarea.input-error,
 
 [data-theme="light"] .pms-sticky-table-header {
   background: var(--table-header-bg, #059669);
-  border-bottom-color: var(--table-header-border, #047857);
-  box-shadow:
-    inset 1px 0 0 rgba(4, 120, 87, 0.45),
-    inset -1px 0 0 rgba(4, 120, 87, 0.45),
-    0 8px 20px -4px rgba(15, 23, 42, 0.16),
-    0 2px 6px rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--table-header-border, #047857);
+  border-bottom: 1px solid var(--table-header-border, #047857);
+  border-radius: 14px 14px 0 0;
+  box-shadow: none;
 }
 
 [data-theme="light"] .pms-sticky-table-header .pms-sticky-clone-table thead,
@@ -15306,7 +15302,8 @@ textarea.input-error,
 [data-theme="light"] .table-scroll-container.has-overflow.pms-inner-stuck .req-table-header,
 [data-theme="light"] .table-scroll-container.has-overflow.pms-inner-stuck .ul-header,
 [data-theme="light"] .table-scroll-container.has-overflow.pms-inner-stuck [data-sticky-table-header] {
-  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.16);
+  border-radius: 14px 14px 0 0;
+  box-shadow: none;
 }
 
 /* ── Shared Billing Table & Pagination (Used Across Admin Modules) ── */
