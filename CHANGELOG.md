@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.60 - 2026-12-28
+- Fixed Portal: Improve push permission and SW readiness
+
 ## v2.17.59 - 2026-12-27
 - Added Portal: PWA app icon unread badge
 

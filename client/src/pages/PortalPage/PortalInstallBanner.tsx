@@ -19,8 +19,21 @@ import {
 } from '../../utils/portalPush';
 
 const INSTALL_DISMISS_KEY = 'pms_portal_install_banner_dismissed';
-const PUSH_DISMISS_KEY = 'pms_portal_push_banner_dismissed';
+const PUSH_DISMISS_KEY = 'pms_portal_push_banner_dismissed_at';
+const PUSH_DISMISS_TTL_MS = 24 * 60 * 60 * 1000; // Re-offer after 24h if dismissed earlier
 const JUST_INSTALLED_KEY = 'pms_portal_just_installed_session';
+
+function isPushRecentlyDismissed(): boolean {
+  try {
+    const raw = localStorage.getItem(PUSH_DISMISS_KEY);
+    if (!raw) return false;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts)) return false;
+    return Date.now() - ts < PUSH_DISMISS_TTL_MS;
+  } catch {
+    return false;
+  }
+}
 
 export default function PortalInstallBanner() {
   const { data: vapidData } = useGetPortalPushVapidKeyQuery();
@@ -45,26 +58,41 @@ export default function PortalInstallBanner() {
     }
   });
 
-  const [pushDismissed, setPushDismissed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(PUSH_DISMISS_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [pushDismissed, setPushDismissed] = useState<boolean>(() => isPushRecentlyDismissed());
   const [pushSubscribed, setPushSubscribed] = useState<boolean>(true);
   const [pushChecked, setPushChecked] = useState(false);
+  const [permission, setPermission] = useState<NotificationPermission>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'denied',
+  );
+  const [recheckTick, setRecheckTick] = useState(0);
 
   const standalone = isStandalonePwa();
   const isIos = isIosDevice();
   const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 960;
   const pushSupported = isPushSupported() && typeof window !== 'undefined' && window.isSecureContext;
-  const permission = typeof Notification !== 'undefined' ? Notification.permission : 'denied';
 
   useEffect(() => {
     return onDeferredInstallPromptChange((evt) => {
       setDeferredPrompt(evt);
     });
+  }, []);
+
+  // Re-check permission & subscription when user returns from Android/Itel OS Settings
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        if (typeof Notification !== 'undefined') {
+          setPermission(Notification.permission);
+        }
+        setRecheckTick((n) => n + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, []);
 
   // Check existing subscription & auto-subscribe/rotate silently if permission is already granted
@@ -130,7 +158,7 @@ export default function PortalInstallBanner() {
     return () => {
       active = false;
     };
-  }, [pushSupported, permission, vapidData?.publicKey, subscribePush]);
+  }, [pushSupported, permission, vapidData?.publicKey, subscribePush, recheckTick]);
 
   // Step 1: Large Prominent Install App Modal (mobile only, when not yet installed)
   const showAndroidInstall = isMobileViewport && !standalone && !installDismissed && Boolean(deferredPrompt);
@@ -250,11 +278,11 @@ export default function PortalInstallBanner() {
   }
 
   // Step 2: Large Prominent Enable Notifications Modal
-  // Flow #1: On mobile, ask for notifications once inside the installed PWA App (standalone).
-  // On desktop/laptop, show Enable Notifications directly without a phone-install popup.
+  // Flow #1: When Install modal isn't showing (installed PWA, dismissed, or browser didn't offer install),
+  // prompt for phone notifications — skipping only immediately after tapping Install in browser.
   const allowPushPromptHere = standalone
     ? true
-    : !justInstalledInBrowser && !isIos && (installDismissed || !isMobileViewport);
+    : !justInstalledInBrowser && !isIos;
 
   const canPromptPush =
     allowPushPromptHere &&
@@ -272,9 +300,11 @@ export default function PortalInstallBanner() {
     try {
       const sub = await subscribeBrowserPush(vapidData.publicKey);
       await subscribePush(sub).unwrap();
+      if (typeof Notification !== 'undefined') setPermission(Notification.permission);
       setPushSubscribed(true);
       toast.success('Phone notifications enabled!');
     } catch (err: any) {
+      if (typeof Notification !== 'undefined') setPermission(Notification.permission);
       toast.error(err?.message || err?.data?.errors?.[0]?.message || 'Failed to enable notifications');
     }
   };
@@ -282,7 +312,7 @@ export default function PortalInstallBanner() {
   const handleDismissPush = () => {
     setPushDismissed(true);
     try {
-      localStorage.setItem(PUSH_DISMISS_KEY, '1');
+      localStorage.setItem(PUSH_DISMISS_KEY, String(Date.now()));
     } catch {
       // ignore
     }

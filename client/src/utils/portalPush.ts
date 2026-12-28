@@ -25,7 +25,7 @@ if (typeof window !== 'undefined') {
   // Register Service Worker early on page load so Chrome reliably fires beforeinstallprompt
   if ('serviceWorker' in navigator && window.isSecureContext) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+      navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
     });
   }
 }
@@ -101,8 +101,17 @@ export function subscriptionMatchesVapidKey(sub: PushSubscription, expectedPubli
 
 async function getPortalSwRegistration(): Promise<ServiceWorkerRegistration> {
   const existing = await navigator.serviceWorker.getRegistration('/');
-  if (existing) return existing;
-  return navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  const reg = existing || (await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }));
+  // Wait for SW activation on slower Android devices (e.g. Itel / budget chipsets)
+  try {
+    const readyReg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<ServiceWorkerRegistration>((resolve) => window.setTimeout(() => resolve(reg), 4000)),
+    ]);
+    return readyReg || reg;
+  } catch {
+    return reg;
+  }
 }
 
 export async function getExistingPushSubscription(): Promise<PushSubscription | null> {
