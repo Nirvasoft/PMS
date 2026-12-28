@@ -87,10 +87,17 @@ export default function PortalLayout() {
   const location = useLocation();
   const { user } = useAppSelector((s) => s.auth);
   const [logout] = useLogoutMutation();
+  const hasAdminRole = Boolean(
+    user?.roles?.some((r) => !['tenant', 'resident'].includes(r.trim().toLowerCase())),
+  );
   const selectedUnitId = useSelectedPortalUnitId();
-  const { data: dashboard } = useGetPortalDashboardQuery(selectedUnitId ? { unitId: selectedUnitId } : undefined);
+  const { data: dashboard } = useGetPortalDashboardQuery(
+    selectedUnitId ? { unitId: selectedUnitId } : undefined,
+  );
   const portalUnits = dashboard?.units ?? [];
   const [unitPickerOpen, setUnitPickerOpen] = useState(false);
+  const [desktopUnitMenuOpen, setDesktopUnitMenuOpen] = useState(false);
+  const desktopUnitMenuRef = useRef<HTMLDivElement>(null);
   const activeUnitOption = portalUnits.find((u) => u.unitId === selectedUnitId);
   const [sendAppHeartbeat] = useSendPortalAppHeartbeatMutation();
 
@@ -276,7 +283,26 @@ export default function PortalLayout() {
     setOpenDropdown(null);
     setMobileOpen(false);
     setMobileSearchOpen(false);
+    setDesktopUnitMenuOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!desktopUnitMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (desktopUnitMenuRef.current && !desktopUnitMenuRef.current.contains(e.target as Node)) {
+        setDesktopUnitMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDesktopUnitMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [desktopUnitMenuOpen]);
 
   const handleTopbarSearchClick = () => {
     if (typeof window !== 'undefined' && window.innerWidth <= 768) {
@@ -390,9 +416,6 @@ export default function PortalLayout() {
       'Tenant'
     : user?.email?.split('@')[0] || 'Tenant';
   const unitInfo = dashboard?.unit ? `Unit ${dashboard.unit.unitNumber}` : '';
-  const hasAdminRole = Boolean(
-    user?.roles?.some((r) => !['tenant', 'resident'].includes(r.trim().toLowerCase())),
-  );
 
   const branding = dashboard?.branding;
   const portalTitle = branding?.portalTitle?.trim() || 'Tenant Portal';
@@ -850,33 +873,119 @@ export default function PortalLayout() {
           )}
 
           <PortalInstallBanner />
-          {/* Multi-Unit Switcher — ONLY visible when tenant has 2+ active units */}
+
+          {/* Desktop / Laptop (> 960px) 1-Line Multi-Unit Context Bar with Anchored Popover */}
           {portalUnits.length > 1 && (
-            <div className="portal-unit-switcher">
-              <div className="portal-unit-switcher-left">
+            <div className="portal-desktop-context-bar" role="region" aria-label="My Units">
+              <div className="portal-dcb-left">
                 <span className="portal-unit-switcher-icon">
                   <Building2 size={14} />
                 </span>
                 <span className="portal-unit-switcher-label">My Units</span>
                 <span className="portal-unit-switcher-count">{portalUnits.length}</span>
               </div>
-              <button
-                type="button"
-                aria-label="Switch Unit"
-                aria-expanded={unitPickerOpen}
-                className="portal-unit-switcher-trigger"
-                onClick={() => {
-                  triggerHaptic();
-                  setUnitPickerOpen(true);
-                }}
-              >
-                <span className="portal-unit-switcher-trigger-text">
-                  {activeUnitOption ? `Unit ${activeUnitOption.unitNumber}` : 'All Units'}
-                </span>
-                <ChevronDown size={15} className="portal-unit-switcher-chevron-icon" />
-              </button>
+
+              <div className="portal-dcb-right">
+                <div className="portal-desk-unit-wrap" ref={desktopUnitMenuRef}>
+                  <button
+                    type="button"
+                    className={`portal-desk-unit-trigger${desktopUnitMenuOpen ? ' is-open' : ''}`}
+                    aria-haspopup="listbox"
+                    aria-expanded={desktopUnitMenuOpen}
+                    onClick={() => setDesktopUnitMenuOpen((v) => !v)}
+                  >
+                    <Building2 size={14} className="portal-desk-unit-icon" />
+                    <span className="portal-desk-unit-text">
+                      {activeUnitOption ? `Unit ${activeUnitOption.unitNumber}` : `All Units (${portalUnits.length})`}
+                    </span>
+                    {activeUnitOption && (
+                      <span className="portal-desk-unit-badge">{portalUnits.length}</span>
+                    )}
+                    <ChevronDown size={14} className={`portal-desk-unit-chevron${desktopUnitMenuOpen ? ' is-open' : ''}`} />
+                  </button>
+
+                  {desktopUnitMenuOpen && (
+                    <div className="portal-desk-unit-popover" role="listbox" aria-label="Select Unit">
+                      <div className="portal-desk-unit-pop-head">
+                        <span>Switch Unit</span>
+                        <span className="portal-desk-unit-pop-count">{portalUnits.length} units</span>
+                      </div>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={!selectedUnitId}
+                        className={`portal-desk-unit-item is-all${!selectedUnitId ? ' active' : ''}`}
+                        onClick={() => {
+                          setSelectedPortalUnitId(undefined);
+                          setDesktopUnitMenuOpen(false);
+                        }}
+                      >
+                        <span className="portal-desk-unit-item-left">
+                          <Building2 size={14} />
+                          <span>All Units ({portalUnits.length})</span>
+                        </span>
+                        {!selectedUnitId && <Check size={14} className="portal-unit-option-check" />}
+                      </button>
+                      <div className="portal-desk-unit-divider" />
+                      <div className="portal-desk-unit-list">
+                        {portalUnits.map((u) => {
+                          const isSelected = selectedUnitId === u.unitId;
+                          return (
+                            <button
+                              key={u.unitId}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              className={`portal-desk-unit-item${isSelected ? ' active' : ''}`}
+                              onClick={() => {
+                                setSelectedPortalUnitId(u.unitId);
+                                setDesktopUnitMenuOpen(false);
+                              }}
+                            >
+                              <span className="portal-desk-unit-item-left">
+                                <span>Unit {u.unitNumber}</span>
+                              </span>
+                              {isSelected && <Check size={14} className="portal-unit-option-check" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
+
+          {/* Mobile-Only (<= 960px) Unit Switcher — untouched */}
+          <div className="portal-mobile-only-bars">
+            {portalUnits.length > 1 && (
+              <div className="portal-unit-switcher">
+                <div className="portal-unit-switcher-left">
+                  <span className="portal-unit-switcher-icon">
+                    <Building2 size={14} />
+                  </span>
+                  <span className="portal-unit-switcher-label">My Units</span>
+                  <span className="portal-unit-switcher-count">{portalUnits.length}</span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Switch Unit"
+                  aria-expanded={unitPickerOpen}
+                  className="portal-unit-switcher-trigger"
+                  onClick={() => {
+                    triggerHaptic();
+                    setUnitPickerOpen(true);
+                  }}
+                >
+                  <span className="portal-unit-switcher-trigger-text">
+                    {activeUnitOption ? `Unit ${activeUnitOption.unitNumber}` : 'All Units'}
+                  </span>
+                  <ChevronDown size={15} className="portal-unit-switcher-chevron-icon" />
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Custom Unit Picker Sheet / Modal */}
           {unitPickerOpen && portalUnits.length > 1 && (

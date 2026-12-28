@@ -272,7 +272,6 @@ export const NAV_GROUPS: NavTopGroup[] = [
         title: 'Community & Portal',
         items: [
           { to: '/admin/community', label: 'Community Admin', description: 'Announcements and community posts', icon: Megaphone, permission: 'community-admin.read' },
-          { to: '/portal', label: 'Portal Dashboard', description: 'Tenant portal home', icon: Home, permission: 'portal.read' },
           { to: '/admin/portal/quick-actions', label: 'Portal Quick Actions', description: 'Shortcuts shown to tenants', icon: Zap, permission: 'community-quick-actions.read' },
           { to: '/admin/portal/analytics', label: 'Portal Analytics', description: 'Tenant portal usage', icon: Activity, permission: 'community-analytics.read' },
           { to: '/admin/access-cards', label: 'Access Cards', description: 'Resident access cards', icon: CreditCard, permission: 'community-access-cards.read' },

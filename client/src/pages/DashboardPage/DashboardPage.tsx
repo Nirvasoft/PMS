@@ -1095,14 +1095,6 @@ export default function DashboardLayout() {
               </NavSection>
             </PermissionGuard>
           </FeatureGate>
-          <PermissionGuard hideWhenDenied permission="portal.read">
-            <NavSection label="Tenant Portal" storageKey="portal" isCollapsed={isCollapsed}>
-              <NavLink to="/portal" className="nav-item" title="Portal Dashboard">
-                <Home size={18} />
-                <span>Portal Dashboard</span>
-              </NavLink>
-            </NavSection>
-          </PermissionGuard>
 
           {/* BI & Analytics */}
           <PermissionGuard hideWhenDenied permission={['reports-executive.read', 'reports-bi.read', 'reports-anomalies.read']}>

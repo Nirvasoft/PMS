@@ -26,7 +26,9 @@ function formatResidentDisplayName(firstName?: string | null, lastName?: string 
 
 export default function PortalDashboard() {
   const selectedUnitId = useSelectedPortalUnitId();
-  const { data, isLoading, error } = useGetPortalDashboardQuery(selectedUnitId ? { unitId: selectedUnitId } : undefined);
+  const { data, isLoading, error } = useGetPortalDashboardQuery(
+    selectedUnitId ? { unitId: selectedUnitId } : undefined,
+  );
   const navigate = useNavigate();
 
   if (isLoading) {
@@ -70,14 +72,24 @@ export default function PortalDashboard() {
 
   return (
     <div className="page-content portal-page portal-dash">
-      {/* #2 Gradient Hero Balance Card (Wallet-Style on Mobile & Clean Banner on Desktop) */}
+      {/* #2 Gradient Hero Balance Card (Wallet-Style on Mobile & Compact Welcome Header on Desktop) */}
       <div className="portal-hero-wallet" id="portal-welcome-banner">
         <div className="portal-hero-wallet-top">
           <div className="portal-hero-wallet-greet">
             <span className="portal-hero-wallet-eyebrow">{greeting}</span>
             <h1>{displayName}</h1>
           </div>
-          <span className="portal-hero-unit-pill">Unit {unit.unitNumber}</span>
+          <div className="portal-hero-top-actions">
+            <span className="portal-hero-unit-pill">Unit {unit.unitNumber}</span>
+            <button
+              type="button"
+              className="portal-hero-desktop-cta"
+              onClick={() => navigate('/portal/invoices')}
+            >
+              <span>View Invoices</span>
+              <ChevronRight size={14} />
+            </button>
+          </div>
         </div>
         <p className="portal-hero-wallet-prop">
           <span>{property.name}</span>

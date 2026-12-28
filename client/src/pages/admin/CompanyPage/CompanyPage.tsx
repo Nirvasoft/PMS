@@ -14,7 +14,7 @@ import { useGetUsersQuery } from '../../../store/api/usersApi';
 import toast from 'react-hot-toast';
 import { FEATURE_FLAGS, canAccessFeatureFlag, type FeatureFlagKey } from '../../../hooks/useFeatureFlags';
 import { useConfirm } from '../../../components/DialogProvider';
-import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { PermissionGuard, usePermission } from '../../../components/guards/PermissionGuard';
 import { useAppSelector } from '../../../store';
 import {
   Plus,

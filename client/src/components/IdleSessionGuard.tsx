@@ -11,6 +11,7 @@ import {
   releaseSessionLockGate,
 } from '../utils/sessionLockGate';
 import SessionLockScreen from './SessionLockScreen';
+import { isPortalOnlyUser } from './RouteGuards';
 import './IdleSessionGuard.css';
 
 const LAST_ACTIVITY_KEY = 'pms-idle-last-activity';
@@ -34,8 +35,17 @@ function formatCountdown(totalSeconds: number): string {
 export default function IdleSessionGuard() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { isAuthenticated, accessToken, sessionLocked } = useAppSelector((s) => s.auth);
-  const active = isAuthenticated && Boolean(accessToken);
+  const { isAuthenticated, accessToken, sessionLocked, user } = useAppSelector((s) => s.auth);
+  const isPortalUser = Boolean(user && isPortalOnlyUser(user.roles ?? [], user.permissions ?? []));
+  const active = isAuthenticated && Boolean(accessToken) && !isPortalUser;
+
+  // Ensure portal-only users are never stuck behind a client-side session lock
+  useEffect(() => {
+    if (isPortalUser && sessionLocked) {
+      dispatch(setSessionLocked(false));
+      releaseSessionLockGate();
+    }
+  }, [isPortalUser, sessionLocked, dispatch]);
 
   const { data: meData } = useGetMeQuery(undefined, { skip: !active });
   const [logout] = useLogoutMutation();

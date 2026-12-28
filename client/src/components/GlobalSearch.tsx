@@ -1168,16 +1168,6 @@ const GLOBAL_SEARCH_ITEMS: GlobalSearchItem[] = [
     permission: 'condo-bylaws.read',
     featureFlag: 'condoModuleEnabled',
   },
-  {
-    id: 'tenant-portal',
-    title: 'Portal Dashboard',
-    description: 'Switch to the tenant self-service portal view',
-    module: 'Tenant Portal',
-    moduleCode: 'PORTAL',
-    path: '/portal',
-    icon: Home,
-    permission: 'portal.read',
-  },
 
   // Analytics & Reports
   {
