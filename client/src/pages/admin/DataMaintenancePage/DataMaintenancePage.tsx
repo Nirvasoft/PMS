@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   AlertTriangle,
+  Check,
+  Copy,
   Database,
   Eraser,
   Loader2,
@@ -26,6 +28,25 @@ const ALL_PROPERTIES_VALUE = '__ALL__';
 
 const fmtNum = (n: number | undefined | null) => Number(n || 0).toLocaleString('en-US');
 
+function extractErrorMessage(err: any, fallback = 'Failed to purge transactions'): string {
+  if (!err) return fallback;
+  const fromArray = err?.data?.errors?.[0]?.message;
+  const fromErrorObj = err?.data?.error?.message;
+  const fromMsg = err?.data?.message;
+  const fromString = typeof err?.data === 'string' && err.data.trim()
+    ? err.data.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400)
+    : null;
+  const fromRtk = typeof err?.error === 'string' && err.error.trim() ? err.error.trim() : null;
+  const fromGeneric = typeof err?.message === 'string' && err.message.trim() ? err.message.trim() : null;
+
+  const detail = fromArray || fromErrorObj || fromMsg || fromString || fromRtk || fromGeneric || fallback;
+  const code = err?.data?.errors?.[0]?.code || err?.status || err?.originalStatus;
+  if (code && !String(detail).includes(String(code))) {
+    return `[${code}] ${detail}`;
+  }
+  return detail;
+}
+
 export default function DataMaintenancePage() {
   const navigate = useNavigate();
   const activePropertyId = useSelectedPropertyId();
@@ -37,6 +58,18 @@ export default function DataMaintenancePage() {
   const [showPurgeModal, setShowPurgeModal] = useState(false);
   const [confirmInput, setConfirmInput] = useState('');
   const [purgeProgress, setPurgeProgress] = useState(0);
+  const [purgeError, setPurgeError] = useState<string | null>(null);
+  const [copiedError, setCopiedError] = useState(false);
+  const errorToastIdRef = useRef<string | null>(null);
+
+  const dismissErrorToast = () => {
+    if (errorToastIdRef.current) {
+      toast.dismiss(errorToastIdRef.current);
+      errorToastIdRef.current = null;
+    }
+  };
+
+  useEffect(() => () => dismissErrorToast(), []);
 
   // Default to the sidebar's active property on first load (or All Properties if none selected)
   useEffect(() => {
@@ -71,6 +104,8 @@ export default function DataMaintenancePage() {
     data: preview,
     isLoading,
     isFetching,
+    isError: previewIsError,
+    error: previewError,
     refetch,
   } = useGetDataMaintenancePreviewQuery(
     { scope, propertyId: effectivePropertyId },
@@ -88,18 +123,43 @@ export default function DataMaintenancePage() {
   const canPurge = !isLoading && !isFetching && !purging && (scope === 'all' || Boolean(effectivePropertyId));
 
   const handleOpenPurgeModal = () => {
+    dismissErrorToast();
     setConfirmInput('');
     setPurgeProgress(0);
+    setPurgeError(null);
+    setCopiedError(false);
     setShowPurgeModal(true);
+  };
+
+  const handleClosePurgeModal = () => {
+    if (purging) return;
+    dismissErrorToast();
+    setPurgeError(null);
+    setCopiedError(false);
+    setShowPurgeModal(false);
+  };
+
+  const handleCopyError = async () => {
+    if (!purgeError) return;
+    try {
+      await navigator.clipboard.writeText(purgeError);
+      setCopiedError(true);
+      window.setTimeout(() => setCopiedError(false), 1800);
+    } catch {
+      /* ignore clipboard failures */
+    }
   };
 
   const handleExecutePurge = async (e: React.FormEvent) => {
     e.preventDefault();
     if (confirmInput.trim() !== 'PURGE') {
-      toast.error('Please type PURGE in uppercase to confirm');
+      setPurgeError('Please type PURGE in uppercase to confirm.');
       return;
     }
 
+    dismissErrorToast();
+    setPurgeError(null);
+    setCopiedError(false);
     setPurgeProgress(10);
     const timer = window.setInterval(() => {
       setPurgeProgress((prev) => {
@@ -126,12 +186,15 @@ export default function DataMaintenancePage() {
         setShowPurgeModal(false);
         setConfirmInput('');
         setPurgeProgress(0);
+        setPurgeError(null);
         refetch();
       }, 400);
     } catch (err: any) {
       window.clearInterval(timer);
       setPurgeProgress(0);
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to purge transactions');
+      const message = extractErrorMessage(err, 'Failed to purge transactions');
+      setPurgeError(message);
+      errorToastIdRef.current = toast.error(message, { duration: Infinity });
     }
   };
 
@@ -286,12 +349,31 @@ export default function DataMaintenancePage() {
         <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
           Deletes all transactions and resets units to Available. Setup data and tenants remain untouched.
         </p>
+
+        {previewIsError && (
+          <div
+            role="alert"
+            style={{
+              padding: '10px 12px',
+              borderRadius: 9,
+              background: 'rgba(239, 68, 68, 0.1)',
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              color: '#fca5a5',
+              fontSize: '0.8rem',
+              lineHeight: 1.45,
+              wordBreak: 'break-word',
+            }}
+          >
+            <strong style={{ color: '#ef4444' }}>Preview failed: </strong>
+            {extractErrorMessage(previewError, 'Unable to load transaction counts')}
+          </div>
+        )}
       </div>
 
       {/* Double-Confirmation Purge Modal */}
       {showPurgeModal && createPortal(
-        <div className="ud-modal-overlay" onClick={() => !purging && setShowPurgeModal(false)}>
-          <div className="ud-modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ud-modal-overlay" onClick={() => !purging && !purgeError && handleClosePurgeModal()}>
+          <div className="ud-modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
             <div className="ud-modal-head">
               <div>
                 <h2 style={{ color: '#ef4444', display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -304,7 +386,7 @@ export default function DataMaintenancePage() {
                 type="button"
                 className="ud-modal-close"
                 disabled={purging}
-                onClick={() => setShowPurgeModal(false)}
+                onClick={handleClosePurgeModal}
                 aria-label="Close"
               >
                 <X size={16} />
@@ -362,6 +444,61 @@ export default function DataMaintenancePage() {
                   />
                 </div>
 
+                {purgeError && (
+                  <div
+                    role="alert"
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 9,
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      border: '1px solid rgba(239, 68, 68, 0.45)',
+                      color: '#fca5a5',
+                      fontSize: '0.8rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <strong style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <AlertTriangle size={14} />
+                        <span>Purge Failed</span>
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={handleCopyError}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '2px 8px',
+                          borderRadius: 6,
+                          border: '1px solid rgba(239, 68, 68, 0.35)',
+                          background: 'rgba(239, 68, 68, 0.12)',
+                          color: '#fca5a5',
+                          fontSize: '0.72rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {copiedError ? <Check size={12} /> : <Copy size={12} />}
+                        <span>{copiedError ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                    <div
+                      style={{
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        maxHeight: 160,
+                        overflowY: 'auto',
+                        userSelect: 'text',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      {purgeError}
+                    </div>
+                  </div>
+                )}
+
                 {purging && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
@@ -387,9 +524,9 @@ export default function DataMaintenancePage() {
                   type="button"
                   className="pms-act-btn pms-act-btn--outline"
                   disabled={purging}
-                  onClick={() => setShowPurgeModal(false)}
+                  onClick={handleClosePurgeModal}
                 >
-                  Cancel
+                  {purgeError ? 'Close' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
@@ -397,7 +534,7 @@ export default function DataMaintenancePage() {
                   disabled={purging || confirmInput.trim() !== 'PURGE'}
                 >
                   {purging ? <Loader2 size={14} className="spin" /> : <Trash2 size={14} />}
-                  <span>{purging ? 'Purging…' : 'Backup & Purge'}</span>
+                  <span>{purging ? 'Purging…' : purgeError ? 'Retry Purge' : 'Backup & Purge'}</span>
                 </button>
               </div>
             </form>
