@@ -282,30 +282,10 @@ export default function DataMaintenancePage() {
           </span>
         </div>
 
-        {/* Compact Scope Note */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-            fontSize: '0.78rem',
-            color: 'var(--text-muted)',
-            lineHeight: 1.5,
-          }}
-        >
-          <div>
-            <strong style={{ color: '#f87171' }}>Purged:</strong>{' '}
-            Leases, Leads, Billing Schedules, Invoices, Meter Records, AR (Receipts, Refunds, Credits), AP (Invoices,
-            Payment Vouchers, Expenses), GL Journals, Bank Statements, Documents, Audit/Activity Logs &amp; Operational
-            Transactions.
-          </div>
-          <div>
-            <strong style={{ color: '#34d399' }}>Preserved Setup Data:</strong>{' '}
-            Properties, Floors, Units (reset to Available), Tenants &amp; KYC, Unit Charges, Utility Meters, Meter
-            Setup, Charge Categories/Types, GL Chart of Accounts, Dept/Cost Centers, Currency/Tax/Penalty/Prefix Setup
-            &amp; Users/Roles.
-          </div>
-        </div>
+        {/* Concise 1-Line Scope Note */}
+        <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+          Deletes all transactions and resets units to Available. Setup data and tenants remain untouched.
+        </p>
       </div>
 
       {/* Double-Confirmation Purge Modal */}
