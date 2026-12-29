@@ -77,7 +77,6 @@ export const NAV_GROUPS: NavTopGroup[] = [
             flag: 'leasingEnabled',
             isActiveOverride: (p) => p.startsWith('/admin/leases') && !p.startsWith('/admin/leases/general-import'),
           },
-          { to: '/admin/leases/general-import', label: 'General Import', description: 'Bulk import from Excel', icon: FileUp, permission: 'general-import.read', flag: 'leasingEnabled' },
         ],
       },
       {
@@ -383,6 +382,7 @@ export const NAV_GROUPS: NavTopGroup[] = [
           { to: '/admin/developer/api-keys', label: 'API Keys', description: 'Keys for external access', icon: Key, permission: 'developer-api-keys.read' },
           { to: '/admin/developer/bms', label: 'BMS Devices', description: 'Building management devices', icon: Server, permission: 'developer-bms.read' },
           { to: '/admin/developer/cron-jobs', label: 'Cron Jobs', description: 'Scheduled background jobs', icon: Clock, permission: 'developer-cron-jobs.read' },
+          { to: '/admin/leases/general-import', label: 'General Import', description: 'Bulk import meters, units, leases, tenants, invoices, charges and COA from Excel', icon: FileUp, permission: 'general-import.read' },
           { to: '/admin/developer/backups', label: 'Data Backup', description: 'Database backups, restore & auto schedule', icon: Database, permission: 'developer-backups.read' },
           { to: '/admin/developer/data-maintenance', label: 'Data Maintenance', description: 'Purge transactions while keeping setup data', icon: Eraser, superAdminOnly: true },
         ],

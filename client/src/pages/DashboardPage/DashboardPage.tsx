@@ -397,7 +397,7 @@ export default function DashboardLayout() {
           </PermissionGuard>
 
           {/* Organization Section */}
-          <PermissionGuard hideWhenDenied permission={['company.read', 'currency-rate.read', 'prefix-setup.read', 'properties.read', 'tenants.read', 'leases.read', 'general-import.read']}>
+          <PermissionGuard hideWhenDenied permission={['company.read', 'currency-rate.read', 'prefix-setup.read', 'properties.read', 'tenants.read', 'leases.read']}>
             <NavSection label="Organization" storageKey="org" defaultOpen isCollapsed={isCollapsed}>
               <PermissionGuard hideWhenDenied permission="company.read">
                 <NavLink to="/admin/company" className="nav-item" title="Company">
@@ -438,12 +438,6 @@ export default function DashboardLayout() {
                   >
                     <ClipboardList size={18} />
                     <span>Leases</span>
-                  </NavLink>
-                </PermissionGuard>
-                <PermissionGuard hideWhenDenied permission="general-import.read">
-                  <NavLink to="/admin/leases/general-import" className="nav-item" title="General Import">
-                    <FileUp size={18} />
-                    <span>General Import</span>
                   </NavLink>
                 </PermissionGuard>
               </FeatureGate>
@@ -1165,7 +1159,7 @@ export default function DashboardLayout() {
           </PermissionGuard>
 
           {/* Developer / Integrations Section */}
-          <PermissionGuard hideWhenDenied permission={['developer-integrations.read', 'developer-webhooks.read', 'developer-api-keys.read', 'developer-bms.read', 'developer-cron-jobs.read', 'developer-backups.read']}>
+          <PermissionGuard hideWhenDenied permission={['developer-integrations.read', 'developer-webhooks.read', 'developer-api-keys.read', 'developer-bms.read', 'developer-cron-jobs.read', 'general-import.read', 'developer-backups.read']}>
             <NavSection label="Developer" storageKey="developer" isCollapsed={isCollapsed}>
               <PermissionGuard hideWhenDenied permission="developer-integrations.read">
                 <NavLink to="/admin/developer/integrations" className="nav-item" title="Integrations">
@@ -1195,6 +1189,12 @@ export default function DashboardLayout() {
                 <NavLink to="/admin/developer/cron-jobs" className="nav-item" title="Cron Jobs">
                   <Clock size={18} />
                   <span>Cron Jobs</span>
+                </NavLink>
+              </PermissionGuard>
+              <PermissionGuard hideWhenDenied permission="general-import.read">
+                <NavLink to="/admin/leases/general-import" className="nav-item" title="General Import">
+                  <FileUp size={18} />
+                  <span>General Import</span>
                 </NavLink>
               </PermissionGuard>
               <PermissionGuard hideWhenDenied permission="developer-backups.read">

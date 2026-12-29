@@ -4,7 +4,7 @@
 export const MODULE_ORDER = [
   'dashboard',
   'users', 'roles', 'departments', 'positions',
-  'company', 'ai-assistant', 'currency-rate', 'prefix-setup', 'properties', 'unit', 'floor', 'tenants', 'leases', 'general-import',
+  'company', 'ai-assistant', 'currency-rate', 'prefix-setup', 'properties', 'unit', 'floor', 'tenants', 'leases',
   'crm-leads', 'crm-campaigns',
   'parking-overview', 'parking-allocations', 'parking-visitors', 'parking-gate-logs', 'parking-vehicles',
   'billing-dashboard', 'billing-schedules', 'billing-invoices', 'charge-category', 'billing-charge-types', 'meter', 'billing-settings',
@@ -25,7 +25,7 @@ export const MODULE_ORDER = [
   'portal',
   'reports-executive', 'reports-bi', 'reports-anomalies',
   'reports-invoices', 'reports-leases', 'reports-tenants', 'reports-units', 'reports-meter-records', 'reports-charge-types',
-  'developer-integrations', 'developer-webhooks', 'developer-api-keys', 'developer-bms', 'developer-cron-jobs', 'developer-backups',
+  'developer-integrations', 'developer-webhooks', 'developer-api-keys', 'developer-bms', 'developer-cron-jobs', 'general-import', 'developer-backups',
   'settings-security', 'settings-notifications', 'settings-profile',
 ];
 
@@ -42,7 +42,7 @@ export function sortByMenuOrder(modules: string[]): string[] {
 
 export const MODULE_SECTIONS: Record<string, string> = {
   users: 'Administration', roles: 'Administration', departments: 'Administration', positions: 'Administration',
-  company: 'Organization', 'ai-assistant': 'Organization', 'currency-rate': 'Organization', 'prefix-setup': 'Organization', properties: 'Organization', floor: 'Organization', unit: 'Organization', tenants: 'Organization', leases: 'Organization', 'general-import': 'Organization',
+  company: 'Organization', 'ai-assistant': 'Organization', 'currency-rate': 'Organization', 'prefix-setup': 'Organization', properties: 'Organization', floor: 'Organization', unit: 'Organization', tenants: 'Organization', leases: 'Organization',
   'crm-leads': 'CRM', 'crm-campaigns': 'CRM',
   'parking-overview': 'Parking', 'parking-allocations': 'Parking', 'parking-visitors': 'Parking', 'parking-gate-logs': 'Parking', 'parking-vehicles': 'Parking',
   'billing-dashboard': 'Billing', 'billing-schedules': 'Billing', 'billing-invoices': 'Billing', 'charge-category': 'Billing', 'billing-charge-types': 'Billing', meter: 'Billing', 'billing-settings': 'Billing',
@@ -63,7 +63,7 @@ export const MODULE_SECTIONS: Record<string, string> = {
   portal: 'Tenant Portal',
   'reports-executive': 'Analytics', 'reports-bi': 'Analytics', 'reports-anomalies': 'Analytics',
   'reports-invoices': 'Reports', 'reports-leases': 'Reports', 'reports-tenants': 'Reports', 'reports-units': 'Reports', 'reports-meter-records': 'Reports', 'reports-charge-types': 'Reports',
-  'developer-integrations': 'Developer', 'developer-webhooks': 'Developer', 'developer-api-keys': 'Developer', 'developer-bms': 'Developer', 'developer-cron-jobs': 'Developer', 'developer-backups': 'Developer',
+  'developer-integrations': 'Developer', 'developer-webhooks': 'Developer', 'developer-api-keys': 'Developer', 'developer-bms': 'Developer', 'developer-cron-jobs': 'Developer', 'general-import': 'Developer', 'developer-backups': 'Developer',
   'settings-security': 'Settings', 'settings-notifications': 'Settings', 'settings-profile': 'Settings',
 };
 

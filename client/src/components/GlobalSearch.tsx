@@ -159,18 +159,6 @@ const GLOBAL_SEARCH_ITEMS: GlobalSearchItem[] = [
     featureFlag: 'leasingEnabled',
     keywords: ['contracts', 'rental agreement', 'renewal', 'termination'],
   },
-  {
-    id: 'org-general-import',
-    title: 'General Import',
-    description: 'Bulk import tenants, units, and lease records from Excel',
-    module: 'Organization',
-    moduleCode: 'ORG',
-    path: '/admin/leases/general-import',
-    icon: FileUp,
-    permission: 'general-import.read',
-    featureFlag: 'leasingEnabled',
-    keywords: ['excel', 'csv', 'bulk upload', 'migration'],
-  },
 
   // CRM
   {
@@ -1273,6 +1261,17 @@ const GLOBAL_SEARCH_ITEMS: GlobalSearchItem[] = [
     icon: Plug,
     permission: 'developer-integrations.read',
     keywords: ['v6 erp', 'gemini ai', 'ai assistant', 'sync', 'connectors'],
+  },
+  {
+    id: 'dev-general-import',
+    title: 'General Import',
+    description: 'Bulk import meters, units, leases, tenants, leads, invoices, charges, and chart of accounts from Excel',
+    module: 'Developer',
+    moduleCode: 'DEV',
+    path: '/admin/leases/general-import',
+    icon: FileUp,
+    permission: 'general-import.read',
+    keywords: ['excel', 'csv', 'bulk upload', 'migration', 'import'],
   },
   {
     id: 'dev-backups',
