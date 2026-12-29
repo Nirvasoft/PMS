@@ -30,10 +30,12 @@ dataMaintenanceRouter.post('/purge-transactions', asyncHandler(async (req, res) 
   requireSuperAdmin(req);
   const scopeRaw = String(req.body?.scope || '').trim().toLowerCase();
   const scope: PurgeScope = scopeRaw === 'all' ? 'all' : 'property';
+  const skipBackup = req.body?.autoBackup === false || req.body?.skipBackup === true;
   const data = await dataMaintenanceService.purgeTransactions(req.user!.companyId, req.user!.sub, {
     scope,
     propertyId: typeof req.body?.propertyId === 'string' ? req.body.propertyId : undefined,
     confirmText: String(req.body?.confirmText || ''),
+    skipBackup,
   });
   res.json({ success: true, data });
 }));

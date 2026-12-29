@@ -55,6 +55,7 @@ export default function DataMaintenancePage() {
 
   const [targetValue, setTargetValue] = useState<string>(ALL_PROPERTIES_VALUE);
   const [initialized, setInitialized] = useState(false);
+  const [autoBackup, setAutoBackup] = useState(true);
   const [showPurgeModal, setShowPurgeModal] = useState(false);
   const [confirmInput, setConfirmInput] = useState('');
   const [purgeProgress, setPurgeProgress] = useState(0);
@@ -174,12 +175,13 @@ export default function DataMaintenancePage() {
         scope,
         propertyId: effectivePropertyId,
         confirmText: 'PURGE',
+        autoBackup,
       }).unwrap();
 
       window.clearInterval(timer);
       setPurgeProgress(100);
       toast.success(
-        `Purged ${fmtNum(result.totalDeleted)} transaction rows${result.backupJob ? ` (Backup: ${result.backupJob.filename})` : ''}`,
+        `Purged ${fmtNum(result.totalDeleted)} transaction rows (${result.backupJob ? `Backup: ${result.backupJob.filename}` : 'Backup skipped'})`,
         { duration: 6000 },
       );
       window.setTimeout(() => {
@@ -339,10 +341,34 @@ export default function DataMaintenancePage() {
             </strong>
           </span>
           <span style={{ color: 'var(--border)' }}>|</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#34d399', fontWeight: 600 }}>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              color: autoBackup ? '#34d399' : '#f59e0b',
+              fontWeight: 600,
+              cursor: purging ? 'not-allowed' : 'pointer',
+              userSelect: 'none',
+            }}
+            title={autoBackup ? 'Automatic backup runs before purge' : 'Backup will be skipped before purge'}
+          >
+            <input
+              type="checkbox"
+              checked={autoBackup}
+              disabled={purging}
+              onChange={(e) => setAutoBackup(e.target.checked)}
+              style={{
+                width: 14,
+                height: 14,
+                margin: 0,
+                accentColor: autoBackup ? '#10b981' : '#f59e0b',
+                cursor: purging ? 'not-allowed' : 'pointer',
+              }}
+            />
             <ShieldCheck size={14} />
-            <span>Auto Safety Backup: ON</span>
-          </span>
+            <span>{autoBackup ? 'Auto Backup before purge' : 'Auto Backup: OFF (Skip)'}</span>
+          </label>
         </div>
 
         {/* Concise 1-Line Scope Note */}
@@ -416,17 +442,27 @@ export default function DataMaintenancePage() {
                   style={{
                     padding: '9px 12px',
                     borderRadius: 9,
-                    background: 'rgba(16, 185, 129, 0.08)',
-                    border: '1px solid rgba(16, 185, 129, 0.25)',
-                    color: '#34d399',
+                    background: autoBackup ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.1)',
+                    border: autoBackup
+                      ? '1px solid rgba(16, 185, 129, 0.25)'
+                      : '1px solid rgba(245, 158, 11, 0.35)',
+                    color: autoBackup ? '#34d399' : '#fbbf24',
                     fontSize: '0.79rem',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
                   }}
                 >
-                  <ShieldCheck size={15} style={{ flexShrink: 0 }} />
-                  <span>Auto safety backup runs first. All Setup/Master data &amp; Tenants stay untouched.</span>
+                  {autoBackup ? (
+                    <ShieldCheck size={15} style={{ flexShrink: 0 }} />
+                  ) : (
+                    <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+                  )}
+                  <span>
+                    {autoBackup
+                      ? 'Auto safety backup runs first. All Setup/Master data & Tenants stay untouched.'
+                      : 'Auto backup is OFF — backup will be skipped. All Setup/Master data & Tenants stay untouched.'}
+                  </span>
                 </div>
 
                 <div className="ud-ov-field">
@@ -502,7 +538,11 @@ export default function DataMaintenancePage() {
                 {purging && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
-                      <span>{purgeProgress < 40 ? 'Creating automatic safety backup…' : 'Purging transactions…'}</span>
+                      <span>
+                        {autoBackup && purgeProgress < 40
+                          ? 'Creating automatic safety backup…'
+                          : 'Purging transactions…'}
+                      </span>
                       <span>{purgeProgress}%</span>
                     </div>
                     <div style={{ height: 6, borderRadius: 999, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
@@ -534,7 +574,15 @@ export default function DataMaintenancePage() {
                   disabled={purging || confirmInput.trim() !== 'PURGE'}
                 >
                   {purging ? <Loader2 size={14} className="spin" /> : <Trash2 size={14} />}
-                  <span>{purging ? 'Purging…' : purgeError ? 'Retry Purge' : 'Backup & Purge'}</span>
+                  <span>
+                    {purging
+                      ? 'Purging…'
+                      : purgeError
+                        ? 'Retry Purge'
+                        : autoBackup
+                          ? 'Backup & Purge'
+                          : 'Purge Without Backup'}
+                  </span>
                 </button>
               </div>
             </form>

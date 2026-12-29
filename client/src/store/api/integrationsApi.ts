@@ -415,7 +415,7 @@ export const integrationsApi = createApi({
     }),
     purgeTransactions: builder.mutation<
       PurgeTransactionsResult,
-      { scope: PurgeScope; propertyId?: string; confirmText: string }
+      { scope: PurgeScope; propertyId?: string; confirmText: string; autoBackup?: boolean }
     >({
       query: (body) => ({
         url: '/admin/data-maintenance/purge-transactions',
