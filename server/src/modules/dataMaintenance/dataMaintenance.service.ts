@@ -69,6 +69,44 @@ const TX_WORKFLOW_ENTITY_TYPES = [
 
 class DataMaintenanceService {
   private logTableReady: Promise<void> | null = null;
+  private indexesReady: Promise<void> | null = null;
+
+  /**
+   * Ensures missing FK indexes on child/self-referencing transaction tables exist before bulk DELETEs.
+   * Without invoices(original_invoice_id) & child invoice_id/lease_id indexes, PostgreSQL runs
+   * O(N^2) sequential scans on FK verification (e.g. 91k x 91k = 8.4B checks taking 6+ minutes).
+   */
+  private async ensurePurgeIndexes(): Promise<void> {
+    if (!this.indexesReady) {
+      const statements = [
+        'CREATE INDEX IF NOT EXISTS "invoices_original_invoice_id_idx" ON "invoices" ("original_invoice_id")',
+        'CREATE INDEX IF NOT EXISTS "receipt_allocations_invoice_id_idx" ON "receipt_allocations" ("invoice_id")',
+        'CREATE INDEX IF NOT EXISTS "refund_requests_receipt_id_idx" ON "refund_requests" ("receipt_id")',
+        'CREATE INDEX IF NOT EXISTS "payment_gateway_transactions_invoice_id_idx" ON "payment_gateway_transactions" ("invoice_id")',
+        'CREATE INDEX IF NOT EXISTS "facility_bookings_invoice_id_idx" ON "facility_bookings" ("invoice_id")',
+        'CREATE INDEX IF NOT EXISTS "gto_submissions_invoice_id_idx" ON "gto_submissions" ("invoice_id")',
+        'CREATE INDEX IF NOT EXISTS "cam_billings_invoice_id_idx" ON "cam_billings" ("invoice_id")',
+        'CREATE INDEX IF NOT EXISTS "cam_billings_lease_id_idx" ON "cam_billings" ("lease_id")',
+        'CREATE INDEX IF NOT EXISTS "cam_reconciliations_invoice_id_idx" ON "cam_reconciliations" ("invoice_id")',
+        'CREATE INDEX IF NOT EXISTS "booth_rentals_invoice_id_idx" ON "booth_rentals" ("invoice_id")',
+        'CREATE INDEX IF NOT EXISTS "bylaw_violations_invoice_id_idx" ON "bylaw_violations" ("invoice_id")',
+        'CREATE INDEX IF NOT EXISTS "leads_converted_lease_id_idx" ON "leads" ("converted_lease_id")',
+        'CREATE INDEX IF NOT EXISTS "leases_parent_lease_id_idx" ON "leases" ("parent_lease_id")',
+        'CREATE INDEX IF NOT EXISTS "move_requests_lease_id_idx" ON "move_requests" ("lease_id")',
+        'CREATE INDEX IF NOT EXISTS "parking_allocations_lease_id_idx" ON "parking_allocations" ("lease_id")',
+        'CREATE INDEX IF NOT EXISTS "document_shares_document_id_idx" ON "document_shares" ("document_id")',
+      ];
+      this.indexesReady = (async () => {
+        for (const sql of statements) {
+          await prisma.$executeRawUnsafe(sql);
+        }
+      })().catch((err) => {
+        this.indexesReady = null;
+        throw err;
+      });
+    }
+    return this.indexesReady;
+  }
 
   private async ensureLogTable(): Promise<void> {
     if (!this.logTableReady) {
@@ -652,6 +690,9 @@ class DataMaintenanceService {
     const propId = resolved.property?.id ?? null;
     const scopeLabel = resolved.property ? resolved.property.name : 'All Properties (Company-Wide)';
 
+    // 0. Ensure missing FK indexes exist before bulk DELETEs (prevents O(N^2) FK checks on 90k+ invoices)
+    await this.ensurePurgeIndexes();
+
     // 1. Take mandatory automatic safety backup BEFORE any deletion
     let backupJob: { id: string; filename: string } | null = null;
     if (!dto.skipBackup) {
@@ -716,11 +757,18 @@ class DataMaintenanceService {
           await tx.$executeRaw(Prisma.sql`
             UPDATE "journal_entries" SET "reversal_of_id" = NULL, "reversed_by_id" = NULL
             WHERE "company_id" = ${companyId}::uuid
+              AND ("reversal_of_id" IS NOT NULL OR "reversed_by_id" IS NOT NULL)
           `);
-          const jel = await tx.journalEntryLine.deleteMany({ where: { journalEntry: { companyId } } });
-          const je = await tx.journalEntry.deleteMany({ where: { companyId } });
-          addCount('journal_entry_lines', jel.count);
-          addCount('journal_entries', je.count);
+          const jel = await tx.$executeRaw(Prisma.sql`
+            DELETE FROM "journal_entry_lines" jel
+            USING "journal_entries" je
+            WHERE jel.journal_entry_id = je.id AND je.company_id = ${companyId}::uuid
+          `);
+          const je = await tx.$executeRaw(Prisma.sql`
+            DELETE FROM "journal_entries" WHERE company_id = ${companyId}::uuid
+          `);
+          addCount('journal_entry_lines', Number(jel || 0));
+          addCount('journal_entries', Number(je || 0));
         } else {
           await tx.$executeRaw(Prisma.sql`
             WITH target_je AS (
@@ -801,7 +849,18 @@ class DataMaintenanceService {
         }
 
         // 2d. Billing & AR (strict FK order: allocations/refunds/credits/receipts -> dependent mall/condo -> invoices -> schedules -> meters)
-        addCount('receipt_allocations', (await tx.receiptAllocation.deleteMany({ where: { invoice: propFilter } })).count);
+        const raDel = propId
+          ? await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "receipt_allocations" ra
+              USING "invoices" i
+              WHERE ra.invoice_id = i.id AND i.company_id = ${companyId}::uuid AND i.property_id = ${propId}::uuid
+            `)
+          : await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "receipt_allocations" ra
+              USING "invoices" i
+              WHERE ra.invoice_id = i.id AND i.company_id = ${companyId}::uuid
+            `);
+        addCount('receipt_allocations', Number(raDel || 0));
         addCount(
           'refund_requests',
           (await tx.refundRequest.deleteMany({
@@ -835,13 +894,31 @@ class DataMaintenanceService {
         addCount('facility_bookings', (await tx.facilityBooking.deleteMany({ where: propFilter })).count);
         addCount('move_requests', (await tx.moveRequest.deleteMany({ where: propFilter })).count);
 
-        // Invoices (clear self-FK first)
-        addCount('invoice_lines', (await tx.invoiceLine.deleteMany({ where: { invoice: propFilter } })).count);
+        // Invoices (clear self-FK first; use fast direct SQL JOIN delete for 100k+ invoice_lines & invoices)
+        const ilDel = propId
+          ? await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "invoice_lines" il
+              USING "invoices" i
+              WHERE il.invoice_id = i.id AND i.company_id = ${companyId}::uuid AND i.property_id = ${propId}::uuid
+            `)
+          : await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "invoice_lines" il
+              USING "invoices" i
+              WHERE il.invoice_id = i.id AND i.company_id = ${companyId}::uuid
+            `);
+        addCount('invoice_lines', Number(ilDel || 0));
         await tx.invoice.updateMany({
           where: { ...propFilter, originalInvoiceId: { not: null } },
           data: { originalInvoiceId: null },
         });
-        addCount('invoices', (await tx.invoice.deleteMany({ where: propFilter })).count);
+        const invDel = propId
+          ? await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "invoices" WHERE company_id = ${companyId}::uuid AND property_id = ${propId}::uuid
+            `)
+          : await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "invoices" WHERE company_id = ${companyId}::uuid
+            `);
+        addCount('invoices', Number(invDel || 0));
         addCount('billing_schedules', (await tx.billingSchedule.deleteMany({ where: propFilter })).count);
 
         // Meter reading transactions (keep MeterSetup & UtilityMeter!)
@@ -850,8 +927,30 @@ class DataMaintenanceService {
         addCount('smart_meter_readings', (await tx.smartMeterReading.deleteMany({ where: unitPropFilter })).count);
 
         // 2e. Leasing & CRM (keep Tenants!)
-        addCount('lead_viewings', (await tx.leadViewing.deleteMany({ where: { lead: propFilter } })).count);
-        addCount('lead_activities', (await tx.leadActivity.deleteMany({ where: { lead: propFilter } })).count);
+        const lvDel = propId
+          ? await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "lead_viewings" lv
+              USING "leads" l
+              WHERE lv.lead_id = l.id AND l.company_id = ${companyId}::uuid AND l.property_id = ${propId}::uuid
+            `)
+          : await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "lead_viewings" lv
+              USING "leads" l
+              WHERE lv.lead_id = l.id AND l.company_id = ${companyId}::uuid
+            `);
+        addCount('lead_viewings', Number(lvDel || 0));
+        const laDel = propId
+          ? await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "lead_activities" la
+              USING "leads" l
+              WHERE la.lead_id = l.id AND l.company_id = ${companyId}::uuid AND l.property_id = ${propId}::uuid
+            `)
+          : await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "lead_activities" la
+              USING "leads" l
+              WHERE la.lead_id = l.id AND l.company_id = ${companyId}::uuid
+            `);
+        addCount('lead_activities', Number(laDel || 0));
         addCount('leads', (await tx.lead.deleteMany({ where: propFilter })).count);
         addCount('shop_profiles', (await tx.shopProfile.deleteMany({ where: propFilter })).count);
         addCount('commercial_leases', (await tx.commercialLease.deleteMany({ where: { lease: propFilter } })).count);
@@ -988,7 +1087,18 @@ class DataMaintenanceService {
           addCount('portal_sessions', Number(psDel || 0));
         }
 
-        addCount('unit_status_history', (await tx.unitStatusHistory.deleteMany({ where: unitPropFilter })).count);
+        const ushDel = propId
+          ? await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "unit_status_history" ush
+              USING "units" u
+              WHERE ush.unit_id = u.id AND u.company_id = ${companyId}::uuid AND u.property_id = ${propId}::uuid
+            `)
+          : await tx.$executeRaw(Prisma.sql`
+              DELETE FROM "unit_status_history" ush
+              USING "units" u
+              WHERE ush.unit_id = u.id AND u.company_id = ${companyId}::uuid
+            `);
+        addCount('unit_status_history', Number(ushDel || 0));
         addCount('bi_forecasts', (await tx.biForecast.deleteMany({ where: propFilter })).count);
         addCount('bi_anomalies', (await tx.biAnomaly.deleteMany({ where: propFilter })).count);
         addCount(
@@ -1051,7 +1161,7 @@ class DataMaintenanceService {
           sequencesReset = seqRes.count;
         }
       },
-      { timeout: 180000, maxWait: 20000 },
+      { timeout: 600000, maxWait: 30000 },
     );
 
     const totalDeleted = Object.values(deletedCounts).reduce((sum, n) => sum + n, 0);

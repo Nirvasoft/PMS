@@ -1927,6 +1927,7 @@ model Lease {
   @@index([tenantId])
   @@index([status])
   @@index([endDate])
+  @@index([parentLeaseId])
   @@map("leases")
 }
 
@@ -2515,6 +2516,7 @@ model DocumentShare {
   document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
   creator  User?    @relation("ShareCreator", fields: [createdBy], references: [id])
 
+  @@index([documentId])
   @@map("document_shares")
 }
 
@@ -2639,6 +2641,7 @@ model Lead {
   @@index([stage])
   @@index([assignedTo])
   @@index([isBlacklisted])
+  @@index([convertedLeaseId])
   @@map("leads")
 }
 
@@ -2798,6 +2801,7 @@ model ParkingAllocation {
 
   @@index([slotId])
   @@index([tenantId])
+  @@index([leaseId])
   @@map("parking_allocations")
 }
 
@@ -3302,6 +3306,7 @@ model Invoice {
   @@index([companyId, status, createdAt(sort: Desc)])
   @@index([companyId, billType])
   @@index([companyId, invoiceDate(sort: Desc)])
+  @@index([originalInvoiceId])
   @@map("invoices")
 }
 
@@ -3423,6 +3428,7 @@ model ReceiptAllocation {
   invoice Invoice @relation(fields: [invoiceId], references: [id])
 
   @@unique([receiptId, invoiceId], name: "uq_receipt_invoice")
+  @@index([invoiceId])
   @@map("receipt_allocations")
 }
 
@@ -3458,6 +3464,7 @@ model RefundRequest {
 
   @@index([companyId])
   @@index([tenantId])
+  @@index([receiptId])
   @@map("refund_requests")
 }
 
@@ -3918,6 +3925,7 @@ model PaymentGatewayTransaction {
   @@index([companyId, initiatedAt(sort: Desc)])
   @@index([gatewayStatus])
   @@index([tenantId])
+  @@index([invoiceId])
   @@map("payment_gateway_transactions")
 }
 
@@ -4994,6 +5002,7 @@ model FacilityBooking {
   @@index([residentId, bookingDate(sort: Desc)])
   @@index([status])
   @@index([companyId])
+  @@index([invoiceId])
   @@map("facility_bookings")
 }
 
@@ -5188,6 +5197,7 @@ model MoveRequest {
 
   @@index([propertyId])
   @@index([companyId])
+  @@index([leaseId])
   @@map("move_requests")
 }
 
@@ -5362,6 +5372,7 @@ model GtoSubmission {
   @@unique([leaseId, submissionMonth, submissionYear], name: "uq_gto_submission")
   @@index([propertyId, submissionYear, submissionMonth])
   @@index([leaseId])
+  @@index([invoiceId])
   @@map("gto_submissions")
 }
 
@@ -5418,6 +5429,8 @@ model CamBilling {
   invoice  Invoice?    @relation("CamBillingInvoice", fields: [invoiceId], references: [id])
 
   @@unique([poolId, unitId, billingMonth, billingYear], name: "uq_cam_billing")
+  @@index([leaseId])
+  @@index([invoiceId])
   @@map("cam_billings")
 }
 
@@ -5445,6 +5458,7 @@ model CamReconciliation {
   invoice  Invoice?    @relation("CamReconInvoice", fields: [invoiceId], references: [id])
 
   @@unique([poolId, unitId, reconYear], name: "uq_cam_recon")
+  @@index([invoiceId])
   @@map("cam_reconciliations")
 }
 
@@ -5507,6 +5521,7 @@ model BoothRental {
   tenant   Tenant?   @relation("BoothTenant", fields: [tenantId], references: [id])
   invoice  Invoice?  @relation("BoothInvoice", fields: [invoiceId], references: [id])
 
+  @@index([invoiceId])
   @@map("booth_rentals")
 }
 
@@ -5873,6 +5888,7 @@ model BylawViolation {
   @@index([propertyId])
   @@index([bylawId])
   @@index([companyId])
+  @@index([invoiceId])
   @@map("bylaw_violations")
 }
 

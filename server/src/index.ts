@@ -101,7 +101,7 @@ async function bootstrap() {
   // Prevent 502/503 upstream connection resets behind DigitalOcean / Cloudflare proxies
   httpServer.keepAliveTimeout = 65_000;
   httpServer.headersTimeout = 66_000;
-  httpServer.requestTimeout = 300_000;
+  httpServer.requestTimeout = 600_000;
 
   // Global middleware
   app.use(helmet({
