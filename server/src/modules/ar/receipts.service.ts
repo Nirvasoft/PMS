@@ -138,10 +138,22 @@ export class ReceiptsService {
 
       // Auto-allocate if no manual allocations provided
       if (!isCash && txAllocations.length === 0 && dto.tenantId) {
+        const tenantId = dto.tenantId as string;
+        // Lock tenant's open invoices in deterministic order so concurrent auto-allocating
+        // receipts serialize cleanly instead of racing on the same invoice.
+        await tx.$queryRaw`
+          SELECT id FROM invoices
+          WHERE company_id = ${companyId}::uuid
+            AND tenant_id = ${tenantId}::uuid
+            AND invoice_type = 'invoice'
+            AND status IN ('issued', 'sent', 'partially_paid', 'overdue')
+          ORDER BY id
+          FOR UPDATE
+        `;
         const outstanding = await tx.invoice.findMany({
           where: {
             companyId,
-            tenantId: ((dto.tenantId as string) || null) as any,
+            tenantId,
             invoiceType: 'invoice',
             status: { in: ['issued', 'sent', 'partially_paid', 'overdue'] },
           },
@@ -191,25 +203,65 @@ export class ReceiptsService {
         },
       });
 
-      // Apply allocations
-      for (const alloc of txAllocations) {
+      // Apply allocations in deterministic invoiceId order to prevent deadlocks
+      const orderedAllocations = [...txAllocations].sort((a, b) =>
+        a.invoiceId.localeCompare(b.invoiceId),
+      );
+      let actualTotalAllocated = 0;
+
+      for (const alloc of orderedAllocations) {
+        if (!Number.isFinite(alloc.amount) || alloc.amount <= 0) {
+          throw AppError.validation('Allocation amount must be positive');
+        }
+
+        // Row-lock the invoice (tenant-scoped) so two concurrent receipts or a concurrent void
+        // cannot read stale paidAmount/status and overwrite each other.
+        await tx.$queryRaw`
+          SELECT id FROM invoices
+          WHERE id = ${alloc.invoiceId}::uuid AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+        const invoice = await tx.invoice.findFirst({
+          where: { id: alloc.invoiceId, companyId },
+        });
+        if (!invoice) {
+          throw AppError.notFound('Invoice');
+        }
+        if (['draft', 'void'].includes(invoice.status) || invoice.invoiceType !== 'invoice') {
+          throw AppError.validation(
+            `Cannot allocate receipt to invoice ${invoice.invoiceNumber} (status: ${invoice.status})`,
+          );
+        }
+
+        const liveOutstanding = Math.round((Number(invoice.totalAmount) - Number(invoice.paidAmount)) * 100) / 100;
+        if (liveOutstanding <= 0) {
+          throw AppError.validation(`Invoice ${invoice.invoiceNumber} is already fully paid`);
+        }
+
         // The user entered/allocated this amount in the receipt's own currency — convert
         // it into the invoice's currency before it touches paidAmount, so a payment in a
         // different currency doesn't get added to the balance 1:1.
-        // Row-lock the invoice so two concurrent receipts cannot read the same paidAmount
-        // and overwrite each other's update (lost update).
-        await tx.$queryRaw`SELECT id FROM invoices WHERE id = ${alloc.invoiceId}::uuid FOR UPDATE`;
-        const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: alloc.invoiceId } });
-        const convertedAmount = await this.convertToInvoiceCurrency(
-          tx, companyId, invoice.propertyId, alloc.amount, rct.currency, invoice.currency,
-        );
+        const convertedAmount = Math.round(
+          (await this.convertToInvoiceCurrency(
+            tx, companyId, invoice.propertyId, alloc.amount, rct.currency, invoice.currency,
+          )) * 100,
+        ) / 100;
+
+        if (convertedAmount > liveOutstanding + 0.01) {
+          throw AppError.validation(
+            `Allocation for invoice ${invoice.invoiceNumber} (${convertedAmount.toFixed(2)} ${invoice.currency}) exceeds outstanding balance (${liveOutstanding.toFixed(2)} ${invoice.currency})`,
+          );
+        }
+
+        const appliedAmount = Math.min(convertedAmount, liveOutstanding);
+        actualTotalAllocated += alloc.amount;
 
         await tx.receiptAllocation.create({
-          data: { receiptId: rct.id, invoiceId: alloc.invoiceId, amount: convertedAmount },
+          data: { receiptId: rct.id, invoiceId: alloc.invoiceId, amount: appliedAmount },
         });
 
         // Update invoice paidAmount and status
-        const newPaidAmount = Math.round((Number(invoice.paidAmount) + convertedAmount) * 100) / 100;
+        const newPaidAmount = Math.round((Number(invoice.paidAmount) + appliedAmount) * 100) / 100;
         const newStatus = newPaidAmount >= Number(invoice.totalAmount) ? 'paid'
           : newPaidAmount > 0 ? 'partially_paid'
           : invoice.status;
@@ -221,7 +273,7 @@ export class ReceiptsService {
       }
 
       // Handle overpayment → create tenant credit
-      const overpayment = amount - totalAllocated;
+      const overpayment = Math.round((amount - actualTotalAllocated) * 100) / 100;
       if (overpayment > 0.01 && dto.tenantId) {
         await tx.tenantCredit.create({
           data: {
@@ -425,21 +477,66 @@ export class ReceiptsService {
 
   // ── Reverse Receipt ─────────────────────────
 
-  async reverse(id: string, companyId: string, reason: string, _userId: string) {
-    const receipt = await prisma.receipt.findFirst({
-      where: { id, companyId },
-      include: { allocations: true },
-    });
-    if (!receipt) throw AppError.notFound('Receipt');
-    if (receipt.status !== 'confirmed') {
-      throw AppError.validation('Only confirmed receipts can be reversed');
-    }
+  async reverse(id: string, companyId: string, reason: string, userId: string) {
+    const receipt = await prisma.$transaction(async (tx) => {
+      // Row-lock receipt so two concurrent reversals cannot double-reverse balances/GL
+      await tx.$queryRaw`
+        SELECT id FROM receipts
+        WHERE id = ${id}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
 
-    await prisma.$transaction(async (tx) => {
-      // Undo allocations — reduce invoice paidAmount
-      for (const alloc of receipt.allocations) {
-        const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: alloc.invoiceId } });
-        const newPaidAmount = Math.max(0, Number(invoice.paidAmount) - Number(alloc.amount));
+      const lockedReceipt = await tx.receipt.findFirst({
+        where: { id, companyId },
+        include: { allocations: true },
+      });
+      if (!lockedReceipt) throw AppError.notFound('Receipt');
+      if (lockedReceipt.status !== 'confirmed') {
+        throw AppError.validation('Only confirmed receipts can be reversed');
+      }
+
+      // Cancel any overpayment TenantCredit generated by this receipt (reject if already spent)
+      const overpaymentCredits = await tx.tenantCredit.findMany({
+        where: { companyId, sourceType: 'overpayment', sourceId: id },
+        orderBy: { id: 'asc' },
+      });
+      for (const credit of overpaymentCredits) {
+        await tx.$queryRaw`
+          SELECT id FROM tenant_credits
+          WHERE id = ${credit.id}::uuid AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+        const freshCredit = await tx.tenantCredit.findFirst({
+          where: { id: credit.id, companyId },
+        });
+        if (!freshCredit) continue;
+        if (Number(freshCredit.usedAmount) > 0) {
+          throw AppError.validation(
+            'Cannot reverse receipt because its overpayment credit has already been applied to another invoice',
+          );
+        }
+        await tx.tenantCredit.delete({ where: { id: freshCredit.id } });
+      }
+
+      // Undo allocations in deterministic invoiceId order under FOR UPDATE row locks
+      const orderedAllocs = [...lockedReceipt.allocations].sort((a, b) =>
+        a.invoiceId.localeCompare(b.invoiceId),
+      );
+      for (const alloc of orderedAllocs) {
+        await tx.$queryRaw`
+          SELECT id FROM invoices
+          WHERE id = ${alloc.invoiceId}::uuid AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+        const invoice = await tx.invoice.findFirst({
+          where: { id: alloc.invoiceId, companyId },
+        });
+        if (!invoice) continue;
+
+        const newPaidAmount = Math.max(
+          0,
+          Math.round((Number(invoice.paidAmount) - Number(alloc.amount)) * 100) / 100,
+        );
         const newStatus = newPaidAmount <= 0 ? 'issued'
           : newPaidAmount < Number(invoice.totalAmount) ? 'partially_paid'
           : 'paid';
@@ -453,12 +550,40 @@ export class ReceiptsService {
       // Delete allocations
       await tx.receiptAllocation.deleteMany({ where: { receiptId: id } });
 
-      // Mark receipt as reversed
+      // Mark receipt as reversed atomically
       await tx.receipt.update({
         where: { id },
-        data: { status: 'reversed', notes: `${receipt.notes || ''}\n[REVERSED] ${reason}`.trim() },
+        data: { status: 'reversed', notes: `${lockedReceipt.notes || ''}\n[REVERSED] ${reason}`.trim() },
       });
+
+      return lockedReceipt;
     });
+
+    // Reverse posted GL journal entry(s) linked to this receipt (glService.reverseJournalEntry is row-locked & atomic)
+    try {
+      const candidateJournalIds = new Set<string>();
+      if (receipt.glJournalId) candidateJournalIds.add(receipt.glJournalId);
+
+      const postedJournals = await prisma.journalEntry.findMany({
+        where: {
+          companyId,
+          status: 'posted',
+          isReversal: false,
+          OR: [
+            ...(receipt.glJournalId ? [{ id: receipt.glJournalId }] : []),
+            { referenceType: 'receipt', referenceId: receipt.id },
+          ],
+        },
+        select: { id: true, journalNumber: true },
+      });
+
+      for (const je of postedJournals) {
+        await glService.reverseJournalEntry(je.id, companyId, userId);
+        logger.info(`Reversed GL journal ${je.journalNumber} for reversed receipt ${receipt.receiptNumber}`);
+      }
+    } catch (err: any) {
+      logger.error(`Failed to reverse GL journal for reversed receipt ${receipt.receiptNumber}: ${err.message}`);
+    }
 
     logger.info(`Reversed receipt ${receipt.receiptNumber}: ${reason}`);
     webhookRefundProcessed(receipt);

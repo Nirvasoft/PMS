@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { prisma } from '../../../common/database';
 import { logger } from '../../../common/logger';
+import { withDistributedLock } from '../../../common/distributedLock';
 import { notificationService } from '../../notifications/services/notification.service';
 
 /**
@@ -130,21 +131,25 @@ async function autoCloseStaleTickets() {
 export function startTicketLifecycleJobs() {
   // Rating request: every 30 minutes
   cron.schedule('*/30 * * * *', async () => {
-    try {
-      await sendRatingRequests();
-    } catch (err: any) {
-      logger.error(`Rating request job failed: ${err.message}`);
-    }
+    await withDistributedLock('cron:ticket_rating_requests', 10 * 60_000, async () => {
+      try {
+        await sendRatingRequests();
+      } catch (err: any) {
+        logger.error(`Rating request job failed: ${err.message}`);
+      }
+    });
   });
   logger.info('Rating request cron started (every 30 minutes)');
 
   // Auto-close: daily at 6 AM
   cron.schedule('0 6 * * *', async () => {
-    try {
-      await autoCloseStaleTickets();
-    } catch (err: any) {
-      logger.error(`Auto-close job failed: ${err.message}`);
-    }
+    await withDistributedLock('cron:ticket_auto_close', 10 * 60_000, async () => {
+      try {
+        await autoCloseStaleTickets();
+      } catch (err: any) {
+        logger.error(`Auto-close job failed: ${err.message}`);
+      }
+    });
   });
   logger.info('Auto-close cron started (daily at 6:00 AM)');
 }

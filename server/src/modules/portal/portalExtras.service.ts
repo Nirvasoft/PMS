@@ -3,6 +3,7 @@ import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { webPushService } from '../notifications/services/web-push.service';
 import { emitNotification } from '../../common/socket';
+import { toSignedPrivateFileUrl } from '../../common/privateFiles';
 
 export type PaymentProofMethod = 'kbzpay' | 'wavepay' | 'ayapay' | 'cbpay' | 'bank_transfer' | 'other';
 
@@ -410,7 +411,7 @@ class PortalExtrasService {
       amount,
       referenceNo: refNo,
       notes,
-      slipUrl: dto.slipUrl,
+      slipUrl: toSignedPrivateFileUrl(dto.slipUrl, companyId) ?? dto.slipUrl,
       status: 'pending',
     };
   }
@@ -444,10 +445,7 @@ class PortalExtrasService {
     `;
     return rows.map((r) => ({
       ...r,
-      slipUrl:
-        typeof r.slipUrl === 'string' && r.slipUrl.startsWith('/storage/')
-          ? `/api/v1${r.slipUrl}`
-          : r.slipUrl,
+      slipUrl: toSignedPrivateFileUrl(r.slipUrl, companyId) ?? r.slipUrl,
     }));
   }
 
@@ -509,10 +507,7 @@ class PortalExtrasService {
 
     return rows.map((r) => ({
       ...r,
-      slipUrl:
-        typeof r.slipUrl === 'string' && r.slipUrl.startsWith('/storage/')
-          ? `/api/v1${r.slipUrl}`
-          : r.slipUrl,
+      slipUrl: toSignedPrivateFileUrl(r.slipUrl, companyId) ?? r.slipUrl,
     }));
   }
 

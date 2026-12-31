@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { slaService } from '../sla.service';
 import { logger } from '../../../common/logger';
+import { withDistributedLock } from '../../../common/distributedLock';
 
 /**
  * SLA Monitor Cron Job
@@ -15,13 +16,15 @@ import { logger } from '../../../common/logger';
 export function startSlaMonitorJob() {
   // Every 15 minutes
   cron.schedule('*/15 * * * *', async () => {
-    try {
-      // Warnings first — fire before breach is recorded in same cycle
-      await slaService.checkWarnings();
-      await slaService.checkBreaches();
-    } catch (err: any) {
-      logger.error(`SLA monitor job failed: ${err.message}`);
-    }
+    await withDistributedLock('cron:maintenance_sla_monitor', 5 * 60_000, async () => {
+      try {
+        // Warnings first — fire before breach is recorded in same cycle
+        await slaService.checkWarnings();
+        await slaService.checkBreaches();
+      } catch (err: any) {
+        logger.error(`SLA monitor job failed: ${err.message}`);
+      }
+    });
   });
 
   logger.info('SLA monitor cron job started (every 15 minutes)');

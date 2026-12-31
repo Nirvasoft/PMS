@@ -129,11 +129,15 @@ export const stripeWebhookRouter = Router();
  */
 stripeWebhookRouter.post(
   '/stripe',
-  raw({ type: 'application/json' }),
+  raw({ type: 'application/json', limit: '2mb' }),
   asyncHandler(async (req, res) => {
     const signature = req.headers['stripe-signature'] as string;
     if (!signature) {
       res.status(400).json({ success: false, message: 'Missing Stripe-Signature header' });
+      return;
+    }
+    if (!Buffer.isBuffer(req.body)) {
+      res.status(400).json({ success: false, message: 'Expected raw request body for Stripe webhook verification' });
       return;
     }
 

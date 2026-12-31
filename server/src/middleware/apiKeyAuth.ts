@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { prisma } from '../common/database';
 import { setTenantContext } from '../common/database';
+import { ALLOWED_API_KEY_SCOPE_SET } from '../modules/integrations/integrations.service';
 import { logger } from '../common/logger';
 
 // ═════════════════════════════════════════
@@ -120,13 +121,18 @@ export function apiKeyAuth(...requiredScopes: string[]) {
       // Set tenant context for RLS
       await setTenantContext(apiKey.companyId);
 
-      // Attach pseudo-user to request (API key acts as service account)
+      // Defense-in-depth: strip any scope not in the strict external API_KEY_SCOPES allowlist
+      const sanitizedScopes = (Array.isArray(apiKey.scopes) ? apiKey.scopes : []).filter(
+        (scope) => typeof scope === 'string' && ALLOWED_API_KEY_SCOPE_SET.has(scope),
+      );
+
+      // Attach pseudo-user to request (API key acts as restricted external service account)
       req.user = {
         sub: apiKey.createdBy,
         email: `apikey:${apiKey.keyPrefix}`,
         companyId: apiKey.companyId,
         roles: ['api_key'],
-        permissions: apiKey.scopes,
+        permissions: sanitizedScopes,
         jti: apiKey.id,
         iat: Math.floor(now / 1000),
         exp: Math.floor(now / 1000) + 900,

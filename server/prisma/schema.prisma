@@ -3647,7 +3647,7 @@ model FiscalPeriod {
 model JournalEntry {
   id             String    @id @default(uuid()) @db.Uuid
   companyId      String    @map("company_id") @db.Uuid
-  journalNumber  String    @unique @map("journal_number") @db.VarChar(50)
+  journalNumber  String    @map("journal_number") @db.VarChar(50)
   entryDate      DateTime  @map("entry_date") @db.Date
   fiscalPeriodId String    @map("fiscal_period_id") @db.Uuid
   entryType      String    @default("manual") @map("entry_type") @db.VarChar(50)
@@ -3672,6 +3672,7 @@ model JournalEntry {
   fiscalPeriod FiscalPeriod       @relation(fields: [fiscalPeriodId], references: [id])
   lines        JournalEntryLine[]
 
+  @@unique([companyId, journalNumber])
   @@index([companyId, entryDate(sort: Desc)])
   @@index([fiscalPeriodId])
   @@index([referenceType, referenceId])
@@ -3981,7 +3982,7 @@ model MaintenanceTicket {
   companyId          String    @map("company_id") @db.Uuid
   propertyId         String    @map("property_id") @db.Uuid
   unitId             String?   @map("unit_id") @db.Uuid
-  ticketNumber       String    @unique @map("ticket_number") @db.VarChar(30)
+  ticketNumber       String    @map("ticket_number") @db.VarChar(30)
   title              String    @db.VarChar(500)
   description        String?   @db.Text
   categoryId         String    @map("category_id") @db.Uuid
@@ -4043,6 +4044,7 @@ model MaintenanceTicket {
   pmWorkOrders            PmWorkOrder[]
   housekeepingInspections HousekeepingInspection[]
 
+  @@unique([companyId, ticketNumber])
   @@index([companyId])
   @@index([propertyId])
   @@index([status])
@@ -4078,7 +4080,7 @@ model WorkOrder {
   ticketId        String    @map("ticket_id") @db.Uuid
   companyId       String    @map("company_id") @db.Uuid
   propertyId      String    @map("property_id") @db.Uuid
-  woNumber        String    @unique @map("wo_number") @db.VarChar(30)
+  woNumber        String    @map("wo_number") @db.VarChar(30)
   title           String    @db.VarChar(500)
   description     String?   @db.Text
   assignedToId    String    @map("assigned_to") @db.Uuid
@@ -4111,6 +4113,8 @@ model WorkOrder {
   materials    WorkOrderMaterial[]
   pmWorkOrders PmWorkOrder[]
 
+  @@unique([companyId, woNumber])
+  @@index([companyId])
   @@index([ticketId])
   @@index([assignedToId])
   @@index([scheduledStart])
@@ -4440,7 +4444,7 @@ model PurchaseRequisition {
   id                 String   @id @default(uuid()) @db.Uuid
   companyId          String   @map("company_id") @db.Uuid
   propertyId         String   @map("property_id") @db.Uuid
-  prNumber           String   @unique @map("pr_number") @db.VarChar(30)
+  prNumber           String   @map("pr_number") @db.VarChar(30)
   status             String   @default("draft") @db.VarChar(50)
   items              Json     @default("[]")
   totalAmount        Decimal? @map("total_amount") @db.Decimal(15, 2)
@@ -4456,6 +4460,8 @@ model PurchaseRequisition {
   requestedBy User     @relation("PrRequestedBy", fields: [requestedById], references: [id])
   approvedBy  User?    @relation("PrApprovedBy", fields: [approvedById], references: [id])
 
+  @@unique([companyId, prNumber])
+  @@index([companyId])
   @@map("purchase_requisitions")
 }
 
@@ -4571,7 +4577,7 @@ model SecurityIncident {
   id               String    @id @default(uuid()) @db.Uuid
   companyId        String    @map("company_id") @db.Uuid
   propertyId       String    @map("property_id") @db.Uuid
-  incidentNumber   String    @unique @map("incident_number") @db.VarChar(30)
+  incidentNumber   String    @map("incident_number") @db.VarChar(30)
   incidentType     String    @map("incident_type") @db.VarChar(50)
   severity         String    @default("medium") @db.VarChar(10)
   title            String    @db.VarChar(255)
@@ -4600,6 +4606,8 @@ model SecurityIncident {
   assignedTo User?    @relation("IncidentAssignedTo", fields: [assignedToId], references: [id])
   tenant     Tenant?  @relation(fields: [tenantId], references: [id])
 
+  @@unique([companyId, incidentNumber])
+  @@index([companyId])
   @@index([propertyId, incidentAt(sort: Desc)])
   @@index([status])
   @@map("security_incidents")
@@ -5859,7 +5867,7 @@ model BylawViolation {
   bylawId           String    @map("bylaw_id") @db.Uuid
   unitId            String    @map("unit_id") @db.Uuid
   residentId        String?   @map("resident_id") @db.Uuid
-  violationNo       String    @unique @map("violation_no") @db.VarChar(30)
+  violationNo       String    @map("violation_no") @db.VarChar(30)
   description       String    @db.Text
   evidenceUrls      String[]  @default([]) @map("evidence_urls")
   severity          String    @default("warning") @db.VarChar(10)
@@ -5885,6 +5893,7 @@ model BylawViolation {
   reporter User      @relation("ViolationReporter", fields: [reportedBy], references: [id])
   company  Company   @relation(fields: [companyId], references: [id])
 
+  @@unique([companyId, violationNo])
   @@index([propertyId])
   @@index([bylawId])
   @@index([companyId])
@@ -6159,7 +6168,7 @@ model ApInvoice {
   propertyId      String?   @map("property_id") @db.Uuid
   vendorName      String    @map("vendor_name") @db.VarChar(255)
   vendorInvoiceNo String?   @map("vendor_invoice_no") @db.VarChar(100)
-  apInvoiceNumber String    @unique @map("ap_invoice_number") @db.VarChar(50)
+  apInvoiceNumber String    @map("ap_invoice_number") @db.VarChar(50)
   invoiceDate     DateTime  @map("invoice_date") @db.Date
   dueDate         DateTime  @map("due_date") @db.Date
   description     String?   @db.Text
@@ -6191,6 +6200,7 @@ model ApInvoice {
   lines         ApInvoiceLine[]
   pvAllocations PvAllocation[]
 
+  @@unique([companyId, apInvoiceNumber])
   @@index([companyId])
   @@index([status])
   @@index([dueDate])
@@ -6221,7 +6231,7 @@ model ApInvoiceLine {
 model PaymentVoucher {
   id               String    @id @default(uuid()) @db.Uuid
   companyId        String    @map("company_id") @db.Uuid
-  voucherNumber    String    @unique @map("voucher_number") @db.VarChar(50)
+  voucherNumber    String    @map("voucher_number") @db.VarChar(50)
   propertyId       String?   @map("property_id") @db.Uuid
   voucherDate      DateTime  @map("voucher_date") @db.Date
   paymentMethod    String    @map("payment_method") @db.VarChar(30)
@@ -6248,6 +6258,7 @@ model PaymentVoucher {
   creator     User           @relation("PvCreator", fields: [createdBy], references: [id])
   allocations PvAllocation[]
 
+  @@unique([companyId, voucherNumber])
   @@index([companyId])
   @@index([propertyId])
   @@index([status])
@@ -6366,5 +6377,15 @@ model UserMenuPreference {
   updatedAt         DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   @@map("user_menu_preferences")
+}
+
+model DistributedLock {
+  lockKey    String   @id @map("lock_key") @db.VarChar(128)
+  ownerToken String   @map("owner_token") @db.VarChar(64)
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("distributed_locks")
 }
 

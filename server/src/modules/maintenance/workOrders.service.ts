@@ -5,6 +5,7 @@ import { facilityService } from '../facility/facility.service';
 import { glService } from '../gl/gl.service';
 import { emitToCompany } from '../../common/socket';
 import { isUuid } from './tickets.service';
+import { signPhotoUrls } from '../../common/privateFiles';
 
 export class WorkOrdersService {
   // ── Query ───────────────────────────────────
@@ -82,7 +83,10 @@ export class WorkOrdersService {
       },
     });
     if (!wo) throw AppError.notFound('Work order');
-    return wo;
+    return {
+      ...wo,
+      photos: signPhotoUrls(wo.photos, companyId),
+    };
   }
 
   // ── Update ─────────────────────────────────

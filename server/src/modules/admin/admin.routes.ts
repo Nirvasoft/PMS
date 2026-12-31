@@ -2,14 +2,15 @@ import { Router, type Request, type Response } from 'express';
 import { asyncHandler } from '../../middleware';
 import { companyProvisioningService } from './companyProvisioning.service';
 import { AppError } from '../../common/errors';
+import { isApiKeyRequest } from '../auth/guards/roleGuard';
 
 export const adminRouter = Router();
 
 /**
- * Guard: require 'companies.provision' permission.
+ * Guard: require interactive user with 'companies.provision' permission (never API keys).
  */
 function requireProvisionPermission(req: Request, _res: Response, next: Function) {
-  if (!req.user?.permissions?.includes('companies.provision')) {
+  if (isApiKeyRequest(req) || !req.user?.permissions?.includes('companies.provision')) {
     throw AppError.forbidden('You do not have permission to provision companies');
   }
   next();

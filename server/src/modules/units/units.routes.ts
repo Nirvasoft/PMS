@@ -4,7 +4,20 @@ import { asyncHandler, propertyAccessGuard, getUserFloorScope } from '../../midd
 import { requirePermission } from '../auth/guards/roleGuard';
 import { towersService, unitsService, metersService, unitChargesService } from './units.service';
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const ALLOWED_FLOOR_PLAN_EXT = /\.(jpe?g|png|webp|gif|avif|pdf)$/i;
+const ALLOWED_FLOOR_PLAN_MIME = /^(image\/(jpeg|png|webp|gif|avif)|application\/pdf)$/i;
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (ALLOWED_FLOOR_PLAN_EXT.test(file.originalname) && ALLOWED_FLOOR_PLAN_MIME.test(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only PNG, JPEG, WEBP, GIF, AVIF images or PDF files are allowed'));
+    }
+  },
+});
 const p = (req: Request, key: string) => req.params[key] as string;
 
 // ═══════════════════════════════════════════════════

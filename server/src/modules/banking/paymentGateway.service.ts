@@ -397,11 +397,12 @@ class PaymentGatewayService {
       }
     }
 
-    // Transactionally update everything
+    // Transactionally claim and update everything — prevents duplicate Stripe webhook retries
+    // from double-crediting invoice.paidAmount
     await prisma.$transaction(async (tx) => {
-      // 1. Mark gateway txn as completed
-      await tx.paymentGatewayTransaction.update({
-        where: { id: txn.id },
+      // 1. Atomically transition gateway txn initiated -> completed
+      const claimed = await tx.paymentGatewayTransaction.updateMany({
+        where: { id: txn.id, gatewayStatus: 'initiated' },
         data: {
           gatewayStatus: 'completed',
           completedAt: new Date(),
@@ -417,12 +418,23 @@ class PaymentGatewayService {
           },
         },
       });
+      if (claimed.count === 0) {
+        logger.info(`Transaction ${txn.id} already processed concurrently — skipping invoice update`);
+        return;
+      }
 
-      // 2. Update invoice paid amount
+      // 2. Row-lock invoice and update paid amount atomically
       if (txn.invoiceId) {
-        const invoice = await tx.invoice.findUnique({ where: { id: txn.invoiceId } });
+        await tx.$queryRaw`
+          SELECT id FROM invoices
+          WHERE id = ${txn.invoiceId}::uuid AND company_id = ${txn.companyId}::uuid
+          FOR UPDATE
+        `;
+        const invoice = await tx.invoice.findFirst({
+          where: { id: txn.invoiceId, companyId: txn.companyId },
+        });
         if (invoice) {
-          const newPaid = Number(invoice.paidAmount) + Number(txn.amount);
+          const newPaid = Math.round((Number(invoice.paidAmount) + Number(txn.amount)) * 100) / 100;
           const newStatus = newPaid >= Number(invoice.totalAmount) ? 'paid' : 'partially_paid';
           await tx.invoice.update({
             where: { id: txn.invoiceId },
@@ -442,14 +454,15 @@ class PaymentGatewayService {
     });
     if (!txn || txn.gatewayStatus !== 'initiated') return;
 
-    await prisma.paymentGatewayTransaction.update({
-      where: { id: txn.id },
+    const updated = await prisma.paymentGatewayTransaction.updateMany({
+      where: { id: txn.id, gatewayStatus: 'initiated' },
       data: {
         gatewayStatus: 'failed',
         failedAt: new Date(),
         failureReason: 'Checkout session expired — customer did not complete payment',
       },
     });
+    if (updated.count === 0) return;
 
     logger.info(`Stripe checkout expired: txn=${txn.id}`);
   }

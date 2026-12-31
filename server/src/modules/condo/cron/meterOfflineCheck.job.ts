@@ -1,6 +1,8 @@
 import cron from 'node-cron';
 import { logger } from '../../../common/logger';
 import { prisma, setTenantContext } from '../../../common/database';
+import { withDistributedLock } from '../../../common/distributedLock';
+import { sequenceService, extractTrailingSequenceNumber } from '../../../common/sequence.service';
 
 /**
  * Meter Offline Check — Runs every 4 hours at :30.
@@ -13,11 +15,12 @@ import { prisma, setTenantContext } from '../../../common/database';
  */
 export function startMeterOfflineCheckJob() {
   cron.schedule('30 */4 * * *', async () => {
-    try {
-      const companies = await prisma.company.findMany({
-        where: { isActive: true },
-        select: { id: true, code: true },
-      });
+    await withDistributedLock('cron:meter_offline_check', 10 * 60_000, async () => {
+      try {
+        const companies = await prisma.company.findMany({
+          where: { isActive: true },
+          select: { id: true, code: true },
+        });
 
       let totalTicketsCreated = 0;
 
@@ -34,9 +37,10 @@ export function startMeterOfflineCheckJob() {
       if (totalTicketsCreated > 0) {
         logger.info(`Meter offline check: ${totalTicketsCreated} tickets created`);
       }
-    } catch (err) {
-      logger.error('Meter offline check cron error:', err);
-    }
+      } catch (err) {
+        logger.error('Meter offline check cron error:', err);
+      }
+    });
   });
 
   logger.info('Meter offline check cron started (every 4 hours at :30)');
@@ -101,9 +105,32 @@ export async function checkAndCreateTickets(companyId: string): Promise<number> 
       });
     }
 
-    // Generate ticket number
-    const count = await prisma.maintenanceTicket.count({ where: { companyId } });
-    const ticketNumber = `MO-${String(count + 1).padStart(5, '0')}`;
+    // Generate ticket number atomically
+    const prefix = 'MO-';
+    const ticketNumber = await sequenceService.nextFormatted(companyId, 'maintenance_ticket_mo:all', {
+      prefix,
+      padLength: 5,
+      seedFloor: async () => {
+        const [count, lastByNum, lastByCreated] = await Promise.all([
+          prisma.maintenanceTicket.count({ where: { companyId, ticketNumber: { startsWith: prefix } } }),
+          prisma.maintenanceTicket.findFirst({
+            where: { companyId, ticketNumber: { startsWith: prefix } },
+            orderBy: { ticketNumber: 'desc' },
+            select: { ticketNumber: true },
+          }),
+          prisma.maintenanceTicket.findFirst({
+            where: { companyId, ticketNumber: { startsWith: prefix } },
+            orderBy: { createdAt: 'desc' },
+            select: { ticketNumber: true },
+          }),
+        ]);
+        return Math.max(
+          count,
+          extractTrailingSequenceNumber(lastByNum?.ticketNumber, prefix),
+          extractTrailingSequenceNumber(lastByCreated?.ticketNumber, prefix),
+        );
+      },
+    });
 
     const unitNumber = device.meter.unit?.unitNumber || 'Unknown';
     const lastSeen = device.lastPolledAt

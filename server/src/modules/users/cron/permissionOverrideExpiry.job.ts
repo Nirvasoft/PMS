@@ -3,6 +3,7 @@ import { prisma } from '../../../common/database';
 import { Prisma } from '@prisma/client';
 import { permissionResolver } from '../helpers/permission-resolver';
 import { logger } from '../../../common/logger';
+import { withDistributedLock } from '../../../common/distributedLock';
 
 /**
  * Permission Override Expiry Cron
@@ -17,9 +18,10 @@ import { logger } from '../../../common/logger';
  */
 export function startPermissionOverrideExpiryJob() {
   cron.schedule('15 * * * *', async () => {
-    const jobStart = Date.now();
-    try {
-      const now = new Date();
+    await withDistributedLock('cron:permission_override_expiry', 5 * 60_000, async () => {
+      const jobStart = Date.now();
+      try {
+        const now = new Date();
 
       // Find expired overrides
       const expiredOverrides = await prisma.userPermissionOverride.findMany({
@@ -89,9 +91,10 @@ export function startPermissionOverrideExpiryJob() {
         `${affectedUserIds.length} user caches invalidated, ` +
         `${auditEntries.length} audit entries written (${elapsed}ms)`,
       );
-    } catch (error) {
-      logger.error('[PermOverrideExpiry] Cron job failed:', error);
-    }
+      } catch (error) {
+        logger.error('[PermOverrideExpiry] Cron job failed:', error);
+      }
+    });
   });
 
   logger.info('⏰ Permission override expiry cron scheduled (every hour at :15)');

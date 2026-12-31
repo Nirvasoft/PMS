@@ -12,6 +12,7 @@ import {
   getSpacesCdnUrl,
   getSpacesSignedUrl,
 } from '../../../common/spaces';
+import { signPrivateFileUrl, type SignPrivateFileOptions } from '../../../common/privateFiles';
 
 const UPLOAD_ROOT = path.join(process.cwd(), 'uploads', 'documents');
 
@@ -98,14 +99,29 @@ export class StorageService {
   }
 
   /**
-   * Get a pre-signed download URL (only for Spaces).
-   * Falls back to the local URL for local storage.
+   * Get a short-lived signed URL for a private vault document.
+   * For Spaces: returns a pre-signed S3/Spaces URL (never public CDN).
+   * For local: returns an HMAC-signed `/api/v1/private-files?ft=...` URL.
+   */
+  async getPrivateFileUrl(
+    storageKey: string,
+    options: SignPrivateFileOptions = {},
+  ): Promise<string> {
+    const ttlSeconds = options.ttlSeconds ?? 900;
+    if (isSpacesEnabled()) {
+      return getSpacesSignedUrl(`documents/${storageKey}`, ttlSeconds);
+    }
+    return signPrivateFileUrl('documents', storageKey, {
+      ...options,
+      ttlSeconds,
+    });
+  }
+
+  /**
+   * Get a pre-signed download URL (Spaces or local HMAC-signed URL).
    */
   async getDownloadUrl(storageKey: string, expiresIn = 3600): Promise<string> {
-    if (isSpacesEnabled()) {
-      return getSpacesSignedUrl(`documents/${storageKey}`, expiresIn);
-    }
-    return `/uploads/documents/${storageKey}`;
+    return this.getPrivateFileUrl(storageKey, { inline: false, ttlSeconds: expiresIn });
   }
 
   /**

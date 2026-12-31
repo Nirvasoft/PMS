@@ -223,17 +223,29 @@ function syncCachedBlobToServerIfMissing(basePath: string, blob: Blob, forceUplo
   const apiEndpoint = `/api/v1${basePath}`;
   void (async () => {
     try {
+      const { store } = await import('../store');
+      const token = store.getState().auth.accessToken;
+      if (!token) {
+        serverSyncedBasePaths.delete(basePath);
+        return;
+      }
       if (!forceUpload) {
         const headRes = await fetch(apiEndpoint, { method: 'HEAD' });
         if (headRes.ok) return;
       }
-      await fetch(apiEndpoint, {
+      const putRes = await fetch(apiEndpoint, {
         method: 'PUT',
+        credentials: 'include',
         headers: {
           'Content-Type': blob.type || 'image/jpeg',
+          Authorization: `Bearer ${token}`,
+          'X-Requested-With': 'XMLHttpRequest',
         },
         body: blob,
       });
+      if (!putRes.ok && putRes.status !== 403) {
+        serverSyncedBasePaths.delete(basePath);
+      }
     } catch {
       serverSyncedBasePaths.delete(basePath);
     }

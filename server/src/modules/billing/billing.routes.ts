@@ -440,7 +440,7 @@ billingRunRouter.post('/', asyncHandler(async (req, res) => {
     }
   }
 
-  const dueSchedules = await billingSchedulesService.findDueSchedules(asOfDate, propertyId);
+  const dueSchedules = await billingSchedulesService.findDueSchedules(req.user!.companyId, asOfDate, propertyId);
   const { processed, generated, errors } = await invoicesService.runBilling(dueSchedules, asOfDate);
 
   res.json({ success: true, data: { processed, generated, errors, asOfDate: asOfDate.toISOString().split('T')[0] } });

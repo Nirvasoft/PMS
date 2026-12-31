@@ -2,6 +2,8 @@ import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { paymentGatewayService } from '../banking/paymentGateway.service';
 import { KycService } from '../tenants/tenants.service';
+import { signPhotoUrls, toSignedPrivateFileUrl } from '../../common/privateFiles';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 
 class PortalService {
   /**
@@ -377,7 +379,10 @@ class PortalService {
     });
 
     if (!lease) throw AppError.notFound('Lease');
-    return lease;
+    return {
+      ...lease,
+      leaseDocumentUrl: toSignedPrivateFileUrl(lease.leaseDocumentUrl, companyId),
+    };
   }
 
   /**
@@ -414,7 +419,7 @@ class PortalService {
     const { selected, units, isFilteredByUnit } = await this.resolvePortalUnitContext(companyId, userId, unitId);
     const unitIds = isFilteredByUnit ? [selected.unitId] : units.map((u) => u.unitId);
 
-    return prisma.maintenanceTicket.findMany({
+    const tickets = await prisma.maintenanceTicket.findMany({
       where: {
         companyId,
         unitId: { in: unitIds },
@@ -427,6 +432,10 @@ class PortalService {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+    return tickets.map((t) => ({
+      ...t,
+      photos: signPhotoUrls(t.photos, companyId),
+    }));
   }
 
   /**
@@ -460,7 +469,10 @@ class PortalService {
     });
 
     if (!ticket) throw AppError.notFound('Maintenance ticket');
-    return ticket;
+    return {
+      ...ticket,
+      photos: signPhotoUrls(ticket.photos, companyId),
+    };
   }
 
   /**
@@ -478,9 +490,31 @@ class PortalService {
   }) {
     const { resident, selected } = await this.resolvePortalUnitContext(companyId, userId, data.unitId);
 
-    // Generate ticket number
-    const count = await prisma.maintenanceTicket.count({ where: { companyId } });
-    const ticketNumber = `TKT-${new Date().getFullYear()}-${String(count + 1).padStart(5, '0')}`;
+    // Generate ticket number atomically (shared sequence with staff TicketsService)
+    const year = new Date().getFullYear();
+    const prefix = `TKT-${year}-`;
+    const ticketNumber = await sequenceService.nextFormatted(companyId, `maintenance_ticket:${year}`, {
+      prefix,
+      padLength: 5,
+      seedFloor: async () => {
+        const [lastByNum, lastByCreated] = await Promise.all([
+          prisma.maintenanceTicket.findFirst({
+            where: { companyId, ticketNumber: { startsWith: prefix } },
+            orderBy: { ticketNumber: 'desc' },
+            select: { ticketNumber: true },
+          }),
+          prisma.maintenanceTicket.findFirst({
+            where: { companyId, ticketNumber: { startsWith: prefix } },
+            orderBy: { createdAt: 'desc' },
+            select: { ticketNumber: true },
+          }),
+        ]);
+        return Math.max(
+          extractTrailingSequenceNumber(lastByNum?.ticketNumber, prefix),
+          extractTrailingSequenceNumber(lastByCreated?.ticketNumber, prefix),
+        );
+      },
+    });
 
     // Resolve categoryId — if not provided, use first company category
     let resolvedCategoryId = data.categoryId;

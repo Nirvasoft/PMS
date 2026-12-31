@@ -3,6 +3,7 @@ import { AppError } from '../../../common/errors';
 import { logger } from '../../../common/logger';
 import { notificationService } from '../../notifications/services/notification.service';
 import { dashboardService } from '../../dashboard/dashboard.service';
+import { signPhotoUrls } from '../../../common/privateFiles';
 import type { WorkflowGraph, GraphNode } from './definitions.service';
 
 /** Widget codes the dashboard derives from workflow task/instance state. */
@@ -681,7 +682,7 @@ export class WorkflowEngine {
 
   /** Get full instance with tasks and history */
   async getInstanceDetail(instanceId: string) {
-    return prisma.workflowInstance.findUnique({
+    const instance = await prisma.workflowInstance.findUnique({
       where: { id: instanceId },
       include: {
         definition: { select: { name: true, entityType: true, graph: true } },
@@ -703,6 +704,16 @@ export class WorkflowEngine {
         },
       },
     });
+    if (!instance) return null;
+    return {
+      ...instance,
+      tasks: instance.tasks.map((t) => ({
+        ...t,
+        attachments: Array.isArray(t.attachments)
+          ? signPhotoUrls(t.attachments as Array<{ url?: string | null }>, instance.companyId)
+          : t.attachments,
+      })),
+    };
   }
 }
 

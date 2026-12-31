@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { logger } from '../../../common/logger';
 import { prisma, setTenantContext } from '../../../common/database';
+import { withDistributedLock } from '../../../common/distributedLock';
 
 /**
  * Smart Meter Polling — Runs every hour at :00.
@@ -15,11 +16,12 @@ import { prisma, setTenantContext } from '../../../common/database';
  */
 export function startSmartMeterPollingJob() {
   cron.schedule('0 * * * *', async () => {
-    try {
-      const companies = await prisma.company.findMany({
-        where: { isActive: true },
-        select: { id: true, code: true },
-      });
+    await withDistributedLock('cron:meter_polling', 10 * 60_000, async () => {
+      try {
+        const companies = await prisma.company.findMany({
+          where: { isActive: true },
+          select: { id: true, code: true },
+        });
 
       let totalPolled = 0;
 
@@ -86,9 +88,10 @@ export function startSmartMeterPollingJob() {
       if (totalPolled > 0) {
         logger.debug(`Smart meter polling: ${totalPolled} devices polled (stub mode)`);
       }
-    } catch (err) {
-      logger.error('Smart meter polling cron error:', err);
-    }
+      } catch (err) {
+        logger.error('Smart meter polling cron error:', err);
+      }
+    });
   });
 
   logger.info('Smart meter polling cron started (hourly at :00)');

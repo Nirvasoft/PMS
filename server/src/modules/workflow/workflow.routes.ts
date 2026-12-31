@@ -4,6 +4,7 @@ import { definitionsService } from './services/definitions.service';
 import { workflowEngine } from './services/engine.service';
 import { tasksService } from './services/tasks.service';
 import { fileUpload, persistUploadedFile } from '../../common/upload';
+import { toSignedPrivateFileUrl } from '../../common/privateFiles';
 import { prisma } from '../../common/database';
 
 const param = (req: Request, name: string): string => req.params[name] as string;
@@ -147,11 +148,17 @@ workflowTasksRouter.post('/:id/attachments', fileUpload.array('files', 5), async
 
   const allAttachments = [...existingAttachments, ...newAttachments];
 
-  // Update task
+  // Update task (store stable internal paths in DB; sign URLs dynamically in response)
   await prisma.workflowTask.update({
     where: { id: taskId },
     data: { attachments: allAttachments as any },
   });
 
-  res.json({ success: true, data: newAttachments });
+  res.json({
+    success: true,
+    data: newAttachments.map((att) => ({
+      ...att,
+      url: toSignedPrivateFileUrl(att.url, req.user!.companyId) ?? att.url,
+    })),
+  });
 }));

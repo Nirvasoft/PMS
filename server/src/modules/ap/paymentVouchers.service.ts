@@ -1,6 +1,7 @@
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { glService } from '../gl/gl.service';
 import { isAccountingIntegrationActive } from '../integrations/v6Status.helper';
 
@@ -51,19 +52,28 @@ export class PaymentVouchersService {
   async generateVoucherNumber(companyId: string): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `PV-${year}-`;
-
-    const last = await prisma.paymentVoucher.findFirst({
-      where: { companyId, voucherNumber: { startsWith: prefix } },
-      orderBy: { voucherNumber: 'desc' },
-      select: { voucherNumber: true },
+    return sequenceService.nextFormatted(companyId, `payment_voucher:${year}`, {
+      prefix,
+      padLength: 5,
+      seedFloor: async () => {
+        const [lastByNum, lastByCreated] = await Promise.all([
+          prisma.paymentVoucher.findFirst({
+            where: { companyId, voucherNumber: { startsWith: prefix } },
+            orderBy: { voucherNumber: 'desc' },
+            select: { voucherNumber: true },
+          }),
+          prisma.paymentVoucher.findFirst({
+            where: { companyId, voucherNumber: { startsWith: prefix } },
+            orderBy: { createdAt: 'desc' },
+            select: { voucherNumber: true },
+          }),
+        ]);
+        return Math.max(
+          extractTrailingSequenceNumber(lastByNum?.voucherNumber, prefix),
+          extractTrailingSequenceNumber(lastByCreated?.voucherNumber, prefix),
+        );
+      },
     });
-
-    let seq = 1;
-    if (last) {
-      const lastSeq = parseInt(last.voucherNumber.replace(prefix, ''), 10);
-      if (!isNaN(lastSeq)) seq = lastSeq + 1;
-    }
-    return `${prefix}${String(seq).padStart(5, '0')}`;
   }
 
   // ── Create ───────────────────────────────────
@@ -534,45 +544,66 @@ export class PaymentVouchersService {
   async markPaid(id: string, companyId: string, dto: { paymentReference: string; paidAt?: string }) {
     await this.ensurePaymentVouchersPropertyColumn();
 
-    const voucher = await prisma.paymentVoucher.findFirst({
-      where: { id, companyId },
-      include: { allocations: { include: { apInvoice: true } } },
-    });
-    if (!voucher) throw AppError.notFound('Payment Voucher');
-    if (voucher.status === 'paid') throw AppError.validation('Voucher is already paid');
-    if (voucher.status === 'cancelled') throw AppError.validation('Cannot pay a cancelled voucher');
-
     const paidAt = dto.paidAt ? new Date(dto.paidAt) : new Date();
 
-    // Update voucher
-    const updated = await prisma.paymentVoucher.update({
-      where: { id },
-      data: {
-        status: 'paid',
-        paymentReference: dto.paymentReference,
-        paidAt,
-      },
-    });
+    const { updated, voucherNumber } = await prisma.$transaction(async (tx) => {
+      // Row-lock voucher so two concurrent markPaid calls cannot double-credit AP invoices
+      await tx.$queryRaw`
+        SELECT id FROM payment_vouchers
+        WHERE id = ${id}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
 
-    // Update AP invoice paid amounts
-    for (const alloc of voucher.allocations) {
-      const apInvoice = await prisma.apInvoice.findUnique({ where: { id: alloc.apInvoiceId } });
-      if (!apInvoice) continue;
-
-      const newPaidAmount = Number(apInvoice.paidAmount) + Number(alloc.amount);
-      const newStatus = newPaidAmount >= Number(apInvoice.totalAmount) ? 'paid' : apInvoice.status;
-
-      await prisma.apInvoice.update({
-        where: { id: alloc.apInvoiceId },
-        data: { paidAmount: newPaidAmount, status: newStatus },
+      const voucher = await tx.paymentVoucher.findFirst({
+        where: { id, companyId },
+        include: { allocations: { include: { apInvoice: true } } },
       });
-    }
+      if (!voucher) throw AppError.notFound('Payment Voucher');
+      if (voucher.status === 'paid') throw AppError.validation('Voucher is already paid');
+      if (voucher.status === 'cancelled') throw AppError.validation('Cannot pay a cancelled voucher');
+
+      // Update voucher atomically
+      const updatedVoucher = await tx.paymentVoucher.update({
+        where: { id },
+        data: {
+          status: 'paid',
+          paymentReference: dto.paymentReference,
+          paidAt,
+        },
+      });
+
+      // Lock allocated AP invoices in deterministic ID order to prevent deadlocks & lost updates
+      const sortedAllocations = [...voucher.allocations].sort((a, b) =>
+        a.apInvoiceId.localeCompare(b.apInvoiceId),
+      );
+      for (const alloc of sortedAllocations) {
+        await tx.$queryRaw`
+          SELECT id FROM ap_invoices
+          WHERE id = ${alloc.apInvoiceId}::uuid AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+        const apInvoice = await tx.apInvoice.findFirst({
+          where: { id: alloc.apInvoiceId, companyId },
+        });
+        if (!apInvoice) continue;
+
+        const newPaidAmount = Math.round((Number(apInvoice.paidAmount) + Number(alloc.amount)) * 100) / 100;
+        const newStatus = newPaidAmount >= Number(apInvoice.totalAmount) ? 'paid' : apInvoice.status;
+
+        await tx.apInvoice.update({
+          where: { id: alloc.apInvoiceId },
+          data: { paidAmount: newPaidAmount, status: newStatus },
+        });
+      }
+
+      return { updated: updatedVoucher, voucherNumber: voucher.voucherNumber };
+    });
 
     // No GL journal is posted when marking a voucher as paid:
     //  - Cash vouchers already posted their journal at creation (Dr Charges / Cr Payment Method account).
     //  - Non-cash vouchers (allocated to AP invoices) do not generate a journal entry.
 
-    logger.info(`Payment voucher ${voucher.voucherNumber} marked as paid (ref: ${dto.paymentReference})`);
+    logger.info(`Payment voucher ${voucherNumber} marked as paid (ref: ${dto.paymentReference})`);
     return updated;
   }
 }

@@ -6,6 +6,14 @@ import {
   preRegisterVisitorSchema, scanQrSchema,
   walkinRequestSchema, walkinRespondSchema,
 } from './visitors.schema';
+import { requireModuleAccess } from '../auth/guards/roleGuard';
+
+const securityVisitorGuard = requireModuleAccess({
+  read: ['security-dashboard.read', 'security-access-events.read', 'security-incidents.read'],
+  write: ['security-dashboard.write', 'security-access-events.write', 'security-incidents.write'],
+  apiReadScopes: ['visitors:read'],
+  apiWriteScopes: ['visitors:write'],
+});
 
 const p = (req: Request, key: string) => req.params[key] as string;
 
@@ -27,13 +35,13 @@ visitorsRouter.get('/pass/:token', asyncHandler(async (req, res) => {
 }));
 
 /** POST /visitors/scan — Security gate scan */
-visitorsRouter.post('/scan', validateRequest(scanQrSchema), asyncHandler(async (req, res) => {
+visitorsRouter.post('/scan', securityVisitorGuard, validateRequest(scanQrSchema), asyncHandler(async (req, res) => {
   const data = await visitorsService.scanQrCode(req.user!.companyId, req.user!.sub, req.body);
   res.json({ success: true, data });
 }));
 
-/** POST /visitors/walkin — Walk-in request */
-visitorsRouter.post('/walkin', validateRequest(walkinRequestSchema), asyncHandler(async (req, res) => {
+/** POST /visitors/walkin — Walk-in request (security gate) */
+visitorsRouter.post('/walkin', securityVisitorGuard, validateRequest(walkinRequestSchema), asyncHandler(async (req, res) => {
   const data = await visitorsService.requestWalkIn(req.user!.companyId, req.user!.sub, req.body);
   res.status(202).json({ success: true, data });
 }));
@@ -51,7 +59,7 @@ visitorsRouter.post('/:id/cancel', asyncHandler(async (req, res) => {
 }));
 
 /** GET /visitors/active — Security: active visitors */
-visitorsRouter.get('/active', asyncHandler(async (req, res) => {
+visitorsRouter.get('/active', securityVisitorGuard, asyncHandler(async (req, res) => {
   const data = await visitorsService.getActiveVisitors(
     req.user!.companyId, req.query.propertyId as string,
   );

@@ -5,6 +5,8 @@ import { slaService, addSlaHours } from './sla.service';
 import { emitToCompany } from '../../common/socket';
 import { notificationService } from '../notifications/services/notification.service';
 import { webhookTicketCreated, webhookTicketAssigned, webhookTicketRated } from '../../common/webhookHooks';
+import { signPhotoUrls } from '../../common/privateFiles';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isUuid(val?: string | null): boolean {
@@ -146,7 +148,10 @@ export class TicketsService {
       },
     });
     if (!ticket) throw AppError.notFound('Maintenance ticket');
-    return ticket;
+    return {
+      ...ticket,
+      photos: signPhotoUrls(ticket.photos, companyId),
+    };
   }
 
   // ── Ticket Number ──────────────────────────
@@ -154,19 +159,28 @@ export class TicketsService {
   private async generateTicketNumber(companyId: string): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `TKT-${year}-`;
-
-    const last = await prisma.maintenanceTicket.findFirst({
-      where: { companyId, ticketNumber: { startsWith: prefix } },
-      orderBy: { ticketNumber: 'desc' },
-      select: { ticketNumber: true },
+    return sequenceService.nextFormatted(companyId, `maintenance_ticket:${year}`, {
+      prefix,
+      padLength: 5,
+      seedFloor: async () => {
+        const [lastByNum, lastByCreated] = await Promise.all([
+          prisma.maintenanceTicket.findFirst({
+            where: { companyId, ticketNumber: { startsWith: prefix } },
+            orderBy: { ticketNumber: 'desc' },
+            select: { ticketNumber: true },
+          }),
+          prisma.maintenanceTicket.findFirst({
+            where: { companyId, ticketNumber: { startsWith: prefix } },
+            orderBy: { createdAt: 'desc' },
+            select: { ticketNumber: true },
+          }),
+        ]);
+        return Math.max(
+          extractTrailingSequenceNumber(lastByNum?.ticketNumber, prefix),
+          extractTrailingSequenceNumber(lastByCreated?.ticketNumber, prefix),
+        );
+      },
     });
-
-    let seq = 1;
-    if (last) {
-      const lastSeq = parseInt(last.ticketNumber.replace(prefix, ''), 10);
-      if (!isNaN(lastSeq)) seq = lastSeq + 1;
-    }
-    return `${prefix}${String(seq).padStart(5, '0')}`;
   }
 
   // ── Create ─────────────────────────────────
@@ -777,17 +791,28 @@ export class TicketsService {
   private async generateWoNumber(companyId: string): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `WO-${year}-`;
-    const last = await prisma.workOrder.findFirst({
-      where: { companyId, woNumber: { startsWith: prefix } },
-      orderBy: { woNumber: 'desc' },
-      select: { woNumber: true },
+    return sequenceService.nextFormatted(companyId, `work_order:${year}`, {
+      prefix,
+      padLength: 5,
+      seedFloor: async () => {
+        const [lastByNum, lastByCreated] = await Promise.all([
+          prisma.workOrder.findFirst({
+            where: { companyId, woNumber: { startsWith: prefix } },
+            orderBy: { woNumber: 'desc' },
+            select: { woNumber: true },
+          }),
+          prisma.workOrder.findFirst({
+            where: { companyId, woNumber: { startsWith: prefix } },
+            orderBy: { createdAt: 'desc' },
+            select: { woNumber: true },
+          }),
+        ]);
+        return Math.max(
+          extractTrailingSequenceNumber(lastByNum?.woNumber, prefix),
+          extractTrailingSequenceNumber(lastByCreated?.woNumber, prefix),
+        );
+      },
     });
-    let seq = 1;
-    if (last) {
-      const lastSeq = parseInt(last.woNumber.replace(prefix, ''), 10);
-      if (!isNaN(lastSeq)) seq = lastSeq + 1;
-    }
-    return `${prefix}${String(seq).padStart(5, '0')}`;
   }
 
   private emitEvent(companyId: string, event: string, data: unknown) {

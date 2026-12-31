@@ -749,7 +749,8 @@ export class AuthService {
     context: RequestContext,
     deviceInfo?: { deviceFingerprint?: string; deviceName?: string },
   ): Promise<AuthTokens> {
-    const existingPromise = this.inFlightRefreshes.get(refreshToken);
+    const dedupeKey = tokenService.hashToken(refreshToken);
+    const existingPromise = this.inFlightRefreshes.get(dedupeKey);
     if (existingPromise) {
       return existingPromise;
     }
@@ -788,7 +789,7 @@ export class AuthService {
       await setTenantContext(companyId);
 
       const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (!user || !user.isActive) throw AppError.tokenInvalid();
+      if (!user || !user.isActive || user.companyId !== companyId) throw AppError.tokenInvalid();
 
       let activeDeviceId = existingDeviceId ?? undefined;
       if (activeDeviceId) {
@@ -845,11 +846,11 @@ export class AuthService {
       return tokens;
     })();
 
-    this.inFlightRefreshes.set(refreshToken, promise);
+    this.inFlightRefreshes.set(dedupeKey, promise);
     try {
       return await promise;
     } finally {
-      this.inFlightRefreshes.delete(refreshToken);
+      this.inFlightRefreshes.delete(dedupeKey);
     }
   }
 

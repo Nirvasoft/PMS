@@ -81,24 +81,45 @@ export class TenantCreditsService {
 
   // ── Apply credit to invoice ───────────────
   async applyToInvoice(companyId: string, creditId: string, invoiceId: string, amount: number) {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw AppError.validation('Credit application amount must be greater than zero');
+    }
+
     return prisma.$transaction(async (tx) => {
+      // Lock credit row first, then invoice row to prevent double-spend & lost-update races
+      await tx.$queryRaw`
+        SELECT id FROM tenant_credits
+        WHERE id = ${creditId}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
       const credit = await tx.tenantCredit.findFirst({
         where: { id: creditId, companyId },
       });
       if (!credit) throw AppError.notFound('Credit');
 
-      const available = Number(credit.amount) - Number(credit.usedAmount);
-      if (amount > available) throw AppError.validation(`Insufficient credit balance. Available: ${available.toFixed(2)}`);
+      const available = Math.round((Number(credit.amount) - Number(credit.usedAmount)) * 100) / 100;
+      if (amount > available + 0.001) {
+        throw AppError.validation(`Insufficient credit balance. Available: ${available.toFixed(2)}`);
+      }
 
+      await tx.$queryRaw`
+        SELECT id FROM invoices
+        WHERE id = ${invoiceId}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
       const invoice = await tx.invoice.findFirst({
         where: { id: invoiceId, companyId, tenantId: credit.tenantId },
       });
       if (!invoice) throw AppError.notFound('Invoice');
+      if (['draft', 'void'].includes(invoice.status) || invoice.invoiceType !== 'invoice') {
+        throw AppError.validation(`Cannot apply credit to an invoice with status "${invoice.status}"`);
+      }
 
-      const outstanding = Number(invoice.totalAmount) - Number(invoice.paidAmount);
+      const outstanding = Math.round((Number(invoice.totalAmount) - Number(invoice.paidAmount)) * 100) / 100;
       if (outstanding <= 0) throw AppError.validation('Invoice is already fully paid');
 
-      const applyAmount = Math.min(amount, outstanding);
+      const applyAmount = Math.round(Math.min(amount, available, outstanding) * 100) / 100;
+      if (applyAmount <= 0) throw AppError.validation('Nothing to apply');
 
       // Update credit used amount
       await tx.tenantCredit.update({
@@ -107,7 +128,7 @@ export class TenantCreditsService {
       });
 
       // Update invoice paid amount
-      const newPaid = Number(invoice.paidAmount) + applyAmount;
+      const newPaid = Math.round((Number(invoice.paidAmount) + applyAmount) * 100) / 100;
       const newStatus = newPaid >= Number(invoice.totalAmount) ? 'paid' : 'partially_paid';
       await tx.invoice.update({
         where: { id: invoiceId },

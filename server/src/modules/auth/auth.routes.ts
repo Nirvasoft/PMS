@@ -132,43 +132,21 @@ authRouter.post('/mfa/verify', validateRequest(mfaVerifySchema), asyncHandler(as
 }));
 
 authRouter.post('/refresh', asyncHandler(async (req: Request, res: Response) => {
-  const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
+  const rawRefresh = req.cookies?.refreshToken ?? req.body?.refreshToken;
+  const refreshToken = typeof rawRefresh === 'string' ? rawRefresh.trim() : '';
   if (!refreshToken) {
     res.status(401).json({ success: false, errors: [{ code: 'NO_REFRESH_TOKEN', message: 'No refresh token' }] });
     return;
   }
 
-  // We need to decode the token to get userId and companyId — peek at any existing access token
-  // or decode from the refresh token family
-  const authHeader = req.headers.authorization;
-  let userId: string | undefined;
-  let companyId: string | undefined;
-
-  if (authHeader?.startsWith('Bearer ')) {
-    try {
-      const jwt = await import('jsonwebtoken');
-      const decoded = jwt.default.decode(authHeader.slice(7)) as { sub?: string; companyId?: string } | null;
-      userId = decoded?.sub;
-      companyId = decoded?.companyId;
-    } catch { /* ignore */ }
-  }
-
-  if (!userId) {
-    // Try to find user from refresh token hash (refresh_tokens is NOT RLS-protected)
-    const crypto = await import('crypto');
-    const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-    const dbToken = await prisma.refreshToken.findUnique({
-      where: { tokenHash },
-      include: { user: { select: { id: true, companyId: true } } },
-    });
-    userId = dbToken?.userId;
-    companyId = dbToken?.user?.companyId;
-  }
-
-  if (!userId || !companyId) {
+  // Always derive identity strictly from the server-side refreshToken DB record (by SHA-256 hash).
+  // Never decode or trust unverified JWT payloads from the Authorization header.
+  const owner = await tokenService.resolveRefreshTokenOwner(refreshToken);
+  if (!owner) {
     res.status(401).json({ success: false, errors: [{ code: 'TOKEN_INVALID', message: 'Invalid token' }] });
     return;
   }
+  const { userId, companyId } = owner;
 
   const deviceFingerprint =
     (typeof req.body?.deviceFingerprint === 'string' && req.body.deviceFingerprint) ||
@@ -215,9 +193,8 @@ authRouter.post('/refresh', asyncHandler(async (req: Request, res: Response) => 
   // Surface idle screen-lock state so a reloaded tab re-opens the Locked screen instead of the app
   let sessionLocked = false;
   try {
-    const jwtLib = await import('jsonwebtoken');
-    const decodedNew = jwtLib.default.decode(tokens.accessToken) as { sessionId?: string } | null;
-    sessionLocked = decodedNew?.sessionId ? await tokenService.isSessionLocked(decodedNew.sessionId) : false;
+    const verifiedNew = tokenService.verifyAccessToken(tokens.accessToken);
+    sessionLocked = verifiedNew.sessionId ? await tokenService.isSessionLocked(verifiedNew.sessionId) : false;
   } catch { /* ignore */ }
 
   res.json({

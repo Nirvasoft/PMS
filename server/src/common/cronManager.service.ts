@@ -1,7 +1,8 @@
 import cron, { ScheduledTask } from 'node-cron';
-import { prisma, setTenantContext } from './database';
+import { prisma } from './database';
 import { logger } from './logger';
 import { AppError } from './errors';
+import { withDistributedLock } from './distributedLock';
 
 // Module services
 import { billingSchedulesService } from '../modules/billing/billingSchedules.service';
@@ -19,14 +20,6 @@ export interface CronJobDefinition {
   defaultTimezone?: string;
   supportsManualTrigger?: boolean;
   runner: () => Promise<string | void>;
-}
-
-async function resetTenantSession(): Promise<void> {
-  try {
-    await prisma.$executeRawUnsafe('RESET app.current_company_id');
-  } catch {
-    // Ignore reset errors
-  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -50,22 +43,17 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
       });
       let totalGenerated = 0;
       const today = new Date();
-      try {
-        for (const company of companies) {
-          try {
-            await setTenantContext(company.id);
-            const dueSchedules = await billingSchedulesService.findDueSchedules(today);
-            const result = await invoicesService.runBilling(dueSchedules, today);
-            totalGenerated += result.generated;
-            for (const errMsg of result.errors) {
-              logger.error(`Billing error (${company.code}): ${errMsg}`);
-            }
-          } catch (err: any) {
-            logger.error(`Billing failed for ${company.code}: ${err.message}`);
+      for (const company of companies) {
+        try {
+          const dueSchedules = await billingSchedulesService.findDueSchedules(company.id, today);
+          const result = await invoicesService.runBilling(dueSchedules, today);
+          totalGenerated += result.generated;
+          for (const errMsg of result.errors) {
+            logger.error(`Billing error (${company.code}): ${errMsg}`);
           }
+        } catch (err: any) {
+          logger.error(`Billing failed for ${company.code}: ${err.message}`);
         }
-      } finally {
-        await resetTenantSession();
       }
       return `Generated ${totalGenerated} invoices across ${companies.length} companies`;
     },
@@ -82,17 +70,12 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
         where: { isActive: true },
         select: { id: true, code: true },
       });
-      try {
-        for (const company of companies) {
-          try {
-            await setTenantContext(company.id);
-            await penaltyService.checkAndApplyPenalties();
-          } catch (err: any) {
-            logger.error(`Penalty check failed for ${company.code}: ${err.message}`);
-          }
+      for (const company of companies) {
+        try {
+          await penaltyService.checkAndApplyPenalties(company.id);
+        } catch (err: any) {
+          logger.error(`Penalty check failed for ${company.code}: ${err.message}`);
         }
-      } finally {
-        await resetTenantSession();
       }
       return `Penalty check processed across ${companies.length} companies`;
     },
@@ -109,17 +92,12 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
         where: { isActive: true },
         select: { id: true, code: true },
       });
-      try {
-        for (const company of companies) {
-          try {
-            await setTenantContext(company.id);
-            await invoicesService.transitionOverdue();
-          } catch (err: any) {
-            logger.error(`Overdue transition failed for ${company.code}: ${err.message}`);
-          }
+      for (const company of companies) {
+        try {
+          await invoicesService.transitionOverdue(company.id);
+        } catch (err: any) {
+          logger.error(`Overdue transition failed for ${company.code}: ${err.message}`);
         }
-      } finally {
-        await resetTenantSession();
       }
       return `Overdue status transition completed for ${companies.length} companies`;
     },
@@ -142,38 +120,38 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
-      try {
-        for (const company of companies) {
-          try {
-            await setTenantContext(company.id);
-            const dueEscalations = await prisma.leaseEscalationSchedule.findMany({
-              where: {
-                effectiveDate: { lte: today },
-                applied: false,
+      for (const company of companies) {
+        try {
+          const dueEscalations = await prisma.leaseEscalationSchedule.findMany({
+            where: {
+              effectiveDate: { lte: today },
+              applied: false,
+              lease: {
+                companyId: company.id,
+                status: 'active',
+                deletedAt: null,
               },
-              include: { lease: true },
-            });
+            },
+            include: { lease: true },
+          });
 
-            for (const esc of dueEscalations) {
-              if (esc.lease.status !== 'active') continue;
-              await prisma.$transaction([
-                prisma.lease.update({
-                  where: { id: esc.leaseId },
-                  data: { rentAmount: esc.newRent },
-                }),
-                prisma.leaseEscalationSchedule.update({
-                  where: { id: esc.id },
-                  data: { applied: true, appliedAt: new Date() },
-                }),
-              ]);
-              totalApplied++;
-            }
-          } catch (err: any) {
-            logger.error(`Escalation failed for ${company.code}: ${err.message}`);
+          for (const esc of dueEscalations) {
+            if (esc.lease.status !== 'active' || esc.lease.companyId !== company.id) continue;
+            await prisma.$transaction([
+              prisma.lease.update({
+                where: { id: esc.leaseId },
+                data: { rentAmount: esc.newRent },
+              }),
+              prisma.leaseEscalationSchedule.update({
+                where: { id: esc.id },
+                data: { applied: true, appliedAt: new Date() },
+              }),
+            ]);
+            totalApplied++;
           }
+        } catch (err: any) {
+          logger.error(`Escalation failed for ${company.code}: ${err.message}`);
         }
-      } finally {
-        await resetTenantSession();
       }
       return `Applied ${totalApplied} rent escalation schedules`;
     },
@@ -195,31 +173,28 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
       today.setHours(0, 0, 0, 0);
       const alertDays = [90, 60, 30, 14, 7];
 
-      try {
-        for (const company of companies) {
-          try {
-            await setTenantContext(company.id);
-            for (const days of alertDays) {
-              const targetDate = new Date(today);
-              targetDate.setDate(targetDate.getDate() + days);
-              const nextDay = new Date(targetDate);
-              nextDay.setDate(nextDay.getDate() + 1);
+      for (const company of companies) {
+        try {
+          for (const days of alertDays) {
+            const targetDate = new Date(today);
+            targetDate.setDate(targetDate.getDate() + days);
+            const nextDay = new Date(targetDate);
+            nextDay.setDate(nextDay.getDate() + 1);
 
-              const expiringLeases = await prisma.lease.findMany({
-                where: {
-                  status: 'active',
-                  endDate: { gte: targetDate, lt: nextDay },
-                },
-                select: { id: true, leaseNumber: true },
-              });
-              totalAlerts += expiringLeases.length;
-            }
-          } catch (err: any) {
-            logger.error(`Lease renewal check failed for ${company.code}: ${err.message}`);
+            const expiringLeases = await prisma.lease.findMany({
+              where: {
+                companyId: company.id,
+                deletedAt: null,
+                status: 'active',
+                endDate: { gte: targetDate, lt: nextDay },
+              },
+              select: { id: true, leaseNumber: true },
+            });
+            totalAlerts += expiringLeases.length;
           }
+        } catch (err: any) {
+          logger.error(`Lease renewal check failed for ${company.code}: ${err.message}`);
         }
-      } finally {
-        await resetTenantSession();
       }
       return `Renewal alert scan completed. Detected ${totalAlerts} upcoming milestones`;
     },
@@ -314,24 +289,19 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
       const month = now.getMonth() + 1;
       const year = now.getFullYear();
 
-      try {
-        for (const company of companies) {
-          try {
-            await setTenantContext(company.id);
-            const mallProps = await prisma.mallProperty.findMany({
-              where: { companyId: company.id },
-              select: { propertyId: true },
-            });
-            for (const mp of mallProps) {
-              const res = await mallService.generateCamBillings(company.id, mp.propertyId, month, year);
-              total += res.generated;
-            }
-          } catch (err: any) {
-            logger.error(`CAM billing failed for ${company.code}: ${err.message}`);
+      for (const company of companies) {
+        try {
+          const mallProps = await prisma.mallProperty.findMany({
+            where: { companyId: company.id },
+            select: { propertyId: true },
+          });
+          for (const mp of mallProps) {
+            const res = await mallService.generateCamBillings(company.id, mp.propertyId, month, year);
+            total += res.generated;
           }
+        } catch (err: any) {
+          logger.error(`CAM billing failed for ${company.code}: ${err.message}`);
         }
-      } finally {
-        await resetTenantSession();
       }
       return `Generated ${total} CAM billing records for month ${month}/${year}`;
     },
@@ -349,21 +319,16 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
         select: { id: true, code: true },
       });
       let count = 0;
-      try {
-        for (const company of companies) {
-          try {
-            await setTenantContext(company.id);
-            const leases = await prisma.commercialLease.findMany({
-              where: { companyId: company.id, turnoverReportingRequired: true, lease: { status: 'active' } },
-              select: { leaseId: true },
-            });
-            count += leases.length;
-          } catch (err: any) {
-            logger.error(`GTO reminder failed for ${company.code}: ${err.message}`);
-          }
+      for (const company of companies) {
+        try {
+          const leases = await prisma.commercialLease.findMany({
+            where: { companyId: company.id, turnoverReportingRequired: true, lease: { status: 'active' } },
+            select: { leaseId: true },
+          });
+          count += leases.length;
+        } catch (err: any) {
+          logger.error(`GTO reminder failed for ${company.code}: ${err.message}`);
         }
-      } finally {
-        await resetTenantSession();
       }
       return `Scanned GTO submissions. Notified ${count} commercial retail leases`;
     },
@@ -418,37 +383,32 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
       const now = new Date();
       now.setHours(0, 0, 0, 0);
 
-      try {
-        for (const company of companies) {
-          try {
-            await setTenantContext(company.id);
-            const expiredAllocations = await prisma.parkingAllocation.findMany({
-              where: {
-                companyId: company.id,
-                status: 'active',
-                endDate: { lt: now },
-              },
-            });
+      for (const company of companies) {
+        try {
+          const expiredAllocations = await prisma.parkingAllocation.findMany({
+            where: {
+              companyId: company.id,
+              status: 'active',
+              endDate: { lt: now },
+            },
+          });
 
-            for (const alloc of expiredAllocations) {
-              await prisma.$transaction([
-                prisma.parkingAllocation.update({
-                  where: { id: alloc.id },
-                  data: { status: 'expired' },
-                }),
-                prisma.parkingSlot.update({
-                  where: { id: alloc.slotId },
-                  data: { status: 'available' },
-                }),
-              ]);
-              totalExpired++;
-            }
-          } catch (err: any) {
-            logger.error(`Parking pass expiry error for company ${company.code}: ${err.message}`);
+          for (const alloc of expiredAllocations) {
+            await prisma.$transaction([
+              prisma.parkingAllocation.update({
+                where: { id: alloc.id },
+                data: { status: 'expired' },
+              }),
+              prisma.parkingSlot.update({
+                where: { id: alloc.slotId },
+                data: { status: 'available' },
+              }),
+            ]);
+            totalExpired++;
           }
+        } catch (err: any) {
+          logger.error(`Parking pass expiry error for company ${company.code}: ${err.message}`);
         }
-      } finally {
-        await resetTenantSession();
       }
       return `Expired ${totalExpired} parking allocations and freed slots`;
     },
@@ -469,33 +429,27 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
       });
       let totalDeleted = 0;
 
-      try {
-        for (const company of companies) {
-          try {
-            await setTenantContext(company.id);
-            const res = await prisma.authAuditLog.deleteMany({
-              where: {
-                companyId: company.id,
-                createdAt: { lt: cutoff },
-              },
-            });
-            totalDeleted += res.count;
-          } catch (err: any) {
-            logger.error(`Auth audit log cleanup error for company ${company.code}: ${err.message}`);
-          }
+      for (const company of companies) {
+        try {
+          const res = await prisma.authAuditLog.deleteMany({
+            where: {
+              companyId: company.id,
+              createdAt: { lt: cutoff },
+            },
+          });
+          totalDeleted += res.count;
+        } catch (err: any) {
+          logger.error(`Auth audit log cleanup error for company ${company.code}: ${err.message}`);
         }
-        // Also prune orphaned logs (e.g. failed logins for unknown emails with null companyId)
-        await resetTenantSession();
-        const orphanRes = await prisma.authAuditLog.deleteMany({
-          where: {
-            companyId: null,
-            createdAt: { lt: cutoff },
-          },
-        }).catch(() => ({ count: 0 }));
-        totalDeleted += orphanRes.count;
-      } finally {
-        await resetTenantSession();
       }
+      // Also prune orphaned logs (e.g. failed logins for unknown emails with null companyId)
+      const orphanRes = await prisma.authAuditLog.deleteMany({
+        where: {
+          companyId: null,
+          createdAt: { lt: cutoff },
+        },
+      }).catch(() => ({ count: 0 }));
+      totalDeleted += orphanRes.count;
       return `Pruned ${totalDeleted} auth audit log(s) older than ${RETENTION_DAYS} days (before ${cutoff.toISOString().slice(0, 10)})`;
     },
   },
@@ -635,113 +589,124 @@ class CronManagerService {
       return { success: false, error: 'Job is already currently running' };
     }
 
-    this.isJobRunning.set(jobKey, true);
-    const startedAt = new Date();
-    const startTime = startedAt.getTime();
-    logger.info(`▶️ Running cron job [${jobKey}] (Triggered by: ${triggeredBy})...`);
+    const lockRes = await withDistributedLock(
+      `cron:${jobKey}`,
+      15 * 60_000,
+      async (): Promise<{ success: boolean; message?: string; error?: string; durationMs?: number }> => {
+        this.isJobRunning.set(jobKey, true);
+        const startedAt = new Date();
+        const startTime = startedAt.getTime();
+        logger.info(`▶️ Running cron job [${jobKey}] (Triggered by: ${triggeredBy})...`);
 
-    try {
-      const resultMessage = await def.runner();
-      const finishedAt = new Date();
-      const durationMs = finishedAt.getTime() - startTime;
-      const message = resultMessage || 'Job executed successfully';
+        try {
+          const resultMessage = await def.runner();
+          const finishedAt = new Date();
+          const durationMs = finishedAt.getTime() - startTime;
+          const message = resultMessage || 'Job executed successfully';
 
-      logger.info(`✅ Cron job [${jobKey}] completed in ${durationMs}ms: ${message}`);
+          logger.info(`✅ Cron job [${jobKey}] completed in ${durationMs}ms: ${message}`);
 
-      // Single post-completion write to log & config (wrapped in try/catch so logging never breaks job execution)
-      try {
-        if (prisma.cronJobLog && prisma.cronJobConfig) {
-          await Promise.allSettled([
-            prisma.cronJobLog.create({
-              data: {
-                jobKey,
-                status: 'success',
-                triggeredBy,
-                startedAt,
-                finishedAt,
-                durationMs,
-                message,
-              },
-            }),
-            prisma.cronJobConfig.updateMany({
-              where: { jobKey },
-              data: {
-                lastRunAt: startedAt,
-                lastStatus: 'success',
-                lastDurationMs: durationMs,
-                lastError: null,
-              },
-            }),
-          ]);
-        } else {
-          await Promise.allSettled([
-            prisma.$executeRawUnsafe(
-              `INSERT INTO cron_job_logs (id, job_key, started_at, finished_at, duration_ms, status, triggered_by, message)
-               VALUES (gen_random_uuid(), $1, $2, $3, $4, 'success', $5, $6)`,
-              jobKey, startedAt, finishedAt, durationMs, triggeredBy, message,
-            ),
-            prisma.$executeRawUnsafe(
-              `UPDATE cron_job_configs SET last_run_at = $2, last_status = 'success', last_duration_ms = $3, last_error = NULL, updated_at = NOW() WHERE job_key = $1`,
-              jobKey, startedAt, durationMs,
-            ),
-          ]);
+          // Single post-completion write to log & config (wrapped in try/catch so logging never breaks job execution)
+          try {
+            if (prisma.cronJobLog && prisma.cronJobConfig) {
+              await Promise.allSettled([
+                prisma.cronJobLog.create({
+                  data: {
+                    jobKey,
+                    status: 'success',
+                    triggeredBy,
+                    startedAt,
+                    finishedAt,
+                    durationMs,
+                    message,
+                  },
+                }),
+                prisma.cronJobConfig.updateMany({
+                  where: { jobKey },
+                  data: {
+                    lastRunAt: startedAt,
+                    lastStatus: 'success',
+                    lastDurationMs: durationMs,
+                    lastError: null,
+                  },
+                }),
+              ]);
+            } else {
+              await Promise.allSettled([
+                prisma.$executeRawUnsafe(
+                  `INSERT INTO cron_job_logs (id, job_key, started_at, finished_at, duration_ms, status, triggered_by, message)
+                   VALUES (gen_random_uuid(), $1, $2, $3, $4, 'success', $5, $6)`,
+                  jobKey, startedAt, finishedAt, durationMs, triggeredBy, message,
+                ),
+                prisma.$executeRawUnsafe(
+                  `UPDATE cron_job_configs SET last_run_at = $2, last_status = 'success', last_duration_ms = $3, last_error = NULL, updated_at = NOW() WHERE job_key = $1`,
+                  jobKey, startedAt, durationMs,
+                ),
+              ]);
+            }
+          } catch (logErr: any) {
+            logger.warn(`Could not persist cron job success log for ${jobKey}: ${logErr.message}`);
+          }
+
+          return { success: true, message, durationMs };
+        } catch (err: any) {
+          const finishedAt = new Date();
+          const durationMs = finishedAt.getTime() - startTime;
+          const errorMessage = err?.message || String(err);
+          logger.error(`❌ Cron job [${jobKey}] failed after ${durationMs}ms:`, err);
+
+          try {
+            if (prisma.cronJobLog && prisma.cronJobConfig) {
+              await Promise.allSettled([
+                prisma.cronJobLog.create({
+                  data: {
+                    jobKey,
+                    status: 'failed',
+                    triggeredBy,
+                    startedAt,
+                    finishedAt,
+                    durationMs,
+                    error: errorMessage,
+                  },
+                }),
+                prisma.cronJobConfig.updateMany({
+                  where: { jobKey },
+                  data: {
+                    lastRunAt: startedAt,
+                    lastStatus: 'failed',
+                    lastDurationMs: durationMs,
+                    lastError: errorMessage,
+                  },
+                }),
+              ]);
+            } else {
+              await Promise.allSettled([
+                prisma.$executeRawUnsafe(
+                  `INSERT INTO cron_job_logs (id, job_key, started_at, finished_at, duration_ms, status, triggered_by, error)
+                   VALUES (gen_random_uuid(), $1, $2, $3, $4, 'failed', $5, $6)`,
+                  jobKey, startedAt, finishedAt, durationMs, triggeredBy, errorMessage,
+                ),
+                prisma.$executeRawUnsafe(
+                  `UPDATE cron_job_configs SET last_run_at = $2, last_status = 'failed', last_duration_ms = $3, last_error = $4, updated_at = NOW() WHERE job_key = $1`,
+                  jobKey, startedAt, durationMs, errorMessage,
+                ),
+              ]);
+            }
+          } catch (logErr: any) {
+            logger.warn(`Could not persist cron job failure log for ${jobKey}: ${logErr.message}`);
+          }
+
+          return { success: false, error: errorMessage, durationMs };
+        } finally {
+          this.isJobRunning.set(jobKey, false);
         }
-      } catch (logErr: any) {
-        logger.warn(`Could not persist cron job success log for ${jobKey}: ${logErr.message}`);
-      }
+      },
+    );
 
-      return { success: true, message, durationMs };
-    } catch (err: any) {
-      const finishedAt = new Date();
-      const durationMs = finishedAt.getTime() - startTime;
-      const errorMessage = err?.message || String(err);
-      logger.error(`❌ Cron job [${jobKey}] failed after ${durationMs}ms:`, err);
-
-      try {
-        if (prisma.cronJobLog && prisma.cronJobConfig) {
-          await Promise.allSettled([
-            prisma.cronJobLog.create({
-              data: {
-                jobKey,
-                status: 'failed',
-                triggeredBy,
-                startedAt,
-                finishedAt,
-                durationMs,
-                error: errorMessage,
-              },
-            }),
-            prisma.cronJobConfig.updateMany({
-              where: { jobKey },
-              data: {
-                lastRunAt: startedAt,
-                lastStatus: 'failed',
-                lastDurationMs: durationMs,
-                lastError: errorMessage,
-              },
-            }),
-          ]);
-        } else {
-          await Promise.allSettled([
-            prisma.$executeRawUnsafe(
-              `INSERT INTO cron_job_logs (id, job_key, started_at, finished_at, duration_ms, status, triggered_by, error)
-               VALUES (gen_random_uuid(), $1, $2, $3, $4, 'failed', $5, $6)`,
-              jobKey, startedAt, finishedAt, durationMs, triggeredBy, errorMessage,
-            ),
-            prisma.$executeRawUnsafe(
-              `UPDATE cron_job_configs SET last_run_at = $2, last_status = 'failed', last_duration_ms = $3, last_error = $4, updated_at = NOW() WHERE job_key = $1`,
-              jobKey, startedAt, durationMs, errorMessage,
-            ),
-          ]);
-        }
-      } catch (logErr: any) {
-        logger.warn(`Could not persist cron job failure log for ${jobKey}: ${logErr.message}`);
-      }
-
-      return { success: false, error: errorMessage, durationMs };
-    } finally {
-      this.isJobRunning.set(jobKey, false);
+    if (!lockRes.acquired) {
+      return { success: false, error: 'Job is already running on another instance' };
     }
+    return lockRes.result!;
   }
 
   /**

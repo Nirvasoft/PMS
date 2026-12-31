@@ -5,6 +5,7 @@ import { calcLeaseTermMonths, daysUntilExpiry, getBillingCycleMonths } from './h
 import { webhookLeaseCreated } from '../../../common/webhookHooks';
 import { unitsService, metersService } from '../../units/units.service';
 import { ensureScheduleTypeColumn, setLeaseDraftScheduleType } from '../../billing/scheduleType.helper';
+import { toSignedPrivateFileUrl } from '../../../common/privateFiles';
 
 export class LeasesService {
   // Looks up the Currency Setup rate matching `currency` as of right now — used to
@@ -133,6 +134,7 @@ export class LeasesService {
 
     const data = raw.map((l) => ({
       ...l,
+      leaseDocumentUrl: toSignedPrivateFileUrl(l.leaseDocumentUrl, companyId),
       shopName: l.shopName || l.unit?.shopProfile?.brandName || null,
       tenant: { ...l.tenant, displayName: l.tenant.tenantType === 'company' ? l.tenant.companyName : `${l.tenant.firstName || ''} ${l.tenant.lastName || ''}`.trim() },
       daysUntilExpiry: daysUntilExpiry(l.endDate),
@@ -295,6 +297,7 @@ export class LeasesService {
 
     return {
       ...leaseRest,
+      leaseDocumentUrl: toSignedPrivateFileUrl(leaseRest.leaseDocumentUrl, companyId),
       paymentType: extraRows[0]?.payment_type ?? 'fully',
       partialAmount: extraRows[0]?.partial_amount != null ? Number(extraRows[0].partial_amount) : null,
       unit: {

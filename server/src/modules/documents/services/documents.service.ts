@@ -333,7 +333,13 @@ export class DocumentsService {
     });
 
     return {
-      url: storageService.getFileUrl(doc.storageKey),
+      url: await storageService.getPrivateFileUrl(doc.storageKey, {
+        companyId,
+        filename: doc.originalFilename,
+        mimeType: doc.mimeType,
+        inline: false,
+      }),
+      storageKey: doc.storageKey,
       filePath: storageService.getFilePath(doc.storageKey),
       filename: doc.originalFilename,
       mimeType: doc.mimeType,
@@ -352,7 +358,12 @@ export class DocumentsService {
     });
 
     return {
-      url: storageService.getFileUrl(doc.storageKey),
+      url: await storageService.getPrivateFileUrl(doc.storageKey, {
+        companyId,
+        filename: doc.originalFilename,
+        mimeType: doc.mimeType,
+        inline: true,
+      }),
       mimeType: doc.mimeType,
       name: doc.name,
     };
@@ -498,6 +509,7 @@ export class DocumentsService {
         data: { documentId, userId, action: 'download' },
       });
       return {
+        storageKey: doc.storageKey,
         filePath: storageService.getFilePath(doc.storageKey),
         filename: doc.originalFilename,
         mimeType: doc.mimeType,
@@ -515,6 +527,7 @@ export class DocumentsService {
     });
 
     return {
+      storageKey: version.storageKey,
       filePath: storageService.getFilePath(version.storageKey),
       filename: version.originalFilename,
       mimeType: version.mimeType,
@@ -581,7 +594,11 @@ export class DocumentsService {
       data: { documentId: share.documentId, action: 'view' },
     });
 
-    const previewUrl = storageService.getFileUrl(share.document.storageKey);
+    const previewUrl = await storageService.getPrivateFileUrl(share.document.storageKey, {
+      filename: share.document.originalFilename,
+      mimeType: share.document.mimeType,
+      inline: true,
+    });
 
     return {
       requiresPassword: false,
@@ -624,6 +641,7 @@ export class DocumentsService {
     });
 
     return {
+      storageKey: share.document.storageKey,
       filePath: storageService.getFilePath(share.document.storageKey),
       filename: share.document.originalFilename,
       mimeType: share.document.mimeType,

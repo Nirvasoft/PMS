@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { asyncHandler } from '../../middleware';
 import { invitationsService } from './invitations.service';
 import { rolesService } from './services/roles.service';
+import { requireInteractiveUser, requirePermission } from '../auth/guards/roleGuard';
 
 export const invitationsRouter = Router();
 
@@ -9,7 +10,7 @@ const isCallerSuperAdmin = (req: Request): boolean =>
   Boolean(req.user?.roles?.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin'));
 
 // List all invites for the company (hide Super Admin invites from non-Super Admins)
-invitationsRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
+invitationsRouter.get('/', requireInteractiveUser(), requirePermission('users.read', 'users.invite', 'users.create'), asyncHandler(async (req: Request, res: Response) => {
   const isSuperAdmin = isCallerSuperAdmin(req);
   const all = await invitationsService.listInvites(req.user!.companyId);
   const data = isSuperAdmin ? all : all.filter((inv) => inv.role?.name !== 'Super Admin');
@@ -17,7 +18,7 @@ invitationsRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
 }));
 
 // Send a new invite
-invitationsRouter.post('/', asyncHandler(async (req: Request, res: Response) => {
+invitationsRouter.post('/', requireInteractiveUser(), requirePermission('users.invite', 'users.create'), asyncHandler(async (req: Request, res: Response) => {
   const { email, roleId, departmentId, message } = req.body;
   if (!email) {
     res.status(400).json({ success: false, errors: [{ code: 'VALIDATION', message: 'Email is required' }] });
@@ -32,7 +33,7 @@ invitationsRouter.post('/', asyncHandler(async (req: Request, res: Response) => 
 }));
 
 // Revoke an invite
-invitationsRouter.delete('/:id', asyncHandler(async (req: Request, res: Response) => {
+invitationsRouter.delete('/:id', requireInteractiveUser(), requirePermission('users.invite', 'users.create', 'users.delete'), asyncHandler(async (req: Request, res: Response) => {
   await invitationsService.revokeInvite(String(req.params['id']), req.user!.companyId);
   res.status(204).send();
 }));

@@ -5,6 +5,103 @@ import { logger } from './logger';
 
 let tableInitPromise: Promise<void> | null = null;
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALLOWED_UNIT_PHOTO_FILENAME_RE = /^floor-plan\.(jpe?g|png|webp|gif|avif|pdf)$/i;
+const UNITS_UPLOAD_ROOT = path.resolve(process.cwd(), 'uploads', 'units');
+
+export function isStrictUuid(value: string): boolean {
+  return UUID_RE.test(value);
+}
+
+export function isAllowedUnitPhotoFilename(filename: string): boolean {
+  return ALLOWED_UNIT_PHOTO_FILENAME_RE.test(filename);
+}
+
+/**
+ * Resolves a unit photo path strictly inside `uploads/units/<propertyId>/<unitId>/<filename>`
+ * after validating UUIDs, allowlisted filename (no SVG/HTML), and directory containment.
+ */
+export function resolveSafeUnitPhotoPath(
+  propertyId: string,
+  unitId: string,
+  filename: string,
+): { uploadDir: string; filePath: string; safeFilename: string } | null {
+  const safeFilename = path.basename(String(filename || ''));
+  if (!isStrictUuid(propertyId) || !isStrictUuid(unitId) || !isAllowedUnitPhotoFilename(safeFilename)) {
+    return null;
+  }
+  const uploadDir = path.resolve(UNITS_UPLOAD_ROOT, propertyId, unitId);
+  const filePath = path.resolve(uploadDir, safeFilename);
+  if (
+    !uploadDir.startsWith(UNITS_UPLOAD_ROOT + path.sep) ||
+    !filePath.startsWith(uploadDir + path.sep)
+  ) {
+    return null;
+  }
+  return { uploadDir, filePath, safeFilename };
+}
+
+/**
+ * Verifies file magic bytes match an allowed raster image or PDF (never SVG/HTML/script)
+ * and returns the verified MIME type derived from content, not client headers.
+ */
+export function detectSafeUnitPhotoMime(buffer: Buffer): string | null {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4) return null;
+
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  // GIF: GIF87a / GIF89a
+  if (
+    buffer.length >= 6 &&
+    buffer[0] === 0x47 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x38 &&
+    (buffer[4] === 0x37 || buffer[4] === 0x39) &&
+    buffer[5] === 0x61
+  ) {
+    return 'image/gif';
+  }
+  // WEBP: RIFF....WEBP
+  if (
+    buffer.length >= 12 &&
+    buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  // AVIF: ....ftypavif / ....ftypavis
+  if (
+    buffer.length >= 12 &&
+    buffer.toString('ascii', 4, 8) === 'ftyp' &&
+    /^avi[fs]/i.test(buffer.toString('ascii', 8, 12))
+  ) {
+    return 'image/avif';
+  }
+  // PDF: %PDF-
+  if (buffer.length >= 5 && buffer.toString('ascii', 0, 5) === '%PDF-') {
+    return 'application/pdf';
+  }
+
+  return null;
+}
+
 function inferMimeType(filename: string): string {
   const ext = path.extname(filename).toLowerCase();
   switch (ext) {
@@ -17,8 +114,6 @@ function inferMimeType(filename: string): string {
       return 'image/webp';
     case '.gif':
       return 'image/gif';
-    case '.svg':
-      return 'image/svg+xml';
     case '.avif':
       return 'image/avif';
     case '.pdf':
@@ -59,11 +154,17 @@ export async function saveUnitPhotoBlob(
   buffer: Buffer,
 ): Promise<void> {
   try {
+    const safePath = resolveSafeUnitPhotoPath(propertyId, unitId, filename);
+    const verifiedMime = detectSafeUnitPhotoMime(buffer);
+    if (!safePath || !verifiedMime) {
+      logger.warn('Rejected unsafe unit photo blob save attempt', { propertyId, unitId, filename });
+      return;
+    }
     await ensureUnitPhotoBlobsTable();
-    const resolvedMime = mimeType && mimeType.trim() ? mimeType.trim() : inferMimeType(filename);
+    const resolvedMime = verifiedMime || (mimeType && mimeType.trim() ? mimeType.trim() : inferMimeType(safePath.safeFilename));
     await prisma.$executeRaw`
       INSERT INTO "unit_photo_blobs" ("unit_id", "property_id", "filename", "mime_type", "data", "updated_at")
-      VALUES (${unitId}, ${propertyId}, ${filename}, ${resolvedMime}, ${buffer}, CURRENT_TIMESTAMP)
+      VALUES (${unitId}, ${propertyId}, ${safePath.safeFilename}, ${resolvedMime}, ${buffer}, CURRENT_TIMESTAMP)
       ON CONFLICT ("unit_id") DO UPDATE SET
         "property_id" = EXCLUDED."property_id",
         "filename" = EXCLUDED."filename",

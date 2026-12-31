@@ -1427,14 +1427,18 @@ export class BillingSchedulesService {
     };
   }
 
-  /** Schedules Run Billing will invoice: confirmed only, due on or before asOfDate. */
-  async findDueSchedules(asOfDate: Date, propertyId?: string) {
+  /** Schedules Run Billing will invoice: confirmed only, scoped strictly to `companyId`, due on or before `asOfDate`. */
+  async findDueSchedules(companyId: string, asOfDate: Date, propertyId?: string) {
+    if (!companyId) {
+      throw AppError.validation('companyId is required to query due billing schedules');
+    }
     const where: any = {
+      companyId,
       status: 'confirmed',
       nextBillingDate: { lte: asOfDate },
       OR: [
         { leaseId: null },
-        { lease: { status: 'active', deletedAt: null } },
+        { lease: { companyId, status: 'active', deletedAt: null } },
       ],
     };
     if (propertyId) where.propertyId = propertyId;

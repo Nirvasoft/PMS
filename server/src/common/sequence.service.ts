@@ -103,6 +103,14 @@ export function encodePrefix(prefix1: string, prefix2: Prefix2Format, mode?: Pre
   return `${clean1}|${clean2}`;
 }
 
+export function extractTrailingSequenceNumber(value: string | null | undefined, prefix: string): number {
+  if (!value || !value.startsWith(prefix)) return 0;
+  const suffix = value.slice(prefix.length);
+  if (!/^\d+$/.test(suffix)) return 0;
+  const parsed = parseInt(suffix, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
 /** Format a sequence string: [PREFIX1-][DATE-]NUMBER */
 export function formatSequence(
   prefix1: string,
@@ -201,6 +209,85 @@ class SequenceService {
     const formatted = formatSequence(actualPrefix1, prefix2, val, actualPad, docDate);
     logger.debug(`Generated sequence for ${targetKey} (company: ${companyId}): ${formatted}`);
 
+    return formatted;
+  }
+
+  /**
+   * Atomically reserves `count` consecutive formatted numbers (1..N) with a fixed literal prefix
+   * (e.g. `JE-2026-00001`, `API-2026-00001`, `PV-2026-00001`, `TKT-2026-00001`, `VIO-0001`)
+   * using PostgreSQL `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` in `company_sequences`.
+   *
+   * When the sequence counter does not yet exist for `(companyId, sequenceKey)`,
+   * `seedFloor()` initializes the counter strictly above any existing numbers so
+   * existing production records never collide, while concurrent callers serialize atomically.
+   */
+  async reserveFormattedRange(
+    companyId: string,
+    sequenceKey: string,
+    count: number,
+    options: {
+      prefix: string;
+      padLength: number;
+      seedFloor?: () => Promise<number>;
+      db?: Pick<typeof prisma, 'companySequence' | '$queryRaw'>;
+    },
+  ): Promise<string[]> {
+    const safeCount = Math.max(0, Math.floor(count));
+    if (safeCount === 0) return [];
+
+    const db = options.db ?? prisma;
+    const padLength = Math.max(3, Math.min(10, Math.floor(options.padLength || 5)));
+    let floor = 0;
+
+    if (options.seedFloor) {
+      const existing = await db.companySequence.findUnique({
+        where: { companyId_sequenceKey: { companyId, sequenceKey } },
+        select: { currentVal: true },
+      });
+      if (!existing) {
+        const computed = await options.seedFloor().catch(() => 0);
+        if (Number.isFinite(computed) && computed > 0) {
+          floor = Math.floor(computed);
+        }
+      }
+    }
+
+    const initialEndVal = floor + safeCount;
+    const storedPrefix = encodePrefix(options.prefix.replace(/-+$/, ''), 'none');
+
+    const result = await db.$queryRaw<Array<{ current_val: bigint }>>`
+      INSERT INTO company_sequences (company_id, sequence_key, prefix, pad_length, current_val, created_at, updated_at)
+      VALUES (${companyId}::uuid, ${sequenceKey}, ${storedPrefix}, ${padLength}::smallint, ${BigInt(initialEndVal)}, NOW(), NOW())
+      ON CONFLICT (company_id, sequence_key)
+      DO UPDATE SET
+        current_val = GREATEST(company_sequences.current_val, ${BigInt(floor)}) + ${BigInt(safeCount)},
+        updated_at = NOW()
+      RETURNING current_val
+    `;
+
+    const endVal = Number(result[0]?.current_val ?? initialEndVal);
+    const startVal = endVal - safeCount + 1;
+    const values: string[] = [];
+    for (let v = startVal; v <= endVal; v++) {
+      values.push(`${options.prefix}${String(v).padStart(padLength, '0')}`);
+    }
+    return values;
+  }
+
+  /**
+   * Atomically generates the next single sequential number with a fixed literal prefix.
+   */
+  async nextFormatted(
+    companyId: string,
+    sequenceKey: string,
+    options: {
+      prefix: string;
+      padLength: number;
+      seedFloor?: () => Promise<number>;
+      db?: Pick<typeof prisma, 'companySequence' | '$queryRaw'>;
+    },
+  ): Promise<string> {
+    const [formatted] = await this.reserveFormattedRange(companyId, sequenceKey, 1, options);
     return formatted;
   }
 

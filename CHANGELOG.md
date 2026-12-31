@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.65 - 2026-12-31
+- Fixed Security: Harden auth, locks, and transactions
+
 ## v2.17.64 - 2026-12-28
 - Added Portal: Refine portal UI and idle guard
 

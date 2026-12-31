@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { prisma } from '../../../common/database';
 import { logger } from '../../../common/logger';
+import { withDistributedLock } from '../../../common/distributedLock';
 
 /**
  * Scheduled Notification Processor — runs every minute.
@@ -9,11 +10,13 @@ import { logger } from '../../../common/logger';
  */
 export function startScheduledNotificationJob() {
   cron.schedule('* * * * *', async () => {
-    try {
-      await processScheduled();
-    } catch (err) {
-      logger.error('Scheduled notification processor error:', err);
-    }
+    await withDistributedLock('cron:scheduled_notifications', 55_000, async () => {
+      try {
+        await processScheduled();
+      } catch (err) {
+        logger.error('Scheduled notification processor error:', err);
+      }
+    });
   });
 
   logger.info('Scheduled notification processor started (every minute)');

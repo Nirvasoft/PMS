@@ -19,12 +19,29 @@ export function startSlaEscalationJob() {
     try {
       const now = new Date();
 
-      // Find all due pending SLA jobs
+      // Atomically claim up to 50 due pending SLA jobs using FOR UPDATE SKIP LOCKED
+      // so multiple server instances never execute the same reminder/breach/escalation twice.
+      const claimedRows = await prisma.$queryRaw<Array<{ id: string }>>`
+        WITH claimed AS (
+          SELECT id
+          FROM workflow_sla_jobs
+          WHERE status = 'pending'
+            AND scheduled_at <= NOW()
+          ORDER BY scheduled_at ASC
+          LIMIT 50
+          FOR UPDATE SKIP LOCKED
+        )
+        UPDATE workflow_sla_jobs wsj
+        SET status = 'processing'
+        FROM claimed
+        WHERE wsj.id = claimed.id
+        RETURNING wsj.id
+      `;
+
+      if (claimedRows.length === 0) return;
+
       const dueJobs = await prisma.workflowSlaJob.findMany({
-        where: {
-          status: 'pending',
-          scheduledAt: { lte: now },
-        },
+        where: { id: { in: claimedRows.map((r) => r.id) } },
         include: {
           task: {
             select: {
@@ -46,7 +63,6 @@ export function startSlaEscalationJob() {
           },
         },
         orderBy: { scheduledAt: 'asc' },
-        take: 50,
       });
 
       if (dueJobs.length === 0) return;

@@ -1,16 +1,35 @@
 import type { PrismaClient } from '@prisma/client';
 import crypto from 'crypto';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 
 export function createSecurityService({ prisma }: { prisma: PrismaClient }) {
   // ── Auto-generate incident number ─────
   async function nextIncidentNumber(companyId: string): Promise<string> {
     const year = new Date().getFullYear();
-    const last = await prisma.securityIncident.findFirst({
-      where: { companyId, incidentNumber: { startsWith: `INC-${year}` } },
-      orderBy: { incidentNumber: 'desc' },
+    const prefix = `INC-${year}-`;
+    return sequenceService.nextFormatted(companyId, `security_incident:${year}`, {
+      prefix,
+      padLength: 5,
+      db: prisma,
+      seedFloor: async () => {
+        const [lastByNum, lastByCreated] = await Promise.all([
+          prisma.securityIncident.findFirst({
+            where: { companyId, incidentNumber: { startsWith: prefix } },
+            orderBy: { incidentNumber: 'desc' },
+            select: { incidentNumber: true },
+          }),
+          prisma.securityIncident.findFirst({
+            where: { companyId, incidentNumber: { startsWith: prefix } },
+            orderBy: { createdAt: 'desc' },
+            select: { incidentNumber: true },
+          }),
+        ]);
+        return Math.max(
+          extractTrailingSequenceNumber(lastByNum?.incidentNumber, prefix),
+          extractTrailingSequenceNumber(lastByCreated?.incidentNumber, prefix),
+        );
+      },
     });
-    const seq = last ? parseInt(last.incidentNumber.split('-')[2]) + 1 : 1;
-    return `INC-${year}-${String(seq).padStart(5, '0')}`;
   }
 
   // ── Incidents ──────────────────────────

@@ -1176,9 +1176,18 @@ export class InvoicesService {
       }
     }
 
-    const invoice = await prisma.invoice.update({
-      where: { id },
+    // Atomically transition draft -> issued so two concurrent issue() calls cannot
+    // double-post GL journals or send duplicate notifications.
+    const claimed = await prisma.invoice.updateMany({
+      where: { id, companyId, status: 'draft' },
       data: { status: 'issued' },
+    });
+    if (claimed.count === 0) {
+      throw AppError.validation('Invoice has already been issued or is no longer in draft status');
+    }
+
+    const invoice = await prisma.invoice.findFirstOrThrow({
+      where: { id, companyId },
       include: {
         lines: {
           include: {
@@ -2198,98 +2207,102 @@ export class InvoicesService {
       });
     }
 
-    const buildSkippedScheduleUpdate = (s: SkippedScheduleUpdate) => {
-      const isCompleted = Boolean(s.endDate && s.nextPeriodFrom > s.endDate);
-      return prisma.billingSchedule.update({
-        where: { id: s.scheduleId },
-        data: {
-          nextBillingDate: isCompleted ? null : s.nextBillingDate,
-          isProrated: false,
-          status: isCompleted ? 'completed' : 'active',
-        },
-      });
-    };
-
     const rollSchedulePeriodDates = async (
+      db: Pick<typeof prisma, '$executeRaw'>,
       entries: Array<{ scheduleId: string; preStart: Date | null; preEnd: Date | null }>,
     ) => {
       if (entries.length === 0) return;
-      try {
-        await billingSchedulesService.ensureBillPeriodColumns();
-        for (const e of entries) {
-          if (e.preStart && e.preEnd) {
-            const preStartIso = e.preStart.toISOString().split('T')[0];
-            const preEndIso = e.preEnd.toISOString().split('T')[0];
-            await prisma.$executeRaw`
-              UPDATE "billing_schedules"
-              SET "pre_bill_start_date" = ${preStartIso}::date,
-                  "pre_bill_end_date" = ${preEndIso}::date,
-                  "current_bill_start_date" = NULL,
-                  "current_bill_end_date" = NULL
-              WHERE "id" = ${e.scheduleId}::uuid
-            `;
-          } else {
-            await prisma.$executeRaw`
-              UPDATE "billing_schedules"
-              SET "current_bill_start_date" = NULL,
-                  "current_bill_end_date" = NULL
-              WHERE "id" = ${e.scheduleId}::uuid
-            `;
-          }
+      for (const e of entries) {
+        if (e.preStart && e.preEnd) {
+          const preStartIso = e.preStart.toISOString().split('T')[0];
+          const preEndIso = e.preEnd.toISOString().split('T')[0];
+          await db.$executeRaw`
+            UPDATE "billing_schedules"
+            SET "pre_bill_start_date" = ${preStartIso}::date,
+                "pre_bill_end_date" = ${preEndIso}::date,
+                "current_bill_start_date" = NULL,
+                "current_bill_end_date" = NULL
+            WHERE "id" = ${e.scheduleId}::uuid
+          `;
+        } else {
+          await db.$executeRaw`
+            UPDATE "billing_schedules"
+            SET "current_bill_start_date" = NULL,
+                "current_bill_end_date" = NULL
+            WHERE "id" = ${e.scheduleId}::uuid
+          `;
         }
-      } catch (err: any) {
-        logger.warn(`Failed to roll billing period dates on schedules: ${err.message}`);
       }
     };
 
+    // Ensure optional period columns exist before entering any transaction
+    await billingSchedulesService.ensureBillPeriodColumns().catch((err: any) => {
+      logger.warn(`ensureBillPeriodColumns warning: ${err.message}`);
+    });
+
+    const snapshotMap = new Map(schedules.map((s) => [s.id, s]));
+
     if (lineInputs.length === 0) {
       if (skippedUpdates.length > 0) {
-        await prisma.$transaction(skippedUpdates.map(buildSkippedScheduleUpdate));
-        await rollSchedulePeriodDates(
-          skippedUpdates.map((s) => ({
-            scheduleId: s.scheduleId,
-            preStart: s.rollPreStart,
-            preEnd: s.rollPreEnd,
-          })),
-        );
+        const skipIds = [...new Set(skippedUpdates.map((s) => s.scheduleId))].sort();
+        await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`
+            SELECT id FROM billing_schedules
+            WHERE id = ANY(${skipIds}::uuid[])
+            ORDER BY id
+            FOR UPDATE
+          `;
+          const liveRows = await tx.billingSchedule.findMany({
+            where: { id: { in: skipIds } },
+            select: { id: true, status: true, invoiceCount: true, nextBillingDate: true },
+          });
+          const liveById = new Map(liveRows.map((r) => [r.id, r]));
+          const activeSkipped = skippedUpdates.filter((s) => {
+            const snap = snapshotMap.get(s.scheduleId);
+            const live = liveById.get(s.scheduleId);
+            return Boolean(
+              snap &&
+                live &&
+                live.status === 'active' &&
+                live.invoiceCount === snap.invoiceCount &&
+                (live.nextBillingDate?.getTime() ?? null) === (snap.nextBillingDate?.getTime() ?? null),
+            );
+          });
+          for (const s of activeSkipped) {
+            const isCompleted = Boolean(s.endDate && s.nextPeriodFrom > s.endDate);
+            await tx.billingSchedule.update({
+              where: { id: s.scheduleId },
+              data: {
+                nextBillingDate: isCompleted ? null : s.nextBillingDate,
+                isProrated: false,
+                status: isCompleted ? 'completed' : 'active',
+              },
+            });
+          }
+          await rollSchedulePeriodDates(
+            tx,
+            activeSkipped.map((s) => ({
+              scheduleId: s.scheduleId,
+              preStart: s.rollPreStart,
+              preEnd: s.rollPreEnd,
+            })),
+          );
+        });
       }
       return null;
     }
 
     const first = lineInputs[0].schedule;
-    const periodFrom = lineInputs.reduce((min, l) => (l.periodFrom < min ? l.periodFrom : min), lineInputs[0].periodFrom);
-    // Invoice date is when billing was actually run, not the schedule's period start —
-    // those diverge whenever Run Billing catches up a schedule that fell overdue.
-    const invoiceDate = asOfDate ?? periodFrom;
-    const periodTo = lineInputs.reduce((max, l) => (l.periodTo > max ? l.periodTo : max), lineInputs[0].periodTo);
-    const dueDate = lineInputs.reduce((min, l) => {
-      const d = new Date(invoiceDate);
-      d.setUTCDate(d.getUTCDate() + l.schedule.paymentDueDays);
-      return d < min ? d : min;
-    }, (() => {
-      const d = new Date(invoiceDate);
-      d.setUTCDate(d.getUTCDate() + lineInputs[0].schedule.paymentDueDays);
-      return d;
-    })());
-    const leaseId = lineInputs.every(l => l.schedule.leaseId === first.leaseId) ? first.leaseId : null;
-
-    const subtotal = Math.round(lineInputs.reduce((sum, l) => sum + l.amount, 0) * 100) / 100;
-    const taxAmount = Math.round(lineInputs.reduce((sum, l) => sum + l.taxAmount, 0) * 100) / 100;
-    const totalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
-
     let isTemporary = lineInputs.some(l => Boolean((l.schedule as any).isTemporary));
     if (!isTemporary) {
       try {
         const schedIds = lineInputs.map(l => l.schedule.id);
         const tempRows = await prisma.$queryRaw<Array<{ is_temporary: boolean }>>`
-          SELECT "is_temporary" FROM "billing_schedules" WHERE "id"::text = ANY(${schedIds})
+          SELECT "is_temporary" FROM "billing_schedules" WHERE "id" = ANY(${schedIds}::uuid[])
         `;
         isTemporary = tempRows.some(r => Boolean(r.is_temporary));
       } catch (_e) {}
     }
-    const invoiceNumber = isTemporary
-      ? await this.generateTempInvoiceNumber(first.companyId, first.propertyId)
-      : await this.generateInvoiceNumber(first.companyId, first.propertyId);
 
     // Get grace period (prefer property-scoped penalty configuration)
     const penaltyConfig =
@@ -2334,71 +2347,160 @@ export class InvoicesService {
     }
 
     const schedCategoryMap = await resolveChargeCategoryMap(first.companyId, first.propertyId);
-    const schedBillType = resolveInvoiceBillType(
-      schedCategoryMap,
-      lineInputs.map((l) => l.schedule.chargeType),
-    );
 
-    const scheduleNotes = Array.from(
-      new Set(
-        lineInputs
-          .map((l) => (l.schedule.description || '').trim())
-          .filter(Boolean),
-      ),
-    ).join(', ') || null;
+    const allTargetScheduleIds = [
+      ...new Set([
+        ...lineInputs.map((l) => l.schedule.id),
+        ...skippedUpdates.map((s) => s.scheduleId),
+      ]),
+    ].sort();
 
-    const invoice = await prisma.invoice.create({
-      data: {
-        companyId: first.companyId,
-        propertyId: first.propertyId,
-        unitId: first.unitId,
-        tenantId: first.tenantId,
-        leaseId,
-        departmentCenterId,
-        costCenterId,
-        invoiceNumber,
-        invoiceType: 'invoice',
-        billType: schedBillType,
-        status: 'issued',
-        invoiceDate,
-        dueDate,
-        periodFrom,
-        periodTo,
-        subtotal,
-        taxAmount,
-        totalAmount,
-        paidAmount: 0,
-        currency: first.currency,
-        currencyRate: scheduleCurrencyRate,
-        gracePeriodDays: penaltyConfig?.gracePeriodDays || 0,
-        notes: scheduleNotes,
-        lines: {
-          create: lineInputs.map((l, idx) => ({
-            chargeTypeId: l.schedule.chargeTypeId,
-            description: l.schedule.description?.trim() || l.schedule.chargeType.name,
-            quantity: l.quantity,
-            unitPrice: l.unitPrice,
-            maintenanceFee: l.maintenanceFee,
-            amount: l.amount,
-            taxRate: l.taxRate,
-            taxAmount: l.taxAmount,
-            lineTotal: l.lineTotal,
-            periodFrom: l.periodFrom,
-            periodTo: l.periodTo,
-            sortOrder: idx,
-            billingScheduleId: l.schedule.id,
+    // Atomically lock schedules, verify none were already invoiced by a concurrent billing run,
+    // create the invoice + lines, advance schedules, and roll period dates in one transaction.
+    const txResult = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM billing_schedules
+        WHERE id = ANY(${allTargetScheduleIds}::uuid[])
+        ORDER BY id
+        FOR UPDATE
+      `;
+
+      const liveRows = await tx.billingSchedule.findMany({
+        where: { id: { in: allTargetScheduleIds } },
+        select: { id: true, status: true, invoiceCount: true, nextBillingDate: true },
+      });
+      const liveById = new Map(liveRows.map((r) => [r.id, r]));
+
+      const isStillUnchanged = (scheduleId: string) => {
+        const snap = snapshotMap.get(scheduleId);
+        const live = liveById.get(scheduleId);
+        return Boolean(
+          snap &&
+            live &&
+            live.status === 'active' &&
+            live.invoiceCount === snap.invoiceCount &&
+            (live.nextBillingDate?.getTime() ?? null) === (snap.nextBillingDate?.getTime() ?? null),
+        );
+      };
+
+      const activeLineInputs = lineInputs.filter((l) => isStillUnchanged(l.schedule.id));
+      const activeSkippedUpdates = skippedUpdates.filter((s) => isStillUnchanged(s.scheduleId));
+
+      if (activeLineInputs.length === 0) {
+        for (const s of activeSkippedUpdates) {
+          const isCompleted = Boolean(s.endDate && s.nextPeriodFrom > s.endDate);
+          await tx.billingSchedule.update({
+            where: { id: s.scheduleId },
+            data: {
+              nextBillingDate: isCompleted ? null : s.nextBillingDate,
+              isProrated: false,
+              status: isCompleted ? 'completed' : 'active',
+            },
+          });
+        }
+        await rollSchedulePeriodDates(
+          tx,
+          activeSkippedUpdates.map((s) => ({
+            scheduleId: s.scheduleId,
+            preStart: s.rollPreStart,
+            preEnd: s.rollPreEnd,
           })),
-        },
-      },
-    });
+        );
+        return null;
+      }
 
-    // Advance all included and already-invoiced (skipped) schedules in a single transaction
-    await prisma.$transaction([
-      ...lineInputs.map((l) => {
+      const periodFrom = activeLineInputs.reduce(
+        (min, l) => (l.periodFrom < min ? l.periodFrom : min),
+        activeLineInputs[0].periodFrom,
+      );
+      const invoiceDate = asOfDate ?? periodFrom;
+      const periodTo = activeLineInputs.reduce(
+        (max, l) => (l.periodTo > max ? l.periodTo : max),
+        activeLineInputs[0].periodTo,
+      );
+      const dueDate = activeLineInputs.reduce((min, l) => {
+        const d = new Date(invoiceDate);
+        d.setUTCDate(d.getUTCDate() + l.schedule.paymentDueDays);
+        return d < min ? d : min;
+      }, (() => {
+        const d = new Date(invoiceDate);
+        d.setUTCDate(d.getUTCDate() + activeLineInputs[0].schedule.paymentDueDays);
+        return d;
+      })());
+      const leaseId = activeLineInputs.every((l) => l.schedule.leaseId === first.leaseId)
+        ? first.leaseId
+        : null;
+
+      const txSubtotal = Math.round(activeLineInputs.reduce((sum, l) => sum + l.amount, 0) * 100) / 100;
+      const txTaxAmount = Math.round(activeLineInputs.reduce((sum, l) => sum + l.taxAmount, 0) * 100) / 100;
+      const txTotalAmount = Math.round((txSubtotal + txTaxAmount) * 100) / 100;
+
+      const txInvoiceNumber = isTemporary
+        ? await this.generateTempInvoiceNumber(first.companyId, first.propertyId)
+        : await this.generateInvoiceNumber(first.companyId, first.propertyId);
+
+      const schedBillType = resolveInvoiceBillType(
+        schedCategoryMap,
+        activeLineInputs.map((l) => l.schedule.chargeType),
+      );
+      const scheduleNotes = Array.from(
+        new Set(
+          activeLineInputs
+            .map((l) => (l.schedule.description || '').trim())
+            .filter(Boolean),
+        ),
+      ).join(', ') || null;
+
+      const createdInvoice = await tx.invoice.create({
+        data: {
+          companyId: first.companyId,
+          propertyId: first.propertyId,
+          unitId: first.unitId,
+          tenantId: first.tenantId,
+          leaseId,
+          departmentCenterId,
+          costCenterId,
+          invoiceNumber: txInvoiceNumber,
+          invoiceType: 'invoice',
+          billType: schedBillType,
+          status: 'issued',
+          invoiceDate,
+          dueDate,
+          periodFrom,
+          periodTo,
+          subtotal: txSubtotal,
+          taxAmount: txTaxAmount,
+          totalAmount: txTotalAmount,
+          paidAmount: 0,
+          currency: first.currency,
+          currencyRate: scheduleCurrencyRate,
+          gracePeriodDays: penaltyConfig?.gracePeriodDays || 0,
+          notes: scheduleNotes,
+          lines: {
+            create: activeLineInputs.map((l, idx) => ({
+              chargeTypeId: l.schedule.chargeTypeId,
+              description: l.schedule.description?.trim() || l.schedule.chargeType.name,
+              quantity: l.quantity,
+              unitPrice: l.unitPrice,
+              maintenanceFee: l.maintenanceFee,
+              amount: l.amount,
+              taxRate: l.taxRate,
+              taxAmount: l.taxAmount,
+              lineTotal: l.lineTotal,
+              periodFrom: l.periodFrom,
+              periodTo: l.periodTo,
+              sortOrder: idx,
+              billingScheduleId: l.schedule.id,
+            })),
+          },
+        },
+      });
+
+      for (const l of activeLineInputs) {
         const nextDate = l.nextBillingDate;
         const scheduleEndDate = l.schedule.endDate;
         const isCompleted = Boolean(scheduleEndDate && l.nextPeriodFrom > scheduleEndDate);
-        return prisma.billingSchedule.update({
+        await tx.billingSchedule.update({
           where: { id: l.schedule.id },
           data: {
             nextBillingDate: isCompleted ? null : nextDate,
@@ -2408,23 +2510,49 @@ export class InvoicesService {
             status: isCompleted ? 'completed' : 'active',
           },
         });
-      }),
-      ...skippedUpdates.map(buildSkippedScheduleUpdate),
-    ]);
+      }
 
-    // Roll confirmed current bill period -> pre bill period and clear current bill period for next cycle
-    await rollSchedulePeriodDates([
-      ...lineInputs.map((l) => ({
-        scheduleId: l.schedule.id,
-        preStart: l.rollPreStart,
-        preEnd: l.rollPreEnd,
-      })),
-      ...skippedUpdates.map((s) => ({
-        scheduleId: s.scheduleId,
-        preStart: s.rollPreStart,
-        preEnd: s.rollPreEnd,
-      })),
-    ]);
+      for (const s of activeSkippedUpdates) {
+        const isCompleted = Boolean(s.endDate && s.nextPeriodFrom > s.endDate);
+        await tx.billingSchedule.update({
+          where: { id: s.scheduleId },
+          data: {
+            nextBillingDate: isCompleted ? null : s.nextBillingDate,
+            isProrated: false,
+            status: isCompleted ? 'completed' : 'active',
+          },
+        });
+      }
+
+      await rollSchedulePeriodDates(tx, [
+        ...activeLineInputs.map((l) => ({
+          scheduleId: l.schedule.id,
+          preStart: l.rollPreStart,
+          preEnd: l.rollPreEnd,
+        })),
+        ...activeSkippedUpdates.map((s) => ({
+          scheduleId: s.scheduleId,
+          preStart: s.rollPreStart,
+          preEnd: s.rollPreEnd,
+        })),
+      ]);
+
+      return {
+        invoice: createdInvoice,
+        activeLineInputs,
+        invoiceNumber: txInvoiceNumber,
+        invoiceDate,
+        subtotal: txSubtotal,
+        taxAmount: txTaxAmount,
+        totalAmount: txTotalAmount,
+      };
+    });
+
+    if (!txResult) {
+      return null;
+    }
+
+    const { invoice, activeLineInputs: billedLineInputs, invoiceNumber, invoiceDate, subtotal, taxAmount, totalAmount } = txResult;
 
     // GL auto-posting: Dr AR (linked to Invoice Dept/CC) / Cr per ChargeType GL Account / Cr Tax Payable
     if (await isAccountingIntegrationActive(first.companyId, first.propertyId)) {
@@ -2445,7 +2573,7 @@ export class InvoicesService {
           costCenterId,
         },
       ];
-      const activeScheduleLines = lineInputs.filter((l) => l.amount > 0);
+      const activeScheduleLines = billedLineInputs.filter((l) => l.amount > 0);
       if (activeScheduleLines.length > 0) {
         const hasAnyMaintFee = activeScheduleLines.some((l) => l.maintenanceFee > 0);
         const meterMaintCt = hasAnyMaintFee
@@ -2621,29 +2749,46 @@ export class InvoicesService {
   // ── Void ────────────────────────────────────
 
   async void(id: string, companyId: string, reason: string, userId: string) {
-    const invoice = await prisma.invoice.findFirst({
-      where: { id, companyId },
-      include: {
-        lines: {
-          include: {
-            chargeType: { select: { code: true, category: true } },
+    // Row-lock invoice inside a transaction so a concurrent void or receipt allocation
+    // cannot race and leave a voided invoice with payments or double-reversed schedules/GL.
+    const { invoice, voidedInvoice } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM invoices
+        WHERE id = ${id}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
+
+      const lockedInvoice = await tx.invoice.findFirst({
+        where: { id, companyId },
+        include: {
+          lines: {
+            include: {
+              chargeType: { select: { code: true, category: true } },
+            },
           },
         },
-      },
-    });
-    if (!invoice) throw AppError.notFound('Invoice');
-    if (Number(invoice.paidAmount) > 0 || !['draft', 'issued', 'sent', 'overdue'].includes(invoice.status)) {
-      throw AppError.validation('Can only void unpaid draft, issued, sent, or overdue invoices. Use credit note for paid invoices.');
-    }
+      });
+      if (!lockedInvoice) throw AppError.notFound('Invoice');
+      if (
+        Number(lockedInvoice.paidAmount) > 0 ||
+        !['draft', 'issued', 'sent', 'overdue'].includes(lockedInvoice.status)
+      ) {
+        throw AppError.validation(
+          'Can only void unpaid draft, issued, sent, or overdue invoices. Use credit note for paid invoices.',
+        );
+      }
 
-    const voidedInvoice = await prisma.invoice.update({
-      where: { id },
-      data: {
-        status: 'void',
-        voidedAt: new Date(),
-        voidedBy: userId,
-        voidReason: reason,
-      },
+      const updated = await tx.invoice.update({
+        where: { id },
+        data: {
+          status: 'void',
+          voidedAt: new Date(),
+          voidedBy: userId,
+          voidReason: reason,
+        },
+      });
+
+      return { invoice: lockedInvoice, voidedInvoice: updated };
     });
 
     const isDraftInvoice = invoice.status === 'draft';
@@ -2799,15 +2944,12 @@ export class InvoicesService {
   // ── Credit Note ─────────────────────────────
 
   async createCreditNote(originalId: string, companyId: string, dto: Record<string, unknown>, userId: string) {
-    const original = await prisma.invoice.findFirst({ where: { id: originalId, companyId } });
-    if (!original) throw AppError.notFound('Original invoice');
-    if (original.status === 'draft' || original.status === 'void') {
-      throw AppError.validation('Cannot create a credit note for a draft or void invoice. Issue the invoice first.');
-    }
-
     const lines = dto.lines as Array<{
       chargeTypeId: string; description: string; quantity?: number; unitPrice: number; taxRate?: number;
     }>;
+    if (!Array.isArray(lines) || lines.length === 0) {
+      throw AppError.validation('At least one line item is required for a credit note');
+    }
 
     let subtotal = 0;
     let totalTax = 0;
@@ -2827,52 +2969,108 @@ export class InvoicesService {
         amount,
         taxRate,
         taxAmount,
-        lineTotal: amount + taxAmount,
+        lineTotal: Math.round((amount + taxAmount) * 100) / 100,
         sortOrder: idx,
       };
     });
 
-    const totalAmount = subtotal + totalTax;
-
-    // Credit note total must not exceed original invoice total
-    if (totalAmount > Number(original.totalAmount)) {
-      throw AppError.validation('Credit note amount cannot exceed original invoice total');
+    subtotal = Math.round(subtotal * 100) / 100;
+    totalTax = Math.round(totalTax * 100) / 100;
+    const totalAmount = Math.round((subtotal + totalTax) * 100) / 100;
+    if (totalAmount <= 0) {
+      throw AppError.validation('Credit note total amount must be greater than zero');
     }
 
     // Check if credit note requires workflow approval (threshold check)
     const workflowDef = await prisma.workflowDefinition.findFirst({
       where: { companyId, entityType: 'credit_note', status: 'active' },
     });
-
-    // Determine if amount exceeds threshold (default: always approve if workflow exists)
     const needsApproval = workflowDef != null;
     const creditNoteStatus = needsApproval ? 'draft' : 'issued';
 
-    const invoiceNumber = await this.generateInvoiceNumber(companyId, original.propertyId);
+    // Atomically lock original invoice, verify remaining unpaid balance (minus any pending draft credit notes),
+    // create the credit note, and (when no approval workflow is active) apply it to original.paidAmount.
+    const { original, creditNote } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM invoices
+        WHERE id = ${originalId}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
 
-    const creditNote = await prisma.invoice.create({
-      data: {
-        companyId,
-        propertyId: original.propertyId,
-        unitId: original.unitId,
-        tenantId: original.tenantId,
-        leaseId: original.leaseId,
-        invoiceNumber,
-        invoiceType: 'credit_note',
-        billType: original.billType || 'other',
-        status: creditNoteStatus,
-        invoiceDate: new Date(),
-        dueDate: new Date(),
-        subtotal,
-        taxAmount: totalTax,
-        totalAmount,
-        paidAmount: 0,
-        currency: original.currency,
-        originalInvoiceId: originalId,
-        creditReason: dto.creditReason as string,
-        createdBy: userId,
-        lines: { create: lineData },
-      },
+      const lockedOriginal = await tx.invoice.findFirst({
+        where: { id: originalId, companyId },
+      });
+      if (!lockedOriginal) throw AppError.notFound('Original invoice');
+      if (lockedOriginal.status === 'draft' || lockedOriginal.status === 'void') {
+        throw AppError.validation(
+          'Cannot create a credit note for a draft or void invoice. Issue the invoice first.',
+        );
+      }
+
+      const unpaidBalance = Math.round(
+        (Number(lockedOriginal.totalAmount) - Number(lockedOriginal.paidAmount)) * 100,
+      ) / 100;
+      const pendingDraftCredits = await tx.invoice.aggregate({
+        where: {
+          companyId,
+          originalInvoiceId: originalId,
+          invoiceType: 'credit_note',
+          status: 'draft',
+        },
+        _sum: { totalAmount: true },
+      });
+      const pendingDraftTotal = Math.round(Number(pendingDraftCredits._sum.totalAmount || 0) * 100) / 100;
+      const remainingCreditable = Math.max(0, Math.round((unpaidBalance - pendingDraftTotal) * 100) / 100);
+
+      if (remainingCreditable <= 0) {
+        throw AppError.validation('Original invoice has no remaining unpaid balance available for a credit note');
+      }
+      if (totalAmount > remainingCreditable + 0.01) {
+        throw AppError.validation(
+          `Credit note amount (${totalAmount.toFixed(2)}) cannot exceed remaining unpaid balance (${remainingCreditable.toFixed(2)})`,
+        );
+      }
+
+      const invoiceNumber = await this.generateInvoiceNumber(companyId, lockedOriginal.propertyId);
+
+      const createdCreditNote = await tx.invoice.create({
+        data: {
+          companyId,
+          propertyId: lockedOriginal.propertyId,
+          unitId: lockedOriginal.unitId,
+          tenantId: lockedOriginal.tenantId,
+          leaseId: lockedOriginal.leaseId,
+          departmentCenterId: lockedOriginal.departmentCenterId,
+          costCenterId: lockedOriginal.costCenterId,
+          invoiceNumber,
+          invoiceType: 'credit_note',
+          billType: lockedOriginal.billType || 'other',
+          status: creditNoteStatus,
+          invoiceDate: new Date(),
+          dueDate: new Date(),
+          subtotal,
+          taxAmount: totalTax,
+          totalAmount,
+          paidAmount: 0,
+          currency: lockedOriginal.currency,
+          originalInvoiceId: originalId,
+          creditReason: dto.creditReason as string,
+          createdBy: userId,
+          lines: { create: lineData },
+        },
+      });
+
+      // Only apply credit immediately if no approval workflow
+      if (!needsApproval) {
+        const newPaid = Math.round((Number(lockedOriginal.paidAmount) + totalAmount) * 100) / 100;
+        const newStatus = newPaid >= Number(lockedOriginal.totalAmount) ? 'paid' : 'partially_paid';
+        await tx.invoice.update({
+          where: { id: originalId },
+          data: { paidAmount: newPaid, status: newStatus },
+        });
+      }
+
+      return { original: lockedOriginal, creditNote: createdCreditNote };
     });
 
     // Start workflow if approval is needed
@@ -2902,22 +3100,77 @@ export class InvoicesService {
       }
     }
 
-    // Only apply credit immediately if no approval workflow
-    if (!needsApproval) {
-      // Apply credit to original invoice's paid amount
-      await prisma.invoice.update({
-        where: { id: originalId },
-        data: { paidAmount: { increment: totalAmount } },
-      });
+    // GL auto-posting for immediately issued credit note:
+    // Dr Revenue per ChargeType (fallback 4100) + Dr Tax Payable (2200) / Cr Accounts Receivable (1-2210)
+    if (!needsApproval && (await isAccountingIntegrationActive(companyId, original.propertyId))) {
+      try {
+        const ctIds = Array.from(
+          new Set(lineData.map((l) => l.chargeTypeId).filter((cid): cid is string => Boolean(cid))),
+        );
+        const cts = ctIds.length > 0
+          ? await prisma.chargeType.findMany({
+              where: { id: { in: ctIds } },
+              select: { id: true, name: true, glAccountCode: true, departmentCenterId: true, costCenterId: true },
+            })
+          : [];
+        const ctMap = new Map(cts.map((ct) => [ct.id, ct]));
 
-      // Check if original is now fully paid
-      const updated = await prisma.invoice.findUnique({ where: { id: originalId } });
-      if (updated && Number(updated.paidAmount) >= Number(updated.totalAmount)) {
-        await prisma.invoice.update({ where: { id: originalId }, data: { status: 'paid' } });
+        const glLines: Array<{
+          accountCode: string;
+          debit: number;
+          credit: number;
+          description?: string;
+          departmentCenterId?: string | null;
+          costCenterId?: string | null;
+        }> = [];
+
+        for (const l of lineData) {
+          if (l.amount <= 0) continue;
+          const ct = ctMap.get(l.chargeTypeId);
+          glLines.push({
+            accountCode: ct?.glAccountCode?.trim() || '4100',
+            debit: l.amount,
+            credit: 0,
+            description: `Credit Note ${creditNote.invoiceNumber} — ${l.description || ct?.name || 'Revenue'}`,
+            departmentCenterId: ct?.departmentCenterId || original.departmentCenterId || null,
+            costCenterId: ct?.costCenterId || original.costCenterId || null,
+          });
+        }
+        if (totalTax > 0) {
+          glLines.push({
+            accountCode: '2200',
+            debit: totalTax,
+            credit: 0,
+            description: `Tax reversal — ${creditNote.invoiceNumber}`,
+            departmentCenterId: original.departmentCenterId || null,
+            costCenterId: original.costCenterId || null,
+          });
+        }
+        glLines.push({
+          accountCode: '1-2210',
+          debit: 0,
+          credit: totalAmount,
+          description: `AR credit note ${creditNote.invoiceNumber} (orig ${original.invoiceNumber})`,
+          departmentCenterId: original.departmentCenterId || null,
+          costCenterId: original.costCenterId || null,
+        });
+
+        await glService.postAutoJournal({
+          companyId,
+          entryDate: creditNote.invoiceDate.toISOString().split('T')[0],
+          entryType: 'credit_note',
+          description: `Credit Note ${creditNote.invoiceNumber} against ${original.invoiceNumber}`,
+          referenceType: 'invoice',
+          referenceId: creditNote.id,
+          propertyId: original.propertyId,
+          departmentCenterId: original.departmentCenterId || null,
+          costCenterId: original.costCenterId || null,
+          lines: glLines,
+        });
+      } catch (err: any) {
+        logger.error(`GL auto-post for credit note ${creditNote.invoiceNumber} failed: ${err.message}`);
       }
     }
-
-    // TODO: GL posting hook
 
     // Send credit note notification
     const tenantObj = await prisma.tenant.findUnique({ where: { id: original.tenantId }, select: { firstName: true, lastName: true, companyName: true, tenantType: true } });
@@ -2934,17 +3187,22 @@ export class InvoicesService {
 
   // ── Overdue Transition ──────────────────────
 
-  async transitionOverdue() {
+  async transitionOverdue(companyId: string) {
+    if (!companyId) {
+      throw AppError.validation('companyId is required to transition overdue invoices');
+    }
     const today = new Date();
     const result = await prisma.$executeRaw`
       UPDATE invoices
       SET status = 'overdue', updated_at = NOW()
-      WHERE status IN ('issued', 'sent')
+      WHERE company_id = ${companyId}::uuid
+        AND status IN ('issued', 'sent')
         AND invoice_type = 'invoice'
         AND (due_date + grace_period_days * INTERVAL '1 day') < ${today}
     `;
     if (result > 0) {
-      logger.info(`Transitioned ${result} invoices to overdue`);
+      await this.invalidateCompanyCache(companyId);
+      logger.info(`Transitioned ${result} invoices to overdue for company ${companyId}`);
     }
     return result;
   }

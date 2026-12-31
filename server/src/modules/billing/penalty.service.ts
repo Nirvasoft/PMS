@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../common/database';
+import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../common/propertySetupScope';
 import { billingNotifications } from './billingNotifications.service';
@@ -46,30 +47,34 @@ export class PenaltyService {
   }
 
   /**
-   * Daily job: find overdue invoices past grace period, calculate and apply penalty.
+   * Daily job: find overdue invoices past grace period for a single company, calculate and apply penalty.
    */
-  async checkAndApplyPenalties() {
+  async checkAndApplyPenalties(companyId: string) {
+    if (!companyId) {
+      throw AppError.validation('companyId is required to apply late payment penalties');
+    }
     const today = new Date();
     let applied = 0;
 
-    // Pre-fetch active penalty configurations once (prevents N+1 queries across all invoices)
+    // Pre-fetch active penalty configurations once for this company (prevents cross-tenant mixing & N+1 queries)
     const activeConfigs = await prisma.penaltyConfiguration.findMany({
-      where: { isActive: true },
+      where: { companyId, isActive: true },
     });
     if (activeConfigs.length === 0) {
       return 0;
     }
 
     const penaltyChargeTypes = await prisma.chargeType.findMany({
-      where: { code: 'LATE_PAYMENT_PENALTY' },
+      where: { companyId, code: 'LATE_PAYMENT_PENALTY' },
     });
     if (penaltyChargeTypes.length === 0) {
       return 0;
     }
 
-    // Find overdue invoices past due date (both first-time and already-penalized for recalc)
+    // Find overdue invoices past due date strictly for this company
     const overdueInvoices = await prisma.invoice.findMany({
       where: {
+        companyId,
         status: { in: ['issued', 'sent', 'partially_paid', 'overdue'] },
         invoiceType: 'invoice',
         dueDate: { lt: today },

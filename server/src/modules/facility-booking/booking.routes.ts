@@ -6,6 +6,12 @@ import {
   createBookingSchema, cancelBookingSchema,
   updateBookingRulesSchema, addBlackoutDateSchema,
 } from './booking.schema';
+import { requireModuleAccess } from '../auth/guards/roleGuard';
+
+const facilityBlackoutGuard = requireModuleAccess({
+  read: ['facility-schedule.read', 'community-admin.read'],
+  write: ['facility-schedule.write', 'community-admin.write'],
+});
 
 const p = (req: Request, key: string) => req.params[key] as string;
 
@@ -23,7 +29,7 @@ facilitiesRouter.get('/:id/availability', asyncHandler(async (req, res) => {
 }));
 
 /** POST /facilities/:id/blackout-dates */
-facilitiesRouter.post('/:id/blackout-dates', validateRequest(addBlackoutDateSchema), asyncHandler(async (req, res) => {
+facilitiesRouter.post('/:id/blackout-dates', facilityBlackoutGuard, validateRequest(addBlackoutDateSchema), asyncHandler(async (req, res) => {
   const data = await bookingService.addBlackoutDate(
     req.user!.companyId, req.user!.sub, p(req, 'id'), req.body,
   );

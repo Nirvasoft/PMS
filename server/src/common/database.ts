@@ -67,40 +67,38 @@ export async function disconnectDatabase(): Promise<void> {
 // MULTI-TENANT RLS HELPERS
 // ─────────────────────────────────────────────
 
+const TENANT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * Set the PostgreSQL session variable for RLS tenant isolation.
- * Must be called within a transaction (SET LOCAL) or at connection level (SET).
- * 
- * Uses SET LOCAL so the variable is scoped to the current transaction only,
- * preventing tenant context from leaking across pooled connections.
+ * Validates that `companyId` is a strict UUID.
+ *
+ * NOTE: Previously executed session-level `SET app.current_company_id` on a pooled
+ * connection outside a transaction, which poisoned unrelated pooled connections and
+ * added an unnecessary DB round-trip per request (while the app DB role uses BYPASSRLS).
+ * Tenant isolation MUST be enforced via explicit `companyId` predicates in every query,
+ * or via transactional `withTenantContext()` (`SET LOCAL`) when PostgreSQL RLS is required.
  */
 export async function setTenantContext(companyId: string): Promise<void> {
-  // Validate UUID format to prevent SQL injection
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(companyId)) {
+  if (!TENANT_UUID_REGEX.test(companyId)) {
     throw new Error(`Invalid companyId format: ${companyId}`);
   }
-  await prisma.$executeRawUnsafe(`SET app.current_company_id = '${companyId}'`);
 }
 
 /**
  * Execute a callback within a tenant-scoped transaction.
- * Sets the RLS session variable, runs the callback, then the transaction ends
- * and the variable is automatically cleared.
- * 
- * Use this for background jobs, cron tasks, or any code that runs
- * outside the normal request lifecycle.
+ * Uses transaction-local `set_config(..., true)` (`SET LOCAL`) so the RLS session
+ * variable is bound strictly to this transaction's connection and automatically cleared
+ * on commit/rollback — never leaking across pooled connections.
  */
 export async function withTenantContext<T>(
   companyId: string,
   fn: (tx: Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>) => Promise<T>,
 ): Promise<T> {
+  if (!TENANT_UUID_REGEX.test(companyId)) {
+    throw new Error(`Invalid companyId format: ${companyId}`);
+  }
   return prisma.$transaction(async (tx) => {
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(companyId)) {
-      throw new Error(`Invalid companyId format: ${companyId}`);
-    }
-    await tx.$executeRawUnsafe(`SET LOCAL app.current_company_id = '${companyId}'`);
+    await tx.$executeRaw`SELECT set_config('app.current_company_id', ${companyId}, true)`;
     return fn(tx);
   });
 }

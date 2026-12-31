@@ -174,6 +174,28 @@ export class TokenService {
     return sessions;
   }
 
+  /**
+   * Authoritatively resolve the owner (userId, companyId) of a raw refresh token
+   * strictly from the database record keyed by SHA-256(rawToken).
+   * Never trust unverified JWT payloads from request headers.
+   */
+  async resolveRefreshTokenOwner(
+    rawToken: string,
+  ): Promise<{ userId: string; companyId: string } | null> {
+    if (typeof rawToken !== 'string' || rawToken.trim().length === 0) {
+      return null;
+    }
+    const tokenHash = this.hashToken(rawToken);
+    const dbToken = await prisma.refreshToken.findUnique({
+      where: { tokenHash },
+      include: { user: { select: { id: true, companyId: true } } },
+    });
+    if (!dbToken || !dbToken.user?.companyId) {
+      return null;
+    }
+    return { userId: dbToken.userId, companyId: dbToken.user.companyId };
+  }
+
   async validateRefreshToken(
     rawToken: string,
     userId: string,
@@ -194,6 +216,14 @@ export class TokenService {
         // Original TTL tells us whether this session was started with "remember me" —
         // that flag isn't stored anywhere else, so rotation must carry it forward via the token's lifespan.
         const dbToken = await prisma.refreshToken.findUnique({ where: { tokenHash } });
+        if (dbToken && dbToken.userId !== userId) {
+          logger.warn('Refresh token owner mismatch on cached lookup!', {
+            claimedUserId: userId,
+            actualUserId: dbToken.userId,
+            family,
+          });
+          throw AppError.tokenInvalid();
+        }
         const rememberMe = dbToken
           ? dbToken.expiresAt.getTime() - dbToken.issuedAt.getTime() > config.jwt.refreshExpiry * 1000
           : false;
@@ -207,6 +237,20 @@ export class TokenService {
     });
 
     if (dbToken) {
+      // Mandatory ownership check: a refresh token may NEVER authenticate a different userId
+      if (dbToken.userId !== userId) {
+        logger.warn('Refresh token owner mismatch detected!', {
+          claimedUserId: userId,
+          actualUserId: dbToken.userId,
+          family: dbToken.family,
+        });
+        throw AppError.tokenInvalid();
+      }
+
+      if (dbToken.expiresAt.getTime() <= Date.now()) {
+        throw AppError.tokenExpired();
+      }
+
       if (dbToken.revokedAt) {
         // Allow a 30-second grace window for concurrent requests when a token was just rotated
         const isRecentRotation =
@@ -257,9 +301,9 @@ export class TokenService {
       }
     }
 
-    // Mark as revoked in DB
+    // Mark as revoked in DB (scoped to owner)
     await prisma.refreshToken.updateMany({
-      where: { tokenHash },
+      where: { tokenHash, userId },
       data: { revokedAt: new Date(), revokeReason: reason },
     });
   }
@@ -271,9 +315,9 @@ export class TokenService {
     // Remove from Redis
     await redis.del(`refresh:${userId}:${family}`);
 
-    // Revoke in DB
+    // Revoke in DB (scoped to owner)
     await prisma.refreshToken.updateMany({
-      where: { family, revokedAt: null },
+      where: { family, userId, revokedAt: null },
       data: { revokedAt: new Date(), revokeReason: 'token_reuse_detected' },
     });
   }
@@ -437,9 +481,9 @@ export class TokenService {
   }
 
   /**
-   * SHA-256 hash of a token for secure storage
+   * SHA-256 hash of a token for secure storage / deduplication keys
    */
-  private hashToken(token: string): string {
+  hashToken(token: string): string {
     return crypto.createHash('sha256').update(token).digest('hex');
   }
 }

@@ -1,5 +1,6 @@
 import { prisma } from '../../common/database';
 import { logger } from '../../common/logger';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { glService } from '../gl/gl.service';
 
 class AssetsService {
@@ -48,11 +49,35 @@ class AssetsService {
   }
 
   async create(companyId: string, data: any) {
-    // Auto-generate asset number if not provided
+    // Auto-generate asset number atomically if not provided
     let assetNumber = data.assetNumber;
     if (!assetNumber) {
-      const count = await prisma.fixedAsset.count({ where: { companyId } });
-      assetNumber = `FA-${new Date().getFullYear()}-${String(count + 1).padStart(4, '0')}`;
+      const year = new Date().getFullYear();
+      const prefix = `FA-${year}-`;
+      assetNumber = await sequenceService.nextFormatted(companyId, `fixed_asset:${year}`, {
+        prefix,
+        padLength: 4,
+        seedFloor: async () => {
+          const [count, lastByNum, lastByCreated] = await Promise.all([
+            prisma.fixedAsset.count({ where: { companyId, assetNumber: { startsWith: prefix } } }),
+            prisma.fixedAsset.findFirst({
+              where: { companyId, assetNumber: { startsWith: prefix } },
+              orderBy: { assetNumber: 'desc' },
+              select: { assetNumber: true },
+            }),
+            prisma.fixedAsset.findFirst({
+              where: { companyId, assetNumber: { startsWith: prefix } },
+              orderBy: { createdAt: 'desc' },
+              select: { assetNumber: true },
+            }),
+          ]);
+          return Math.max(
+            count,
+            extractTrailingSequenceNumber(lastByNum?.assetNumber, prefix),
+            extractTrailingSequenceNumber(lastByCreated?.assetNumber, prefix),
+          );
+        },
+      });
     }
 
     return prisma.fixedAsset.create({

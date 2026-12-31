@@ -117,6 +117,7 @@ if (useRedis) {
   redis = new MemoryStore() as unknown as RedisLike;
 }
 
+export const isRedisEnabled = useRedis;
 export { redis };
 
 export async function cacheGetOrSet<T>(

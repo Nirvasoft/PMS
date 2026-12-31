@@ -3,6 +3,7 @@ import { AppError } from '../../common/errors';
 import { invoicesService } from '../billing/invoices.service';
 import { glService } from '../gl/gl.service';
 import { logger } from '../../common/logger';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { checkAndCreateTickets } from './cron/meterOfflineCheck.job';
 
 class CondoService {
@@ -692,12 +693,35 @@ class CondoService {
   }
 
   async createViolation(companyId: string, reportedBy: string, data: any) {
-    // Generate violation number
-    const count = await prisma.bylawViolation.count({ where: { companyId } });
-    const violationNo = `VIO-${String(count + 1).padStart(4, '0')}`;
-
     const bylaw = await prisma.bylaw.findFirst({ where: { id: data.bylawId, companyId } });
     if (!bylaw) throw AppError.notFound('Bylaw');
+
+    // Generate violation number atomically
+    const prefix = 'VIO-';
+    const violationNo = await sequenceService.nextFormatted(companyId, 'bylaw_violation:all', {
+      prefix,
+      padLength: 4,
+      seedFloor: async () => {
+        const [count, lastByNum, lastByCreated] = await Promise.all([
+          prisma.bylawViolation.count({ where: { companyId } }),
+          prisma.bylawViolation.findFirst({
+            where: { companyId, violationNo: { startsWith: prefix } },
+            orderBy: { violationNo: 'desc' },
+            select: { violationNo: true },
+          }),
+          prisma.bylawViolation.findFirst({
+            where: { companyId, violationNo: { startsWith: prefix } },
+            orderBy: { createdAt: 'desc' },
+            select: { violationNo: true },
+          }),
+        ]);
+        return Math.max(
+          count,
+          extractTrailingSequenceNumber(lastByNum?.violationNo, prefix),
+          extractTrailingSequenceNumber(lastByCreated?.violationNo, prefix),
+        );
+      },
+    });
 
     return prisma.bylawViolation.create({
       data: {

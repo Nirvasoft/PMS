@@ -5,6 +5,12 @@ import { emitToUser } from '../../common/socket';
 import { notificationService } from './services/notification.service';
 import { templateService } from './services/template.service';
 import { AppError } from '../../common/errors';
+import { requireModuleAccess } from '../auth/guards/roleGuard';
+
+const notifAdminGuard = requireModuleAccess({
+  read: ['notifications.logs', 'notifications.manage', 'notifications.send'],
+  write: ['notifications.send', 'notifications.manage'],
+});
 
 const SUPER_ADMIN_SECURITY_TEMPLATES = [
   {
@@ -50,10 +56,11 @@ export const notificationsRouter = Router();
 
 // ─── Send Notification (admin / internal) ──────
 
-notificationsRouter.post('/send', asyncHandler(async (req: Request, res: Response) => {
+notificationsRouter.post('/send', notifAdminGuard, asyncHandler(async (req: Request, res: Response) => {
   const result = await notificationService.send({
     ...req.body,
-    companyId: req.body.companyId || req.user!.companyId,
+    // Always enforce caller's companyId — never allow cross-tenant notification spoofing
+    companyId: req.user!.companyId,
   });
   res.status(202).json({ success: true, data: result });
 }));
@@ -229,7 +236,7 @@ notificationsRouter.put('/preferences', asyncHandler(async (req: Request, res: R
 
 // ─── Notification Logs (admin) ─────────────────
 
-notificationsRouter.get('/logs', asyncHandler(async (req: Request, res: Response) => {
+notificationsRouter.get('/logs', notifAdminGuard, asyncHandler(async (req: Request, res: Response) => {
   const { recipientId, channel, status, page = '1', limit = '50' } = req.query;
   const companyId = req.user!.companyId;
 
@@ -263,7 +270,7 @@ notificationsRouter.get('/logs', asyncHandler(async (req: Request, res: Response
   });
 }));
 
-notificationsRouter.post('/logs/:id/retry', asyncHandler(async (req: Request, res: Response) => {
+notificationsRouter.post('/logs/:id/retry', notifAdminGuard, asyncHandler(async (req: Request, res: Response) => {
   const log = await prisma.notificationLog.findUnique({ where: { id: param(req, 'id') } });
   if (!log) throw AppError.notFound('Notification log');
 
@@ -289,6 +296,8 @@ notificationsRouter.post('/logs/:id/retry', asyncHandler(async (req: Request, re
 // ─── Templates (admin CRUD) ───────────────────
 
 export const templatesRouter = Router();
+
+templatesRouter.use(notifAdminGuard);
 
 templatesRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
   const data = await templateService.findAll(req.user!.companyId);
@@ -317,7 +326,7 @@ templatesRouter.delete('/:id', asyncHandler(async (req: Request, res: Response) 
 
 // ─── Scheduled Notifications ──────────────────
 
-notificationsRouter.post('/schedule', asyncHandler(async (req: Request, res: Response) => {
+notificationsRouter.post('/schedule', notifAdminGuard, asyncHandler(async (req: Request, res: Response) => {
   const { templateCode, recipientIds, variables, channels, scheduledAt, recurrenceCron, entityType, entityId } = req.body;
 
   if (!templateCode || !recipientIds?.length || !scheduledAt) {
@@ -342,7 +351,7 @@ notificationsRouter.post('/schedule', asyncHandler(async (req: Request, res: Res
   res.status(201).json({ success: true, data: scheduled });
 }));
 
-notificationsRouter.get('/schedule', asyncHandler(async (req: Request, res: Response) => {
+notificationsRouter.get('/schedule', notifAdminGuard, asyncHandler(async (req: Request, res: Response) => {
   const { status, page = '1', limit = '20' } = req.query;
   const companyId = req.user!.companyId;
 
@@ -374,7 +383,7 @@ notificationsRouter.get('/schedule', asyncHandler(async (req: Request, res: Resp
   });
 }));
 
-notificationsRouter.delete('/schedule/:id', asyncHandler(async (req: Request, res: Response) => {
+notificationsRouter.delete('/schedule/:id', notifAdminGuard, asyncHandler(async (req: Request, res: Response) => {
   const item = await prisma.scheduledNotification.findFirst({
     where: { id: param(req, 'id'), companyId: req.user!.companyId },
   });

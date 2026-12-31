@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 
 interface InventoryServiceDeps { prisma: PrismaClient }
 
@@ -131,28 +132,38 @@ export function createInventoryService({ prisma }: InventoryServiceDeps) {
   // ── Stock Movements ───────────────────
   async function receiveStock(companyId: string, userId: string, data: any) {
     const { itemId, storeId, quantity, unitCost, poId, notes } = data;
-    const item = await prisma.inventoryItem.findFirstOrThrow({ where: { id: itemId, companyId } });
+    if (!Number.isFinite(Number(quantity)) || Number(quantity) <= 0) {
+      throw Object.assign(new Error('Receive quantity must be positive'), { status: 400 });
+    }
+    const qty = Number(quantity);
 
     return prisma.$transaction(async (tx) => {
-      // Upsert stock level
-      const existing = await tx.stockLevel.findFirst({ where: { itemId, storeId } });
+      const item = await tx.inventoryItem.findFirstOrThrow({ where: { id: itemId, companyId } });
+      await tx.$queryRaw`
+        SELECT id FROM stock_levels
+        WHERE item_id = ${itemId}::uuid AND store_id = ${storeId}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
+
+      // Upsert stock level atomically under row lock
+      const existing = await tx.stockLevel.findFirst({ where: { itemId, storeId, companyId } });
       if (existing) {
-        const newOnHand = Number(existing.qtyOnHand) + quantity;
+        const newOnHand = Number(existing.qtyOnHand) + qty;
         await tx.stockLevel.update({
           where: { id: existing.id },
           data: { qtyOnHand: newOnHand, qtyAvailable: newOnHand - Number(existing.qtyReserved) },
         });
       } else {
         await tx.stockLevel.create({
-          data: { companyId, itemId, storeId, qtyOnHand: quantity, qtyAvailable: quantity },
+          data: { companyId, itemId, storeId, qtyOnHand: qty, qtyAvailable: qty },
         });
       }
 
       // Weighted average cost update
-      if (unitCost !== undefined && unitCost > 0) {
+      if (unitCost !== undefined && Number(unitCost) > 0) {
         const currentQty = Number(existing?.qtyOnHand ?? 0);
         const currentCost = Number(item.unitCost);
-        const newUnitCost = (currentCost * currentQty + unitCost * quantity) / (currentQty + quantity);
+        const newUnitCost = (currentCost * currentQty + Number(unitCost) * qty) / (currentQty + qty);
         await tx.inventoryItem.update({ where: { id: itemId }, data: { unitCost: newUnitCost } });
       }
 
@@ -160,9 +171,9 @@ export function createInventoryService({ prisma }: InventoryServiceDeps) {
       return tx.stockMovement.create({
         data: {
           companyId, itemId, storeId,
-          movementType: 'receipt', quantity,
+          movementType: 'receipt', quantity: qty,
           unitCost: unitCost ?? Number(item.unitCost),
-          totalCost: (unitCost ?? Number(item.unitCost)) * quantity,
+          totalCost: (unitCost ?? Number(item.unitCost)) * qty,
           referenceType: poId ? 'po' : null,
           referenceId: poId ?? null,
           notes, performedById: userId,
@@ -173,25 +184,41 @@ export function createInventoryService({ prisma }: InventoryServiceDeps) {
 
   async function issueStock(companyId: string, userId: string, data: any) {
     const { itemId, storeId, quantity, workOrderId, notes } = data;
-
-    const stockLevel = await prisma.stockLevel.findFirst({ where: { itemId, storeId, companyId } });
-    if (!stockLevel || Number(stockLevel.qtyAvailable) < quantity) {
-      throw Object.assign(new Error(`Insufficient stock. Available: ${stockLevel?.qtyAvailable ?? 0}`), { status: 400 });
+    if (!Number.isFinite(Number(quantity)) || Number(quantity) <= 0) {
+      throw Object.assign(new Error('Issue quantity must be positive'), { status: 400 });
     }
-
-    const item = await prisma.inventoryItem.findFirstOrThrow({ where: { id: itemId } });
-    const totalCost = quantity * Number(item.unitCost);
+    const qty = Number(quantity);
 
     const movement = await prisma.$transaction(async (tx) => {
-      const newOnHand = Number(stockLevel.qtyOnHand) - quantity;
+      // Lock stock_level row before checking availability so concurrent issues cannot produce negative stock
+      await tx.$queryRaw`
+        SELECT id FROM stock_levels
+        WHERE item_id = ${itemId}::uuid AND store_id = ${storeId}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
+
+      const stockLevel = await tx.stockLevel.findFirst({ where: { itemId, storeId, companyId } });
+      if (!stockLevel || Number(stockLevel.qtyAvailable) < qty) {
+        throw Object.assign(new Error(`Insufficient stock. Available: ${stockLevel?.qtyAvailable ?? 0}`), { status: 400 });
+      }
+
+      const item = await tx.inventoryItem.findFirstOrThrow({ where: { id: itemId, companyId } });
+      const totalCost = qty * Number(item.unitCost);
+
+      const newOnHand = Number(stockLevel.qtyOnHand) - qty;
       await tx.stockLevel.update({
         where: { id: stockLevel.id },
         data: { qtyOnHand: newOnHand, qtyAvailable: newOnHand - Number(stockLevel.qtyReserved) },
       });
 
-      // Gap 3: Update WO materialsCost and totalCost if issuing to a work order
+      // Gap 3: Update WO materialsCost and totalCost if issuing to a work order (row-locked & tenant-scoped)
       if (workOrderId) {
-        const wo = await tx.workOrder.findUnique({ where: { id: workOrderId } });
+        await tx.$queryRaw`
+          SELECT id FROM work_orders
+          WHERE id = ${workOrderId}::uuid AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+        const wo = await tx.workOrder.findFirst({ where: { id: workOrderId, companyId } });
         if (wo) {
           await tx.workOrder.update({
             where: { id: workOrderId },
@@ -206,7 +233,7 @@ export function createInventoryService({ prisma }: InventoryServiceDeps) {
       return tx.stockMovement.create({
         data: {
           companyId, itemId, storeId,
-          movementType: 'issue', quantity: -quantity,
+          movementType: 'issue', quantity: -qty,
           unitCost: Number(item.unitCost), totalCost,
           referenceType: workOrderId ? 'work_order' : null,
           referenceId: workOrderId ?? null,
@@ -223,31 +250,48 @@ export function createInventoryService({ prisma }: InventoryServiceDeps) {
 
   async function transferStock(companyId: string, userId: string, data: any) {
     const { itemId, fromStoreId, toStoreId, quantity, notes } = data;
-
-    const fromLevel = await prisma.stockLevel.findFirst({ where: { itemId, storeId: fromStoreId, companyId } });
-    if (!fromLevel || Number(fromLevel.qtyAvailable) < quantity) {
-      throw Object.assign(new Error(`Insufficient stock in source store`), { status: 400 });
+    if (!Number.isFinite(Number(quantity)) || Number(quantity) <= 0) {
+      throw Object.assign(new Error('Transfer quantity must be positive'), { status: 400 });
     }
+    if (fromStoreId === toStoreId) {
+      throw Object.assign(new Error('Source and destination stores must be different'), { status: 400 });
+    }
+    const qty = Number(quantity);
 
     return prisma.$transaction(async (tx) => {
+      // Lock both store rows in deterministic order to avoid A->B vs B->A deadlocks
+      const orderedStoreIds = [fromStoreId, toStoreId].sort();
+      for (const sid of orderedStoreIds) {
+        await tx.$queryRaw`
+          SELECT id FROM stock_levels
+          WHERE item_id = ${itemId}::uuid AND store_id = ${sid}::uuid AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+      }
+
+      const fromLevel = await tx.stockLevel.findFirst({ where: { itemId, storeId: fromStoreId, companyId } });
+      if (!fromLevel || Number(fromLevel.qtyAvailable) < qty) {
+        throw Object.assign(new Error(`Insufficient stock in source store`), { status: 400 });
+      }
+
       // Deduct from source
-      const newFromOnHand = Number(fromLevel.qtyOnHand) - quantity;
+      const newFromOnHand = Number(fromLevel.qtyOnHand) - qty;
       await tx.stockLevel.update({
         where: { id: fromLevel.id },
         data: { qtyOnHand: newFromOnHand, qtyAvailable: newFromOnHand - Number(fromLevel.qtyReserved) },
       });
 
       // Add to destination (upsert)
-      const toLevel = await tx.stockLevel.findFirst({ where: { itemId, storeId: toStoreId } });
+      const toLevel = await tx.stockLevel.findFirst({ where: { itemId, storeId: toStoreId, companyId } });
       if (toLevel) {
-        const newToOnHand = Number(toLevel.qtyOnHand) + quantity;
+        const newToOnHand = Number(toLevel.qtyOnHand) + qty;
         await tx.stockLevel.update({
           where: { id: toLevel.id },
           data: { qtyOnHand: newToOnHand, qtyAvailable: newToOnHand - Number(toLevel.qtyReserved) },
         });
       } else {
         await tx.stockLevel.create({
-          data: { companyId, itemId, storeId: toStoreId, qtyOnHand: quantity, qtyAvailable: quantity },
+          data: { companyId, itemId, storeId: toStoreId, qtyOnHand: qty, qtyAvailable: qty },
         });
       }
 
@@ -255,14 +299,14 @@ export function createInventoryService({ prisma }: InventoryServiceDeps) {
       await tx.stockMovement.create({
         data: {
           companyId, itemId, storeId: fromStoreId,
-          movementType: 'transfer_out', quantity: -quantity,
+          movementType: 'transfer_out', quantity: -qty,
           fromStoreId, toStoreId, notes, performedById: userId,
         },
       });
       return tx.stockMovement.create({
         data: {
           companyId, itemId, storeId: toStoreId,
-          movementType: 'transfer_in', quantity,
+          movementType: 'transfer_in', quantity: qty,
           fromStoreId, toStoreId, notes, performedById: userId,
         },
       });
@@ -271,24 +315,34 @@ export function createInventoryService({ prisma }: InventoryServiceDeps) {
 
   async function adjustStock(companyId: string, userId: string, data: any) {
     const { itemId, storeId, adjustedQty, reason } = data;
-
-    const stockLevel = await prisma.stockLevel.findFirst({ where: { itemId, storeId, companyId } });
-    const currentQty = Number(stockLevel?.qtyOnHand ?? 0);
-    const difference = adjustedQty - currentQty;
+    if (!Number.isFinite(Number(adjustedQty)) || Number(adjustedQty) < 0) {
+      throw Object.assign(new Error('Adjusted quantity cannot be negative'), { status: 400 });
+    }
+    const targetQty = Number(adjustedQty);
 
     return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM stock_levels
+        WHERE item_id = ${itemId}::uuid AND store_id = ${storeId}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
+
+      const stockLevel = await tx.stockLevel.findFirst({ where: { itemId, storeId, companyId } });
+      const currentQty = Number(stockLevel?.qtyOnHand ?? 0);
+      const difference = targetQty - currentQty;
+
       if (stockLevel) {
         await tx.stockLevel.update({
           where: { id: stockLevel.id },
           data: {
-            qtyOnHand: adjustedQty,
-            qtyAvailable: adjustedQty - Number(stockLevel.qtyReserved),
+            qtyOnHand: targetQty,
+            qtyAvailable: targetQty - Number(stockLevel.qtyReserved),
             lastCountedAt: new Date(),
           },
         });
       } else {
         await tx.stockLevel.create({
-          data: { companyId, itemId, storeId, qtyOnHand: adjustedQty, qtyAvailable: adjustedQty, lastCountedAt: new Date() },
+          data: { companyId, itemId, storeId, qtyOnHand: targetQty, qtyAvailable: targetQty, lastCountedAt: new Date() },
         });
       }
 
@@ -384,12 +438,30 @@ export function createInventoryService({ prisma }: InventoryServiceDeps) {
       if (!hasPendingPr) {
         const store = await prisma.store.findUnique({ where: { id: storeId } });
         const year = new Date().getFullYear();
-        const lastPr = await prisma.purchaseRequisition.findFirst({
-          where: { companyId, prNumber: { startsWith: `PR-${year}` } },
-          orderBy: { prNumber: 'desc' },
+        const prefix = `PR-${year}-`;
+        const prNumber = await sequenceService.nextFormatted(companyId, `purchase_requisition:${year}`, {
+          prefix,
+          padLength: 5,
+          db: prisma,
+          seedFloor: async () => {
+            const [lastByNum, lastByCreated] = await Promise.all([
+              prisma.purchaseRequisition.findFirst({
+                where: { companyId, prNumber: { startsWith: prefix } },
+                orderBy: { prNumber: 'desc' },
+                select: { prNumber: true },
+              }),
+              prisma.purchaseRequisition.findFirst({
+                where: { companyId, prNumber: { startsWith: prefix } },
+                orderBy: { createdAt: 'desc' },
+                select: { prNumber: true },
+              }),
+            ]);
+            return Math.max(
+              extractTrailingSequenceNumber(lastByNum?.prNumber, prefix),
+              extractTrailingSequenceNumber(lastByCreated?.prNumber, prefix),
+            );
+          },
         });
-        const seq = lastPr ? parseInt(lastPr.prNumber.split('-')[2]) + 1 : 1;
-        const prNumber = `PR-${year}-${String(seq).padStart(5, '0')}`;
 
         await prisma.purchaseRequisition.create({
           data: {

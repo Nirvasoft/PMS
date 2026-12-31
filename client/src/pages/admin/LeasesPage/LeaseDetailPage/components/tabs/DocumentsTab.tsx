@@ -13,7 +13,7 @@ export function DocumentsTab({ lease }: { lease: LeaseDetail }) {
               <div className="dc-meta">PDF Document</div>
             </div>
             <a
-              href={`http://localhost:3000${lease.leaseDocumentUrl}`}
+              href={lease.leaseDocumentUrl}
               target="_blank"
               rel="noreferrer"
               className="pms-act-btn pms-act-btn--accent-soft"

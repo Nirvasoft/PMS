@@ -18,6 +18,7 @@ import fs from 'fs';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logoUpload, saveUploadedFileToSpaces } from '../../common/upload';
+import { signPhotoUrls } from '../../common/privateFiles';
 
 const p = (req: Request, key: string) => req.params[key] as string;
 
@@ -289,7 +290,7 @@ portalRouter.post('/maintenance/:id/photos', upload.array('photos', 5), asyncHan
     take: files.length,
   });
 
-  res.status(201).json({ success: true, data: photos });
+  res.status(201).json({ success: true, data: signPhotoUrls(photos, req.user!.companyId) });
 }));
 
 // ────────────────────────────────────────────────

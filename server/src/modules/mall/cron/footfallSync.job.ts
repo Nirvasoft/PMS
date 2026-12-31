@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { logger } from '../../../common/logger';
 import { prisma, setTenantContext } from '../../../common/database';
+import { withDistributedLock } from '../../../common/distributedLock';
 
 /**
  * Footfall Sync Stub — Runs every hour at :05.
@@ -11,11 +12,12 @@ import { prisma, setTenantContext } from '../../../common/database';
  */
 export function startFootfallSyncJob() {
   cron.schedule('5 * * * *', async () => {
-    try {
-      const companies = await prisma.company.findMany({
-        where: { isActive: true },
-        select: { id: true, code: true },
-      });
+    await withDistributedLock('cron:mall_footfall_sync', 10 * 60_000, async () => {
+      try {
+        const companies = await prisma.company.findMany({
+          where: { isActive: true },
+          select: { id: true, code: true },
+        });
 
       let totalSynced = 0;
 
@@ -56,9 +58,10 @@ export function startFootfallSyncJob() {
       if (totalSynced > 0) {
         logger.debug(`Footfall sync: processed ${totalSynced} sensors (stub mode)`);
       }
-    } catch (err) {
-      logger.error('Footfall sync cron error:', err);
-    }
+      } catch (err) {
+        logger.error('Footfall sync cron error:', err);
+      }
+    });
   });
 
   logger.info('Footfall sync cron started (hourly at :05)');

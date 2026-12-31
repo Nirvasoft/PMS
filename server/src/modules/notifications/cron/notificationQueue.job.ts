@@ -47,22 +47,38 @@ export function stopNotificationQueueJob() {
 }
 
 async function processQueue() {
-  // Pick up to 20 pending items (FIFO, highest priority first)
+  // Atomically claim up to 20 due items using FOR UPDATE SKIP LOCKED so multiple
+  // server instances never pick or dispatch the same notification twice.
+  const claimedRows = await prisma.$queryRaw<Array<{ id: string }>>`
+    WITH claimed AS (
+      SELECT id
+      FROM notification_queue
+      WHERE (
+        status = 'pending'
+        OR (status = 'failed' AND next_retry_at IS NOT NULL AND next_retry_at <= NOW())
+      )
+        AND attempts < max_attempts
+      ORDER BY priority DESC, created_at ASC
+      LIMIT 20
+      FOR UPDATE SKIP LOCKED
+    )
+    UPDATE notification_queue nq
+    SET status = 'processing',
+        attempts = nq.attempts + 1
+    FROM claimed
+    WHERE nq.id = claimed.id
+    RETURNING nq.id
+  `;
+
+  if (claimedRows.length === 0) return;
+
+  const claimedIds = claimedRows.map((r) => r.id);
   const items = await prisma.notificationQueueItem.findMany({
-    where: {
-      OR: [
-        { status: 'pending' },
-        {
-          status: 'failed',
-          nextRetryAt: { lte: new Date() },
-        },
-      ],
-    },
+    where: { id: { in: claimedIds } },
     orderBy: [
       { priority: 'desc' },
       { createdAt: 'asc' },
     ],
-    take: 20,
   });
 
   if (items.length === 0) return;
@@ -71,21 +87,6 @@ async function processQueue() {
   const { notificationService } = await import('../services/notification.service');
 
   for (const item of items) {
-    // Skip if too many attempts
-    if (item.attempts >= item.maxAttempts) {
-      await prisma.notificationQueueItem.update({
-        where: { id: item.id },
-        data: { status: 'failed', errorMessage: 'Max attempts exceeded' },
-      });
-      continue;
-    }
-
-    // Mark as processing
-    await prisma.notificationQueueItem.update({
-      where: { id: item.id },
-      data: { status: 'processing', attempts: { increment: 1 } },
-    });
-
     try {
       // Dispatch using the service's internal sendImmediate method
       await notificationService.sendImmediate({
@@ -104,24 +105,25 @@ async function processQueue() {
         data: { status: 'sent', processedAt: new Date(), errorMessage: null },
       });
     } catch (err: any) {
-      const newAttempts = item.attempts + 1;
+      // `attempts` was already incremented atomically when the row was claimed above
+      const currentAttempts = item.attempts;
       const backoffMs = Math.min(
-        1000 * 60 * Math.pow(3, newAttempts - 1), // 1m, 3m, 9m
-        1000 * 60 * 15,                            // cap at 15 minutes
+        1000 * 60 * Math.pow(3, Math.max(0, currentAttempts - 1)), // 1m, 3m, 9m
+        1000 * 60 * 15,                                            // cap at 15 minutes
       );
 
       await prisma.notificationQueueItem.update({
         where: { id: item.id },
         data: {
-          status: newAttempts >= item.maxAttempts ? 'failed' : 'failed',
+          status: 'failed',
           errorMessage: err.message?.substring(0, 500) || 'Unknown error',
-          nextRetryAt: newAttempts < item.maxAttempts
+          nextRetryAt: currentAttempts < item.maxAttempts
             ? new Date(Date.now() + backoffMs)
             : null,
         },
       });
 
-      logger.error(`Queue item ${item.id} failed (attempt ${newAttempts}/${item.maxAttempts}):`, err.message);
+      logger.error(`Queue item ${item.id} failed (attempt ${currentAttempts}/${item.maxAttempts}):`, err.message);
     }
   }
 }

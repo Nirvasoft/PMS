@@ -1,6 +1,7 @@
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { glService } from '../gl/gl.service';
 import { isAccountingIntegrationActive } from '../integrations/v6Status.helper';
 
@@ -9,19 +10,28 @@ export class ApInvoicesService {
   async generateApNumber(companyId: string): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `API-${year}-`;
-
-    const last = await prisma.apInvoice.findFirst({
-      where: { companyId, apInvoiceNumber: { startsWith: prefix } },
-      orderBy: { apInvoiceNumber: 'desc' },
-      select: { apInvoiceNumber: true },
+    return sequenceService.nextFormatted(companyId, `ap_invoice:${year}`, {
+      prefix,
+      padLength: 5,
+      seedFloor: async () => {
+        const [lastByNum, lastByCreated] = await Promise.all([
+          prisma.apInvoice.findFirst({
+            where: { companyId, apInvoiceNumber: { startsWith: prefix } },
+            orderBy: { apInvoiceNumber: 'desc' },
+            select: { apInvoiceNumber: true },
+          }),
+          prisma.apInvoice.findFirst({
+            where: { companyId, apInvoiceNumber: { startsWith: prefix } },
+            orderBy: { createdAt: 'desc' },
+            select: { apInvoiceNumber: true },
+          }),
+        ]);
+        return Math.max(
+          extractTrailingSequenceNumber(lastByNum?.apInvoiceNumber, prefix),
+          extractTrailingSequenceNumber(lastByCreated?.apInvoiceNumber, prefix),
+        );
+      },
     });
-
-    let seq = 1;
-    if (last) {
-      const lastSeq = parseInt(last.apInvoiceNumber.replace(prefix, ''), 10);
-      if (!isNaN(lastSeq)) seq = lastSeq + 1;
-    }
-    return `${prefix}${String(seq).padStart(5, '0')}`;
   }
 
   // ── Create ───────────────────────────────────

@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 
 export function createHousekeepingService({ prisma }: { prisma: PrismaClient }) {
   // ── Zones ─────────────────────────────
@@ -230,14 +231,32 @@ export function createHousekeepingService({ prisma }: { prisma: PrismaClient }) 
           : null;
         const zoneName = zone?.name || 'Unknown zone';
 
-        // Generate ticket number
+        // Generate ticket number atomically
         const year = new Date().getFullYear();
-        const lastTicket = await prisma.maintenanceTicket.findFirst({
-          where: { companyId, ticketNumber: { startsWith: `MNT-${year}` } },
-          orderBy: { ticketNumber: 'desc' },
+        const prefix = `MNT-${year}-`;
+        const ticketNumber = await sequenceService.nextFormatted(companyId, `maintenance_ticket_hk:${year}`, {
+          prefix,
+          padLength: 5,
+          db: prisma,
+          seedFloor: async () => {
+            const [lastByNum, lastByCreated] = await Promise.all([
+              prisma.maintenanceTicket.findFirst({
+                where: { companyId, ticketNumber: { startsWith: prefix } },
+                orderBy: { ticketNumber: 'desc' },
+                select: { ticketNumber: true },
+              }),
+              prisma.maintenanceTicket.findFirst({
+                where: { companyId, ticketNumber: { startsWith: prefix } },
+                orderBy: { createdAt: 'desc' },
+                select: { ticketNumber: true },
+              }),
+            ]);
+            return Math.max(
+              extractTrailingSequenceNumber(lastByNum?.ticketNumber, prefix),
+              extractTrailingSequenceNumber(lastByCreated?.ticketNumber, prefix),
+            );
+          },
         });
-        const seq = lastTicket ? parseInt(lastTicket.ticketNumber.split('-')[2]) + 1 : 1;
-        const ticketNumber = `MNT-${year}-${String(seq).padStart(5, '0')}`;
 
         const category = await prisma.maintenanceCategory.findFirst({
           where: { companyId, name: 'General' },

@@ -1,31 +1,24 @@
 import { Request, Response, NextFunction } from 'express';
-import { setTenantContext } from '../common/database';
-import { logger } from '../common/logger';
+import { AppError } from '../common/errors';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Tenant Context Middleware
- * 
- * Sets the PostgreSQL session variable `app.current_company_id` for
- * Row-Level Security (RLS) enforcement. Must run AFTER authMiddleware
- * which populates `req.user`.
- * 
- * For unauthenticated routes, this is a no-op — the RLS variable
- * remains unset, meaning RLS-protected tables return zero rows.
- * This is safe because unauthenticated routes only access the
- * `companies` table (which is NOT RLS-protected).
+ *
+ * Validates that authenticated requests carry a well-formed `req.user.companyId` UUID.
+ * Tenant isolation is enforced explicitly via `companyId` predicates on queries (and
+ * transactional `withTenantContext()` when needed) rather than session-level `SET` on
+ * pooled connections, eliminating connection-pool tenant leakage and per-request DB overhead.
  */
-export async function tenantContextMiddleware(
+export function tenantContextMiddleware(
   req: Request,
   _res: Response,
   next: NextFunction,
-): Promise<void> {
-  try {
-    if (req.user?.companyId) {
-      await setTenantContext(req.user.companyId);
-    }
-    next();
-  } catch (err) {
-    logger.error('Failed to set tenant context', err);
-    next(err);
+): void {
+  if (req.user?.companyId && !UUID_RE.test(req.user.companyId)) {
+    next(AppError.tokenInvalid());
+    return;
   }
+  next();
 }

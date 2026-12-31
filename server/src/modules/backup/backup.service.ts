@@ -8,9 +8,26 @@ import cron, { type ScheduledTask } from 'node-cron';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
+import { withDistributedLock } from '../../common/distributedLock';
+import { assertSafeSqlDumpFile } from './sqlDumpValidator';
 
-const BACKUP_DIR = path.join(process.cwd(), 'storage', 'backups');
+const BACKUP_DIR = path.join(process.cwd(), 'private-storage', 'backups');
+const LEGACY_BACKUP_DIR = path.join(process.cwd(), 'storage', 'backups');
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
+
+/**
+ * Resolves a backup filename safely inside `private-storage/backups`,
+ * falling back to legacy `storage/backups` for pre-existing backup archives.
+ */
+function resolveBackupFilePath(filename: string | null | undefined): string | null {
+  const safeName = path.basename(String(filename || ''));
+  if (!safeName || safeName === '.' || safeName === '..') return null;
+  const primary = path.join(BACKUP_DIR, safeName);
+  if (fs.existsSync(primary)) return primary;
+  const legacy = path.join(LEGACY_BACKUP_DIR, safeName);
+  if (fs.existsSync(legacy)) return legacy;
+  return null;
+}
 
 export interface BackupScheduleConfig {
   enabled: boolean;
@@ -115,26 +132,42 @@ class DataBackupService {
     return this.tablesReady;
   }
 
-  private getDatabaseUrl(): string {
-    const url = process.env.DATABASE_URL?.trim();
-    if (!url) throw new AppError(500, 'DATABASE_URL_MISSING', 'DATABASE_URL is not configured');
-    // Strip Prisma-only query params like ?schema=public that pg_dump/psql reject
-    try {
-      const parsed = new URL(url);
-      parsed.searchParams.delete('schema');
-      return parsed.toString();
-    } catch {
-      return url.replace(/\?schema=[^&]+&?/, '?').replace(/\?$/, '');
+  /**
+   * Builds PostgreSQL client environment variables (`PGHOST`, `PGPORT`, `PGDATABASE`,
+   * `PGUSER`, `PGPASSWORD`, `PGSSLMODE`) from `DATABASE_URL` so credentials are NEVER
+   * passed in CLI arguments visible to OS process listings (`ps`).
+   */
+  private getPgChildEnv(): NodeJS.ProcessEnv {
+    const rawUrl = process.env.DATABASE_URL?.trim();
+    if (!rawUrl) {
+      throw new AppError(500, 'DATABASE_URL_MISSING', 'DATABASE_URL is not configured');
     }
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new AppError(500, 'DATABASE_URL_INVALID', 'DATABASE_URL is not a valid PostgreSQL URL');
+    }
+
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    if (parsed.hostname) env.PGHOST = parsed.hostname;
+    if (parsed.port) env.PGPORT = parsed.port;
+    const dbName = parsed.pathname.replace(/^\/+/, '');
+    if (dbName) env.PGDATABASE = decodeURIComponent(dbName);
+    if (parsed.username) env.PGUSER = decodeURIComponent(parsed.username);
+    if (parsed.password) env.PGPASSWORD = decodeURIComponent(parsed.password);
+    const sslMode = parsed.searchParams.get('sslmode');
+    if (sslMode) env.PGSSLMODE = sslMode;
+    return env;
   }
 
   private async runPgDump(pgDumpPath: string, outPath: string): Promise<void> {
-    const dbUrl = this.getDatabaseUrl();
+    const pgEnv = this.getPgChildEnv();
     await new Promise<void>((resolve, reject) => {
       const child = spawn(
         pgDumpPath,
-        ['--no-owner', '--no-privileges', '--clean', '--if-exists', dbUrl],
-        { stdio: ['ignore', 'pipe', 'pipe'] },
+        ['--no-owner', '--no-privileges', '--clean', '--if-exists'],
+        { stdio: ['ignore', 'pipe', 'pipe'], env: pgEnv },
       );
 
       let stderr = '';
@@ -256,12 +289,8 @@ class DataBackupService {
       .replace(/^_+|_+$/g, '')
       .slice(0, 60);
     const baseName = rawCustom || `backup_${dateStamp}`;
-    let filename = `${baseName}.${format}`;
-    let suffix = 2;
-    while (fs.existsSync(path.join(BACKUP_DIR, filename))) {
-      filename = `${baseName}_${suffix}.${format}`;
-      suffix++;
-    }
+    const randomSuffix = crypto.randomBytes(6).toString('hex');
+    const filename = `${baseName}_${randomSuffix}.${format}`;
     const outPath = path.join(BACKUP_DIR, filename);
 
     try {
@@ -360,8 +389,8 @@ class DataBackupService {
     const schedule = await this.getSchedule(companyId);
 
     const backups = rows.map((r) => {
-      const filePath = path.join(BACKUP_DIR, path.basename(r.filename || ''));
-      const fileExists = r.status === 'completed' && fs.existsSync(filePath);
+      const filePath = resolveBackupFilePath(r.filename);
+      const fileExists = r.status === 'completed' && Boolean(filePath);
       return {
         id: r.id,
         filename: r.filename,
@@ -407,8 +436,8 @@ class DataBackupService {
     const row = rows[0];
     if (!row) throw AppError.notFound('Backup');
     const safeName = path.basename(row.filename);
-    const filePath = path.join(BACKUP_DIR, safeName);
-    if (!fs.existsSync(filePath)) {
+    const filePath = resolveBackupFilePath(safeName);
+    if (!filePath) {
       throw AppError.notFound('Backup file on disk');
     }
     return { filePath, filename: safeName };
@@ -426,8 +455,8 @@ class DataBackupService {
     if (!row) throw AppError.notFound('Backup');
 
     const safeName = path.basename(row.filename);
-    const filePath = path.join(BACKUP_DIR, safeName);
-    if (fs.existsSync(filePath)) {
+    const filePath = resolveBackupFilePath(safeName);
+    if (filePath) {
       try { fs.unlinkSync(filePath); } catch { /* ignore */ }
     }
 
@@ -454,8 +483,8 @@ class DataBackupService {
     if (!row || row.status !== 'completed') throw AppError.notFound('Backup');
 
     const safeName = path.basename(row.filename);
-    const filePath = path.join(BACKUP_DIR, safeName);
-    if (!fs.existsSync(filePath)) {
+    const filePath = resolveBackupFilePath(safeName);
+    if (!filePath) {
       throw AppError.notFound('Backup file on disk');
     }
 
@@ -470,10 +499,13 @@ class DataBackupService {
       if (!psql) {
         throw AppError.validation('psql binary not found on server PATH. Install PostgreSQL client tools to restore .sql.gz backups.');
       }
-      const dbUrl = this.getDatabaseUrl();
+      // Validate SQL dump before invoking psql (blocks backslash meta-commands & COPY PROGRAM)
+      await assertSafeSqlDumpFile(filePath, true);
+      const pgEnv = this.getPgChildEnv();
       await new Promise<void>((resolve, reject) => {
-        const child = spawn(psql, ['-v', 'ON_ERROR_STOP=0', dbUrl], {
+        const child = spawn(psql, ['-X', '-v', 'ON_ERROR_STOP=0'], {
           stdio: ['pipe', 'ignore', 'pipe'],
+          env: pgEnv,
         });
         let stderr = '';
         child.stderr.on('data', (c) => { stderr += String(c); });
@@ -516,16 +548,21 @@ class DataBackupService {
         throw AppError.validation('psql binary not found on server PATH. Install PostgreSQL client tools to restore SQL backups.');
       }
 
+      // Strictly validate uploaded SQL BEFORE creating safety backup or invoking psql
+      // (blocks \! OS commands, \g |, \o |, \i, \copy, and SQL COPY FROM/TO PROGRAM)
+      await assertSafeSqlDumpFile(uploadedPath, isGzip);
+
       // Create automatic pre-restore safety backup
       await this.createBackup(companyId, actorUserId, {
         triggerType: 'manual',
         notes: `Pre-restore safety before ${originalName.slice(0, 30)}`,
       });
 
-      const dbUrl = this.getDatabaseUrl();
+      const pgEnv = this.getPgChildEnv();
       await new Promise<void>((resolve, reject) => {
-        const child = spawn(psql, ['-v', 'ON_ERROR_STOP=0', dbUrl], {
+        const child = spawn(psql, ['-X', '-v', 'ON_ERROR_STOP=0'], {
           stdio: ['pipe', 'ignore', 'pipe'],
+          env: pgEnv,
         });
         let stderr = '';
         child.stderr.on('data', (c) => { stderr += String(c); });
@@ -643,53 +680,55 @@ class DataBackupService {
     if (this.schedulerTask) return;
     this.schedulerTask = cron.schedule('* * * * *', async () => {
       if (this.runningScheduled) return;
-      this.runningScheduled = true;
-      try {
-        await this.ensureTables();
-        const now = new Date();
-        const h = now.getHours();
-        const m = now.getMinutes();
-        const dow = now.getDay();
+      await withDistributedLock('cron:backup_scheduler', 55_000, async () => {
+        this.runningScheduled = true;
+        try {
+          await this.ensureTables();
+          const now = new Date();
+          const h = now.getHours();
+          const m = now.getMinutes();
+          const dow = now.getDay();
 
-        const dueSchedules = await prisma.$queryRaw<Array<{
-          company_id: string;
-          frequency: string;
-          retention_count: number;
-          last_run_at: Date | null;
-        }>>`
-          SELECT "company_id", "frequency", "retention_count", "last_run_at"
-          FROM "data_backup_schedule"
-          WHERE "enabled" = TRUE
-            AND "run_hour" = ${h}
-            AND "run_minute" = ${m}
-            AND ("frequency" = 'daily' OR ("frequency" = 'weekly' AND "day_of_week" = ${dow}))
-        `;
+          const dueSchedules = await prisma.$queryRaw<Array<{
+            company_id: string;
+            frequency: string;
+            retention_count: number;
+            last_run_at: Date | null;
+          }>>`
+            SELECT "company_id", "frequency", "retention_count", "last_run_at"
+            FROM "data_backup_schedule"
+            WHERE "enabled" = TRUE
+              AND "run_hour" = ${h}
+              AND "run_minute" = ${m}
+              AND ("frequency" = 'daily' OR ("frequency" = 'weekly' AND "day_of_week" = ${dow}))
+          `;
 
-        for (const s of dueSchedules) {
-          // Guard against double-run within the same minute
-          if (s.last_run_at && now.getTime() - new Date(s.last_run_at).getTime() < 90_000) {
-            continue;
+          for (const s of dueSchedules) {
+            // Guard against double-run within the same minute
+            if (s.last_run_at && now.getTime() - new Date(s.last_run_at).getTime() < 90_000) {
+              continue;
+            }
+            try {
+              await this.createBackup(s.company_id, null, {
+                triggerType: 'scheduled',
+                notes: `Scheduled ${s.frequency} backup`,
+              });
+              await prisma.$executeRaw`
+                UPDATE "data_backup_schedule"
+                SET "last_run_at" = NOW()
+                WHERE "company_id" = ${s.company_id}::uuid
+              `;
+              await this.enforceRetention(s.company_id, Number(s.retention_count || 7));
+            } catch (err) {
+              logger.error('Scheduled backup failed', { companyId: s.company_id, err });
+            }
           }
-          try {
-            await this.createBackup(s.company_id, null, {
-              triggerType: 'scheduled',
-              notes: `Scheduled ${s.frequency} backup`,
-            });
-            await prisma.$executeRaw`
-              UPDATE "data_backup_schedule"
-              SET "last_run_at" = NOW()
-              WHERE "company_id" = ${s.company_id}::uuid
-            `;
-            await this.enforceRetention(s.company_id, Number(s.retention_count || 7));
-          } catch (err) {
-            logger.error('Scheduled backup failed', { companyId: s.company_id, err });
-          }
+        } catch (err) {
+          logger.warn('Backup scheduler tick error', { err });
+        } finally {
+          this.runningScheduled = false;
         }
-      } catch (err) {
-        logger.warn('Backup scheduler tick error', { err });
-      } finally {
-        this.runningScheduled = false;
-      }
+      });
     });
     logger.info('Data Backup scheduler initialized');
   }

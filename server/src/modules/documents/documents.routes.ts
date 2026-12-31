@@ -3,6 +3,26 @@ import multer from 'multer';
 import { asyncHandler } from '../../middleware';
 import { documentsService } from './services/documents.service';
 import { foldersService } from './services/folders.service';
+import { storageService } from './services/storage.service';
+import { isSpacesEnabled } from '../../common/spaces';
+
+async function sendDocumentDownload(
+  res: Response,
+  info: { storageKey: string; filePath: string; filename: string; mimeType?: string | null },
+) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (isSpacesEnabled()) {
+    const buffer = await storageService.readFile(info.storageKey);
+    const safeFilename = info.filename.replace(/["\\\r\n]/g, '_');
+    res.setHeader('Content-Type', info.mimeType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.send(buffer);
+    return;
+  }
+  res.download(info.filePath, info.filename);
+}
 
 // Multer setup — store in memory for processing before saving
 const upload = multer({
@@ -122,8 +142,8 @@ documentsRouter.get('/:id/download', asyncHandler(async (req: Request, res: Resp
     req.params.id as string, req.user!.companyId, req.user!.sub,
   );
 
-  // Stream the file directly
-  res.download(info.filePath, info.filename);
+  // Stream the file directly (supports both local disk and DigitalOcean Spaces)
+  await sendDocumentDownload(res, info);
 }));
 
 /** GET /documents/:id/preview — Get preview info */
@@ -164,7 +184,7 @@ documentsRouter.get('/:id/versions/:versionNumber/download', asyncHandler(async 
     req.user!.companyId,
     req.user!.sub,
   );
-  res.download(info.filePath, info.filename);
+  await sendDocumentDownload(res, info);
 }));
 
 // ═══════════════════════════════════════════════════
@@ -221,5 +241,5 @@ sharedDocumentsRouter.post('/:token', asyncHandler(async (req: Request, res: Res
 /** GET /shared/documents/:token/download — Download shared document */
 sharedDocumentsRouter.get('/:token/download', asyncHandler(async (req: Request, res: Response) => {
   const info = await documentsService.downloadSharedDocument(req.params.token as string);
-  res.download(info.filePath, info.filename);
+  await sendDocumentDownload(res, info);
 }));

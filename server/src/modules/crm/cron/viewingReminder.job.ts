@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { prisma } from '../../../common/database';
 import { logger } from '../../../common/logger';
 import { notificationService } from '../../notifications/services/notification.service';
+import { withDistributedLock } from '../../../common/distributedLock';
 
 /**
  * Viewing Reminder Job — Runs every 15 minutes.
@@ -18,11 +19,13 @@ import { notificationService } from '../../notifications/services/notification.s
 export function startViewingReminderJob() {
   // Run every 15 minutes
   cron.schedule('*/15 * * * *', async () => {
-    try {
-      await processViewingReminders();
-    } catch (err) {
-      logger.error('Viewing reminder job error:', err);
-    }
+    await withDistributedLock('cron:crm_viewing_reminder', 5 * 60_000, async () => {
+      try {
+        await processViewingReminders();
+      } catch (err) {
+        logger.error('Viewing reminder job error:', err);
+      }
+    });
   });
 
   logger.info('📅 Viewing reminder job started (every 15 minutes)');

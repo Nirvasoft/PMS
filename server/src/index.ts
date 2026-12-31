@@ -9,7 +9,9 @@ import { config } from './common/config';
 import { logger } from './common/logger';
 import { prisma, connectDatabase, disconnectDatabase } from './common/database';
 import { disconnectRedis } from './common/redis';
-import { authMiddleware, requestContextMiddleware, errorHandler, tenantContextMiddleware } from './middleware';
+import { authMiddleware, requestContextMiddleware, errorHandler, tenantContextMiddleware, propertyAccessGuard, getUserFloorScope } from './middleware';
+import { requirePermission } from './modules/auth/guards/roleGuard';
+import { MODULE_GUARDS } from './modules/auth/guards/moduleAccessGuards';
 import { apiKeyAuth } from './middleware/apiKeyAuth';
 import { initSocketIO } from './common/socket';
 import { startSlaEscalationJob } from './common/slaEscalation';
@@ -94,6 +96,7 @@ import { cronJobsRouter } from './modules/system/cronJobs.routes';
 import { aiRouter } from './modules/ai/ai.routes';
 import { searchRouter } from './modules/search/search.routes';
 import { cronManager } from './common/cronManager.service';
+import { privateFilesRouter } from './common/privateFiles';
 
 async function bootstrap() {
   const app = express();
@@ -113,11 +116,17 @@ async function bootstrap() {
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Property-Id', 'X-Device-Fingerprint'],
   }));
+  app.use(requestContextMiddleware);
+  // Stripe webhook MUST be mounted BEFORE express.json() so route-level express.raw() receives
+  // the unmodified byte Buffer required for Stripe HMAC-SHA256 signature verification.
+  app.use('/api/v1/webhooks', stripeWebhookRouter);
   app.use(express.json({ limit: '10mb' }));
   app.use(cookieParser());
-  app.use(requestContextMiddleware);
 
-  // Serve static files BEFORE auth middleware (public access) with browser caching & nosniff security header
+  // Serve ONLY explicitly allowlisted public static directories BEFORE auth middleware.
+  // Private assets (database backups in private-storage/backups, vault documents in uploads/documents/{companyId},
+  // lease PDFs, portal payment slips, maintenance photos, workflow attachments) are NEVER served statically;
+  // they are served exclusively via authenticated endpoints or short-lived HMAC-signed URLs (/api/v1/private-files).
   const staticCacheOpts = {
     maxAge: '7d',
     etag: true,
@@ -126,80 +135,72 @@ async function bootstrap() {
       res.setHeader('X-Content-Type-Options', 'nosniff');
     },
   };
-  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads'), staticCacheOpts));
-  app.use('/api/v1/uploads', express.static(path.join(process.cwd(), 'uploads'), staticCacheOpts));
+  const publicUploadDirs: Array<{ urlSubpath: string; diskSubpath: string }> = [
+    { urlSubpath: 'avatars', diskSubpath: 'avatars' },
+    { urlSubpath: 'logos', diskSubpath: 'logos' },
+    { urlSubpath: 'units', diskSubpath: 'units' },
+    { urlSubpath: 'floor-plans', diskSubpath: 'floor-plans' },
+    // Public property gallery/cover photos uploaded via propertiesService.uploadPhotos
+    { urlSubpath: 'documents/photos', diskSubpath: path.join('documents', 'photos') },
+  ];
+  for (const { urlSubpath, diskSubpath } of publicUploadDirs) {
+    const dir = path.join(process.cwd(), 'uploads', diskSubpath);
+    app.use(`/uploads/${urlSubpath}`, express.static(dir, staticCacheOpts));
+    app.use(`/api/v1/uploads/${urlSubpath}`, express.static(dir, staticCacheOpts));
+  }
   app.use('/seed-photos', express.static(path.join(process.cwd(), 'public/seed-photos'), staticCacheOpts));
   app.use('/api/v1/seed-photos', express.static(path.join(process.cwd(), 'public/seed-photos'), staticCacheOpts));
-  app.use('/storage', express.static(path.join(process.cwd(), 'storage'), staticCacheOpts));
-  app.use('/api/v1/storage', express.static(path.join(process.cwd(), 'storage'), staticCacheOpts));
+  // Short-lived HMAC-signed private file streaming (verifies signature + expiry + directory containment)
+  app.use('/api/v1/private-files', privateFilesRouter);
   app.get(
     ['/uploads/units/:propertyId/:unitId/:filename', '/api/v1/uploads/units/:propertyId/:unitId/:filename'],
     async (req, res) => {
       try {
         const propertyId = String(req.params.propertyId || '');
         const unitId = String(req.params.unitId || '');
-        const filename = path.basename(String(req.params.filename || ''));
-        if (!propertyId || !unitId || !filename) {
+        const filename = String(req.params.filename || '');
+        const { resolveSafeUnitPhotoPath, getUnitPhotoBlob } = await import('./common/unitPhotoStore');
+        const safePath = resolveSafeUnitPhotoPath(propertyId, unitId, filename);
+        if (!safePath) {
           res.status(404).end();
           return;
         }
-        const { getUnitPhotoBlob } = await import('./common/unitPhotoStore');
-        const blob = await getUnitPhotoBlob(unitId, filename);
+        const blob = await getUnitPhotoBlob(unitId, safePath.safeFilename);
         if (!blob) {
           res.status(404).end();
           return;
         }
-        const fs = await import('fs/promises');
-        const uploadDir = path.join(process.cwd(), 'uploads', 'units', propertyId, unitId);
-        fs.mkdir(uploadDir, { recursive: true })
-          .then(() => fs.writeFile(path.join(uploadDir, filename), blob.buffer))
+        const isUnsafeActive = /svg|html|xml|script/i.test(blob.mimeType) || /\.(svgz?|html?|xhtml|xml)$/i.test(blob.filename);
+        const fsPromises = await import('fs/promises');
+        fsPromises.mkdir(safePath.uploadDir, { recursive: true })
+          .then(() => fsPromises.writeFile(safePath.filePath, blob.buffer))
           .catch(() => {});
-        res.setHeader('Content-Type', blob.mimeType);
         res.setHeader('Cache-Control', 'public, max-age=604800');
         res.setHeader('X-Content-Type-Options', 'nosniff');
+        if (isUnsafeActive) {
+          res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+          res.setHeader('Content-Disposition', `attachment; filename="${safePath.safeFilename}"`);
+          res.setHeader('Content-Type', 'application/octet-stream');
+        } else {
+          res.setHeader('Content-Type', blob.mimeType);
+        }
         res.send(blob.buffer);
       } catch {
         res.status(404).end();
       }
     },
   );
-  app.put(
-    ['/uploads/units/:propertyId/:unitId/:filename', '/api/v1/uploads/units/:propertyId/:unitId/:filename'],
-    express.raw({ type: ['image/*', 'application/octet-stream'], limit: '10mb' }),
-    async (req, res) => {
-      try {
-        const propertyId = String(req.params.propertyId || '');
-        const unitId = String(req.params.unitId || '');
-        const filename = path.basename(String(req.params.filename || ''));
-        const body = req.body;
-        if (
-          !propertyId ||
-          !unitId ||
-          !filename ||
-          !/^floor-plan\.(jpe?g|png|webp|gif|svg|avif)$/i.test(filename) ||
-          !Buffer.isBuffer(body) ||
-          body.length === 0
-        ) {
-          res.status(400).end();
-          return;
-        }
-        const { getUnitPhotoBlob, saveUnitPhotoBlob } = await import('./common/unitPhotoStore');
-        const existing = await getUnitPhotoBlob(unitId, filename);
-        if (!existing) {
-          const contentType = String(req.headers['content-type'] || '');
-          await saveUnitPhotoBlob(propertyId, unitId, filename, contentType, body);
-        }
-        const fs = await import('fs/promises');
-        const uploadDir = path.join(process.cwd(), 'uploads', 'units', propertyId, unitId);
-        await fs.mkdir(uploadDir, { recursive: true });
-        await fs.writeFile(path.join(uploadDir, filename), existing ? existing.buffer : body);
-        res.status(200).json({ ok: true });
-      } catch {
-        res.status(500).end();
-      }
-    },
-  );
-  app.use(['/uploads', '/api/v1/uploads', '/seed-photos', '/api/v1/seed-photos'], (_req, res) => {
+  // Block any unauthenticated PUT/write or non-allowlisted static path under /uploads, /storage, /seed-photos
+  app.use(['/uploads', '/api/v1/uploads', '/storage', '/api/v1/storage', '/seed-photos', '/api/v1/seed-photos'], (req, res, next) => {
+    // Allow authenticated unit floor-plan backfill PUT to pass through to authMiddleware + RBAC below
+    if (
+      req.method === 'PUT' &&
+      /^\/units\/[^/]+\/[^/]+\/[^/]+$/.test(req.path) &&
+      (req.baseUrl === '/api/v1/uploads' || req.baseUrl === '/uploads')
+    ) {
+      next();
+      return;
+    }
     res.status(404).end();
   });
 
@@ -217,17 +218,78 @@ async function bootstrap() {
   });
   app.use('/api/v1/shared/documents', sharedDocumentsRouter);
   app.use('/api/v1/public/mall', publicMallRouter);
-  app.use('/api/v1/webhooks', stripeWebhookRouter);  // Stripe webhook — uses signature, not JWT
 
   app.use(authMiddleware);
   app.use(apiKeyAuth()); // Validate pms_sk_* API keys (after JWT passthrough)
   app.use(tenantContextMiddleware);
 
+  // Authenticated & RBAC-protected unit floor-plan backfill PUT (strict UUID + ownership + raster/PDF magic-byte checks; SVG blocked)
+  app.put(
+    ['/uploads/units/:propertyId/:unitId/:filename', '/api/v1/uploads/units/:propertyId/:unitId/:filename'],
+    requirePermission('unit.update', 'mall-shops.write'),
+    propertyAccessGuard,
+    express.raw({ type: ['image/*', 'application/pdf', 'application/octet-stream'], limit: '10mb' }),
+    async (req, res) => {
+      try {
+        const propertyId = String(req.params.propertyId || '');
+        const unitId = String(req.params.unitId || '');
+        const filename = String(req.params.filename || '');
+        const body = req.body;
+        const {
+          resolveSafeUnitPhotoPath,
+          detectSafeUnitPhotoMime,
+          getUnitPhotoBlob,
+          saveUnitPhotoBlob,
+        } = await import('./common/unitPhotoStore');
+        const safePath = resolveSafeUnitPhotoPath(propertyId, unitId, filename);
+        const verifiedMime = Buffer.isBuffer(body) && body.length > 0 ? detectSafeUnitPhotoMime(body) : null;
+        if (!safePath || !verifiedMime) {
+          res.status(400).json({
+            success: false,
+            errors: [{ code: 'INVALID_UNIT_PHOTO', message: 'Invalid unit photo path or unsupported file type' }],
+          });
+          return;
+        }
+        // Verify tenant + property ownership and floor scope before persisting
+        const unit = await prisma.unit.findFirst({
+          where: { id: unitId, propertyId, companyId: req.user!.companyId, deletedAt: null },
+          select: { id: true, floorNumber: true },
+        });
+        if (!unit) {
+          res.status(404).json({
+            success: false,
+            errors: [{ code: 'NOT_FOUND', message: 'Unit not found' }],
+          });
+          return;
+        }
+        const floorScope = await getUserFloorScope(req.user!.sub);
+        if (floorScope && floorScope.length > 0 && (unit.floorNumber == null || !floorScope.includes(unit.floorNumber))) {
+          res.status(403).json({
+            success: false,
+            errors: [{ code: 'FORBIDDEN', message: 'Access to this floor is not allowed' }],
+          });
+          return;
+        }
+
+        const existing = await getUnitPhotoBlob(unitId, safePath.safeFilename);
+        if (!existing) {
+          await saveUnitPhotoBlob(propertyId, unitId, safePath.safeFilename, verifiedMime, body);
+        }
+        const fsPromises = await import('fs/promises');
+        await fsPromises.mkdir(safePath.uploadDir, { recursive: true });
+        await fsPromises.writeFile(safePath.filePath, existing ? existing.buffer : body);
+        res.status(200).json({ ok: true });
+      } catch {
+        res.status(500).end();
+      }
+    },
+  );
+
   // Routes
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
   app.use('/api/v1/ai', aiRouter);
-  app.use('/api/v1/search', searchRouter);
+  app.use('/api/v1/search', MODULE_GUARDS.search, searchRouter);
 
   // Module 1.2 — User & Role Management
   app.use('/api/v1/users', usersRouter);
@@ -240,7 +302,7 @@ async function bootstrap() {
 
   // Module 1.3 — Organization Management
   app.use('/api/v1/company', companyRouter);
-  app.use('/api/v1/sequences', sequenceRouter);
+  app.use('/api/v1/sequences', MODULE_GUARDS.sequences, sequenceRouter);
   app.use('/api/v1/branches', branchesRouter);
   app.use('/api/v1/regions', regionsRouter);
   app.use('/api/v1/business-units', businessUnitsRouter);
@@ -260,166 +322,167 @@ async function bootstrap() {
   app.use('/api/v1/properties/:propertyId/general-import', generalImportRouter);
 
   // Module 2.3 — Tenant Management (Phase 2)
-  app.use('/api/v1/tenants', tenantsRouter);
-  app.use('/api/v1/kyc-requirements', kycRequirementsRouter);
+  // Mount specific /tenants/:tenantId/vehicles before /tenants so Parking staff don't hit tenant write guard
+  app.use('/api/v1/tenants/:tenantId/vehicles', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, tenantVehiclesRouter);
+  app.use('/api/v1/tenants', MODULE_GUARDS.tenants, tenantsRouter);
+  app.use('/api/v1/kyc-requirements', MODULE_GUARDS.kycRequirements, kycRequirementsRouter);
 
   // Module 2.4 — Lease Management (Phase 2)
-  app.use('/api/v1/leases', requireFeature('leasingEnabled'), leasesRouter);
-  app.use('/api/v1/lease-templates', requireFeature('leasingEnabled'), leaseTemplatesRouter);
-  app.use('/api/v1/lease-clauses', requireFeature('leasingEnabled'), leaseClausesRouter);
+  app.use('/api/v1/leases', requireFeature('leasingEnabled'), MODULE_GUARDS.leases, leasesRouter);
+  app.use('/api/v1/lease-templates', requireFeature('leasingEnabled'), MODULE_GUARDS.leases, leaseTemplatesRouter);
+  app.use('/api/v1/lease-clauses', requireFeature('leasingEnabled'), MODULE_GUARDS.leases, leaseClausesRouter);
 
   // Module 1.4 — Workflow Engine
-  app.use('/api/v1/workflow-definitions', requireFeature('workflowEnabled'), workflowDefinitionsRouter);
-  app.use('/api/v1/workflow-instances', requireFeature('workflowEnabled'), workflowInstancesRouter);
-  app.use('/api/v1/workflow-tasks', requireFeature('workflowEnabled'), workflowTasksRouter);
+  app.use('/api/v1/workflow-definitions', requireFeature('workflowEnabled'), MODULE_GUARDS.workflowDefinitions, workflowDefinitionsRouter);
+  app.use('/api/v1/workflow-instances', requireFeature('workflowEnabled'), MODULE_GUARDS.workflowInstances, workflowInstancesRouter);
+  app.use('/api/v1/workflow-tasks', requireFeature('workflowEnabled'), MODULE_GUARDS.workflowTasks, workflowTasksRouter);
 
   // Module 1.5 — Notification Center
   app.use('/api/v1/notifications', notificationsRouter);
   app.use('/api/v1/notification-templates', templatesRouter);
 
   // Module 1.6 — Document Management
-  app.use('/api/v1/documents', requireFeature('documentVaultEnabled'), documentsRouter);
-  app.use('/api/v1/document-folders', requireFeature('documentVaultEnabled'), documentFoldersRouter);
+  app.use('/api/v1/documents', requireFeature('documentVaultEnabled'), MODULE_GUARDS.documents, documentsRouter);
+  app.use('/api/v1/document-folders', requireFeature('documentVaultEnabled'), MODULE_GUARDS.documents, documentFoldersRouter);
 
   // Module 1.7 — Dashboard & Analytics
   app.use('/api/v1/dashboard', dashboardRouter);
   app.use('/api/v1/reports', reportsRouter);
 
   // Module 2.5 — CRM & Leasing
-  app.use('/api/v1/leads', requireFeature('crmEnabled'), leadsRouter);
-  app.use('/api/v1/marketing-campaigns', requireFeature('crmEnabled'), campaignsRouter);
-  app.use('/api/v1/crm/google-calendar', requireFeature('crmEnabled'), calendarRouter);
+  app.use('/api/v1/leads', requireFeature('crmEnabled'), MODULE_GUARDS.crmLeads, leadsRouter);
+  app.use('/api/v1/marketing-campaigns', requireFeature('crmEnabled'), MODULE_GUARDS.crmCampaigns, campaignsRouter);
+  app.use('/api/v1/crm/google-calendar', requireFeature('crmEnabled'), MODULE_GUARDS.crmLeads, calendarRouter);
 
   // Module 2.6 — Parking Management
-  app.use('/api/v1/properties/:propertyId/parking/types', requireFeature('parkingEnabled'), parkingTypesRouter);
-  app.use('/api/v1/properties/:propertyId/parking/zones', requireFeature('parkingEnabled'), parkingZonesRouter);
-  app.use('/api/v1/properties/:propertyId/parking/slots', requireFeature('parkingEnabled'), parkingSlotsRouter);
-  app.use('/api/v1/parking/zones', requireFeature('parkingEnabled'), parkingZonesAllRouter);
-  app.use('/api/v1/parking/slots', requireFeature('parkingEnabled'), parkingSlotsAllRouter);
-  app.use('/api/v1/parking/allocations', requireFeature('parkingEnabled'), parkingAllocationsRouter);
-  app.use('/api/v1/parking/vehicles', requireFeature('parkingEnabled'), parkingVehiclesRouter);
-  app.use('/api/v1/tenants/:tenantId/vehicles', requireFeature('parkingEnabled'), tenantVehiclesRouter);
-  app.use('/api/v1/parking/visitor-passes', requireFeature('parkingEnabled'), visitorPassesRouter);
-  app.use('/api/v1/properties/:propertyId/parking/rfid/events', requireFeature('parkingEnabled'), parkingRfidRouter);
+  app.use('/api/v1/properties/:propertyId/parking/types', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, parkingTypesRouter);
+  app.use('/api/v1/properties/:propertyId/parking/zones', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, parkingZonesRouter);
+  app.use('/api/v1/properties/:propertyId/parking/slots', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, parkingSlotsRouter);
+  app.use('/api/v1/parking/zones', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, parkingZonesAllRouter);
+  app.use('/api/v1/parking/slots', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, parkingSlotsAllRouter);
+  app.use('/api/v1/parking/allocations', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, parkingAllocationsRouter);
+  app.use('/api/v1/parking/vehicles', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, parkingVehiclesRouter);
+  app.use('/api/v1/parking/visitor-passes', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, visitorPassesRouter);
+  app.use('/api/v1/properties/:propertyId/parking/rfid/events', requireFeature('parkingEnabled'), MODULE_GUARDS.parking, parkingRfidRouter);
 
   // Module 3.1 — Billing Engine
-  app.use('/api/v1/billing/charge-categories', chargeCategoriesRouter);
-  app.use('/api/v1/billing/charge-types', chargeTypesRouter);
-  app.use('/api/v1/billing/meter-setup', meterSetupRouter);
-  app.use('/api/v1/billing/currency-rates', currencyRatesRouter);
-  app.use('/api/v1/billing/schedules', billingSchedulesRouter);
-  app.use('/api/v1/invoices', invoicesRouter);
-  app.use('/api/v1/billing/run', billingRunRouter);
-  app.use('/api/v1/billing/penalty-configs', penaltyConfigsRouter);
-  app.use('/api/v1/billing/tax-configs', taxConfigsRouter);
+  app.use('/api/v1/billing/charge-categories', MODULE_GUARDS.chargeCategories, chargeCategoriesRouter);
+  app.use('/api/v1/billing/charge-types', MODULE_GUARDS.chargeTypes, chargeTypesRouter);
+  app.use('/api/v1/billing/meter-setup', MODULE_GUARDS.meterSetup, meterSetupRouter);
+  app.use('/api/v1/billing/currency-rates', MODULE_GUARDS.currencyRates, currencyRatesRouter);
+  app.use('/api/v1/billing/schedules', MODULE_GUARDS.billingSchedules, billingSchedulesRouter);
+  app.use('/api/v1/invoices', MODULE_GUARDS.invoices, invoicesRouter);
+  app.use('/api/v1/billing/run', MODULE_GUARDS.billingRun, billingRunRouter);
+  app.use('/api/v1/billing/penalty-configs', MODULE_GUARDS.billingSettings, penaltyConfigsRouter);
+  app.use('/api/v1/billing/tax-configs', MODULE_GUARDS.billingSettings, taxConfigsRouter);
 
   // Module 3.2 — Accounts Receivable
-  app.use('/api/v1/receipts', receiptsRouter);
-  app.use('/api/v1/ar', arReportsRouter);
-  app.use('/api/v1/refunds', refundsRouter);
-  app.use('/api/v1/tenants', tenantCreditsRouter);
-  app.use('/api/v1/credits', creditsRouter);
-  app.use('/api/v1/tenants', tenantStatementRouter);
+  app.use('/api/v1/receipts', MODULE_GUARDS.arReceipts, receiptsRouter);
+  app.use('/api/v1/ar', MODULE_GUARDS.arReports, arReportsRouter);
+  app.use('/api/v1/refunds', MODULE_GUARDS.arRefunds, refundsRouter);
+  app.use('/api/v1/tenants', MODULE_GUARDS.arCredits, tenantCreditsRouter);
+  app.use('/api/v1/credits', MODULE_GUARDS.arCredits, creditsRouter);
+  app.use('/api/v1/tenants', MODULE_GUARDS.arStatement, tenantStatementRouter);
 
   // Module 3.3 — Accounts Payable
-  app.use('/api/v1/ap/invoices', apInvoicesRouter);
-  app.use('/api/v1/ap/payment-vouchers', paymentVouchersRouter);
-  app.use('/api/v1/expenses', apExpensesRouter);
-  app.use('/api/v1/ap', apReportsRouter);
+  app.use('/api/v1/ap/invoices', MODULE_GUARDS.apInvoices, apInvoicesRouter);
+  app.use('/api/v1/ap/payment-vouchers', MODULE_GUARDS.apVouchers, paymentVouchersRouter);
+  app.use('/api/v1/expenses', MODULE_GUARDS.apExpenses, apExpensesRouter);
+  app.use('/api/v1/ap', MODULE_GUARDS.apReports, apReportsRouter);
 
   // Module 3.4 — General Ledger
   app.use('/api/v1/gl', glRouter);
 
   // Module 3.5 — Budgets & Assets
-  app.use('/api/v1/budgets', budgetsRouter);
-  app.use('/api/v1/assets', assetsRouter);
+  app.use('/api/v1/budgets', MODULE_GUARDS.budgets, budgetsRouter);
+  app.use('/api/v1/assets', MODULE_GUARDS.assets, assetsRouter);
 
   // Module 3.6 — Banking & Reconciliation
-  app.use('/api/v1/banking', bankingRouter);
+  app.use('/api/v1/banking', MODULE_GUARDS.banking, bankingRouter);
 
   // Module 4.1 — Maintenance Management
-  app.use('/api/v1/maintenance/tickets', requireFeature('maintenanceEnabled'), maintenanceTicketsRouter);
-  app.use('/api/v1/maintenance/work-orders', requireFeature('maintenanceEnabled'), maintenanceWorkOrdersRouter);
-  app.use('/api/v1/maintenance/technicians', requireFeature('maintenanceEnabled'), maintenanceTechniciansRouter);
-  app.use('/api/v1/maintenance/categories', requireFeature('maintenanceEnabled'), maintenanceCategoriesRouter);
-  app.use('/api/v1/maintenance/stats', requireFeature('maintenanceEnabled'), maintenanceStatsRouter);
-  app.use('/api/v1/maintenance/sla-configs', requireFeature('maintenanceEnabled'), maintenanceSlaConfigsRouter);
-  app.use('/api/v1/maintenance/sla-report', requireFeature('maintenanceEnabled'), maintenanceSlaReportRouter);
+  app.use('/api/v1/maintenance/tickets', requireFeature('maintenanceEnabled'), MODULE_GUARDS.maintenance, maintenanceTicketsRouter);
+  app.use('/api/v1/maintenance/work-orders', requireFeature('maintenanceEnabled'), MODULE_GUARDS.maintenance, maintenanceWorkOrdersRouter);
+  app.use('/api/v1/maintenance/technicians', requireFeature('maintenanceEnabled'), MODULE_GUARDS.maintenance, maintenanceTechniciansRouter);
+  app.use('/api/v1/maintenance/categories', requireFeature('maintenanceEnabled'), MODULE_GUARDS.maintenance, maintenanceCategoriesRouter);
+  app.use('/api/v1/maintenance/stats', requireFeature('maintenanceEnabled'), MODULE_GUARDS.maintenance, maintenanceStatsRouter);
+  app.use('/api/v1/maintenance/sla-configs', requireFeature('maintenanceEnabled'), MODULE_GUARDS.maintenance, maintenanceSlaConfigsRouter);
+  app.use('/api/v1/maintenance/sla-report', requireFeature('maintenanceEnabled'), MODULE_GUARDS.maintenance, maintenanceSlaReportRouter);
 
   // Module 4.2 — Preventive Maintenance
-  app.use('/api/v1/pm/schedules', requireFeature('maintenanceEnabled'), pmSchedulesRouter);
-  app.use('/api/v1/pm/work-orders', requireFeature('maintenanceEnabled'), pmWorkOrdersRouter);
-  app.use('/api/v1/pm/upcoming', requireFeature('maintenanceEnabled'), pmUpcomingRouter);
+  app.use('/api/v1/pm/schedules', requireFeature('maintenanceEnabled'), MODULE_GUARDS.pm, pmSchedulesRouter);
+  app.use('/api/v1/pm/work-orders', requireFeature('maintenanceEnabled'), MODULE_GUARDS.pm, pmWorkOrdersRouter);
+  app.use('/api/v1/pm/upcoming', requireFeature('maintenanceEnabled'), MODULE_GUARDS.pm, pmUpcomingRouter);
 
   // Module 4.3 — Facility Management
-  app.use('/api/v1/facility/assets', requireFeature('maintenanceEnabled'), facilityAssetsRouter);
-  app.use('/api/v1/facility/cam-costs', requireFeature('maintenanceEnabled'), facilityCamRouter);
-  app.use('/api/v1/facility/stats', requireFeature('maintenanceEnabled'), facilityStatsRouter);
-  app.use('/api/v1/facility/utility-systems', requireFeature('maintenanceEnabled'), facilityUtilityRouter);
+  app.use('/api/v1/facility/assets', requireFeature('maintenanceEnabled'), MODULE_GUARDS.facility, facilityAssetsRouter);
+  app.use('/api/v1/facility/cam-costs', requireFeature('maintenanceEnabled'), MODULE_GUARDS.facility, facilityCamRouter);
+  app.use('/api/v1/facility/stats', requireFeature('maintenanceEnabled'), MODULE_GUARDS.facility, facilityStatsRouter);
+  app.use('/api/v1/facility/utility-systems', requireFeature('maintenanceEnabled'), MODULE_GUARDS.facility, facilityUtilityRouter);
 
   // Module 4.4 — Inventory & Store Management
   const inv = inventoryRoutes(prisma);
-  app.use('/api/v1/inventory/stores', requireFeature('maintenanceEnabled'), inv.storesRouter);
-  app.use('/api/v1/inventory/items', requireFeature('maintenanceEnabled'), inv.itemsRouter);
-  app.use('/api/v1/inventory/stock-levels', requireFeature('maintenanceEnabled'), inv.stockRouter);
-  app.use('/api/v1/inventory/movements', requireFeature('maintenanceEnabled'), inv.movementsRouter);
-  app.use('/api/v1/inventory/stats', requireFeature('maintenanceEnabled'), inv.statsRouter);
-  app.use('/api/v1/inventory/purchase-requisitions', requireFeature('maintenanceEnabled'), inv.prRouter);
+  app.use('/api/v1/inventory/stores', requireFeature('maintenanceEnabled'), MODULE_GUARDS.inventory, inv.storesRouter);
+  app.use('/api/v1/inventory/items', requireFeature('maintenanceEnabled'), MODULE_GUARDS.inventory, inv.itemsRouter);
+  app.use('/api/v1/inventory/stock-levels', requireFeature('maintenanceEnabled'), MODULE_GUARDS.inventory, inv.stockRouter);
+  app.use('/api/v1/inventory/movements', requireFeature('maintenanceEnabled'), MODULE_GUARDS.inventory, inv.movementsRouter);
+  app.use('/api/v1/inventory/stats', requireFeature('maintenanceEnabled'), MODULE_GUARDS.inventory, inv.statsRouter);
+  app.use('/api/v1/inventory/purchase-requisitions', requireFeature('maintenanceEnabled'), MODULE_GUARDS.inventory, inv.prRouter);
 
   // Module 4.5 — Housekeeping Management
   const hk = housekeepingRoutes(prisma);
-  app.use('/api/v1/housekeeping/zones', requireFeature('maintenanceEnabled'), hk.zonesRouter);
-  app.use('/api/v1/housekeeping/schedules', requireFeature('maintenanceEnabled'), hk.schedulesRouter);
-  app.use('/api/v1/housekeeping/tasks', requireFeature('maintenanceEnabled'), hk.tasksRouter);
-  app.use('/api/v1/housekeeping/inspections', requireFeature('maintenanceEnabled'), hk.inspectionsRouter);
-  app.use('/api/v1/housekeeping/stats', requireFeature('maintenanceEnabled'), hk.statsRouter);
+  app.use('/api/v1/housekeeping/zones', requireFeature('maintenanceEnabled'), MODULE_GUARDS.housekeeping, hk.zonesRouter);
+  app.use('/api/v1/housekeeping/schedules', requireFeature('maintenanceEnabled'), MODULE_GUARDS.housekeeping, hk.schedulesRouter);
+  app.use('/api/v1/housekeeping/tasks', requireFeature('maintenanceEnabled'), MODULE_GUARDS.housekeeping, hk.tasksRouter);
+  app.use('/api/v1/housekeeping/inspections', requireFeature('maintenanceEnabled'), MODULE_GUARDS.housekeeping, hk.inspectionsRouter);
+  app.use('/api/v1/housekeeping/stats', requireFeature('maintenanceEnabled'), MODULE_GUARDS.housekeeping, hk.statsRouter);
 
   // Module 4.6 — Security Management
   const sec = securityRoutes(prisma);
-  app.use('/api/v1/security/incidents', requireFeature('maintenanceEnabled'), sec.incidentsRouter);
-  app.use('/api/v1/security/patrol/checkpoints', requireFeature('maintenanceEnabled'), sec.checkpointsRouter);
-  app.use('/api/v1/security/patrol/schedules', requireFeature('maintenanceEnabled'), sec.patrolSchedulesRouter);
-  app.use('/api/v1/security/patrol/logs', requireFeature('maintenanceEnabled'), sec.patrolLogsRouter);
-  app.use('/api/v1/security/patrol/scan', requireFeature('maintenanceEnabled'), sec.scanRouter);
-  app.use('/api/v1/security/stats', requireFeature('maintenanceEnabled'), sec.statsRouter);
-  app.use('/api/v1/security/access-events', requireFeature('maintenanceEnabled'), sec.accessEventsRouter);
+  app.use('/api/v1/security/incidents', requireFeature('maintenanceEnabled'), MODULE_GUARDS.security, sec.incidentsRouter);
+  app.use('/api/v1/security/patrol/checkpoints', requireFeature('maintenanceEnabled'), MODULE_GUARDS.security, sec.checkpointsRouter);
+  app.use('/api/v1/security/patrol/schedules', requireFeature('maintenanceEnabled'), MODULE_GUARDS.security, sec.patrolSchedulesRouter);
+  app.use('/api/v1/security/patrol/logs', requireFeature('maintenanceEnabled'), MODULE_GUARDS.security, sec.patrolLogsRouter);
+  app.use('/api/v1/security/patrol/scan', requireFeature('maintenanceEnabled'), MODULE_GUARDS.security, sec.scanRouter);
+  app.use('/api/v1/security/stats', requireFeature('maintenanceEnabled'), MODULE_GUARDS.security, sec.statsRouter);
+  app.use('/api/v1/security/access-events', requireFeature('maintenanceEnabled'), MODULE_GUARDS.security, sec.accessEventsRouter);
 
   // Module 5.1 — Tenant & Resident Portal
   app.use('/api/v1/portal', tenantPortalGuard, portalRouter);
-  app.use('/api/v1/admin/portal/quick-actions', adminQuickActionsRouter);
-  app.use('/api/v1/admin/portal/analytics', adminPortalAnalyticsRouter);
-  app.use('/api/v1/admin/portal/payment-proofs', adminPortalPaymentProofsRouter);
+  app.use('/api/v1/admin/portal/quick-actions', MODULE_GUARDS.adminPortalQuickActions, adminQuickActionsRouter);
+  app.use('/api/v1/admin/portal/analytics', MODULE_GUARDS.adminPortalAnalytics, adminPortalAnalyticsRouter);
+  app.use('/api/v1/admin/portal/payment-proofs', MODULE_GUARDS.adminPortalPaymentProofs, adminPortalPaymentProofsRouter);
   app.use('/api/v1/admin/backups', backupRouter);
   dataBackupService.initScheduler();
   app.use('/api/v1/admin/data-maintenance', dataMaintenanceRouter);
-  app.use('/api/v1/admin/access-cards', adminAccessCardsRouter);
-  app.use('/api/v1/admin/portal/branding', adminPortalBrandingRouter);
+  app.use('/api/v1/admin/access-cards', MODULE_GUARDS.adminAccessCards, adminAccessCardsRouter);
+  app.use('/api/v1/admin/portal/branding', MODULE_GUARDS.adminPortalBranding, adminPortalBrandingRouter);
 
-  // Module 5.2 — Visitor Management
+  // Module 5.2 — Visitor Management (mount /blacklist before /visitors to avoid route shadowing)
+  app.use('/api/v1/visitors/blacklist', MODULE_GUARDS.visitorBlacklist, blacklistRouter);
   app.use('/api/v1/visitors', visitorsRouter);
-  app.use('/api/v1/visitors/blacklist', blacklistRouter);
   app.use('/api/v1/portal/visitors', tenantPortalGuard, portalVisitorsRouter);
 
   // Module 5.3 — Facility Booking
   app.use('/api/v1/facilities', facilitiesRouter);
-  app.use('/api/v1/facility-booking-rules', bookingRulesRouter);
+  app.use('/api/v1/facility-booking-rules', MODULE_GUARDS.adminFacilityBookings, bookingRulesRouter);
   app.use('/api/v1/portal/bookings', tenantPortalGuard, portalBookingsRouter);
-  app.use('/api/v1/admin/facility-bookings', adminFacilityBookingsRouter);
+  app.use('/api/v1/admin/facility-bookings', MODULE_GUARDS.adminFacilityBookings, adminFacilityBookingsRouter);
 
   // Module 5.4 — Community Management
   app.use('/api/v1/portal/community', tenantPortalGuard, portalCommunityRouter);
-  app.use('/api/v1/admin/community', adminCommunityRouter);
+  app.use('/api/v1/admin/community', MODULE_GUARDS.adminCommunity, adminCommunityRouter);
 
   // Module 6.1 — Shopping Mall
   app.use('/api/v1/mall', requireFeature('mallModuleEnabled'), mallRouter);
-  app.use('/api/v1/condo', requireFeature('condoModuleEnabled'), condoRouter);
-  app.use('/api/v1/bi', authMiddleware, biRouter);
+  app.use('/api/v1/condo', requireFeature('condoModuleEnabled'), MODULE_GUARDS.condo, condoRouter);
+  app.use('/api/v1/bi', MODULE_GUARDS.bi, biRouter);
 
   // Module 6.3 — Enterprise Integrations
   app.use('/api/v1/integrations', integrationsRouter);
-  app.use('/api/v1/developer/cron-jobs', cronJobsRouter);
+  app.use('/api/v1/developer/cron-jobs', MODULE_GUARDS.cronJobs, cronJobsRouter);
   app.use('/api/v1/developer', developerRouter);
-  app.use('/api/v1/bms', bmsRouter);
+  app.use('/api/v1/bms', MODULE_GUARDS.bms, bmsRouter);
 
   // Error handler (must be last)
   app.use(errorHandler);

@@ -24,7 +24,6 @@ services:
       - path: /socket.io
       - path: /uploads
       - path: /seed-photos
-      - path: /storage
     envs:
       - key: NODE_ENV
         value: production

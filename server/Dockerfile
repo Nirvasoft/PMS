@@ -22,10 +22,10 @@ RUN npm ci
 COPY prisma ./prisma/
 RUN npx prisma generate
 
-# Copy source and build TypeScript (skip strict checks for pre-existing type issues)
+# Copy source and build TypeScript (strict — fail build on any compile error)
 COPY tsconfig.json ./
 COPY src ./src/
-RUN npx tsc --skipLibCheck || true
+RUN npx tsc --skipLibCheck
 
 # ─── Stage 2: Production ─────────────────────────────────
 FROM node:24-slim
@@ -84,10 +84,18 @@ COPY --from=builder /app/dist ./dist/
 COPY src/modules/leases/templates ./dist/modules/leases/templates/
 COPY public ./public/
 
-# Create uploads directory (ephemeral — use Spaces for persistence)
-RUN mkdir -p uploads/documents uploads/avatars uploads/logos uploads/leases
+# Create runtime storage directories (ephemeral — use Spaces for persistence)
+RUN mkdir -p \
+      uploads/documents uploads/avatars uploads/logos uploads/leases \
+      uploads/units uploads/floor-plans uploads/workflow-attachments \
+      storage/portal storage/maintenance \
+      private-storage/backups/_tmp && \
+    chown -R node:node /app
+
+ENV HOME=/home/node
+USER node
 
 EXPOSE 3000
 
-# Auto-migrate database schema, then start server
-CMD ["sh", "-c", "npx prisma db push --skip-generate --accept-data-loss && node dist/index.js"]
+# Apply safe non-destructive schema sync (never --accept-data-loss in production), then start server
+CMD ["sh", "-c", "npx prisma db push --skip-generate && node dist/index.js"]

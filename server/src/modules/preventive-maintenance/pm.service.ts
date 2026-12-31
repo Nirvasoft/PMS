@@ -2,6 +2,7 @@ import { prisma, setTenantContext } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { Prisma } from '@prisma/client';
 import { logger } from '../../common/logger';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { isUuid } from '../maintenance/tickets.service';
 
 // ── Helpers ─────────────────────────────
@@ -218,6 +219,21 @@ class PmService {
     if (existing) throw AppError.validation('Work order already exists for this due date');
 
     // Create maintenance ticket with source='preventive'
+    const pmYear = new Date().getFullYear();
+    const pmPrefix = `PM-${pmYear}-`;
+    const pmTicketNumber = await sequenceService.nextFormatted(companyId, `maintenance_ticket_pm:${pmYear}`, {
+      prefix: pmPrefix,
+      padLength: 5,
+      seedFloor: async () => {
+        const last = await prisma.maintenanceTicket.findFirst({
+          where: { companyId, ticketNumber: { startsWith: pmPrefix } },
+          orderBy: { ticketNumber: 'desc' },
+          select: { ticketNumber: true },
+        });
+        return extractTrailingSequenceNumber(last?.ticketNumber, pmPrefix);
+      },
+    });
+
     const ticket = await prisma.maintenanceTicket.create({
       data: {
         companyId,
@@ -228,7 +244,7 @@ class PmService {
         priority: schedule.priority,
         source: 'preventive',
         status: 'open',
-        ticketNumber: `PM-${Date.now().toString(36).toUpperCase()}`,
+        ticketNumber: pmTicketNumber,
       },
     });
 
@@ -306,6 +322,20 @@ class PmService {
     // If findings indicate issue, auto-create reactive ticket
     if (data.findings && (data.severity === 'requires_repair' || data.severity === 'critical')) {
       const priority = data.severity === 'critical' ? 'P1' : 'P2';
+      const fuYear = new Date().getFullYear();
+      const fuPrefix = `FU-${fuYear}-`;
+      const fuTicketNumber = await sequenceService.nextFormatted(companyId, `maintenance_ticket_fu:${fuYear}`, {
+        prefix: fuPrefix,
+        padLength: 5,
+        seedFloor: async () => {
+          const last = await prisma.maintenanceTicket.findFirst({
+            where: { companyId, ticketNumber: { startsWith: fuPrefix } },
+            orderBy: { ticketNumber: 'desc' },
+            select: { ticketNumber: true },
+          });
+          return extractTrailingSequenceNumber(last?.ticketNumber, fuPrefix);
+        },
+      });
       await prisma.maintenanceTicket.create({
         data: {
           companyId,
@@ -316,7 +346,7 @@ class PmService {
           priority,
           source: 'inspection',
           status: 'open',
-          ticketNumber: `FU-${Date.now().toString(36).toUpperCase()}`,
+          ticketNumber: fuTicketNumber,
         },
       });
       logger.info(`Auto-created follow-up ticket for PM WO ${id} (severity: ${data.severity})`);

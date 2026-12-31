@@ -961,14 +961,20 @@ export class UnitsService {
 
     const fs = await import('fs/promises');
     const path = await import('path');
-    const uploadDir = path.join(process.cwd(), 'uploads', 'units', propertyId, unitId);
-    await fs.mkdir(uploadDir, { recursive: true });
+    const { resolveSafeUnitPhotoPath, detectSafeUnitPhotoMime } = await import('../../common/unitPhotoStore');
     const ext = (path.extname(file.originalname) || '.jpg').toLowerCase();
     const filename = `floor-plan${ext}`;
-    await fs.writeFile(path.join(uploadDir, filename), file.buffer);
-    await saveUnitPhotoBlob(propertyId, unitId, filename, file.mimetype, file.buffer);
+    const safePath = resolveSafeUnitPhotoPath(propertyId, unitId, filename);
+    const verifiedMime = detectSafeUnitPhotoMime(file.buffer);
+    if (!safePath || !verifiedMime) {
+      throw AppError.validation('Only valid PNG, JPEG, WEBP, GIF, AVIF images or PDF files are allowed');
+    }
 
-    const floorPlanUrl = `/uploads/units/${propertyId}/${unitId}/${filename}?v=${Date.now()}`;
+    await fs.mkdir(safePath.uploadDir, { recursive: true });
+    await fs.writeFile(safePath.filePath, file.buffer);
+    await saveUnitPhotoBlob(propertyId, unitId, safePath.safeFilename, verifiedMime, file.buffer);
+
+    const floorPlanUrl = `/uploads/units/${propertyId}/${unitId}/${safePath.safeFilename}?v=${Date.now()}`;
     const updated = await prisma.unit.update({ where: { id: unitId }, data: { floorPlanUrl } });
     invalidateMallPublicCache(propertyId);
     return updated;

@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
@@ -641,45 +642,57 @@ export class PropertiesService {
     const { lat, lng, radiusKm = 5, excludePropertyId, limit = 20 } = query;
     const EARTH_RADIUS_KM = 6371;
 
-    // Build exclude clause
-    const excludeClause = excludePropertyId
-      ? `AND p.id != '${excludePropertyId}'`
-      : '';
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      throw AppError.validation('lat must be between -90 and 90, and lng must be between -180 and 180');
+    }
+    const safeRadiusKm = Number.isFinite(radiusKm) && radiusKm > 0 ? Math.min(radiusKm, 20000) : 5;
+    const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), 100) : 20;
 
-    // Haversine distance formula in raw SQL
-    const results = await prisma.$queryRawUnsafe<Array<{
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const cleanExcludeId = typeof excludePropertyId === 'string' && excludePropertyId.trim()
+      ? excludePropertyId.trim()
+      : undefined;
+    if (cleanExcludeId && !UUID_RE.test(cleanExcludeId)) {
+      throw AppError.validation('excludePropertyId must be a valid UUID');
+    }
+
+    const excludeSql = cleanExcludeId
+      ? Prisma.sql`AND p.id != ${cleanExcludeId}::uuid`
+      : Prisma.empty;
+
+    // Parameterized Haversine distance query (immune to SQL injection)
+    const results = await prisma.$queryRaw<Array<{
       id: string; name: string; code: string | null;
       property_type: string; status: string;
       address_line1: string | null; city: string | null; country: string | null;
       geo_lat: number; geo_lng: number;
       cover_image_url: string | null;
       distance_km: number;
-    }>>(
-      `SELECT
+    }>>(Prisma.sql`
+      SELECT
         p.id, p.name, p.code, p.property_type, p.status,
         p.address_line1, p.city, p.country,
         p.geo_lat, p.geo_lng, p.cover_image_url,
         (
-          $1 * ACOS(
-            LEAST(1.0, COS(RADIANS($2)) * COS(RADIANS(p.geo_lat))
-            * COS(RADIANS(p.geo_lng) - RADIANS($3))
-            + SIN(RADIANS($2)) * SIN(RADIANS(p.geo_lat)))
+          ${EARTH_RADIUS_KM} * ACOS(
+            GREATEST(-1.0, LEAST(1.0, COS(RADIANS(${lat})) * COS(RADIANS(p.geo_lat))
+            * COS(RADIANS(p.geo_lng) - RADIANS(${lng}))
+            + SIN(RADIANS(${lat})) * SIN(RADIANS(p.geo_lat))))
           )
         ) AS distance_km
       FROM properties p
-      WHERE p.company_id = $4::uuid
+      WHERE p.company_id = ${companyId}::uuid
         AND p.deleted_at IS NULL
         AND p.geo_lat IS NOT NULL
         AND p.geo_lng IS NOT NULL
-        ${excludeClause}
+        ${excludeSql}
       ORDER BY distance_km ASC
-      LIMIT $5`,
-      EARTH_RADIUS_KM, lat, lng, companyId, limit,
-    );
+      LIMIT ${safeLimit}
+    `);
 
     // Filter by radius in JS (cheaper than HAVING with the same expression)
     return results
-      .filter((r) => r.distance_km <= radiusKm)
+      .filter((r) => r.distance_km <= safeRadiusKm)
       .map((r) => ({
         id: r.id,
         name: r.name,

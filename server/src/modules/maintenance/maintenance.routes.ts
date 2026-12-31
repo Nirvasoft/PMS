@@ -19,6 +19,7 @@ import path from 'path';
 import fs from 'fs';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
+import { signPhotoUrls } from '../../common/privateFiles';
 
 const p = (req: Request, key: string) => req.params[key] as string;
 
@@ -170,7 +171,7 @@ maintenanceTicketsRouter.post('/:id/photos', upload.array('photos', 10), asyncHa
     take: files.length,
   });
 
-  res.status(201).json({ success: true, data: photos });
+  res.status(201).json({ success: true, data: signPhotoUrls(photos, req.user!.companyId) });
 }));
 
 // ────────────────────────────────────────────────

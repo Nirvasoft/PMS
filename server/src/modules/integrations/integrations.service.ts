@@ -66,7 +66,9 @@ export const API_KEY_SCOPES = [
   'visitors:read', 'visitors:write',
   'webhooks:read', 'webhooks:write',
   'properties:read',
-];
+] as const;
+
+export const ALLOWED_API_KEY_SCOPE_SET = new Set<string>(API_KEY_SCOPES);
 
 class IntegrationsService {
   private v6TokenCache = new Map<string, { codex: string; expiresAt: number }>();
@@ -552,14 +554,31 @@ class IntegrationsService {
    * Picks up deliveries with status='retrying' and nextRetryAt <= now.
    */
   async processRetries() {
+    // Atomically claim up to 20 due deliveries using FOR UPDATE SKIP LOCKED and clear next_retry_at
+    // so multiple server instances never re-deliver the same webhook concurrently.
+    const claimedRows = await prisma.$queryRaw<Array<{ id: string }>>`
+      WITH claimed AS (
+        SELECT id
+        FROM webhook_deliveries
+        WHERE status = 'retrying'
+          AND next_retry_at IS NOT NULL
+          AND next_retry_at <= NOW()
+        ORDER BY next_retry_at ASC
+        LIMIT 20
+        FOR UPDATE SKIP LOCKED
+      )
+      UPDATE webhook_deliveries wd
+      SET next_retry_at = NULL
+      FROM claimed
+      WHERE wd.id = claimed.id
+      RETURNING wd.id
+    `;
+
+    if (claimedRows.length === 0) return;
+
     const pending = await prisma.webhookDelivery.findMany({
-      where: {
-        status: 'retrying',
-        nextRetryAt: { lte: new Date() },
-      },
+      where: { id: { in: claimedRows.map((r) => r.id) } },
       include: { endpoint: true },
-      take: 20, // Process in batches
-      orderBy: { nextRetryAt: 'asc' },
     });
 
     if (pending.length === 0) return;
@@ -575,12 +594,6 @@ class IntegrationsService {
         });
         continue;
       }
-
-      // Clear nextRetryAt before attempting (deliverWebhook will set it again on failure)
-      await prisma.webhookDelivery.update({
-        where: { id: delivery.id },
-        data: { nextRetryAt: null },
-      });
 
       this.deliverWebhook(
         delivery.id,
@@ -689,6 +702,21 @@ class IntegrationsService {
       throw new AppError(400, 'VALIDATION_ERROR', 'At least one scope must be selected');
     }
 
+    // Strictly allowlist scopes against API_KEY_SCOPES (blocks internal RBAC permissions like companies.provision)
+    const uniqueScopes: string[] = Array.from(
+      new Set<string>(
+        (data.scopes as unknown[]).map((s) => (typeof s === 'string' ? s.trim() : '')),
+      ),
+    );
+    const invalidScopes = uniqueScopes.filter((s) => !ALLOWED_API_KEY_SCOPE_SET.has(s));
+    if (invalidScopes.length > 0) {
+      throw new AppError(
+        400,
+        'INVALID_API_KEY_SCOPE',
+        `Unsupported or disallowed API key scope(s): ${invalidScopes.slice(0, 5).join(', ')}`,
+      );
+    }
+
     const rawKey = `pms_sk_live_${crypto.randomBytes(32).toString('hex')}`;
     const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
     const keyPrefix = rawKey.substring(0, 10);
@@ -709,7 +737,7 @@ class IntegrationsService {
         name: data.name.trim(),
         keyHash,
         keyPrefix,
-        scopes: data.scopes || [],
+        scopes: uniqueScopes,
         rateLimitRpm,
         expiresAt,
         createdBy: userId,

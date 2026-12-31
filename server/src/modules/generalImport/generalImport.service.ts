@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import ExcelJS from 'exceljs';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../common/propertySetupScope';
 import { unitsService, metersService } from '../units/units.service';
 import { calcLeaseTermMonths, nextLeaseNumber } from '../leases/services/helpers';
@@ -1953,7 +1954,7 @@ export const generalImportService = {
         )
       );
 
-      const [existingInvoices, properties, tenants, chargeTypes, matchedUnits, openPeriods, glAccounts, initialJournalCount, latestJournal] = await Promise.all([
+      const [existingInvoices, properties, tenants, chargeTypes, matchedUnits, openPeriods, glAccounts] = await Promise.all([
         findInvoicesByNumbers(companyId, fileInvNumbers),
         prisma.property.findMany({ where: { companyId }, select: { id: true, code: true, name: true } }),
         prisma.tenant.findMany({
@@ -1973,12 +1974,6 @@ export const generalImportService = {
           where: { companyId, isActive: true },
           select: { id: true, code: true },
         }),
-        prisma.journalEntry.count({ where: { companyId } }),
-        prisma.journalEntry.findFirst({
-          where: { companyId, journalNumber: { startsWith: 'JE-' } },
-          orderBy: { journalNumber: 'desc' },
-          select: { journalNumber: true },
-        }),
       ]);
 
       const matchedUnitIds = matchedUnits.map((u) => u.id);
@@ -1989,8 +1984,6 @@ export const generalImportService = {
       const arAccId = glAccByCode.get('1100');
       const revAccId = glAccByCode.get('4100');
       const taxAccId = glAccByCode.get('2200');
-      const latestSeqMatch = latestJournal?.journalNumber?.match(/^JE-\d{4}-(\d+)$/);
-      let nextJournalSeq = Math.max(initialJournalCount, latestSeqMatch ? parseInt(latestSeqMatch[1], 10) : 0);
 
       const unitByPropAndNum = new Map<string, string>();
       for (const u of matchedUnits) {
@@ -2137,8 +2130,8 @@ export const generalImportService = {
 
         if (accountingActive && insertedBatch.length > 0 && openPeriods.length > 0 && arAccId && revAccId) {
           try {
-            const jeRows: any[] = [];
-            const jelRows: any[] = [];
+            const eligibleItems: Array<{ item: PreparedInvoice; period: (typeof openPeriods)[number]; totalDebit: number; totalCredit: number; year: number }> = [];
+            const countsByYear = new Map<number, number>();
             for (const item of insertedBatch) {
               const inv = item.invoiceData;
               const period = openPeriods.find((p) => p.startDate <= inv.invoiceDate && p.endDate >= inv.invoiceDate);
@@ -2147,10 +2140,51 @@ export const generalImportService = {
               const totalDebit = inv.totalAmount;
               const totalCredit = inv.subtotal + (inv.taxAmount > 0 ? inv.taxAmount : 0);
               if (Math.abs(totalDebit - totalCredit) > 0.01) continue;
+              const year = inv.invoiceDate.getFullYear();
+              eligibleItems.push({ item, period, totalDebit, totalCredit, year });
+              countsByYear.set(year, (countsByYear.get(year) ?? 0) + 1);
+            }
 
-              nextJournalSeq++;
+            // Atomically reserve contiguous JE numbers per year (shared with GlService.generateJournalNumber)
+            const reservedByYear = new Map<number, string[]>();
+            for (const [year, yearCount] of countsByYear.entries()) {
+              const prefix = `JE-${year}-`;
+              const nums = await sequenceService.reserveFormattedRange(companyId, `journal_entry:${year}`, yearCount, {
+                prefix,
+                padLength: 5,
+                seedFloor: async () => {
+                  const [count, latestByNum, latestByCreated] = await Promise.all([
+                    prisma.journalEntry.count({ where: { companyId, journalNumber: { startsWith: prefix } } }),
+                    prisma.journalEntry.findFirst({
+                      where: { companyId, journalNumber: { startsWith: prefix } },
+                      orderBy: { journalNumber: 'desc' },
+                      select: { journalNumber: true },
+                    }),
+                    prisma.journalEntry.findFirst({
+                      where: { companyId, journalNumber: { startsWith: prefix } },
+                      orderBy: { createdAt: 'desc' },
+                      select: { journalNumber: true },
+                    }),
+                  ]);
+                  return Math.max(
+                    count,
+                    extractTrailingSequenceNumber(latestByNum?.journalNumber, prefix),
+                    extractTrailingSequenceNumber(latestByCreated?.journalNumber, prefix),
+                  );
+                },
+              });
+              reservedByYear.set(year, nums);
+            }
+
+            const jeRows: any[] = [];
+            const jelRows: any[] = [];
+            const yearIdx = new Map<number, number>();
+            for (const { item, period, totalDebit, totalCredit, year } of eligibleItems) {
+              const inv = item.invoiceData;
+              const idx = yearIdx.get(year) ?? 0;
+              yearIdx.set(year, idx + 1);
               const jeId = randomUUID();
-              const journalNumber = `JE-${inv.invoiceDate.getFullYear()}-${String(nextJournalSeq).padStart(5, '0')}`;
+              const journalNumber = reservedByYear.get(year)![idx];
               jeRows.push({
                 id: jeId,
                 companyId,

@@ -1,4 +1,5 @@
 import { prisma } from '../../../common/database';
+import { signPhotoUrls } from '../../../common/privateFiles';
 
 /**
  * Task queries — my-tasks inbox, instance tasks, etc.
@@ -45,6 +46,9 @@ export class TasksService {
     return {
       data: data.map((t) => ({
         ...t,
+        attachments: Array.isArray(t.attachments)
+          ? signPhotoUrls(t.attachments as Array<{ url?: string | null }>)
+          : t.attachments,
         minutesUntilSla: t.slaDueAt ? Math.round((t.slaDueAt.getTime() - Date.now()) / 60000) : null,
       })),
       meta: { total, pending, page, limit, totalPages: Math.ceil(total / limit) },

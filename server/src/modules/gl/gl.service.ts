@@ -1,6 +1,7 @@
 import { prisma } from '../../common/database';
 import { logger } from '../../common/logger';
 import { AppError } from '../../common/errors';
+import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../common/propertySetupScope';
 import { isAccountingIntegrationActive } from '../integrations/v6Status.helper';
 
@@ -1241,158 +1242,168 @@ class GlService {
   }
 
   async postJournalEntry(id: string, companyId: string, userId: string) {
-    const je = await prisma.journalEntry.findFirstOrThrow({
-      where: { id, companyId },
-      include: { lines: true, fiscalPeriod: true },
-    });
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM journal_entries
+        WHERE id = ${id}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
+      const je = await tx.journalEntry.findFirstOrThrow({
+        where: { id, companyId },
+        include: { lines: true, fiscalPeriod: true },
+      });
 
-    if (je.status !== 'draft') throw new Error('Only draft entries can be posted');
-    if (je.fiscalPeriod.status !== 'open') throw new Error('Fiscal period is not open');
+      if (je.status !== 'draft') throw new Error('Only draft entries can be posted');
+      if (je.fiscalPeriod.status !== 'open') throw new Error('Fiscal period is not open');
 
-    const totalDebit = je.lines.reduce((s, l) => s + Number(l.debit), 0);
-    const totalCredit = je.lines.reduce((s, l) => s + Number(l.credit), 0);
-    if (Math.abs(totalDebit - totalCredit) > 0.01) {
-      throw new Error(`Journal is not balanced: Debit ${totalDebit} ≠ Credit ${totalCredit}`);
-    }
+      const totalDebit = je.lines.reduce((s, l) => s + Number(l.debit), 0);
+      const totalCredit = je.lines.reduce((s, l) => s + Number(l.credit), 0);
+      if (Math.abs(totalDebit - totalCredit) > 0.01) {
+        throw new Error(`Journal is not balanced: Debit ${totalDebit} ≠ Credit ${totalCredit}`);
+      }
 
-    return prisma.journalEntry.update({
-      where: { id },
-      data: { status: 'posted', postedBy: userId, postedAt: new Date(), totalDebit, totalCredit },
+      return tx.journalEntry.update({
+        where: { id },
+        data: { status: 'posted', postedBy: userId, postedAt: new Date(), totalDebit, totalCredit },
+      });
     });
   }
 
   async reverseJournalEntry(id: string, companyId: string, userId: string) {
-    const original = await prisma.journalEntry.findFirstOrThrow({
-      where: { id, companyId, status: 'posted' },
-      include: { lines: { include: { account: true }, orderBy: { sortOrder: 'asc' } } },
-    });
-    if (original.isReversal) {
-      throw new Error('Cannot reverse a reversal journal entry');
-    }
-
-    // Create reversal entry directly (using accountId, not accountCode)
-    const todayDate = new Date(new Date().toISOString().split('T')[0]);
-    let entryDate = todayDate;
-    let period = await prisma.fiscalPeriod.findFirst({
-      where: { companyId, startDate: { lte: todayDate }, endDate: { gte: todayDate }, status: 'open' },
-    });
-    if (!period) {
-      period = await prisma.fiscalPeriod.findFirst({
-        where: { companyId, startDate: { lte: original.entryDate }, endDate: { gte: original.entryDate }, status: 'open' },
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM journal_entries
+        WHERE id = ${id}::uuid AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
+      const original = await tx.journalEntry.findFirstOrThrow({
+        where: { id, companyId, status: 'posted' },
+        include: { lines: { include: { account: true }, orderBy: { sortOrder: 'asc' } } },
       });
-      if (period) entryDate = original.entryDate;
-    }
-    if (!period) {
-      period = await prisma.fiscalPeriod.findFirst({
-        where: { id: original.fiscalPeriodId, companyId, status: 'open' },
+      if (original.isReversal) {
+        throw new Error('Cannot reverse a reversal journal entry');
+      }
+
+      // Create reversal entry directly (using accountId, not accountCode)
+      const todayDate = new Date(new Date().toISOString().split('T')[0]);
+      let entryDate = todayDate;
+      let period = await tx.fiscalPeriod.findFirst({
+        where: { companyId, startDate: { lte: todayDate }, endDate: { gte: todayDate }, status: 'open' },
       });
-      if (period) entryDate = original.entryDate;
-    }
-    if (!period) throw new Error('No open fiscal period for reversal date');
+      if (!period) {
+        period = await tx.fiscalPeriod.findFirst({
+          where: { companyId, startDate: { lte: original.entryDate }, endDate: { gte: original.entryDate }, status: 'open' },
+        });
+        if (period) entryDate = original.entryDate;
+      }
+      if (!period) {
+        period = await tx.fiscalPeriod.findFirst({
+          where: { id: original.fiscalPeriodId, companyId, status: 'open' },
+        });
+        if (period) entryDate = original.entryDate;
+      }
+      if (!period) throw new Error('No open fiscal period for reversal date');
 
-    const journalNumber = await this.generateJournalNumber(companyId, entryDate.getFullYear());
+      const journalNumber = await this.generateJournalNumber(companyId, entryDate.getFullYear(), tx);
 
-    const reversalEntry = await prisma.journalEntry.create({
-      data: {
-        companyId,
-        journalNumber,
-        entryDate,
-        fiscalPeriodId: period.id,
-        entryType: 'adjustment',
-        description: `Reversal of ${original.journalNumber} — ${original.description}`,
-        status: 'posted',
-        referenceType: original.referenceType,
-        referenceId: original.referenceId,
-        isReversal: true,
-        reversalOfId: original.id,
-        totalDebit: Number(original.totalCredit),
-        totalCredit: Number(original.totalDebit),
-        postedBy: userId,
-        postedAt: new Date(),
-        createdBy: userId,
-        lines: {
-          create: original.lines.map((l, i) => ({
-            accountId: l.accountId,
-            departmentCenterId: l.departmentCenterId ?? l.account?.departmentCenterId ?? null,
-            costCenterId: l.costCenterId ?? l.account?.costCenterId ?? null,
-            description: `Reversal: ${l.description || ''}`,
-            debit: Number(l.credit),
-            credit: Number(l.debit),
-            propertyId: l.propertyId,
-            departmentId: l.departmentId,
-            sortOrder: i,
-          })),
+      const reversalEntry = await tx.journalEntry.create({
+        data: {
+          companyId,
+          journalNumber,
+          entryDate,
+          fiscalPeriodId: period.id,
+          entryType: 'adjustment',
+          description: `Reversal of ${original.journalNumber} — ${original.description}`,
+          status: 'posted',
+          referenceType: original.referenceType,
+          referenceId: original.referenceId,
+          isReversal: true,
+          reversalOfId: original.id,
+          totalDebit: Number(original.totalCredit),
+          totalCredit: Number(original.totalDebit),
+          postedBy: userId,
+          postedAt: new Date(),
+          createdBy: userId,
+          lines: {
+            create: original.lines.map((l, i) => ({
+              accountId: l.accountId,
+              departmentCenterId: l.departmentCenterId ?? l.account?.departmentCenterId ?? null,
+              costCenterId: l.costCenterId ?? l.account?.costCenterId ?? null,
+              description: `Reversal: ${l.description || ''}`,
+              debit: Number(l.credit),
+              credit: Number(l.debit),
+              propertyId: l.propertyId,
+              departmentId: l.departmentId,
+              sortOrder: i,
+            })),
+          },
         },
-      },
-      include: {
-        lines: {
-          include: {
-            departmentCenter: { select: { id: true, code: true, name: true } },
-            costCenter: { select: { id: true, code: true, name: true } },
-            account: {
-              select: {
-                id: true,
-                code: true,
-                name: true,
-                accountType: true,
-                departmentCenterId: true,
-                costCenterId: true,
-                departmentCenter: { select: { id: true, code: true, name: true } },
-                costCenter: { select: { id: true, code: true, name: true } },
+        include: {
+          lines: {
+            include: {
+              departmentCenter: { select: { id: true, code: true, name: true } },
+              costCenter: { select: { id: true, code: true, name: true } },
+              account: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  accountType: true,
+                  departmentCenterId: true,
+                  costCenterId: true,
+                  departmentCenter: { select: { id: true, code: true, name: true } },
+                  costCenter: { select: { id: true, code: true, name: true } },
+                },
               },
             },
           },
         },
-      },
-    });
+      });
 
-    // Mark original as reversed
-    await prisma.journalEntry.update({
-      where: { id },
-      data: { status: 'reversed', reversedById: reversalEntry.id },
-    });
+      // Mark original as reversed atomically
+      const marked = await tx.journalEntry.updateMany({
+        where: { id, companyId, status: 'posted' },
+        data: { status: 'reversed', reversedById: reversalEntry.id },
+      });
+      if (marked.count === 0) {
+        throw new Error('Journal entry was already reversed');
+      }
 
-    return reversalEntry;
+      return reversalEntry;
+    });
   }
 
-  private async generateJournalNumber(companyId: string, year: number): Promise<string> {
+  private async generateJournalNumber(
+    companyId: string,
+    year: number,
+    db: Pick<typeof prisma, 'companySequence' | '$queryRaw' | 'journalEntry'> = prisma,
+  ): Promise<string> {
     const prefix = `JE-${year}-`;
-    const [count, latestByNum, latestByCreated] = await Promise.all([
-      prisma.journalEntry.count({ where: { companyId } }),
-      prisma.journalEntry.findFirst({
-        where: { companyId, journalNumber: { startsWith: prefix } },
-        orderBy: { journalNumber: 'desc' },
-        select: { journalNumber: true },
-      }),
-      prisma.journalEntry.findFirst({
-        where: { companyId, journalNumber: { startsWith: prefix } },
-        orderBy: { createdAt: 'desc' },
-        select: { journalNumber: true },
-      }),
-    ]);
-
-    let nextNum = count + 1;
-    for (const row of [latestByNum, latestByCreated]) {
-      if (row?.journalNumber) {
-        const m = row.journalNumber.match(/^JE-\d{4}-(\d+)$/);
-        if (m) {
-          const seq = parseInt(m[1], 10);
-          if (seq >= nextNum) {
-            nextNum = seq + 1;
-          }
-        }
-      }
-    }
-
-    while (true) {
-      const candidate = `${prefix}${String(nextNum).padStart(5, '0')}`;
-      const exists = await prisma.journalEntry.findFirst({
-        where: { companyId, journalNumber: candidate },
-        select: { id: true },
-      });
-      if (!exists) return candidate;
-      nextNum++;
-    }
+    return sequenceService.nextFormatted(companyId, `journal_entry:${year}`, {
+      prefix,
+      padLength: 5,
+      db,
+      seedFloor: async () => {
+        const [count, latestByNum, latestByCreated] = await Promise.all([
+          db.journalEntry.count({ where: { companyId, journalNumber: { startsWith: prefix } } }),
+          db.journalEntry.findFirst({
+            where: { companyId, journalNumber: { startsWith: prefix } },
+            orderBy: { journalNumber: 'desc' },
+            select: { journalNumber: true },
+          }),
+          db.journalEntry.findFirst({
+            where: { companyId, journalNumber: { startsWith: prefix } },
+            orderBy: { createdAt: 'desc' },
+            select: { journalNumber: true },
+          }),
+        ]);
+        return Math.max(
+          count,
+          extractTrailingSequenceNumber(latestByNum?.journalNumber, prefix),
+          extractTrailingSequenceNumber(latestByCreated?.journalNumber, prefix),
+        );
+      },
+    });
   }
 
   // ── Auto-Posting (for cross-module integration) ──
@@ -1413,6 +1424,7 @@ class GlService {
     propertyId?: string;
     departmentCenterId?: string | null;
     costCenterId?: string | null;
+    tx?: Pick<typeof prisma, 'fiscalPeriod' | 'journalEntry' | 'companySequence' | '$queryRaw'>;
     lines: Array<{
       accountId?: string | null;
       accountCode: string;
@@ -1423,11 +1435,12 @@ class GlService {
       costCenterId?: string | null;
     }>;
   }) {
+    const db = params.tx ?? prisma;
     try {
       const entryDate = new Date(params.entryDate);
 
       // Find open fiscal period
-      const period = await prisma.fiscalPeriod.findFirst({
+      const period = await db.fiscalPeriod.findFirst({
         where: {
           companyId: params.companyId,
           startDate: { lte: entryDate },
@@ -1493,9 +1506,9 @@ class GlService {
       }
 
       // Generate journal number
-      const journalNumber = await this.generateJournalNumber(params.companyId, entryDate.getFullYear());
+      const journalNumber = await this.generateJournalNumber(params.companyId, entryDate.getFullYear(), db);
 
-      const journal = await prisma.journalEntry.create({
+      const journal = await db.journalEntry.create({
         data: {
           companyId: params.companyId,
           journalNumber,
@@ -1518,6 +1531,7 @@ class GlService {
       return journal;
     } catch (err: any) {
       logger.error(`GL auto-post failed for ${params.entryType}: ${err.message}`);
+      if (params.tx) throw err;
       return null;
     }
   }

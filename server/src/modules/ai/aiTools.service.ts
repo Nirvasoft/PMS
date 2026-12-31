@@ -214,7 +214,7 @@ export const GEMINI_TOOL_DECLARATIONS = [
   {
     name: 'lookup_tenant',
     description:
-      'Search specific Tenants by name (English or Myanmar), company name, tenant code, phone/mobile, email, ID/NRC number, OR by address/city/township/region (supports English <-> Myanmar location matching like Yangon <-> ရန်ကုန်, Bahan <-> ဗဟန်း). Returns totalMatched count plus up to 10 matching tenants with full profile details (address, phone, mobile, viber, email, ID/NRC, father name, contact person, KYC, active leases, unpaid invoices).',
+      'Search specific Tenants by name (English or Myanmar), company name, tenant code, phone/mobile, email, ID/NRC number, OR by address/city/township/region (supports English <-> Myanmar location matching like Yangon <-> ရန်ကုန်, Bahan <-> ဗဟန်း). Returns totalMatched count plus up to 10 matching tenants with full profile details (address, phone, mobile, email, ID/NRC, father name, contact person, KYC, active leases, unpaid invoices).',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -690,7 +690,6 @@ export class AiToolsService {
             { code: { contains: term, mode: 'insensitive' as const } },
             { phone: { contains: term, mode: 'insensitive' as const } },
             { mobile: { contains: term, mode: 'insensitive' as const } },
-            { viberNumber: { contains: term, mode: 'insensitive' as const } },
             { email: { contains: term, mode: 'insensitive' as const } },
             { idNumber: { contains: term, mode: 'insensitive' as const } },
             { contactPersonName: { contains: term, mode: 'insensitive' as const } },
@@ -726,7 +725,6 @@ export class AiToolsService {
           currency: true,
           phone: true,
           mobile: true,
-          viberNumber: true,
           email: true,
           addressLine1: true,
           addressLine2: true,
@@ -820,7 +818,6 @@ export class AiToolsService {
         address: addressParts.length > 0 ? addressParts.join(', ') : null,
         phone: t.phone || null,
         mobile: t.mobile || null,
-        viberNumber: t.viberNumber || null,
         email: t.email || null,
         idType: t.idType || null,
         idNumber: t.idNumber || null,
