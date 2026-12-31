@@ -5,6 +5,12 @@ import { logger } from '../../../common/logger';
 import { tokenService } from './token.service';
 import { auditService, AuthEventType } from './audit.service';
 import { permissionResolver } from '../../users/helpers/permission-resolver';
+import {
+  encryptSecret,
+  decryptSecret,
+  isMaskedPlaceholder,
+  MASKED_SECRET_VALUE,
+} from '../../../common/secretCrypto';
 import type { AuthTokens, RequestContext } from '../interfaces/auth.interfaces';
 
 /**
@@ -170,7 +176,7 @@ export class SsoService {
     // Mask the client secret
     return {
       ...config,
-      clientSecret: config.clientSecret ? '••••••••' : null,
+      clientSecret: config.clientSecret ? MASKED_SECRET_VALUE : null,
     };
   }
 
@@ -190,14 +196,15 @@ export class SsoService {
     domainRestriction?: string;
     attributeMapping?: Record<string, string>;
   }) {
-    return prisma.ssoConfig.create({
+    const encryptedSecret = data.clientSecret ? encryptSecret(data.clientSecret) : undefined;
+    const created = await prisma.ssoConfig.create({
       data: {
         companyId,
         name: data.name,
         provider: data.provider,
         protocol: data.protocol || 'oidc',
         clientId: data.clientId,
-        clientSecret: data.clientSecret, // TODO: encrypt at rest
+        clientSecret: encryptedSecret,
         issuerUrl: data.issuerUrl,
         authorizationUrl: data.authorizationUrl,
         tokenUrl: data.tokenUrl,
@@ -209,16 +216,41 @@ export class SsoService {
         attributeMapping: data.attributeMapping || {},
       },
     });
+    return {
+      ...created,
+      clientSecret: created.clientSecret ? MASKED_SECRET_VALUE : null,
+    };
   }
 
   async updateConfig(id: string, companyId: string, data: Record<string, unknown>) {
     const existing = await prisma.ssoConfig.findFirst({ where: { id, companyId } });
     if (!existing) throw new AppError(404, 'SSO_CONFIG_NOT_FOUND', 'SSO config not found');
 
-    // Don't overwrite secret if masked value is sent
-    if (data.clientSecret === '••••••••') delete data.clientSecret;
+    // Explicitly whitelist updatable fields (prevents mass assignment of companyId/id)
+    const allowedFields = [
+      'name', 'provider', 'protocol', 'clientId', 'issuerUrl',
+      'authorizationUrl', 'tokenUrl', 'userInfoUrl', 'scopes',
+      'autoProvision', 'defaultRoleId', 'domainRestriction',
+      'attributeMapping', 'isEnabled', 'isDefault',
+    ] as const;
 
-    return prisma.ssoConfig.update({ where: { id }, data });
+    const cleanData: Record<string, unknown> = {};
+    for (const key of allowedFields) {
+      if (data[key] !== undefined) {
+        cleanData[key] = data[key];
+      }
+    }
+
+    // Encrypt new clientSecret at rest; skip if masked placeholder is sent back
+    if (typeof data.clientSecret === 'string' && !isMaskedPlaceholder(data.clientSecret)) {
+      cleanData.clientSecret = data.clientSecret.trim() ? encryptSecret(data.clientSecret) : null;
+    }
+
+    const updated = await prisma.ssoConfig.update({ where: { id }, data: cleanData });
+    return {
+      ...updated,
+      clientSecret: updated.clientSecret ? MASKED_SECRET_VALUE : null,
+    };
   }
 
   async deleteConfig(id: string, companyId: string) {
@@ -232,7 +264,11 @@ export class SsoService {
     const existing = await prisma.ssoConfig.findFirst({ where: { id, companyId } });
     if (!existing) throw new AppError(404, 'SSO_CONFIG_NOT_FOUND', 'SSO config not found');
 
-    return prisma.ssoConfig.update({ where: { id }, data: { isEnabled: enabled } });
+    const updated = await prisma.ssoConfig.update({ where: { id }, data: { isEnabled: enabled } });
+    return {
+      ...updated,
+      clientSecret: updated.clientSecret ? MASKED_SECRET_VALUE : null,
+    };
   }
 
   // ─── Private Helpers ──────────────────────────
@@ -256,7 +292,8 @@ export class SsoService {
     code: string,
     redirectUri: string,
   ): Promise<{ accessToken: string; idToken?: string }> {
-    if (!config.tokenUrl || !config.clientId || !config.clientSecret) {
+    const plainClientSecret = decryptSecret(config.clientSecret);
+    if (!config.tokenUrl || !config.clientId || !plainClientSecret) {
       throw new AppError(400, 'SSO_NOT_CONFIGURED', 'SSO token endpoint not configured');
     }
 
@@ -268,7 +305,7 @@ export class SsoService {
         code,
         redirect_uri: redirectUri,
         client_id: config.clientId,
-        client_secret: config.clientSecret,
+        client_secret: plainClientSecret,
       }),
     });
 

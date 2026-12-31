@@ -477,7 +477,7 @@ export class AiAssistantService {
     contents: GeminiContent[],
     toolDeclarations: unknown[],
   ): Promise<{ parts: GeminiPart[]; modelUsed: string }> {
-    const url = buildGeminiGenerateUrl(modelName, apiKey);
+    const url = buildGeminiGenerateUrl(modelName);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 22_000);
 
@@ -498,7 +498,10 @@ export class AiAssistantService {
 
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });

@@ -73,14 +73,23 @@ export function RequirePermission({
   permission,
   requireAll = false,
   portalFallback,
+  allowWhenMustChangePassword = false,
 }: {
   permission: string | string[];
   requireAll?: boolean;
   portalFallback?: string;
+  allowWhenMustChangePassword?: boolean;
 }) {
-  const permissions = useAppSelector((s) => s.auth.user?.permissions ?? []);
-  const roles = useAppSelector((s) => s.auth.user?.roles ?? []);
+  const user = useAppSelector((s) => s.auth.user);
+  const permissions = user?.permissions ?? [];
+  const roles = user?.roles ?? [];
   const perms = Array.isArray(permission) ? permission : [permission];
+
+  // Unblock forced password-change flow so users lacking settings-security.read
+  // are never trapped in an Access Denied / redirect deadlock.
+  if (allowWhenMustChangePassword && user?.mustChangePassword) {
+    return <Outlet />;
+  }
 
   if (portalFallback && isPortalOnlyUser(roles, permissions)) {
     return <Navigate to={portalFallback} replace />;

@@ -1,10 +1,23 @@
 import { Router, Request, Response } from 'express';
+import fs from 'fs';
+import fsPromises from 'fs/promises';
+import path from 'path';
+import crypto from 'crypto';
 import multer from 'multer';
 import { asyncHandler } from '../../middleware';
-import { documentsService } from './services/documents.service';
+import { AppError } from '../../common/errors';
+import { documentsService, ALLOWED_DOCUMENT_MIMES } from './services/documents.service';
 import { foldersService } from './services/folders.service';
 import { storageService } from './services/storage.service';
 import { isSpacesEnabled } from '../../common/spaces';
+
+const DOC_UPLOAD_TMP_DIR = path.resolve(process.cwd(), 'private-storage', 'tmp', 'documents');
+fs.mkdirSync(DOC_UPLOAD_TMP_DIR, { recursive: true });
+
+async function cleanupTempUpload(filePath?: string): Promise<void> {
+  if (!filePath) return;
+  await fsPromises.unlink(filePath).catch(() => {});
+}
 
 async function sendDocumentDownload(
   res: Response,
@@ -24,10 +37,25 @@ async function sendDocumentDownload(
   res.download(info.filePath, info.filename);
 }
 
-// Multer setup — store in memory for processing before saving
+// Multer setup — stream uploads to private temp disk (prevents 500 MB RAM OOM spikes)
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      fs.mkdir(DOC_UPLOAD_TMP_DIR, { recursive: true }, (err) => cb(err, DOC_UPLOAD_TMP_DIR));
+    },
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').replace(/[^a-zA-Z0-9.]/g, '').slice(0, 16);
+      cb(null, `${crypto.randomUUID()}${ext}`);
+    },
+  }),
   limits: { fileSize: 500 * 1024 * 1024 }, // 500 MB
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_DOCUMENT_MIMES.has(file.mimetype)) {
+      cb(new AppError(400, 'INVALID_FILE_TYPE', `File type "${file.mimetype}" is not allowed`) as any);
+      return;
+    }
+    cb(null, true);
+  },
 });
 
 // ═══════════════════════════════════════════════════
@@ -43,25 +71,29 @@ documentsRouter.post('/', upload.single('file'), asyncHandler(async (req: Reques
     return;
   }
 
-  const result = await documentsService.uploadDocument(
-    req.file,
-    {
-      companyId: req.user!.companyId,
-      propertyId: req.body.propertyId,
-      folderId: req.body.folderId,
-      entityType: req.body.entityType,
-      entityId: req.body.entityId,
-      name: req.body.name,
-      category: req.body.category,
-      description: req.body.description,
-      tags: req.body.tags ? JSON.parse(req.body.tags) : undefined,
-      expiryDate: req.body.expiryDate,
-      isConfidential: req.body.isConfidential === 'true',
-    },
-    req.user!.sub,
-  );
+  try {
+    const result = await documentsService.uploadDocument(
+      req.file,
+      {
+        companyId: req.user!.companyId,
+        propertyId: req.body.propertyId,
+        folderId: req.body.folderId,
+        entityType: req.body.entityType,
+        entityId: req.body.entityId,
+        name: req.body.name,
+        category: req.body.category,
+        description: req.body.description,
+        tags: req.body.tags ? JSON.parse(req.body.tags) : undefined,
+        expiryDate: req.body.expiryDate,
+        isConfidential: req.body.isConfidential === 'true',
+      },
+      req.user!.sub,
+    );
 
-  res.status(201).json({ success: true, data: result });
+    res.status(201).json({ success: true, data: result });
+  } finally {
+    await cleanupTempUpload(req.file.path);
+  }
 }));
 
 /** GET /documents — List documents with filters */
@@ -119,15 +151,19 @@ documentsRouter.post('/:id/versions', upload.single('file'), asyncHandler(async 
     return;
   }
 
-  const doc = await documentsService.uploadNewVersion(
-    req.params.id as string,
-    req.user!.companyId,
-    req.file,
-    req.body.changeNotes,
-    req.user!.sub,
-  );
+  try {
+    const doc = await documentsService.uploadNewVersion(
+      req.params.id as string,
+      req.user!.companyId,
+      req.file,
+      req.body.changeNotes,
+      req.user!.sub,
+    );
 
-  res.json({ success: true, data: doc });
+    res.json({ success: true, data: doc });
+  } finally {
+    await cleanupTempUpload(req.file.path);
+  }
 }));
 
 /** GET /documents/:id/versions — Get version history */
@@ -240,6 +276,18 @@ sharedDocumentsRouter.post('/:token', asyncHandler(async (req: Request, res: Res
 
 /** GET /shared/documents/:token/download — Download shared document */
 sharedDocumentsRouter.get('/:token/download', asyncHandler(async (req: Request, res: Response) => {
-  const info = await documentsService.downloadSharedDocument(req.params.token as string);
+  const grant = typeof req.query.grant === 'string'
+    ? req.query.grant
+    : typeof req.headers['x-share-grant'] === 'string'
+      ? req.headers['x-share-grant']
+      : undefined;
+  const password = typeof req.headers['x-share-password'] === 'string'
+    ? req.headers['x-share-password']
+    : undefined;
+
+  const info = await documentsService.downloadSharedDocument(req.params.token as string, {
+    grant,
+    password,
+  });
   await sendDocumentDownload(res, info);
 }));

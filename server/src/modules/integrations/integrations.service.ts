@@ -4,6 +4,11 @@ import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { invalidateCacheByPrefix } from '../../common/redis';
 import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../common/propertySetupScope';
+import {
+  encryptCredentialsObject,
+  decryptCredentialsObject,
+  maskCredentialsObject,
+} from '../../common/secretCrypto';
 import { disablePropertyAccountAndJournalFlag } from './v6Status.helper';
 
 // ═════════════════════════════════════════
@@ -81,8 +86,8 @@ class IntegrationsService {
     clientID: string;
     clientSecret: string;
   } {
-    const cfg = (config?.config || {}) as Record<string, string>;
-    const creds = (config?.credentials || {}) as Record<string, string>;
+    const cfg = decryptCredentialsObject(config?.config);
+    const creds = decryptCredentialsObject(config?.credentials);
     const configuredUrl = (cfg.baseUrl || creds.apiUrl || '').trim().replace(/\/+$/, '');
     const isLegacyTestUrl =
       !configuredUrl ||
@@ -96,13 +101,22 @@ class IntegrationsService {
     const clientID = (
       creds.clientID ||
       cfg.clientID ||
-      'nssog8TW8VBtf+riPsDijA=='
+      process.env.V6_ERP_CLIENT_ID ||
+      ''
     ).trim();
     const clientSecret = (
       creds.clientSecret ||
       cfg.clientSecret ||
-      '8jlA2@06HRZQFnw1hawSedd4G2VMHCsE'
+      process.env.V6_ERP_CLIENT_SECRET ||
+      ''
     ).trim();
+    if (!clientID || !clientSecret) {
+      throw new AppError(
+        400,
+        'V6_CREDENTIALS_MISSING',
+        'V6 ERP clientID and clientSecret must be configured in Integration settings or server environment variables (V6_ERP_CLIENT_ID / V6_ERP_CLIENT_SECRET)',
+      );
+    }
     return { repoRoot, domain, clientID, clientSecret };
   }
 
@@ -125,7 +139,7 @@ class IntegrationsService {
 
     return configs.map(c => ({
       ...c,
-      credentials:    c.credentials,
+      credentials:    maskCredentialsObject(c.credentials),
       hasCredentials: !!(c.credentials && Object.keys(c.credentials as object).length > 0),
       recentSync: c.syncLogs[0] || null,
       totalSyncs: c._count.syncLogs,
@@ -156,14 +170,18 @@ class IntegrationsService {
           }
         : data.config || {};
 
-    const defaultV6Creds =
+    const envV6Defaults =
       data.integrationType === 'v6erp'
         ? {
-            clientID: 'nssog8TW8VBtf+riPsDijA==',
-            clientSecret: '8jlA2@06HRZQFnw1hawSedd4G2VMHCsE',
-            ...(data.credentials || {}),
+            ...(process.env.V6_ERP_CLIENT_ID ? { clientID: process.env.V6_ERP_CLIENT_ID } : {}),
+            ...(process.env.V6_ERP_CLIENT_SECRET ? { clientSecret: process.env.V6_ERP_CLIENT_SECRET } : {}),
           }
-        : data.credentials || {};
+        : {};
+
+    const encryptedCreds = encryptCredentialsObject({
+      ...envV6Defaults,
+      ...(data.credentials || {}),
+    });
 
     const created = await prisma.integrationConfig.create({
       data: {
@@ -173,7 +191,7 @@ class IntegrationsService {
         name: data.name,
         description: data.description,
         config: defaultV6Config,
-        credentials: defaultV6Creds,
+        credentials: encryptedCreds as any,
         syncFrequency: data.syncFrequency || 'daily',
         createdBy: userId,
       },
@@ -183,7 +201,11 @@ class IntegrationsService {
       await disablePropertyAccountAndJournalFlag(companyId, effectivePropertyId).catch(() => {});
     }
 
-    return created;
+    return {
+      ...created,
+      credentials: maskCredentialsObject(created.credentials),
+      hasCredentials: !!(created.credentials && Object.keys(created.credentials as object).length > 0),
+    };
   }
 
   async update(id: string, companyId: string, data: any, _userId?: string) {
@@ -201,6 +223,14 @@ class IntegrationsService {
       status = isActive ? 'active' : 'disabled';
     }
 
+    const nextCredentials =
+      data.credentials !== undefined
+        ? encryptCredentialsObject(
+            data.credentials,
+            existing.credentials as Record<string, unknown> | null,
+          )
+        : undefined;
+
     const updated = await prisma.integrationConfig.update({
       where: { id },
       data: {
@@ -211,7 +241,7 @@ class IntegrationsService {
         ...(isActive !== undefined && { isActive }),
         // Only overwrite config/credentials when explicitly sent (undefined = keep existing)
         ...(data.config      !== undefined && { config:      data.config }),
-        ...(data.credentials !== undefined && { credentials: data.credentials }),
+        ...(nextCredentials  !== undefined && { credentials: nextCredentials as any }),
       },
     });
 
@@ -225,7 +255,7 @@ class IntegrationsService {
 
     return {
       ...updated,
-      credentials: updated.credentials,
+      credentials: maskCredentialsObject(updated.credentials),
       hasCredentials: !!(updated.credentials && Object.keys(updated.credentials as object).length > 0),
     };
   }

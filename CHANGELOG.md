@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.66 - 2026-12-31
+- Fixed Security: Encrypt secrets and harden guards
+
 ## v2.17.65 - 2026-12-31
 - Fixed Security: Harden auth, locks, and transactions
 

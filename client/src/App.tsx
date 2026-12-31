@@ -645,7 +645,7 @@ function AppRoutes() {
           </Route>
 
           {/* Personal Settings & Notifications */}
-          <Route element={<RequirePermission permission="settings-security.read" />}>
+          <Route element={<RequirePermission permission="settings-security.read" allowWhenMustChangePassword />}>
             <Route path="/settings/security" element={<SecuritySettingsPage />} />
           </Route>
           <Route element={<RequirePermission permission="settings-notifications.read" portalFallback="/portal/settings/notifications" />}>

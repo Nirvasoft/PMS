@@ -48,23 +48,23 @@ bankingRouter.get('/bank-accounts/:id/statement-lines', asyncHandler(async (req,
 }));
 
 bankingRouter.get('/bank-accounts/:id/reconciliation-summary', asyncHandler(async (req, res) => {
-  const data = await bankingService.getReconciliationSummary(p(req, 'id'));
+  const data = await bankingService.getReconciliationSummary(req.user!.companyId, p(req, 'id'));
   res.json({ success: true, data });
 }));
 
 // ── Matching ──────────────────────────────────
 bankingRouter.post('/bank-statement-lines/:id/match', asyncHandler(async (req, res) => {
-  const data = await bankingService.matchLine(p(req, 'id'), req.user!.sub, req.body);
+  const data = await bankingService.matchLine(req.user!.companyId, p(req, 'id'), req.user!.sub, req.body);
   res.json({ success: true, data });
 }));
 
 bankingRouter.post('/bank-statement-lines/:id/exclude', asyncHandler(async (req, res) => {
-  const data = await bankingService.excludeLine(p(req, 'id'), req.user!.sub);
+  const data = await bankingService.excludeLine(req.user!.companyId, p(req, 'id'), req.user!.sub);
   res.json({ success: true, data });
 }));
 
 bankingRouter.post('/bank-statement-lines/:id/unmatch', asyncHandler(async (req, res) => {
-  const data = await bankingService.unmatchLine(p(req, 'id'));
+  const data = await bankingService.unmatchLine(req.user!.companyId, p(req, 'id'));
   res.json({ success: true, data });
 }));
 
@@ -101,7 +101,7 @@ bankingRouter.post('/gateway-transactions/initiate', asyncHandler(async (req, re
 }));
 
 bankingRouter.post('/gateway-transactions/:id/confirm', asyncHandler(async (req, res) => {
-  const data = await paymentGatewayService.confirm(p(req, 'id'), req.body);
+  const data = await paymentGatewayService.confirm(p(req, 'id'), req.user!.companyId, req.body);
   res.json({ success: true, data });
 }));
 

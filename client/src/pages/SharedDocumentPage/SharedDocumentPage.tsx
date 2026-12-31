@@ -22,6 +22,7 @@ interface SharedDocumentInfo {
     category: string | null;
     createdAt: string;
     previewUrl: string;
+    downloadUrl?: string;
   };
 }
 
@@ -181,7 +182,7 @@ export default function SharedDocumentPage() {
                 </button>
                 {data.shareType === 'download' && (
                   <a
-                    href={`/api/v1/shared/documents/${token}/download`}
+                    href={doc.downloadUrl || `/api/v1/shared/documents/${token}/download`}
                     className="shared-btn-primary"
                     target="_blank"
                     rel="noreferrer"
@@ -233,7 +234,7 @@ export default function SharedDocumentPage() {
                       <p>Preview not available for this file type</p>
                       {data.shareType === 'download' && (
                         <a
-                          href={`/api/v1/shared/documents/${token}/download`}
+                          href={doc.downloadUrl || `/api/v1/shared/documents/${token}/download`}
                           className="shared-btn-primary"
                           target="_blank"
                           rel="noreferrer"

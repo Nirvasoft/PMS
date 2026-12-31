@@ -1,18 +1,9 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { RootState } from '../index';
+import { createApi } from '@reduxjs/toolkit/query/react';
+import { createScopedBaseQueryWithReauth } from './baseQuery';
 
 export const condoApi = createApi({
   reducerPath: 'condoApi',
-  baseQuery: fetchBaseQuery({
-    baseUrl: '/api/v1/condo',
-    credentials: 'include',
-    prepareHeaders: (headers, { getState }) => {
-      const token = (getState() as RootState).auth.accessToken;
-      if (token) headers.set('Authorization', `Bearer ${token}`);
-      headers.set('X-Requested-With', 'XMLHttpRequest');
-      return headers;
-    },
-  }),
+  baseQuery: createScopedBaseQueryWithReauth('/condo'),
   tagTypes: ['SmartReadings', 'SmartDevices', 'Funds', 'FundTransactions', 'Meetings', 'MeetingDetail', 'Bylaws', 'Violations'],
   endpoints: (builder) => ({
     // ── Smart Meters ──

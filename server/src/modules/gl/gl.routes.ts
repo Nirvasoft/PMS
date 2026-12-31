@@ -150,12 +150,12 @@ glRouter.post('/fiscal-periods/generate', asyncHandler(async (req, res) => {
 }));
 
 glRouter.post('/fiscal-periods/:id/close', asyncHandler(async (req, res) => {
-  const data = await glService.closeFiscalPeriod(p(req, 'id'), req.user!.sub);
+  const data = await glService.closeFiscalPeriod(p(req, 'id'), req.user!.companyId, req.user!.sub);
   res.json({ success: true, data });
 }));
 
 glRouter.post('/fiscal-periods/:id/reopen', asyncHandler(async (req, res) => {
-  const data = await glService.reopenFiscalPeriod(p(req, 'id'));
+  const data = await glService.reopenFiscalPeriod(p(req, 'id'), req.user!.companyId);
   res.json({ success: true, data });
 }));
 

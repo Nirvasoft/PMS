@@ -17,6 +17,15 @@ const isCallerSuperAdmin = (req: Request): boolean =>
   Boolean(req.user?.roles?.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin'));
 
 async function assertCanAccessUser(req: Request, targetId: string, mode: 'read' | 'write'): Promise<void> {
+  // Always enforce company isolation first — even Super Admin cannot cross into another company's users
+  const target = await prisma.user.findFirst({
+    where: { id: targetId, companyId: req.user!.companyId },
+    select: { id: true },
+  });
+  if (!target) {
+    throw AppError.notFound('User');
+  }
+
   if (isCallerSuperAdmin(req) || req.user?.sub === targetId) return;
   const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
   const callerPerms = callerScope.effectivePermissions ?? new Set<string>();
@@ -76,7 +85,7 @@ usersRouter.get('/:id', asyncHandler(async (req: Request, res: Response) => {
     throw AppError.forbidden('This action requires the users.read permission');
   }
   await assertCanAccessUser(req, targetId, 'read');
-  const data = await usersService.findById(targetId);
+  const data = await usersService.findById(targetId, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
@@ -97,28 +106,28 @@ usersRouter.put('/:id', asyncHandler(async (req: Request, res: Response) => {
     throw AppError.forbidden('This action requires the users.update permission');
   }
   await assertCanAccessUser(req, targetId, 'write');
-  const data = await usersService.updateProfile(targetId, req.body);
+  const data = await usersService.updateProfile(targetId, req.body, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
 usersRouter.post('/:id/deactivate', requirePermission('users.deactivate'), asyncHandler(async (req: Request, res: Response) => {
   const targetId = param(req, 'id');
   await assertCanAccessUser(req, targetId, 'write');
-  await usersService.deactivate(targetId, req.body.reason || 'No reason provided');
+  await usersService.deactivate(targetId, req.body.reason || 'No reason provided', req.user!.companyId);
   res.json({ success: true });
 }));
 
 usersRouter.post('/:id/reactivate', requirePermission('users.deactivate'), asyncHandler(async (req: Request, res: Response) => {
   const targetId = param(req, 'id');
   await assertCanAccessUser(req, targetId, 'write');
-  await usersService.reactivate(targetId);
+  await usersService.reactivate(targetId, req.user!.companyId);
   res.json({ success: true });
 }));
 
 usersRouter.post('/:id/reset-password', requirePermission('users.update'), asyncHandler(async (req: Request, res: Response) => {
   const targetId = param(req, 'id');
   await assertCanAccessUser(req, targetId, 'write');
-  const result = await usersService.adminResetPassword(targetId);
+  const result = await usersService.adminResetPassword(targetId, req.user!.companyId);
   res.json({ success: true, data: result });
 }));
 
@@ -230,7 +239,7 @@ usersRouter.post('/:id/roles', requirePermission('users.manage-roles'), asyncHan
       await rolesService.assertRolesAssignable([String(req.body.roleId)], callerScope);
     }
   }
-  await usersService.assignRole(targetId, req.body, req.user!.sub);
+  await usersService.assignRole(targetId, req.body, req.user!.sub, req.user!.companyId);
   res.status(201).json({ success: true });
 }));
 
@@ -245,7 +254,7 @@ usersRouter.delete('/:id/roles/:roleId', requirePermission('users.manage-roles')
     const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
     await rolesService.assertRolesAssignable([roleId], callerScope);
   }
-  await usersService.removeRole(targetId, roleId);
+  await usersService.removeRole(targetId, roleId, req.user!.companyId);
   res.status(204).send();
 }));
 
@@ -254,7 +263,7 @@ usersRouter.delete('/:id/roles/:roleId', requirePermission('users.manage-roles')
 usersRouter.get('/:id/permission-overrides', requirePermission('users.manage-permissions'), asyncHandler(async (req: Request, res: Response) => {
   const targetId = param(req, 'id');
   await assertCanAccessUser(req, targetId, 'read');
-  const data = await usersService.getPermissionOverrides(targetId);
+  const data = await usersService.getPermissionOverrides(targetId, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
@@ -271,7 +280,7 @@ usersRouter.post('/:id/permission-overrides', requirePermission('users.manage-pe
       throw AppError.forbidden('You can only manage permission overrides for permissions you possess');
     }
   }
-  await usersService.setPermissionOverride(targetId, req.body, req.user!.sub);
+  await usersService.setPermissionOverride(targetId, req.body, req.user!.sub, req.user!.companyId);
   res.status(201).json({ success: true });
 }));
 
@@ -281,7 +290,7 @@ usersRouter.delete('/:id/permission-overrides/:overrideId', requirePermission('u
   if (!isCallerSuperAdmin(req) && targetId === req.user!.sub) {
     throw AppError.forbidden('You cannot modify your own permission overrides');
   }
-  await usersService.removePermissionOverride(targetId, param(req, 'overrideId'));
+  await usersService.removePermissionOverride(targetId, param(req, 'overrideId'), req.user!.companyId);
   res.status(204).send();
 }));
 

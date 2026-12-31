@@ -1,5 +1,5 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { RootState } from '../index';
+import { createApi } from '@reduxjs/toolkit/query/react';
+import { baseQueryWithReauth } from './baseQuery';
 
 interface Visitor {
   id: string;
@@ -32,16 +32,7 @@ interface BlacklistEntry {
 
 export const visitorsApi = createApi({
   reducerPath: 'visitorsApi',
-  baseQuery: fetchBaseQuery({
-    baseUrl: '/api/v1',
-    credentials: 'include',
-    prepareHeaders: (headers, { getState }) => {
-      const token = (getState() as RootState).auth.accessToken;
-      if (token) headers.set('Authorization', `Bearer ${token}`);
-      headers.set('X-Requested-With', 'XMLHttpRequest');
-      return headers;
-    },
-  }),
+  baseQuery: baseQueryWithReauth,
   tagTypes: ['Visitors', 'Blacklist'],
   endpoints: (builder) => ({
     getPortalVisitors: builder.query<

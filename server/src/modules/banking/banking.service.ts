@@ -1,5 +1,6 @@
 import { prisma } from '../../common/database';
 import { logger } from '../../common/logger';
+import { AppError } from '../../common/errors';
 
 class BankingService {
   // ── Bank Accounts ───────────────────────────
@@ -150,7 +151,13 @@ class BankingService {
 
   // ── Statement Lines ─────────────────────────
 
-  async getStatementLines(_companyId: string, bankAccountId: string, params: any) {
+  async getStatementLines(companyId: string, bankAccountId: string, params: any) {
+    const account = await prisma.bankAccount.findFirst({
+      where: { id: bankAccountId, companyId },
+      select: { id: true },
+    });
+    if (!account) throw AppError.notFound('Bank Account');
+
     const where: any = { bankAccountId };
     if (params.importId) where.importId = params.importId;
     if (params.matchStatus) where.matchStatus = params.matchStatus;
@@ -181,7 +188,18 @@ class BankingService {
 
   // ── Matching ────────────────────────────────
 
-  async matchLine(lineId: string, userId: string, data: { entityType: string; entityId: string }) {
+  async matchLine(
+    companyId: string,
+    lineId: string,
+    userId: string,
+    data: { entityType: string; entityId: string },
+  ) {
+    const existing = await prisma.bankStatementLine.findFirst({
+      where: { id: lineId, bankAccount: { companyId } },
+      select: { id: true },
+    });
+    if (!existing) throw AppError.notFound('Bank Statement Line');
+
     return prisma.bankStatementLine.update({
       where: { id: lineId },
       data: {
@@ -195,14 +213,26 @@ class BankingService {
     });
   }
 
-  async excludeLine(lineId: string, userId: string) {
+  async excludeLine(companyId: string, lineId: string, userId: string) {
+    const existing = await prisma.bankStatementLine.findFirst({
+      where: { id: lineId, bankAccount: { companyId } },
+      select: { id: true },
+    });
+    if (!existing) throw AppError.notFound('Bank Statement Line');
+
     return prisma.bankStatementLine.update({
       where: { id: lineId },
       data: { matchStatus: 'excluded', matchedBy: userId, matchedAt: new Date() },
     });
   }
 
-  async unmatchLine(lineId: string) {
+  async unmatchLine(companyId: string, lineId: string) {
+    const existing = await prisma.bankStatementLine.findFirst({
+      where: { id: lineId, bankAccount: { companyId } },
+      select: { id: true },
+    });
+    if (!existing) throw AppError.notFound('Bank Statement Line');
+
     return prisma.bankStatementLine.update({
       where: { id: lineId },
       data: {
@@ -262,7 +292,13 @@ class BankingService {
 
   // ── Reconciliation Summary ──────────────────
 
-  async getReconciliationSummary(bankAccountId: string) {
+  async getReconciliationSummary(companyId: string, bankAccountId: string) {
+    const account = await prisma.bankAccount.findFirst({
+      where: { id: bankAccountId, companyId },
+      select: { id: true },
+    });
+    if (!account) throw AppError.notFound('Bank Account');
+
     const [total, matched, autoMatched, excluded, unmatched] = await Promise.all([
       prisma.bankStatementLine.count({ where: { bankAccountId } }),
       prisma.bankStatementLine.count({ where: { bankAccountId, matchStatus: 'manually_matched' } }),

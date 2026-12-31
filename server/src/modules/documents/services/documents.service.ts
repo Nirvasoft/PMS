@@ -1,12 +1,13 @@
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
 import { logger } from '../../../common/logger';
+import { config } from '../../../common/config';
 import { storageService } from './storage.service';
 import { dashboardService } from '../../dashboard/dashboard.service';
 import crypto from 'crypto';
 
 // Allowed MIME types
-const ALLOWED_MIMES = new Set([
+export const ALLOWED_DOCUMENT_MIMES = new Set([
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -20,15 +21,108 @@ const ALLOWED_MIMES = new Set([
   'text/plain', 'text/csv',
 ]);
 
+const BLOCKED_DOCUMENT_EXTENSIONS = new Set([
+  'html', 'htm', 'xhtml', 'svg', 'svgz', 'xml', 'js', 'mjs', 'cjs',
+  'php', 'phtml', 'jsp', 'asp', 'aspx', 'sh', 'bash', 'bat', 'cmd',
+  'ps1', 'exe', 'dll', 'msi', 'scr', 'com', 'jar',
+]);
+
 const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500 MB
+const SHARE_DOWNLOAD_GRANT_TTL_SEC = 15 * 60; // 15 minutes
+
+export interface UploadedDocumentFile {
+  buffer?: Buffer;
+  path?: string;
+  originalname: string;
+  mimetype: string;
+  size: number;
+}
+
+function signShareDownloadGrant(shareId: string, tokenHash: string, ttlSec = SHARE_DOWNLOAD_GRANT_TTL_SEC): string {
+  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  const payload = Buffer.from(JSON.stringify({ sid: shareId, th: tokenHash.slice(0, 16), exp }), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', `${config.jwt.secret}:share-dl`)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyShareDownloadGrant(grant: string | undefined, shareId: string, tokenHash: string): boolean {
+  if (!grant || typeof grant !== 'string') return false;
+  const parts = grant.split('.');
+  if (parts.length !== 2) return false;
+  const [payload, sig] = parts;
+  if (!payload || !sig) return false;
+
+  const expectedSig = crypto
+    .createHmac('sha256', `${config.jwt.secret}:share-dl`)
+    .update(payload)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return false;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      sid?: string;
+      th?: string;
+      exp?: number;
+    };
+    if (parsed.sid !== shareId) return false;
+    if (parsed.th !== tokenHash.slice(0, 16)) return false;
+    if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export class DocumentsService {
+  /**
+   * Shared validation for both initial uploads and new document versions.
+   */
+  private validateUploadedFile(file: UploadedDocumentFile): string {
+    if (!ALLOWED_DOCUMENT_MIMES.has(file.mimetype)) {
+      throw new AppError(400, 'INVALID_FILE_TYPE', `File type "${file.mimetype}" is not allowed`);
+    }
+    const extension = file.originalname.includes('.')
+      ? file.originalname.split('.').pop()?.toLowerCase() || ''
+      : '';
+    if (extension && BLOCKED_DOCUMENT_EXTENSIONS.has(extension)) {
+      throw new AppError(400, 'INVALID_FILE_TYPE', `File extension ".${extension}" is not allowed`);
+    }
+    if (!Number.isFinite(file.size) || file.size <= 0) {
+      throw new AppError(400, 'INVALID_FILE_SIZE', 'Uploaded file is empty');
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      throw new AppError(400, 'FILE_TOO_LARGE', `File exceeds maximum size of 500 MB`);
+    }
+    return extension;
+  }
+
+  private async persistUploadedFile(
+    storageKey: string,
+    file: UploadedDocumentFile,
+  ): Promise<{ path: string; checksum: string }> {
+    if (file.path) {
+      return storageService.saveFromFilePath(storageKey, file.path, file.mimetype);
+    }
+    if (file.buffer) {
+      return storageService.saveFile(storageKey, file.buffer, file.mimetype);
+    }
+    throw new AppError(400, 'NO_FILE_CONTENT', 'Uploaded file has no readable content');
+  }
+
   /**
    * Upload a document (server-side upload via multipart).
    * In Phase 2, this becomes a pre-signed URL flow.
    */
   async uploadDocument(
-    file: { buffer: Buffer; originalname: string; mimetype: string; size: number },
+    file: UploadedDocumentFile,
     dto: {
       companyId: string;
       propertyId?: string;
@@ -44,23 +138,18 @@ export class DocumentsService {
     },
     uploadedBy: string,
   ) {
-    // Validate
-    if (!ALLOWED_MIMES.has(file.mimetype)) {
-      throw new AppError(400, 'INVALID_FILE_TYPE', `File type "${file.mimetype}" is not allowed`);
-    }
-    if (file.size > MAX_FILE_SIZE) {
-      throw new AppError(400, 'FILE_TOO_LARGE', `File exceeds maximum size of 500 MB`);
-    }
-
-    const extension = file.originalname.split('.').pop()?.toLowerCase() || '';
+    const extension = this.validateUploadedFile(file);
+    const safeEntityType = dto.entityType
+      ? storageService.sanitizePathSegment(dto.entityType, 'general')
+      : undefined;
     const storageKey = storageService.generateStorageKey(
       dto.companyId,
-      dto.entityType || 'general',
+      safeEntityType || 'general',
       file.originalname,
     );
 
-    // Save to storage
-    const { checksum } = await storageService.saveFile(storageKey, file.buffer);
+    // Save to storage (streams from disk when Multer diskStorage is used)
+    const { checksum } = await this.persistUploadedFile(storageKey, file);
 
     // Create DB record
     const doc = await prisma.document.create({
@@ -68,7 +157,7 @@ export class DocumentsService {
         companyId: dto.companyId,
         propertyId: dto.propertyId,
         folderId: dto.folderId,
-        entityType: dto.entityType,
+        entityType: safeEntityType,
         entityId: dto.entityId,
         name: dto.name || file.originalname,
         originalFilename: file.originalname,
@@ -232,10 +321,12 @@ export class DocumentsService {
   async uploadNewVersion(
     id: string,
     companyId: string,
-    file: { buffer: Buffer; originalname: string; mimetype: string; size: number },
+    file: UploadedDocumentFile,
     changeNotes: string | undefined,
-    _uploadedBy: string,
+    uploadedBy: string,
   ) {
+    const extension = this.validateUploadedFile(file);
+
     const doc = await prisma.document.findFirst({ where: { id, companyId, deletedAt: null } });
     if (!doc) throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Document not found');
 
@@ -254,9 +345,9 @@ export class DocumentsService {
       },
     });
 
-    // Save new file
+    // Save new file (streaming from disk when available)
     const newKey = storageService.generateStorageKey(companyId, doc.entityType || 'general', file.originalname);
-    const { checksum } = await storageService.saveFile(newKey, file.buffer);
+    const { checksum } = await this.persistUploadedFile(newKey, file);
 
     // Update document
     const updated = await prisma.document.update({
@@ -265,10 +356,11 @@ export class DocumentsService {
         storageKey: newKey,
         originalFilename: file.originalname,
         mimeType: file.mimetype,
-        extension: file.originalname.split('.').pop()?.toLowerCase(),
+        extension,
         fileSize: BigInt(file.size),
         checksumSha256: checksum,
         currentVersion: doc.currentVersion + 1,
+        uploadedBy,
       },
     });
 
@@ -600,6 +692,12 @@ export class DocumentsService {
       inline: true,
     });
 
+    const downloadUrl = share.shareType === 'download'
+      ? `/api/v1/shared/documents/${encodeURIComponent(rawToken)}/download?grant=${encodeURIComponent(
+          signShareDownloadGrant(share.id, share.tokenHash),
+        )}`
+      : undefined;
+
     return {
       requiresPassword: false,
       shareType: share.shareType,
@@ -615,14 +713,18 @@ export class DocumentsService {
         category: share.document.category,
         createdAt: share.document.createdAt,
         previewUrl,
+        downloadUrl,
       },
     };
   }
 
   /**
-   * Download a shared document (validates token again).
+   * Download a shared document (validates token, password/signed grant, expiry, and access limit).
    */
-  async downloadSharedDocument(rawToken: string) {
+  async downloadSharedDocument(
+    rawToken: string,
+    auth?: { grant?: string; password?: string },
+  ) {
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
     const share = await prisma.documentShare.findUnique({
@@ -634,7 +736,33 @@ export class DocumentsService {
     if (share.document.deletedAt) throw new AppError(404, 'DOCUMENT_DELETED', 'Document deleted');
     if (share.shareType !== 'download') throw new AppError(403, 'DOWNLOAD_NOT_ALLOWED', 'Download not allowed for this share link');
     if (share.expiresAt && share.expiresAt < new Date()) throw new AppError(410, 'SHARE_EXPIRED', 'Share link expired');
-    if (share.maxAccesses && share.accessCount >= share.maxAccesses) throw new AppError(410, 'SHARE_MAX_REACHED', 'Max accesses reached');
+
+    const hasValidGrant = verifyShareDownloadGrant(auth?.grant, share.id, share.tokenHash);
+
+    // Enforce password check on password-protected shares (must present a valid post-unlock grant or valid password)
+    if (share.passwordHash) {
+      if (!hasValidGrant) {
+        if (!auth?.password) {
+          throw new AppError(401, 'PASSWORD_REQUIRED', 'Password verification is required to download this shared document');
+        }
+        const bcrypt = await import('bcryptjs');
+        const valid = await bcrypt.compare(auth.password, share.passwordHash);
+        if (!valid) {
+          throw new AppError(401, 'INVALID_PASSWORD', 'Incorrect password');
+        }
+      }
+    }
+
+    // Direct downloads (without an already-counted resolveShareLink grant) must check & increment accessCount
+    if (!hasValidGrant) {
+      if (share.maxAccesses && share.accessCount >= share.maxAccesses) {
+        throw new AppError(410, 'SHARE_MAX_REACHED', 'Max accesses reached');
+      }
+      await prisma.documentShare.update({
+        where: { id: share.id },
+        data: { accessCount: { increment: 1 } },
+      });
+    }
 
     await prisma.documentAccessLog.create({
       data: { documentId: share.documentId, action: 'download' },

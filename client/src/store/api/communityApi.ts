@@ -1,5 +1,5 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { RootState } from '../index';
+import { createApi } from '@reduxjs/toolkit/query/react';
+import { baseQueryWithReauth } from './baseQuery';
 
 interface Announcement {
   id: string;
@@ -60,16 +60,7 @@ interface MoveRequest {
 
 export const communityApi = createApi({
   reducerPath: 'communityApi',
-  baseQuery: fetchBaseQuery({
-    baseUrl: '/api/v1',
-    credentials: 'include',
-    prepareHeaders: (headers, { getState }) => {
-      const token = (getState() as RootState).auth.accessToken;
-      if (token) headers.set('Authorization', `Bearer ${token}`);
-      headers.set('X-Requested-With', 'XMLHttpRequest');
-      return headers;
-    },
-  }),
+  baseQuery: baseQueryWithReauth,
   tagTypes: ['Announcements', 'Polls', 'Complaints', 'MoveRequests'],
   endpoints: (builder) => ({
     // ── Announcements ──────────────────────────

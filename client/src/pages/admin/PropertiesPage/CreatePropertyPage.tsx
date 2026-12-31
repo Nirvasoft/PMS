@@ -19,14 +19,16 @@ import { useFilePreviewUrls } from '../../../hooks/useFilePreviewUrls';
 import { ISO_CURRENCY_LIST } from '../../../constants/currencies';
 import './CreatePropertyPage.css';
 
-/** Build a self-contained Leaflet map HTML for use in an srcdoc iframe */
+/** Build a self-contained Leaflet map HTML for use in an isolated srcdoc iframe */
 function buildMapSrcdoc(lat: number, lng: number): string {
+  const safeLat = Number.isFinite(lat) && lat >= -90 && lat <= 90 ? lat : 1.3521;
+  const safeLng = Number.isFinite(lng) && lng >= -180 && lng <= 180 ? lng : 103.8198;
   return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous"/>
 <style>
   html,body,#map { margin:0; padding:0; width:100%; height:100%; }
   body { background: #1a1f2e; }
@@ -34,9 +36,9 @@ function buildMapSrcdoc(lat: number, lng: number): string {
 </head>
 <body>
 <div id="map"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
 <script>
-  var lat = ${lat}, lng = ${lng};
+  var lat = ${safeLat}, lng = ${safeLng};
   var map = L.map('map', { attributionControl: false }).setView([lat, lng], 15);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap contributors',
@@ -183,12 +185,17 @@ export default function CreatePropertyPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]); // intentionally only re-run when step changes
 
-  // Listen for draggable marker / map-click coords from the iframe
+  // Listen for draggable marker / map-click coords strictly from our own map iframe
   useEffect(() => {
     const handler = (e: MessageEvent) => {
+      if (!mapIframeRef.current || e.source !== mapIframeRef.current.contentWindow) return;
       if (e.data?.type === 'MAP_COORDS') {
-        const lat = String(parseFloat(e.data.lat).toFixed(6));
-        const lng = String(parseFloat(e.data.lng).toFixed(6));
+        const numLat = Number(e.data.lat);
+        const numLng = Number(e.data.lng);
+        if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return;
+        if (numLat < -90 || numLat > 90 || numLng < -180 || numLng > 180) return;
+        const lat = numLat.toFixed(6);
+        const lng = numLng.toFixed(6);
         setForm(f => ({ ...f, geoLat: lat, geoLng: lng }));
       }
     };
@@ -497,7 +504,7 @@ export default function CreatePropertyPage() {
                   ref={mapIframeRef}
                   className="cp-map-embed"
                   title="Property Location Map"
-                  sandbox="allow-scripts allow-same-origin"
+                  sandbox="allow-scripts"
                   srcDoc={mapSrcdoc}
                 />
               </div>

@@ -1,18 +1,9 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { RootState } from '../index';
+import { createApi } from '@reduxjs/toolkit/query/react';
+import { createScopedBaseQueryWithReauth } from './baseQuery';
 
 export const biApi = createApi({
   reducerPath: 'biApi',
-  baseQuery: fetchBaseQuery({
-    baseUrl: '/api/v1/bi',
-    credentials: 'include',
-    prepareHeaders: (headers, { getState }) => {
-      const token = (getState() as RootState).auth.accessToken;
-      if (token) headers.set('Authorization', `Bearer ${token}`);
-      headers.set('X-Requested-With', 'XMLHttpRequest');
-      return headers;
-    },
-  }),
+  baseQuery: createScopedBaseQueryWithReauth('/bi'),
   tagTypes: ['ExecutiveSummary', 'Forecasts', 'Anomalies', 'BiReports'],
   endpoints: (builder) => ({
     // ── Executive Summary ──

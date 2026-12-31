@@ -191,3 +191,22 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
 
   return result;
 };
+
+/**
+ * Returns a `baseQueryWithReauth` wrapper scoped to a sub-path under `/api/v1`
+ * (e.g. `/bi`, `/condo`, `/mall`), inheriting automatic 401 refresh, session lock
+ * hold/resume (423), and IP block handling (403).
+ */
+export function createScopedBaseQueryWithReauth(
+  pathPrefix: string,
+): BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> {
+  const cleanPrefix = pathPrefix.replace(/\/+$/, '');
+  return (args, api, extraOptions) => {
+    if (typeof args === 'string') {
+      const suffix = args.startsWith('/') ? args : `/${args}`;
+      return baseQueryWithReauth(`${cleanPrefix}${suffix}`, api, extraOptions);
+    }
+    const suffix = args.url.startsWith('/') ? args.url : `/${args.url}`;
+    return baseQueryWithReauth({ ...args, url: `${cleanPrefix}${suffix}` }, api, extraOptions);
+  };
+}

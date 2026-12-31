@@ -78,11 +78,34 @@ export async function getUserFloorScope(userId: string): Promise<number[] | null
 /**
  * Standard middleware — reads propertyId from `req.params.propertyId` or `req.params.id`.
  */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Verifies that `propertyId` exists and belongs to the authenticated caller's company.
+ * Runs unconditionally for ALL callers (including Super Admin and company-wide roles)
+ * to prevent cross-tenant IDOR on property and property sub-resource routes.
+ */
+async function assertPropertyBelongsToCompany(propertyId: string, companyId: string): Promise<void> {
+  if (!UUID_RE.test(propertyId)) {
+    throw AppError.notFound('Property');
+  }
+  const owned = await prisma.property.findFirst({
+    where: { id: propertyId, companyId, deletedAt: null },
+    select: { id: true },
+  });
+  if (!owned) {
+    throw AppError.notFound('Property');
+  }
+}
+
 export async function propertyAccessGuard(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const propertyId = (req.params.propertyId || req.params.id) as string | undefined;
   if (!propertyId || !req.user) return next();
 
-  // Only Super Admin bypasses property scoping
+  // Always enforce company boundary first
+  await assertPropertyBelongsToCompany(propertyId, req.user.companyId);
+
+  // Only Super Admin bypasses per-property scoping within their own company
   if (req.user.roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin')) {
     return next();
   }
@@ -107,6 +130,8 @@ export function createPropertyAccessGuard(paramKey: string) {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     const propertyId = req.params[paramKey] as string | undefined;
     if (!propertyId || !req.user) return next();
+
+    await assertPropertyBelongsToCompany(propertyId, req.user.companyId);
 
     if (req.user.roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin')) {
       return next();

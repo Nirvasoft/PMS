@@ -549,19 +549,23 @@ class PaymentGatewayService {
   // ══════════════════════════════════════════════
 
   /** Manually confirm a payment (for non-Stripe or testing) */
-  async confirm(gatewayTxnId: string, details: {
-    paymentMethod?: string; feeAmount?: number; netAmount?: number;
-    payerEmail?: string; payerName?: string; metadata?: any;
-  } = {}) {
-    const txn = await prisma.paymentGatewayTransaction.findUnique({
-      where: { gatewayTxnId },
+  async confirm(
+    gatewayTxnId: string,
+    companyId: string,
+    details: {
+      paymentMethod?: string; feeAmount?: number; netAmount?: number;
+      payerEmail?: string; payerName?: string; metadata?: any;
+    } = {},
+  ) {
+    const txn = await prisma.paymentGatewayTransaction.findFirst({
+      where: { gatewayTxnId, companyId },
     });
     if (!txn) throw AppError.notFound('Payment transaction');
     if (txn.gatewayStatus !== 'initiated') throw AppError.validation('Transaction is not in initiated state');
 
     return prisma.$transaction(async (tx) => {
-      const updated = await tx.paymentGatewayTransaction.update({
-        where: { id: txn.id },
+      const claimed = await tx.paymentGatewayTransaction.updateMany({
+        where: { id: txn.id, companyId, gatewayStatus: 'initiated' },
         data: {
           gatewayStatus: 'completed',
           completedAt: new Date(),
@@ -573,11 +577,21 @@ class PaymentGatewayService {
           metadata: details.metadata || txn.metadata,
         },
       });
+      if (claimed.count === 0) {
+        throw AppError.validation('Transaction is no longer in initiated state');
+      }
 
       if (txn.invoiceId) {
-        const invoice = await tx.invoice.findUnique({ where: { id: txn.invoiceId } });
+        await tx.$queryRaw`
+          SELECT id FROM invoices
+          WHERE id = ${txn.invoiceId}::uuid AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+        const invoice = await tx.invoice.findFirst({
+          where: { id: txn.invoiceId, companyId },
+        });
         if (invoice) {
-          const newPaid = Number(invoice.paidAmount) + Number(txn.amount);
+          const newPaid = Math.round((Number(invoice.paidAmount) + Number(txn.amount)) * 100) / 100;
           const newStatus = newPaid >= Number(invoice.totalAmount) ? 'paid' : 'partially_paid';
           await tx.invoice.update({
             where: { id: txn.invoiceId },
@@ -587,7 +601,7 @@ class PaymentGatewayService {
       }
 
       logger.info(`Payment manually confirmed: ${txn.id} (${gatewayTxnId})`);
-      return updated;
+      return tx.paymentGatewayTransaction.findUniqueOrThrow({ where: { id: txn.id } });
     });
   }
 

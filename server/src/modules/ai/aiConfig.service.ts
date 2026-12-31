@@ -13,8 +13,8 @@ export const GEMINI_MODEL_OPTIONS = [
   { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
 ] as const;
 
-export function buildGeminiGenerateUrl(modelName: string, apiKey: string): string {
-  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+export function buildGeminiGenerateUrl(modelName: string): string {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`;
 }
 
 interface StoredCompanyAiConfig {
@@ -252,14 +252,17 @@ export class AiConfigService {
     }
 
     const startedAt = Date.now();
-    const url = buildGeminiGenerateUrl(model, apiKey);
+    const url = buildGeminiGenerateUrl(model);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12_000);
 
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: 'Reply with: OK' }] }],
           generationConfig: { temperature: 0, maxOutputTokens: 16 },

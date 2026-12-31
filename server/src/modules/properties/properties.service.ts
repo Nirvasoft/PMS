@@ -154,9 +154,9 @@ export class PropertiesService {
   }
 
   // ── Get one ───────────────────────────────────
-  async findById(propertyId: string) {
-    const property = await prisma.property.findUnique({
-      where: { id: propertyId },
+  async findById(propertyId: string, companyId?: string) {
+    const property = await prisma.property.findFirst({
+      where: { id: propertyId, ...(companyId ? { companyId } : {}) },
       include: {
         branch: { select: { id: true, name: true } },
         businessUnit: { select: { id: true, name: true } },

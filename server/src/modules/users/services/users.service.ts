@@ -232,9 +232,9 @@ export class UsersService {
   }
 
   /** Get detailed user info with permissions */
-  async findById(userId: string) {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
+  async findById(userId: string, companyId?: string) {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, ...(companyId ? { companyId } : {}) },
       include: {
         profile: {
           include: {
@@ -351,8 +351,10 @@ export class UsersService {
   }
 
   /** Update user profile */
-  async updateProfile(userId: string, dto: Record<string, unknown>) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+  async updateProfile(userId: string, dto: Record<string, unknown>, companyId?: string) {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, ...(companyId ? { companyId } : {}) },
+    });
     if (!user) throw AppError.notFound('User');
 
     const allowedKeys = [
@@ -382,12 +384,14 @@ export class UsersService {
       update: cleanData,
     });
 
-    return this.findById(userId);
+    return this.findById(userId, companyId);
   }
 
   /** Deactivate user — revoke tokens, invalidate cache */
-  async deactivate(userId: string, reason: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+  async deactivate(userId: string, reason: string, companyId?: string) {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, ...(companyId ? { companyId } : {}) },
+    });
     if (!user) throw AppError.notFound('User');
 
     await prisma.user.update({
@@ -405,8 +409,10 @@ export class UsersService {
   }
 
   /** Reactivate a deactivated user */
-  async reactivate(userId: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+  async reactivate(userId: string, companyId?: string) {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, ...(companyId ? { companyId } : {}) },
+    });
     if (!user) throw AppError.notFound('User');
     if (user.isActive) throw AppError.validation('User is already active');
 
@@ -417,8 +423,10 @@ export class UsersService {
   }
 
   /** Admin resets user password — generates temporary password, forces change on next login */
-  async adminResetPassword(userId: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+  async adminResetPassword(userId: string, companyId?: string) {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, ...(companyId ? { companyId } : {}) },
+    });
     if (!user) throw AppError.notFound('User');
 
     // Generate a random temporary password
@@ -443,11 +451,16 @@ export class UsersService {
   }
 
   /** Assign a role to a user */
-  async assignRole(userId: string, dto: { roleId: string; propertyId?: string; expiresAt?: string }, grantedBy: string) {
-    // Verify role belongs to same company
+  async assignRole(
+    userId: string,
+    dto: { roleId: string; propertyId?: string; expiresAt?: string },
+    grantedBy: string,
+    companyId?: string,
+  ) {
+    // Verify both user and role belong to caller's company
     const [user, role] = await Promise.all([
-      prisma.user.findUnique({ where: { id: userId } }),
-      prisma.role.findUnique({ where: { id: dto.roleId } }),
+      prisma.user.findFirst({ where: { id: userId, ...(companyId ? { companyId } : {}) } }),
+      prisma.role.findFirst({ where: { id: dto.roleId, ...(companyId ? { companyId } : {}) } }),
     ]);
     if (!user) throw AppError.notFound('User');
     if (!role) throw AppError.notFound('Role');
@@ -478,15 +491,28 @@ export class UsersService {
   }
 
   /** Remove a role from a user */
-  async removeRole(userId: string, roleId: string) {
+  async removeRole(userId: string, roleId: string, companyId?: string) {
+    if (companyId) {
+      const user = await prisma.user.findFirst({ where: { id: userId, companyId }, select: { id: true } });
+      if (!user) throw AppError.notFound('User');
+    }
     await prisma.userRole.deleteMany({ where: { userId, roleId } });
     await permissionResolver.invalidateCache(userId);
   }
 
   /** Add or update a per-user permission override */
-  async setPermissionOverride(userId: string, dto: {
-    permissionCode: string; overrideType: 'grant' | 'revoke'; reason?: string; expiresAt?: string;
-  }, grantedBy: string) {
+  async setPermissionOverride(
+    userId: string,
+    dto: {
+      permissionCode: string; overrideType: 'grant' | 'revoke'; reason?: string; expiresAt?: string;
+    },
+    grantedBy: string,
+    companyId?: string,
+  ) {
+    if (companyId) {
+      const user = await prisma.user.findFirst({ where: { id: userId, companyId }, select: { id: true } });
+      if (!user) throw AppError.notFound('User');
+    }
     const perm = await prisma.permission.findUnique({ where: { code: dto.permissionCode } });
     if (!perm) throw AppError.notFound('Permission');
 
@@ -512,13 +538,21 @@ export class UsersService {
   }
 
   /** Remove a permission override */
-  async removePermissionOverride(userId: string, overrideId: string) {
+  async removePermissionOverride(userId: string, overrideId: string, companyId?: string) {
+    if (companyId) {
+      const user = await prisma.user.findFirst({ where: { id: userId, companyId }, select: { id: true } });
+      if (!user) throw AppError.notFound('User');
+    }
     await prisma.userPermissionOverride.deleteMany({ where: { id: overrideId, userId } });
     await permissionResolver.invalidateCache(userId);
   }
 
   /** Get overrides for a user */
-  async getPermissionOverrides(userId: string) {
+  async getPermissionOverrides(userId: string, companyId?: string) {
+    if (companyId) {
+      const user = await prisma.user.findFirst({ where: { id: userId, companyId }, select: { id: true } });
+      if (!user) throw AppError.notFound('User');
+    }
     return prisma.userPermissionOverride.findMany({
       where: { userId },
       include: { permission: true, grantor: { include: { profile: true } } },

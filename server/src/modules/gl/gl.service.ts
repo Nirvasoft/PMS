@@ -760,8 +760,9 @@ class GlService {
     return { created: result.count };
   }
 
-  async closeFiscalPeriod(id: string, userId: string) {
-    const period = await prisma.fiscalPeriod.findUniqueOrThrow({ where: { id } });
+  async closeFiscalPeriod(id: string, companyId: string, userId: string) {
+    const period = await prisma.fiscalPeriod.findFirst({ where: { id, companyId } });
+    if (!period) throw AppError.notFound('Fiscal Period');
     if (period.status === 'closed') throw new Error('Period is already closed');
 
     // 1. Check no draft journals remain
@@ -836,7 +837,9 @@ class GlService {
     });
   }
 
-  async reopenFiscalPeriod(id: string) {
+  async reopenFiscalPeriod(id: string, companyId: string) {
+    const period = await prisma.fiscalPeriod.findFirst({ where: { id, companyId } });
+    if (!period) throw AppError.notFound('Fiscal Period');
     return prisma.fiscalPeriod.update({
       where: { id },
       data: { status: 'open', closedAt: null, closedBy: null },

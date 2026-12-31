@@ -364,8 +364,9 @@ invoicesRouter.post('/:id/credit-note', validateRequest(createCreditNoteSchema),
 }));
 
 invoicesRouter.get('/:id/pdf', asyncHandler(async (req, res) => {
-  const pdfBuffer = await invoicePdfService.generatePdfBuffer(p(req, 'id'));
+  // Always verify tenant ownership BEFORE launching Puppeteer PDF generation
   const invoice = await invoicesService.findById(p(req, 'id'), req.user!.companyId);
+  const pdfBuffer = await invoicePdfService.generatePdfBuffer(invoice.id);
   const fileName = `${(invoice as any).invoiceNumber.replace(/[^a-zA-Z0-9-]/g, '_')}.pdf`;
 
   res.set({

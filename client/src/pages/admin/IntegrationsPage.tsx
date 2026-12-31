@@ -235,17 +235,10 @@ export default function IntegrationsPage() {
     const cfgObj =
       intg.config && Object.keys(intg.config).length > 0 ? intg.config : defaultV6Config;
 
-    const defaultV6Creds =
-      intg.integrationType === 'v6erp'
-        ? {
-            clientID: 'nssog8TW8VBtf+riPsDijA==',
-            clientSecret: '8jlA2@06HRZQFnw1hawSedd4G2VMHCsE',
-          }
-        : {};
     const credsObj =
       intg.credentials && Object.keys(intg.credentials).length > 0
         ? intg.credentials
-        : defaultV6Creds;
+        : {};
 
     setEditForm({
       name:            intg.name          || '',
@@ -843,7 +836,7 @@ export default function IntegrationsPage() {
                         rows={4}
                         value={editForm.credentialsJson}
                         onChange={e => setEditForm(f => ({ ...f, credentialsJson: e.target.value }))}
-                        placeholder={'{\n  "clientID": "nssog8TW8VBtf+riPsDijA==",\n  "clientSecret": "8jlA2@06HRZQFnw1hawSedd4G2VMHCsE"\n}'}
+                        placeholder={'{\n  "clientID": "<your-v6-client-id>",\n  "clientSecret": "<your-v6-client-secret>"\n}'}
                         style={{ fontFamily: 'monospace', fontSize: 12, resize: 'vertical' }}
                       />
                       <span style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2, display: 'block' }}>

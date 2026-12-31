@@ -2,8 +2,8 @@ import { Router, Request } from 'express';
 import { biService } from './bi.service';
 
 const router = Router();
-const getCompanyId = (req: Request) => (req as any).user.companyId;
-const getUserId = (req: Request) => (req as any).user.id;
+const getCompanyId = (req: Request): string => req.user!.companyId;
+const getUserId = (req: Request): string => req.user!.sub;
 
 // ═══════ Executive Summary ═══════
 

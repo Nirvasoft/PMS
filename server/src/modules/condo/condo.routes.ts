@@ -9,8 +9,8 @@ import {
 } from './condo.schema';
 
 const router = Router();
-const getCompanyId = (req: Request) => (req as any).user.companyId;
-const getUserId = (req: Request) => (req as any).user.id;
+const getCompanyId = (req: Request): string => req.user!.companyId;
+const getUserId = (req: Request): string => req.user!.sub;
 
 // ═══════ Smart Meters ═══════
 

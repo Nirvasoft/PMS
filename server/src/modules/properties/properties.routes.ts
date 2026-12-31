@@ -76,7 +76,7 @@ propertiesRouter.get('/stats', requirePermission('properties.read'), asyncHandle
 
 /** GET /properties/:id */
 propertiesRouter.get('/:id', requirePermission('properties.read'), propertyAccessGuard, asyncHandler(async (req: Request, res: Response) => {
-  const data = await propertiesService.findById(p(req, 'id'));
+  const data = await propertiesService.findById(p(req, 'id'), req.user!.companyId);
   res.json({ success: true, data });
 }));
 

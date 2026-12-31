@@ -1,16 +1,7 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { RootState } from '../index';
+import { createScopedBaseQueryWithReauth } from './baseQuery';
 
-const rawMallBaseQuery = fetchBaseQuery({
-  baseUrl: '/api/v1/mall',
-  credentials: 'include',
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as RootState).auth.accessToken;
-    if (token) headers.set('Authorization', `Bearer ${token}`);
-    headers.set('X-Requested-With', 'XMLHttpRequest');
-    return headers;
-  },
-});
+const mallBaseQueryWithReauth = createScopedBaseQueryWithReauth('/mall');
 
 const rawRootBaseQuery = fetchBaseQuery({
   baseUrl: '',
@@ -28,7 +19,7 @@ export const mallApi = createApi({
     if (url.startsWith('/api/v1/public/')) {
       return rawRootBaseQuery(args, api, extraOptions);
     }
-    return rawMallBaseQuery(args, api, extraOptions);
+    return mallBaseQueryWithReauth(args, api, extraOptions);
   },
   tagTypes: ['Shops', 'ShopRequests', 'FloorPlan', 'GtoSubmissions', 'CamPools', 'CamBillings', 'Events', 'Footfall', 'MallDashboard'],
   endpoints: (builder) => ({
