@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from '../../../common/cronRegistry';
 import { prisma } from '../../../common/database';
 import { logger } from '../../../common/logger';
 import { withDistributedLock } from '../../../common/distributedLock';
@@ -131,7 +131,7 @@ async function autoCloseStaleTickets() {
 
 export function startTicketLifecycleJobs() {
   // Rating request: every 30 minutes
-  cron.schedule('*/30 * * * *', async () => {
+  scheduleManagedCron('*/30 * * * *', async () => {
     await withDistributedLock('cron:ticket_rating_requests', 10 * 60_000, async () => {
       try {
         await sendRatingRequests();
@@ -144,7 +144,7 @@ export function startTicketLifecycleJobs() {
   logger.info('Rating request cron started (every 30 minutes)');
 
   // Auto-close: daily at 6 AM
-  cron.schedule('0 6 * * *', async () => {
+  scheduleManagedCron('0 6 * * *', async () => {
     await withDistributedLock('cron:ticket_auto_close', 10 * 60_000, async () => {
       try {
         await autoCloseStaleTickets();

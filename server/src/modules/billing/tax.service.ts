@@ -1,4 +1,5 @@
 import { prisma } from '../../common/database';
+import { AppError } from '../../common/errors';
 
 export class TaxService {
   async findAll(companyId: string) {
@@ -13,7 +14,7 @@ export class TaxService {
     const effectiveTo   = dto.effectiveTo ? new Date(dto.effectiveTo as string) : null;
 
     if (effectiveTo && effectiveTo < effectiveFrom) {
-      throw new Error('effectiveTo must be on or after effectiveFrom');
+      throw AppError.validation('effectiveTo must be on or after effectiveFrom');
     }
 
     return prisma.taxConfiguration.create({

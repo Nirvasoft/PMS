@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAppSelector } from '../store';
+import { useSendActivityTraceBatchMutation } from '../store/api/authApi';
 import { getDeviceFingerprint } from '../utils/deviceFingerprint';
 import { detectAutomationSignals } from '../utils/automationDetector';
 
@@ -78,6 +79,7 @@ export function ActivityTracer() {
   const location = useLocation();
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const accessToken = useAppSelector((s) => s.auth.accessToken);
+  const [sendActivityTraceBatch] = useSendActivityTraceBatchMutation();
 
   const queueRef = useRef<QueuedTraceEvent[]>([]);
   const tokenRef = useRef<string | null>(accessToken);
@@ -93,19 +95,24 @@ export function ActivityTracer() {
     const token = tokenRef.current;
     if (!token || queueRef.current.length === 0) return;
     const batch = queueRef.current.splice(0, 50);
-    const url = '/api/v1/auth/activity-trace/batch';
-    void fetch(url, {
+    const deviceFingerprint = getDeviceFingerprint();
+    if (!useKeepalive) {
+      // Use central RTK Query client so 401 token refresh, 423 lock, and 403 IP-block apply consistently
+      void sendActivityTraceBatch({ deviceFingerprint, events: batch }).unwrap().catch(() => {});
+      return;
+    }
+    // Page-unload keepalive beacon requires raw fetch with keepalive:true
+    void fetch('/api/v1/auth/activity-trace/batch', {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
         Authorization: `Bearer ${token}`,
-        'X-Device-Fingerprint': getDeviceFingerprint(),
+        'X-Device-Fingerprint': deviceFingerprint,
       },
-      body: JSON.stringify({
-        deviceFingerprint: getDeviceFingerprint(),
-        events: batch,
-      }),
-      keepalive: useKeepalive,
+      body: JSON.stringify({ deviceFingerprint, events: batch }),
+      keepalive: true,
     }).catch(() => {
       // Silently drop telemetry on network error — never disrupt the user
     });

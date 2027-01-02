@@ -4,12 +4,13 @@ import { Gauge, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   useGetMeterRecordFloorsQuery,
+  useExportMeterRecordsMutation,
   usePreviewMeterRecordsMutation,
   useImportMeterRecordsMutation,
   type MeterRecordPreviewRow,
 } from '../../../store/api/meterRecordsApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
-import { useAppSelector } from '../../../store';
+import { triggerBlobDownload } from '../../../utils/downloadFile';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import { formatFullAmount } from '../../../utils/formatCurrency';
@@ -34,7 +35,7 @@ export default function MeterRecordsPage() {
   const [previewRows, setPreviewRows] = useState<MeterRecordPreviewRow[] | null>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const accessToken = useAppSelector((s) => s.auth.accessToken);
+  const [exportMeterRecords] = useExportMeterRecordsMutation();
 
   // Reset staged import preview & selected floor whenever the sidebar's Active Property changes.
   useEffect(() => {
@@ -70,29 +71,16 @@ export default function MeterRecordsPage() {
     if (!billingDate) { toast.error('Pick a billing date first'); return; }
     setExporting(true);
     try {
-      const floorQuery = parsedFloorNumber !== undefined ? `&floorNumber=${parsedFloorNumber}` : '';
-      const url = `/api/v1/properties/${propertyId}/meter-records/export?billDate=${billingDate}&occupiedOnly=${occupiedOnly}${floorQuery}`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!res.ok) {
-        let errMsg = 'Failed to export meter records';
-        try {
-          const errBody = await res.json();
-          errMsg = errBody?.errors?.[0]?.message || errMsg;
-        } catch { /* ignore */ }
-        throw new Error(errMsg);
-      }
-      const blob = await res.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = objectUrl;
-      a.download = res.headers.get('Content-Disposition')?.split('filename=')[1]?.replace(/"/g, '') || 'meter-records.xlsx';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(objectUrl);
+      const { blob, filename } = await exportMeterRecords({
+        propertyId,
+        billDate: billingDate,
+        occupiedOnly,
+        ...(parsedFloorNumber !== undefined ? { floorNumber: parsedFloorNumber } : {}),
+      }).unwrap();
+      triggerBlobDownload(blob, filename);
     } catch (err: unknown) {
-      const _errObj = (err ?? {}) as { message?: string };
-      toast.error(_errObj.message || 'Failed to export meter records');
+      const _errObj = (err ?? {}) as { message?: string; data?: { errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || _errObj.message || 'Failed to export meter records');
     } finally {
       setExporting(false);
     }

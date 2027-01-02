@@ -195,6 +195,20 @@ export const arApi = createApi({
       providesTags: ['AgingReport'],
     }),
 
+    exportAgingReportCsv: builder.mutation<Blob, { propertyId?: string; asOfDate?: string; currency?: string }>({
+      query: (params) => ({
+        url: '/ar/aging-report/csv',
+        params,
+        responseHandler: async (response) => {
+          if (!response.ok) {
+            const ct = response.headers.get('content-type') || '';
+            return ct.includes('application/json') ? response.json() : response.text();
+          }
+          return response.blob();
+        },
+      }),
+    }),
+
     getCollectionSummary: builder.query<ApiResponse<CollectionSummary>, { propertyId?: string }>({
       query: (params) => ({ url: '/ar/collection-summary', params }),
       providesTags: ['CollectionSummary'],
@@ -292,6 +306,7 @@ export const {
   useCreateReceiptMutation,
   useReverseReceiptMutation,
   useGetAgingReportQuery,
+  useExportAgingReportCsvMutation,
   useGetCollectionSummaryQuery,
   useGetOutstandingByPropertyQuery,
   useGetOverdueTrendQuery,

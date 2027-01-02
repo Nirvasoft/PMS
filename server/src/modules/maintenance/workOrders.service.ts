@@ -3,7 +3,7 @@ import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { facilityService } from '../facility/facility.service';
 import { glService } from '../gl/gl.service';
-import { emitToCompany } from '../../common/socket';
+import { emitToCompanyStaff } from '../../common/socket';
 import { isUuid } from './tickets.service';
 import { signPhotoUrls } from '../../common/privateFiles';
 
@@ -132,7 +132,7 @@ export class WorkOrdersService {
       }),
     ]);
 
-    emitToCompany(companyId, 'ticket:updated', {
+    emitToCompanyStaff(companyId, 'ticket:updated', {
       ticketId: wo.ticketId, status: 'in_progress', woId: id, woStatus: 'in_progress',
     });
 
@@ -223,7 +223,7 @@ export class WorkOrdersService {
 
     logger.info(`Work order ${wo.woNumber} completed. Cost: ${totalCost}`);
 
-    emitToCompany(companyId, 'ticket:completed', {
+    emitToCompanyStaff(companyId, 'ticket:completed', {
       ticketId: wo.ticketId, status: 'completed', woId: id, woStatus: 'completed',
       totalCost,
     });
@@ -267,7 +267,7 @@ export class WorkOrdersService {
       }),
     ]);
 
-    emitToCompany(companyId, 'ticket:updated', {
+    emitToCompanyStaff(companyId, 'ticket:updated', {
       ticketId: wo.ticketId, status: 'pending_parts', woId: id, woStatus: 'on_hold',
     });
 
@@ -294,7 +294,7 @@ export class WorkOrdersService {
       }),
     ]);
 
-    emitToCompany(companyId, 'ticket:updated', {
+    emitToCompanyStaff(companyId, 'ticket:updated', {
       ticketId: wo.ticketId, status: 'in_progress', woId: id, woStatus: 'in_progress',
     });
 

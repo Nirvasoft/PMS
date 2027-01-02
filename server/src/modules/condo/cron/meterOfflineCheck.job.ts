@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from '../../../common/cronRegistry';
 import { logger } from '../../../common/logger';
 import { prisma, setTenantContext } from '../../../common/database';
 import { withDistributedLock } from '../../../common/distributedLock';
@@ -14,7 +14,7 @@ import { sequenceService, extractTrailingSequenceNumber } from '../../../common/
  *  4. Skip if there's already an open ticket for the same meter
  */
 export function startMeterOfflineCheckJob() {
-  cron.schedule('30 */4 * * *', async () => {
+  scheduleManagedCron('30 */4 * * *', async () => {
     await withDistributedLock('cron:meter_offline_check', 10 * 60_000, async () => {
       try {
         const companies = await prisma.company.findMany({

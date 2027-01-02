@@ -20,8 +20,6 @@ import {
 } from '../../common/socket';
 import { prisma } from '../../common/database';
 import { setTenantContext } from '../../common/database';
-import { redis } from '../../common/redis';
-import { logger } from '../../common/logger';
 import {
   loginRateLimiter,
   mfaVerifyRateLimiter,
@@ -36,7 +34,6 @@ import {
   logoutSchema, verifyEmailSchema,
   createIpPolicySchema, toggleIpPolicySchema, updatePasswordPolicySchema,
   updateSecurityAlertsSchema,
-  createSsoConfigSchema, updateSsoConfigSchema, toggleSsoConfigSchema,
   uuidParamSchema, deviceIdParamSchema, renameDeviceSchema, lockAccountSchema, lockDeviceSchema,
 } from './auth.schema';
 

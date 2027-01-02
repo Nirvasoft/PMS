@@ -356,6 +356,18 @@ export const glApi = createApi({
       transformResponse: (r: any) => r.data,
       providesTags: ['CashFlow'],
     }),
+    exportGlExcel: b.mutation<Blob, string>({
+      query: (rawUrl) => ({
+        url: rawUrl.replace(/^\/api\/v1/, ''),
+        responseHandler: async (response) => {
+          if (!response.ok) {
+            const ct = response.headers.get('content-type') || '';
+            return ct.includes('application/json') ? response.json() : response.text();
+          }
+          return response.blob();
+        },
+      }),
+    }),
   }),
 });
 
@@ -369,7 +381,7 @@ export const {
   useGetJournalEntriesQuery, useGetJournalEntryQuery,
   useCreateJournalEntryMutation, usePostJournalEntryMutation, useReverseJournalEntryMutation,
   useGetTrialBalanceQuery, useGetDetailedTrialBalanceQuery, useLazyGetDetailedTrialBalanceQuery,
-  useGetPnLQuery, useGetBalanceSheetQuery, useGetCashFlowQuery,
+  useGetPnLQuery, useGetBalanceSheetQuery, useGetCashFlowQuery, useExportGlExcelMutation,
 } = glApi;
 
 export type {

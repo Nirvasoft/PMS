@@ -49,6 +49,7 @@ export function stopNotificationQueueJob() {
 async function processQueue() {
   // Atomically claim up to 20 due items using FOR UPDATE SKIP LOCKED so multiple
   // server instances never pick or dispatch the same notification twice.
+  // Also reclaims stale 'processing' rows whose 10-minute lease expired after a crash.
   const claimedRows = await prisma.$queryRaw<Array<{ id: string }>>`
     WITH claimed AS (
       SELECT id
@@ -56,6 +57,7 @@ async function processQueue() {
       WHERE (
         status = 'pending'
         OR (status = 'failed' AND next_retry_at IS NOT NULL AND next_retry_at <= NOW())
+        OR (status = 'processing' AND next_retry_at IS NOT NULL AND next_retry_at <= NOW())
       )
         AND attempts < max_attempts
       ORDER BY priority DESC, created_at ASC
@@ -64,7 +66,8 @@ async function processQueue() {
     )
     UPDATE notification_queue nq
     SET status = 'processing',
-        attempts = nq.attempts + 1
+        attempts = nq.attempts + 1,
+        next_retry_at = NOW() + INTERVAL '10 minutes'
     FROM claimed
     WHERE nq.id = claimed.id
     RETURNING nq.id
@@ -99,10 +102,10 @@ async function processQueue() {
         entityId: item.entityId || undefined,
       });
 
-      // Mark as sent
+      // Mark as sent and clear processing lease
       await prisma.notificationQueueItem.update({
         where: { id: item.id },
-        data: { status: 'sent', processedAt: new Date(), errorMessage: null },
+        data: { status: 'sent', processedAt: new Date(), nextRetryAt: null, errorMessage: null },
       });
     } catch (err: unknown) {
       const _errObj = (err ?? {}) as { message?: string };

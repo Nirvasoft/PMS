@@ -601,8 +601,9 @@ class IntegrationsService {
    * Picks up deliveries with status='retrying' and nextRetryAt <= now.
    */
   async processRetries() {
-    // Atomically claim up to 20 due deliveries using FOR UPDATE SKIP LOCKED and clear next_retry_at
-    // so multiple server instances never re-deliver the same webhook concurrently.
+    // Atomically claim up to 20 due deliveries using FOR UPDATE SKIP LOCKED.
+    // Advances next_retry_at by a 10-minute lease instead of NULL so a process crash
+    // mid-delivery never orphans the retry permanently.
     const claimedRows = await prisma.$queryRaw<Array<{ id: string }>>`
       WITH claimed AS (
         SELECT id
@@ -615,7 +616,7 @@ class IntegrationsService {
         FOR UPDATE SKIP LOCKED
       )
       UPDATE webhook_deliveries wd
-      SET next_retry_at = NULL
+      SET next_retry_at = NOW() + INTERVAL '10 minutes'
       FROM claimed
       WHERE wd.id = claimed.id
       RETURNING wd.id

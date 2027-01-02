@@ -227,6 +227,7 @@ export class LeasesLifecycleService {
     //   2. Monthly (monthly = true) charges → active monthly billing schedules starting from startDate (no direct invoice).
     //   3. Non-monthly Rent with paymentType = 'partially' → remaining Rent schedule split across remaining cycles.
     const paymentType = (lease as any).paymentType || 'fully';
+    let billingSetupWarning: string | undefined;
 
     try {
       // 1. Direct invoices for all non-monthly charges, grouped by Charge Category
@@ -241,14 +242,14 @@ export class LeasesLifecycleService {
       logger.info(`Billing schedules synced for lease ${lease.leaseNumber} (paymentType=${paymentType})`);
     } catch (err: unknown) {
       const _errObj = (err ?? {}) as { message?: string };
-      // Don't fail activation if billing setup fails — log and continue
-      logger.error(`Billing setup failed for lease ${lease.leaseNumber}: ${_errObj.message}`);
+      billingSetupWarning = `Lease ${lease.leaseNumber} was activated, but automatic billing setup failed: ${_errObj.message || 'unknown error'}. Please review invoices and billing schedules.`;
+      logger.error(billingSetupWarning, { companyId, leaseId: id });
     }
 
     logger.info(`Lease ${lease.leaseNumber} activated, unit → ${unitStatus}`);
     const result = await prisma.lease.findUniqueOrThrow({ where: { id } });
     webhookLeaseActivated(result);
-    return result;
+    return billingSetupWarning ? { ...result, billingSetupWarning } : result;
   }
 
   // ── Cancel ───────────────────────────────

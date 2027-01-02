@@ -4,7 +4,8 @@ import path from 'path';
 import zlib from 'zlib';
 import { spawn } from 'child_process';
 import { pipeline } from 'stream/promises';
-import cron, { type ScheduledTask } from 'node-cron';
+import { type ScheduledTask } from 'node-cron';
+import { scheduleManagedCron } from '../../common/cronRegistry';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
@@ -679,7 +680,7 @@ class DataBackupService {
    */
   initScheduler(): void {
     if (this.schedulerTask) return;
-    this.schedulerTask = cron.schedule('* * * * *', async () => {
+    this.schedulerTask = scheduleManagedCron('* * * * *', async () => {
       if (this.runningScheduled) return;
       await withDistributedLock('cron:backup_scheduler', 55_000, async () => {
         this.runningScheduled = true;

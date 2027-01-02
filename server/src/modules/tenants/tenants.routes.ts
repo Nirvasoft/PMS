@@ -1,5 +1,6 @@
 import { Router, Request } from 'express';
 import { asyncHandler } from '../../middleware';
+import { AppError } from '../../common/errors';
 import {
   tenantsService, kycService, blacklistService,
   emergencyContactsService, tenantNotesService, tenantPortalAccessService,
@@ -182,7 +183,7 @@ tenantsRouter.delete('/:id/notes/:noteId', asyncHandler(async (req, res) => {
 
 /** POST /tenants/:id/avatar */
 tenantsRouter.post('/:id/avatar', memoryUpload.single('avatar'), asyncHandler(async (req, res) => {
-  if (!req.file) throw new Error('No file uploaded');
+  if (!req.file) throw AppError.badRequest('No file uploaded');
   const avatarUrl = await processAvatar(req.file.buffer);
   const data = await tenantsService.update(p(req, 'id'), req.user!.companyId, { avatarUrl });
   res.json({ success: true, data: { avatarUrl: data.avatarUrl } });

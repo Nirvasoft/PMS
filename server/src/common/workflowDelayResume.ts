@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from './cronRegistry';
 import { prisma, setTenantContext } from './database';
 import { logger } from './logger';
 import { withDistributedLock } from './distributedLock';
@@ -13,7 +13,7 @@ const engine = new WorkflowEngine();
  * the same delayed workflow instance twice.
  */
 export function startWorkflowDelayResumeJob() {
-  cron.schedule('* * * * *', async () => {
+  scheduleManagedCron('* * * * *', async () => {
     await withDistributedLock('cron:workflow_delay_resume', 55_000, async () => {
       try {
         const now = new Date();

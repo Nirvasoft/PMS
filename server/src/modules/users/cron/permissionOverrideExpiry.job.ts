@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from '../../../common/cronRegistry';
 import { prisma } from '../../../common/database';
 import { Prisma } from '@prisma/client';
 import { permissionResolver } from '../helpers/permission-resolver';
@@ -17,7 +17,7 @@ import { withDistributedLock } from '../../../common/distributedLock';
  * 5. Writes an audit log entry for each expired override
  */
 export function startPermissionOverrideExpiryJob() {
-  cron.schedule('15 * * * *', async () => {
+  scheduleManagedCron('15 * * * *', async () => {
     await withDistributedLock('cron:permission_override_expiry', 5 * 60_000, async () => {
       const jobStart = Date.now();
       try {

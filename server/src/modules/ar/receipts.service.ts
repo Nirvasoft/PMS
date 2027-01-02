@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../common/database';
 import { sequenceService } from '../../common/sequence.service';
 import { AppError } from '../../common/errors';
@@ -623,18 +624,53 @@ export class ReceiptsService {
       where.currency = requestedCurrency;
     }
 
-    const [invoices, currencyRates] = await Promise.all([
-      prisma.invoice.findMany({
-        where,
-        select: {
-          tenantId: true,
-          totalAmount: true,
-          paidAmount: true,
-          currency: true,
-          dueDate: true,
-          tenant: { select: { id: true, firstName: true, lastName: true, companyName: true, tenantType: true } },
-        },
-      }),
+    // Push aging bucket summation into SQL GROUP BY (tenant_id, currency) so tens of thousands
+    // of open invoices never hydrate into Node.js memory.
+    const propertyFilterSql = params.propertyId
+      ? Prisma.sql`AND i.property_id = ${params.propertyId}::uuid`
+      : params.propertyIds && params.propertyIds.length > 0
+        ? Prisma.sql`AND i.property_id IN (${Prisma.join(params.propertyIds.map((pid) => Prisma.sql`${pid}::uuid`))})`
+        : Prisma.empty;
+    const currencyFilterSql = requestedCurrency
+      ? Prisma.sql`AND i.currency = ${requestedCurrency}`
+      : Prisma.empty;
+
+    const [bucketRows, currencyRates] = await Promise.all([
+      prisma.$queryRaw<Array<{
+        tenant_id: string;
+        currency: string;
+        first_name: string | null;
+        last_name: string | null;
+        company_name: string | null;
+        tenant_type: string;
+        current_amt: number;
+        days1to30: number;
+        days31to60: number;
+        days61to90: number;
+        over90: number;
+      }>>`
+        SELECT
+          i.tenant_id,
+          i.currency,
+          t.first_name,
+          t.last_name,
+          t.company_name,
+          t.tenant_type,
+          COALESCE(SUM(CASE WHEN i.due_date >= ${today} THEN GREATEST(i.total_amount - i.paid_amount, 0) ELSE 0 END), 0)::float8 AS current_amt,
+          COALESCE(SUM(CASE WHEN i.due_date < ${today} AND i.due_date >= ${d30} THEN GREATEST(i.total_amount - i.paid_amount, 0) ELSE 0 END), 0)::float8 AS days1to30,
+          COALESCE(SUM(CASE WHEN i.due_date < ${d30} AND i.due_date >= ${d60} THEN GREATEST(i.total_amount - i.paid_amount, 0) ELSE 0 END), 0)::float8 AS days31to60,
+          COALESCE(SUM(CASE WHEN i.due_date < ${d60} AND i.due_date >= ${d90} THEN GREATEST(i.total_amount - i.paid_amount, 0) ELSE 0 END), 0)::float8 AS days61to90,
+          COALESCE(SUM(CASE WHEN i.due_date < ${d90} THEN GREATEST(i.total_amount - i.paid_amount, 0) ELSE 0 END), 0)::float8 AS over90
+        FROM invoices i
+        INNER JOIN tenants t ON t.id = i.tenant_id
+        WHERE i.company_id = ${companyId}::uuid
+          AND i.status IN ('issued', 'sent', 'partially_paid', 'overdue')
+          AND i.invoice_type = 'invoice'
+          AND (i.total_amount - i.paid_amount) > 0
+          ${propertyFilterSql}
+          ${currencyFilterSql}
+        GROUP BY i.tenant_id, i.currency, t.first_name, t.last_name, t.company_name, t.tenant_type
+      `,
       prisma.currencyRate.findMany({
         where: {
           companyId,
@@ -668,44 +704,40 @@ export class ReceiptsService {
       return entry.operator === 'divide' ? amount / entry.rate : amount * entry.rate;
     };
 
-    // Group by tenant and bucket
+    // Combine multi-currency SQL bucket rows per tenant into displayCurrency
     const tenantMap = new Map<string, {
       tenantId: string; tenantName: string;
       current: number; days1to30: number; days31to60: number; days61to90: number; over90: number; total: number;
     }>();
 
-    for (const inv of invoices) {
-      const rawOutstanding = Number(inv.totalAmount) - Number(inv.paidAmount);
-      if (rawOutstanding <= 0) continue;
-      const outstanding = toDisplayAmount(rawOutstanding, inv.currency);
+    for (const b of bucketRows) {
+      const c0 = toDisplayAmount(Number(b.current_amt || 0), b.currency);
+      const c1 = toDisplayAmount(Number(b.days1to30 || 0), b.currency);
+      const c2 = toDisplayAmount(Number(b.days31to60 || 0), b.currency);
+      const c3 = toDisplayAmount(Number(b.days61to90 || 0), b.currency);
+      const c4 = toDisplayAmount(Number(b.over90 || 0), b.currency);
+      const subTotal = c0 + c1 + c2 + c3 + c4;
+      if (subTotal <= 0) continue;
 
-      const due = new Date(inv.dueDate);
-      const fullName = `${inv.tenant.firstName || ''} ${inv.tenant.lastName || ''}`.trim();
+      const fullName = `${b.first_name || ''} ${b.last_name || ''}`.trim();
       const tenantName =
-        inv.tenant.tenantType === 'corporate' || inv.tenant.tenantType === 'company'
-          ? inv.tenant.companyName || fullName
-          : fullName || inv.tenant.companyName || '';
+        b.tenant_type === 'corporate' || b.tenant_type === 'company'
+          ? b.company_name || fullName
+          : fullName || b.company_name || '';
 
-      if (!tenantMap.has(inv.tenantId)) {
-        tenantMap.set(inv.tenantId, {
-          tenantId: inv.tenantId, tenantName,
+      if (!tenantMap.has(b.tenant_id)) {
+        tenantMap.set(b.tenant_id, {
+          tenantId: b.tenant_id, tenantName,
           current: 0, days1to30: 0, days31to60: 0, days61to90: 0, over90: 0, total: 0,
         });
       }
-      const row = tenantMap.get(inv.tenantId)!;
-
-      if (due >= today) {
-        row.current += outstanding;
-      } else if (due >= d30) {
-        row.days1to30 += outstanding;
-      } else if (due >= d60) {
-        row.days31to60 += outstanding;
-      } else if (due >= d90) {
-        row.days61to90 += outstanding;
-      } else {
-        row.over90 += outstanding;
-      }
-      row.total += outstanding;
+      const row = tenantMap.get(b.tenant_id)!;
+      row.current += c0;
+      row.days1to30 += c1;
+      row.days31to60 += c2;
+      row.days61to90 += c3;
+      row.over90 += c4;
+      row.total += subTotal;
     }
 
     const rows = Array.from(tenantMap.values()).sort((a, b) => b.total - a.total);

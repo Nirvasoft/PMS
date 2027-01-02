@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { useAppSelector } from '../../../store';
+import { useExportGlExcelMutation } from '../../../store/api/glApi';
+import { triggerBlobDownload } from '../../../utils/downloadFile';
 
 export interface GlExportExcelButtonProps {
   url: string;
@@ -13,29 +14,14 @@ export function GlExportExcelButton({
   filename,
   errorMessage = 'Failed to export Excel',
 }: GlExportExcelButtonProps) {
-  const accessToken = useAppSelector((s) => s.auth.accessToken);
+  const [exportGlExcel] = useExportGlExcelMutation();
   const [exporting, setExporting] = useState(false);
 
   const handleExport = async () => {
     setExporting(true);
     try {
-      const res = await fetch(url, {
-        credentials: 'include',
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-      });
-      if (!res.ok) throw new Error('Export failed');
-      const blob = await res.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = objectUrl;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(objectUrl);
+      const blob = await exportGlExcel(url).unwrap();
+      triggerBlobDownload(blob, filename);
     } catch {
       toast.error(errorMessage);
     } finally {

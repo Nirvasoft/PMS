@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from '../../../common/cronRegistry';
 import { prisma } from '../../../common/database';
 import { logger } from '../../../common/logger';
 import { notificationService } from '../../notifications/services/notification.service';
@@ -18,7 +18,7 @@ import { withDistributedLock } from '../../../common/distributedLock';
  */
 export function startViewingReminderJob() {
   // Run every 15 minutes
-  cron.schedule('*/15 * * * *', async () => {
+  scheduleManagedCron('*/15 * * * *', async () => {
     await withDistributedLock('cron:crm_viewing_reminder', 5 * 60_000, async () => {
       try {
         await processViewingReminders();

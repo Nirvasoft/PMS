@@ -74,6 +74,7 @@ import { housekeepingRoutes } from './modules/housekeeping/housekeeping.routes';
 import { startHousekeepingTaskCron } from './modules/housekeeping/cron/taskGenerator.job';
 import { startFootfallSyncJob } from './modules/mall/cron/footfallSync.job';
 import { startSmartMeterPollingJob } from './modules/condo/cron/meterPolling.job';
+import { startMeterOfflineCheckJob } from './modules/condo/cron/meterOfflineCheck.job';
 import { startWebhookRetryJob } from './common/webhookRetry';
 import { startPermissionOverrideExpiryJob } from './modules/users/cron/permissionOverrideExpiry.job';
 import { startNotificationQueueJob, stopNotificationQueueJob } from './modules/notifications/cron/notificationQueue.job';
@@ -97,6 +98,7 @@ import { cronJobsRouter } from './modules/system/cronJobs.routes';
 import { aiRouter } from './modules/ai/ai.routes';
 import { searchRouter } from './modules/search/search.routes';
 import { cronManager } from './common/cronManager.service';
+import { stopAllRegisteredCrons } from './common/cronRegistry';
 import { privateFilesRouter } from './common/privateFiles';
 
 async function bootstrap() {
@@ -546,6 +548,7 @@ async function bootstrap() {
         try { startHousekeepingTaskCron(); } catch (e) { logger.warn('Housekeeping task cron skipped — tables not ready'); }
         try { startFootfallSyncJob(); } catch (e) { logger.warn('Footfall sync cron skipped — tables not ready'); }
         try { startSmartMeterPollingJob(); } catch (e) { logger.warn('Smart meter polling cron skipped — tables not ready'); }
+        try { startMeterOfflineCheckJob(); } catch (e) { logger.warn('Meter offline check cron skipped — tables not ready'); }
         try { startWebhookRetryJob(); } catch (e) { logger.warn('Webhook retry cron skipped'); }
         try { startPermissionOverrideExpiryJob(); } catch (e) { logger.warn('Permission override expiry cron skipped'); }
         try { startNotificationQueueJob(); } catch (e) { logger.warn('Notification queue processor skipped'); }
@@ -574,6 +577,7 @@ async function bootstrap() {
 
     try {
       cronManager.stopAll();
+      stopAllRegisteredCrons();
       stopNotificationQueueJob();
 
       await new Promise<void>((resolve) => {

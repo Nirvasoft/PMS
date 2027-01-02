@@ -71,14 +71,14 @@ class GlService {
   async closeFiscalPeriod(id: string, companyId: string, userId: string) {
     const period = await prisma.fiscalPeriod.findFirst({ where: { id, companyId } });
     if (!period) throw AppError.notFound('Fiscal Period');
-    if (period.status === 'closed') throw new Error('Period is already closed');
+    if (period.status === 'closed') throw AppError.conflict('Period is already closed');
 
     // 1. Check no draft journals remain
     const draftCount = await prisma.journalEntry.count({
       where: { fiscalPeriodId: id, status: 'draft' },
     });
     if (draftCount > 0) {
-      throw new Error(`Cannot close period: ${draftCount} draft journal entries remain`);
+      throw AppError.conflict(`Cannot close period: ${draftCount} draft journal entries remain`);
     }
 
     // 2. Create auto-closing entries (Income/Expense → Retained Earnings)
@@ -474,7 +474,7 @@ class GlService {
         status: 'open',
       },
     });
-    if (!period) throw new Error('No open fiscal period found for the entry date');
+    if (!period) throw AppError.validation('No open fiscal period found for the entry date');
 
     // Preload active Chart of Accounts once for this journal entry (eliminates N+1 per line)
     await ensurePropertySetupScope();
@@ -497,11 +497,11 @@ class GlService {
         costCenterId: line.costCenterId,
         prefetchedAccounts: companyAccounts,
       });
-      if (!account) throw new Error(`Account code ${line.accountCode} not found`);
+      if (!account) throw AppError.validation(`Account code ${line.accountCode} not found`);
       if (account.isControl && data.entryType !== 'manual') {
         // Allow control accounts for auto-posted entries
       } else if (account.isControl) {
-        throw new Error(`Account ${line.accountCode} is a control account and cannot be used in manual entries`);
+        throw AppError.validation(`Account ${line.accountCode} is a control account and cannot be used in manual entries`);
       }
 
       totalDebit += Number(line.debit) || 0;
@@ -573,13 +573,13 @@ class GlService {
         include: { lines: true, fiscalPeriod: true },
       });
 
-      if (je.status !== 'draft') throw new Error('Only draft entries can be posted');
-      if (je.fiscalPeriod.status !== 'open') throw new Error('Fiscal period is not open');
+      if (je.status !== 'draft') throw AppError.validation('Only draft entries can be posted');
+      if (je.fiscalPeriod.status !== 'open') throw AppError.validation('Fiscal period is not open');
 
       const totalDebit = je.lines.reduce((s, l) => s + Number(l.debit), 0);
       const totalCredit = je.lines.reduce((s, l) => s + Number(l.credit), 0);
       if (Math.abs(totalDebit - totalCredit) > 0.01) {
-        throw new Error(`Journal is not balanced: Debit ${totalDebit} ≠ Credit ${totalCredit}`);
+        throw AppError.validation(`Journal is not balanced: Debit ${totalDebit} ≠ Credit ${totalCredit}`);
       }
 
       return tx.journalEntry.update({
@@ -601,7 +601,7 @@ class GlService {
         include: { lines: { include: { account: true }, orderBy: { sortOrder: 'asc' } } },
       });
       if (original.isReversal) {
-        throw new Error('Cannot reverse a reversal journal entry');
+        throw AppError.validation('Cannot reverse a reversal journal entry');
       }
 
       // Create reversal entry directly (using accountId, not accountCode)
@@ -622,7 +622,7 @@ class GlService {
         });
         if (period) entryDate = original.entryDate;
       }
-      if (!period) throw new Error('No open fiscal period for reversal date');
+      if (!period) throw AppError.validation('No open fiscal period for reversal date');
 
       const journalNumber = await this.generateJournalNumber(companyId, entryDate.getFullYear(), tx);
 
@@ -686,7 +686,7 @@ class GlService {
         data: { status: 'reversed', reversedById: reversalEntry.id },
       });
       if (marked.count === 0) {
-        throw new Error('Journal entry was already reversed');
+        throw AppError.conflict('Journal entry was already reversed');
       }
 
       return reversalEntry;

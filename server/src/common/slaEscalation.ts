@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from './cronRegistry';
 import { prisma, setTenantContext } from './database';
 import { logger } from './logger';
 import { emitNotification } from './socket';
@@ -15,24 +15,34 @@ import crypto from 'crypto';
  * not all pending tasks.
  */
 export function startSlaEscalationJob() {
-  cron.schedule('* * * * *', async () => {
+  scheduleManagedCron('* * * * *', async () => {
     try {
       const now = new Date();
 
-      // Atomically claim up to 50 due pending SLA jobs using FOR UPDATE SKIP LOCKED
-      // so multiple server instances never execute the same reminder/breach/escalation twice.
+      // Atomically claim up to 50 due SLA jobs using FOR UPDATE SKIP LOCKED.
+      // Stamps metadata.claimedAt so rows orphaned in 'processing' by a process crash
+      // are automatically reclaimed after 10 minutes.
       const claimedRows = await prisma.$queryRaw<Array<{ id: string }>>`
         WITH claimed AS (
           SELECT id
           FROM workflow_sla_jobs
-          WHERE status = 'pending'
-            AND scheduled_at <= NOW()
+          WHERE (
+            (status = 'pending' AND scheduled_at <= NOW())
+            OR (
+              status = 'processing'
+              AND (
+                metadata->>'claimedAt' IS NULL
+                OR (metadata->>'claimedAt')::timestamptz <= NOW() - INTERVAL '10 minutes'
+              )
+            )
+          )
           ORDER BY scheduled_at ASC
           LIMIT 50
           FOR UPDATE SKIP LOCKED
         )
         UPDATE workflow_sla_jobs wsj
-        SET status = 'processing'
+        SET status = 'processing',
+            metadata = jsonb_set(COALESCE(wsj.metadata, '{}'::jsonb), '{claimedAt}', to_jsonb(NOW()), true)
         FROM claimed
         WHERE wsj.id = claimed.id
         RETURNING wsj.id

@@ -39,30 +39,53 @@ export class TechniciansService {
       );
     }
 
-    // Enrich with open job counts and today's schedule
+    // Enrich with open job counts and today's schedule in O(1) batched queries (eliminates 2N pool flooding)
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
 
-    const enriched = await Promise.all(filtered.map(async (tech) => {
-      const openJobs = await prisma.workOrder.count({
-        where: { assignedToId: tech.userId, status: { notIn: ['completed', 'cancelled'] } },
-      });
+    const techUserIds = filtered.map((t) => t.userId);
+    const [openJobGroups, allTodayWorkOrders] = techUserIds.length > 0
+      ? await Promise.all([
+          prisma.workOrder.groupBy({
+            by: ['assignedToId'],
+            where: {
+              assignedToId: { in: techUserIds },
+              status: { notIn: ['completed', 'cancelled'] },
+            },
+            _count: { _all: true },
+          }),
+          prisma.workOrder.findMany({
+            where: {
+              assignedToId: { in: techUserIds },
+              scheduledStart: { gte: today, lt: tomorrow },
+              status: { notIn: ['cancelled'] },
+            },
+            select: {
+              id: true, woNumber: true, title: true, status: true,
+              assignedToId: true, scheduledStart: true, scheduledEnd: true,
+            },
+            orderBy: { scheduledStart: 'asc' },
+          }),
+        ])
+      : [[], []];
 
-      const todaySchedule = await prisma.workOrder.findMany({
-        where: {
-          assignedToId: tech.userId,
-          scheduledStart: { gte: today, lt: tomorrow },
-          status: { notIn: ['cancelled'] },
-        },
-        select: {
-          id: true, woNumber: true, title: true, status: true,
-          scheduledStart: true, scheduledEnd: true,
-        },
-        orderBy: { scheduledStart: 'asc' },
-      });
+    const openJobsByUser = new Map<string, number>();
+    for (const g of openJobGroups) {
+      if (g.assignedToId) openJobsByUser.set(g.assignedToId, g._count._all);
+    }
+    const todayScheduleByUser = new Map<string, typeof allTodayWorkOrders>();
+    for (const wo of allTodayWorkOrders) {
+      if (!wo.assignedToId) continue;
+      const list = todayScheduleByUser.get(wo.assignedToId) ?? [];
+      list.push(wo);
+      todayScheduleByUser.set(wo.assignedToId, list);
+    }
 
+    return filtered.map((tech) => {
+      const openJobs = openJobsByUser.get(tech.userId) ?? 0;
+      const todaySchedule = todayScheduleByUser.get(tech.userId) ?? [];
       return {
         userId: tech.userId,
         fullName: tech.user.profile
@@ -88,9 +111,7 @@ export class TechniciansService {
           status: wo.status,
         })),
       };
-    }));
-
-    return enriched;
+    });
   }
 
   /** Get calendar-style schedule for a technician in a date range */

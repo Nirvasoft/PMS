@@ -1,4 +1,5 @@
 import { prisma } from '../../common/database';
+import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { notificationService } from '../notifications/services/notification.service';
 
@@ -152,7 +153,7 @@ export class SlaService {
     const existing = await prisma.maintenanceSlaConfig.findFirst({
       where: { id, companyId },
     });
-    if (!existing) throw new Error('SLA config not found');
+    if (!existing) throw AppError.notFound('SLA config');
 
     const data: any = {};
     if (dto.responseHours !== undefined) data.responseHours = dto.responseHours;
@@ -171,7 +172,7 @@ export class SlaService {
     const existing = await prisma.maintenanceSlaConfig.findFirst({
       where: { id, companyId },
     });
-    if (!existing) throw new Error('SLA config not found');
+    if (!existing) throw AppError.notFound('SLA config');
 
     return prisma.maintenanceSlaConfig.delete({ where: { id } });
   }
@@ -200,12 +201,18 @@ export class SlaService {
       select: { id: true, companyId: true, ticketNumber: true, priority: true, assignedToId: true },
     });
 
+    // Preload already-recorded response breaches in 1 query (eliminates N+1)
+    const existingResponseSet = new Set(
+      responseBreaches.length > 0
+        ? (await prisma.slaBreachEvent.findMany({
+            where: { ticketId: { in: responseBreaches.map((t) => t.id) }, breachType: 'response' },
+            select: { ticketId: true },
+          })).map((e) => e.ticketId)
+        : [],
+    );
+
     for (const ticket of responseBreaches) {
-      // Check if breach already recorded
-      const existing = await prisma.slaBreachEvent.findFirst({
-        where: { ticketId: ticket.id, breachType: 'response' },
-      });
-      if (existing) continue;
+      if (existingResponseSet.has(ticket.id)) continue;
 
       await prisma.$transaction([
         prisma.maintenanceTicket.update({
@@ -239,11 +246,18 @@ export class SlaService {
       select: { id: true, companyId: true, ticketNumber: true, priority: true, assignedToId: true },
     });
 
+    // Preload already-recorded resolution breaches in 1 query (eliminates N+1)
+    const existingResolveSet = new Set(
+      resolveBreaches.length > 0
+        ? (await prisma.slaBreachEvent.findMany({
+            where: { ticketId: { in: resolveBreaches.map((t) => t.id) }, breachType: 'resolution' },
+            select: { ticketId: true },
+          })).map((e) => e.ticketId)
+        : [],
+    );
+
     for (const ticket of resolveBreaches) {
-      const existing = await prisma.slaBreachEvent.findFirst({
-        where: { ticketId: ticket.id, breachType: 'resolution' },
-      });
-      if (existing) continue;
+      if (existingResolveSet.has(ticket.id)) continue;
 
       await prisma.$transaction([
         prisma.maintenanceTicket.update({
@@ -340,12 +354,18 @@ export class SlaService {
 
     let warnings = 0;
 
+    // Preload already-sent response warnings in 1 query (eliminates N+1)
+    const existingRespWarnSet = new Set(
+      responseAtRisk.length > 0
+        ? (await prisma.slaBreachEvent.findMany({
+            where: { ticketId: { in: responseAtRisk.map((t) => t.id) }, breachType: 'response_warning' },
+            select: { ticketId: true },
+          })).map((e) => e.ticketId)
+        : [],
+    );
+
     for (const ticket of responseAtRisk) {
-      // Check if warning already sent
-      const existing = await prisma.slaBreachEvent.findFirst({
-        where: { ticketId: ticket.id, breachType: 'response_warning' },
-      });
-      if (existing) continue;
+      if (existingRespWarnSet.has(ticket.id)) continue;
 
       // Record warning event to prevent re-sending
       await prisma.slaBreachEvent.create({
@@ -375,11 +395,18 @@ export class SlaService {
       select: { id: true, companyId: true, ticketNumber: true, priority: true, assignedToId: true, slaResolveDueAt: true },
     });
 
+    // Preload already-sent resolution warnings in 1 query (eliminates N+1)
+    const existingResWarnSet = new Set(
+      resolveAtRisk.length > 0
+        ? (await prisma.slaBreachEvent.findMany({
+            where: { ticketId: { in: resolveAtRisk.map((t) => t.id) }, breachType: 'resolution_warning' },
+            select: { ticketId: true },
+          })).map((e) => e.ticketId)
+        : [],
+    );
+
     for (const ticket of resolveAtRisk) {
-      const existing = await prisma.slaBreachEvent.findFirst({
-        where: { ticketId: ticket.id, breachType: 'resolution_warning' },
-      });
-      if (existing) continue;
+      if (existingResWarnSet.has(ticket.id)) continue;
 
       await prisma.slaBreachEvent.create({
         data: {

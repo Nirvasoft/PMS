@@ -1,10 +1,10 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { skipToken } from '@reduxjs/toolkit/query/react';
-import { useGetAgingReportQuery } from '../../../store/api/arApi';
+import { useGetAgingReportQuery, useExportAgingReportCsvMutation } from '../../../store/api/arApi';
 import { useGetCurrencyRatesQuery } from '../../../store/api/billingApi';
 import { useSelectedPropertyId, useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
-import { useAppSelector } from '../../../store';
+import { triggerBlobDownload } from '../../../utils/downloadFile';
 import { Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../../components/common/AddFilterBar';
@@ -33,7 +33,7 @@ export default function AgingReportPage() {
   const [sortState, setSortState] = useState<SortState<AgingColKey> | null>(null);
   const propertyId = useSelectedPropertyId();
   const propertyFilter = useSelectedPropertyFilter();
-  const accessToken = useAppSelector((s) => s.auth.accessToken);
+  const [exportAgingReportCsv] = useExportAgingReportCsvMutation();
 
   const [asOfDate, setAsOfDate] = useState('');
   const [currencyFilter, setCurrencyFilter] = useState<string>('ALL');
@@ -130,33 +130,15 @@ export default function AgingReportPage() {
     if (exportingCsv) return;
     setExportingCsv(true);
     try {
-      const params = new URLSearchParams();
-      if (propertyFilter) params.set('propertyId', propertyFilter);
-      if (asOfDate) params.set('asOfDate', asOfDate);
-      if (activeCurrencyParam) params.set('currency', activeCurrencyParam);
-      const url = `/api/v1/ar/aging-report/csv${params.toString() ? '?' + params.toString() : ''}`;
-      const res = await fetch(url, {
-        credentials: 'include',
-        headers: {
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-      });
-      if (!res.ok) {
-        throw new Error('Failed to export CSV');
-      }
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = `aging-report-${formatLocalIsoDate()}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(blobUrl);
+      const blob = await exportAgingReportCsv({
+        ...(propertyFilter ? { propertyId: propertyFilter } : {}),
+        ...(asOfDate ? { asOfDate } : {}),
+        ...(activeCurrencyParam ? { currency: activeCurrencyParam } : {}),
+      }).unwrap();
+      triggerBlobDownload(blob, `aging-report-${formatLocalIsoDate()}.csv`);
     } catch (err: unknown) {
-      const _errObj = (err ?? {}) as { message?: string };
-      toast.error(_errObj.message || 'Failed to export aging report CSV');
+      const _errObj = (err ?? {}) as { message?: string; data?: { errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || _errObj.message || 'Failed to export aging report CSV');
     } finally {
       setExportingCsv(false);
     }

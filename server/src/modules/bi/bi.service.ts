@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../common/database';
+import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 
 // Canonical status lists matching schema & domain services (with legacy fallbacks)
@@ -615,7 +616,7 @@ class BiService {
 
   async acknowledgeAnomaly(id: string, companyId: string, userId: string) {
     const anomaly = await prisma.biAnomaly.findFirst({ where: { id, companyId } });
-    if (!anomaly) throw new Error('Anomaly not found');
+    if (!anomaly) throw AppError.notFound('Anomaly');
 
     return prisma.biAnomaly.update({
       where: { id },
@@ -625,7 +626,7 @@ class BiService {
 
   async markFalsePositive(id: string, companyId: string, userId: string) {
     const anomaly = await prisma.biAnomaly.findFirst({ where: { id, companyId } });
-    if (!anomaly) throw new Error('Anomaly not found');
+    if (!anomaly) throw AppError.notFound('Anomaly');
 
     return prisma.biAnomaly.update({
       where: { id },
@@ -670,7 +671,7 @@ class BiService {
 
   async runReport(id: string, companyId: string) {
     const report = await prisma.biReport.findFirst({ where: { id, companyId } });
-    if (!report) throw new Error('Report not found');
+    if (!report) throw AppError.notFound('Report');
 
     const config = report.config as any;
     let result: any = null;
@@ -840,7 +841,7 @@ class BiService {
 
   async deleteReport(id: string, companyId: string) {
     const report = await prisma.biReport.findFirst({ where: { id, companyId } });
-    if (!report) throw new Error('Report not found');
+    if (!report) throw AppError.notFound('Report');
     await prisma.biReport.delete({ where: { id } });
     return { deleted: true };
   }

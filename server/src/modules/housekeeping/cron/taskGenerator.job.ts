@@ -1,7 +1,7 @@
 import { prisma } from '../../../common/database';
 import { logger } from '../../../common/logger';
 import { withDistributedLock } from '../../../common/distributedLock';
-import cron from 'node-cron';
+import { scheduleManagedCron } from '../../../common/cronRegistry';
 
 /**
  * Housekeeping crons:
@@ -10,7 +10,7 @@ import cron from 'node-cron';
  */
 export function startHousekeepingTaskCron() {
   // ── Generate daily tasks (4 AM) ──────────────
-  cron.schedule('0 4 * * *', async () => {
+  scheduleManagedCron('0 4 * * *', async () => {
     await withDistributedLock('cron:housekeeping_task_gen', 10 * 60_000, async () => {
       logger.info('[HK Cron] Generating daily cleaning tasks...');
       try {
@@ -72,7 +72,7 @@ export function startHousekeepingTaskCron() {
   });
 
   // ── Mark missed tasks (midnight) ──────────────
-  cron.schedule('0 0 * * *', async () => {
+  scheduleManagedCron('0 0 * * *', async () => {
     await withDistributedLock('cron:housekeeping_missed_tasks', 10 * 60_000, async () => {
       logger.info('[HK Cron] Marking missed cleaning tasks...');
       try {

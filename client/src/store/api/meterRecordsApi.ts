@@ -113,6 +113,30 @@ export const meterRecordsApi = createApi({
     getMeterRecordFloors: builder.query<ApiResponse<MeterRecordFloorsResponse>, string>({
       query: (propertyId) => `/properties/${propertyId}/meter-records/floors`,
     }),
+    exportMeterRecords: builder.mutation<
+      { blob: Blob; filename: string },
+      { propertyId: string; billDate: string; occupiedOnly: boolean; floorNumber?: number }
+    >({
+      query: ({ propertyId, billDate, occupiedOnly, floorNumber }) => ({
+        url: `/properties/${propertyId}/meter-records/export`,
+        params: {
+          billDate,
+          occupiedOnly: String(occupiedOnly),
+          ...(floorNumber !== undefined ? { floorNumber } : {}),
+        },
+        responseHandler: async (response) => {
+          if (!response.ok) {
+            const ct = response.headers.get('content-type') || '';
+            return ct.includes('application/json') ? response.json() : response.text();
+          }
+          const cd = response.headers.get('Content-Disposition') || '';
+          const match = cd.match(/filename\*?=([^;]+)/i);
+          const rawName = match ? match[1].replace(/^UTF-8''/i, '').replace(/"/g, '').trim() : '';
+          const blob = await response.blob();
+          return { blob, filename: rawName || 'meter-records.xlsx' };
+        },
+      }),
+    }),
     previewMeterRecords: builder.mutation<ApiResponse<MeterRecordPreviewRow[]>, { propertyId: string; formData: FormData; floorNumber?: number }>({
       query: ({ propertyId, formData, floorNumber }) => ({
         url: `/properties/${propertyId}/meter-records/preview`,
@@ -159,6 +183,7 @@ export const meterRecordsApi = createApi({
 
 export const {
   useGetMeterRecordFloorsQuery,
+  useExportMeterRecordsMutation,
   usePreviewMeterRecordsMutation,
   useImportMeterRecordsMutation,
   useGetMeterRecordReportFiltersQuery,

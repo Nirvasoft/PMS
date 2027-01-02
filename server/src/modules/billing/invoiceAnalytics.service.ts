@@ -1,7 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../common/database';
 import { cacheGetOrSet, invalidateCacheByPrefix } from '../../common/redis';
-import { billingSchedulesService } from './billingSchedules.service';
 
 export class InvoiceAnalyticsService {
   async invalidateCompanyCache(companyId: string) {

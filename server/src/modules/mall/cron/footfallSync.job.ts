@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from '../../../common/cronRegistry';
 import { logger } from '../../../common/logger';
 import { prisma, setTenantContext } from '../../../common/database';
 import { withDistributedLock } from '../../../common/distributedLock';
@@ -11,7 +11,7 @@ import { withDistributedLock } from '../../../common/distributedLock';
  * Replace the stub with actual vendor API calls (SensMax, Hikvision, Axis, etc.).
  */
 export function startFootfallSyncJob() {
-  cron.schedule('5 * * * *', async () => {
+  scheduleManagedCron('5 * * * *', async () => {
     await withDistributedLock('cron:mall_footfall_sync', 10 * 60_000, async () => {
       try {
         const companies = await prisma.company.findMany({

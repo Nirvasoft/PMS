@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.71 - 2027-01-02
+- Improved PMS: Replace Redis KEYS, fix N+1 queries, harden crons, queues, and client API calls
+
 ## v2.17.70 - 2027-01-02
 - Fixed Security: Enforce multi-tenant isolation, RBAC guards, locks, and timezone fixes
 

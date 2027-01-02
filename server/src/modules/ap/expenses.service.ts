@@ -97,7 +97,7 @@ export class ExpensesService {
     if (await isAccountingIntegrationActive(companyId, expense.propertyId)) {
     try {
       const expenseCode = expense.glAccountCode || '5000'; // Default operating expense
-      await glService.postAutoJournal({
+      const journal = await glService.postAutoJournal({
         companyId,
         entryDate: expense.expenseDate,
         entryType: 'expense',
@@ -120,9 +120,16 @@ export class ExpensesService {
           },
         ],
       });
+      if (!journal) {
+        const msg = `Expense ${id} was approved, but automatic GL journal posting was skipped (verify open fiscal period and GL accounts).`;
+        logger.error(msg, { companyId, expenseId: id });
+        (updated as any).glPostingWarning = msg;
+      }
     } catch (err: unknown) {
       const _errObj = (err ?? {}) as { message?: string };
-      logger.warn(`GL auto-post for expense ${id} failed: ${_errObj.message}`);
+      const msg = `Expense ${id} was approved, but GL auto-posting failed: ${_errObj.message || 'unknown error'}`;
+      logger.error(msg, { companyId, expenseId: id });
+      (updated as any).glPostingWarning = msg;
     }
     }
 

@@ -2,7 +2,7 @@ import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { slaService, addSlaHours } from './sla.service';
-import { emitToCompany } from '../../common/socket';
+import { emitToCompanyStaff } from '../../common/socket';
 import { notificationService } from '../notifications/services/notification.service';
 import { webhookTicketCreated, webhookTicketAssigned, webhookTicketRated } from '../../common/webhookHooks';
 import { signPhotoUrls } from '../../common/privateFiles';
@@ -387,27 +387,43 @@ export class TicketsService {
       throw AppError.validation('No available technicians found for this property');
     }
 
+    // Batch workload + recency metrics across all candidate techs in 2 SQL groupBy queries (eliminates 2N N+1)
+    const techUserIds = techs.map((t) => t.userId);
+    const [openJobGroups, lastJobGroups] = await Promise.all([
+      prisma.workOrder.groupBy({
+        by: ['assignedToId'],
+        where: {
+          assignedToId: { in: techUserIds },
+          status: { notIn: ['completed', 'cancelled'] },
+        },
+        _count: { _all: true },
+      }),
+      prisma.workOrder.groupBy({
+        by: ['assignedToId'],
+        where: { assignedToId: { in: techUserIds } },
+        _max: { createdAt: true },
+      }),
+    ]);
+    const openJobsMap = new Map<string, number>();
+    for (const g of openJobGroups) {
+      if (g.assignedToId) openJobsMap.set(g.assignedToId, g._count._all);
+    }
+    const lastJobMap = new Map<string, Date>();
+    for (const g of lastJobGroups) {
+      if (g.assignedToId && g._max.createdAt) lastJobMap.set(g.assignedToId, g._max.createdAt);
+    }
+
     // Score each tech: skill match (40%) + workload (40%) + recency (20%)
-    const scored = await Promise.all(techs.map(async (tech) => {
+    const nowMs = Date.now();
+    const scored = techs.map((tech) => {
       const skillMatch = tech.skills.includes(requiredSkill) ? 40 : 0;
-
-      const openJobs = await prisma.workOrder.count({
-        where: { assignedToId: tech.userId, status: { notIn: ['completed', 'cancelled'] } },
-      });
+      const openJobs = openJobsMap.get(tech.userId) ?? 0;
       const workloadScore = Math.max(0, 40 - (openJobs / tech.maxConcurrentJobs) * 40);
-
-      const lastJob = await prisma.workOrder.findFirst({
-        where: { assignedToId: tech.userId },
-        orderBy: { createdAt: 'desc' },
-        select: { createdAt: true },
-      });
-      const hoursSinceLast = lastJob
-        ? (Date.now() - lastJob.createdAt.getTime()) / 3600000
-        : 24;
+      const lastCreatedAt = lastJobMap.get(tech.userId);
+      const hoursSinceLast = lastCreatedAt ? (nowMs - lastCreatedAt.getTime()) / 3600000 : 24;
       const recencyScore = Math.min(20, hoursSinceLast);
-
       return { userId: tech.userId, score: skillMatch + workloadScore + recencyScore };
-    }));
+    });
 
     scored.sort((a, b) => b.score - a.score);
     const bestTech = scored[0];
@@ -601,10 +617,15 @@ export class TicketsService {
       },
     });
 
-    // By priority
-    const byPriority: Record<string, number> = {};
-    for (const p of ['P1', 'P2', 'P3', 'P4']) {
-      byPriority[p] = await prisma.maintenanceTicket.count({ where: { ...where, priority: p } });
+    // By priority (single SQL groupBy instead of 4 sequential count queries)
+    const priorityGroups = await prisma.maintenanceTicket.groupBy({
+      by: ['priority'],
+      where,
+      _count: { _all: true },
+    });
+    const byPriority: Record<string, number> = { P1: 0, P2: 0, P3: 0, P4: 0 };
+    for (const g of priorityGroups) {
+      if (g.priority in byPriority) byPriority[g.priority] = g._count._all;
     }
 
     // By category (top 10)
@@ -817,7 +838,7 @@ export class TicketsService {
 
   private emitEvent(companyId: string, event: string, data: unknown) {
     try {
-      emitToCompany(companyId, event, data);
+      emitToCompanyStaff(companyId, event, data);
     } catch {
       // Socket not initialized yet — ignore
     }

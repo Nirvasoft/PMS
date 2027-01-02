@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from '../../../common/cronRegistry';
 import { slaService } from '../sla.service';
 import { logger } from '../../../common/logger';
 import { withDistributedLock } from '../../../common/distributedLock';
@@ -15,7 +15,7 @@ import { withDistributedLock } from '../../../common/distributedLock';
  */
 export function startSlaMonitorJob() {
   // Every 15 minutes
-  cron.schedule('*/15 * * * *', async () => {
+  scheduleManagedCron('*/15 * * * *', async () => {
     await withDistributedLock('cron:maintenance_sla_monitor', 5 * 60_000, async () => {
       try {
         // Warnings first — fire before breach is recorded in same cycle

@@ -508,6 +508,18 @@ export const authApi = createApi({
       query: ({ id, enabled }) => ({ url: `/auth/sso/configs/${id}/toggle`, method: 'PATCH', body: { enabled } }),
       invalidatesTags: ['SsoConfigs'],
     }),
+
+    sendVerificationEmail: builder.mutation<ApiResponse<{ message?: string }>, void>({
+      query: () => ({ url: '/auth/send-verification', method: 'POST' }),
+    }),
+
+    sendActivityTraceBatch: builder.mutation<void, { deviceFingerprint: string; events: unknown[] }>({
+      query: (body) => ({
+        url: '/auth/activity-trace/batch',
+        method: 'POST',
+        body,
+      }),
+    }),
   }),
 });
 
@@ -563,4 +575,6 @@ export const {
   useUpdateSsoConfigMutation,
   useDeleteSsoConfigMutation,
   useToggleSsoConfigMutation,
+  useSendVerificationEmailMutation,
+  useSendActivityTraceBatchMutation,
 } = authApi;

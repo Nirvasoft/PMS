@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from '../../../common/cronRegistry';
 import { logger } from '../../../common/logger';
 import { prisma, setTenantContext } from '../../../common/database';
 import { withDistributedLock } from '../../../common/distributedLock';
@@ -15,7 +15,7 @@ import { withDistributedLock } from '../../../common/distributedLock';
  * Currently a stub — replace protocol handlers with real implementations.
  */
 export function startSmartMeterPollingJob() {
-  cron.schedule('0 * * * *', async () => {
+  scheduleManagedCron('0 * * * *', async () => {
     await withDistributedLock('cron:meter_polling', 10 * 60_000, async () => {
       try {
         const companies = await prisma.company.findMany({

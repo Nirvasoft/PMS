@@ -1,4 +1,5 @@
 import { prisma } from '../../common/database';
+import { AppError } from '../../common/errors';
 
 class BudgetsService {
   async findAll(companyId: string, params: any) {
@@ -41,7 +42,7 @@ class BudgetsService {
 
   async update(id: string, companyId: string, data: any) {
     const budget = await prisma.budget.findFirstOrThrow({ where: { id, companyId } });
-    if (budget.status === 'locked') throw new Error('Cannot update a locked budget');
+    if (budget.status === 'locked') throw AppError.conflict('Cannot update a locked budget');
 
     let annualAmount = data.annualAmount;
     if (data.monthlyAmounts && !annualAmount) {
@@ -64,7 +65,7 @@ class BudgetsService {
 
   async delete(id: string, companyId: string) {
     const budget = await prisma.budget.findFirstOrThrow({ where: { id, companyId } });
-    if (budget.status === 'locked') throw new Error('Cannot delete a locked budget');
+    if (budget.status === 'locked') throw AppError.conflict('Cannot delete a locked budget');
     return prisma.budget.delete({ where: { id } });
   }
 

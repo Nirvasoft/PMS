@@ -145,33 +145,42 @@ export async function cacheGetOrSet<T>(
   return fresh;
 }
 
+/**
+ * Non-blocking prefix scan returning UNPREFIXED keys ready for `redis.get` / `redis.del`.
+ * Uses `SCAN` (`scanStream`) on Redis so the server never blocks the event loop with `KEYS *`,
+ * and falls back to the in-memory store when Redis is disabled.
+ */
+export async function scanKeysByPrefix(prefix: string): Promise<string[]> {
+  const redisPrefix = config.redis.prefix || '';
+  const matchPattern = `${redisPrefix}${prefix}*`;
+  let matchedKeys: string[] = [];
+
+  if (useRedis && typeof (redis as Redis).scanStream === 'function') {
+    matchedKeys = await new Promise<string[]>((resolve, reject) => {
+      const found: string[] = [];
+      const stream = (redis as Redis).scanStream({ match: matchPattern, count: 100 });
+      stream.on('data', (keys: string[]) => {
+        if (Array.isArray(keys) && keys.length > 0) {
+          found.push(...keys);
+        }
+      });
+      stream.on('end', () => resolve(found));
+      stream.on('error', (err) => reject(err));
+    });
+  } else {
+    matchedKeys = await redis.keys(matchPattern);
+  }
+
+  return matchedKeys.map((k) =>
+    redisPrefix && k.startsWith(redisPrefix) ? k.slice(redisPrefix.length) : k,
+  );
+}
+
 export async function invalidateCacheByPrefix(prefix: string): Promise<void> {
   try {
-    const redisPrefix = config.redis.prefix || '';
-    const matchPattern = `${redisPrefix}${prefix}*`;
-    let matchedKeys: string[] = [];
-
-    if (useRedis && typeof (redis as Redis).scanStream === 'function') {
-      matchedKeys = await new Promise<string[]>((resolve, reject) => {
-        const found: string[] = [];
-        const stream = (redis as Redis).scanStream({ match: matchPattern, count: 100 });
-        stream.on('data', (keys: string[]) => {
-          if (Array.isArray(keys) && keys.length > 0) {
-            found.push(...keys);
-          }
-        });
-        stream.on('end', () => resolve(found));
-        stream.on('error', (err) => reject(err));
-      });
-    } else {
-      matchedKeys = await redis.keys(matchPattern);
-    }
-
-    if (matchedKeys.length === 0) return;
-    const strippedKeys = matchedKeys.map((k) =>
-      redisPrefix && k.startsWith(redisPrefix) ? k.slice(redisPrefix.length) : k,
-    );
-    await redis.del(...strippedKeys);
+    const keys = await scanKeysByPrefix(prefix);
+    if (keys.length === 0) return;
+    await redis.del(...keys);
   } catch (err) {
     logger.warn(`Cache invalidation failed for ${prefix}: ${(err as Error).message}`);
   }

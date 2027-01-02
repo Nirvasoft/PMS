@@ -8,6 +8,19 @@ import { logger } from './logger';
 
 let io: SocketServer | null = null;
 
+const PORTAL_ONLY_ROLES = new Set([
+  'tenant',
+  'resident',
+  'portal_user',
+  'portal_tenant',
+  'portal_resident',
+]);
+
+export function isPortalOnlyRoles(roles?: string[] | null): boolean {
+  const normalized = (roles || []).map((r) => String(r).trim().toLowerCase().replace(/\s+/g, '_'));
+  return normalized.length === 0 || normalized.every((r) => PORTAL_ONLY_ROLES.has(r));
+}
+
 function extractSocketIp(socket: Socket): string {
   const trustProxy =
     process.env.TRUST_PROXY_HOPS !== undefined
@@ -73,6 +86,7 @@ export function initSocketIO(httpServer: HttpServer, frontendUrl: string): Socke
       socket.data.userId = payload.sub;
       socket.data.companyId = payload.companyId;
       socket.data.sessionId = payload.sessionId;
+      socket.data.isPortalOnly = isPortalOnlyRoles(payload.roles);
       socket.data.ipAddress = ipAddress;
       socket.data.deviceFingerprint =
         typeof socket.handshake.auth?.deviceFingerprint === 'string'
@@ -92,8 +106,13 @@ export function initSocketIO(httpServer: HttpServer, frontendUrl: string): Socke
     const companyId = socket.data.companyId as string;
     // Join personal room for targeted notifications
     socket.join(`user:${userId}`);
-    // Join company room for broadcast events (maintenance, etc.)
-    if (companyId) socket.join(`company:${companyId}`);
+    // Join company room for org-wide controls (e.g. IP-policy kick) and staff-only room for internal operational events
+    if (companyId) {
+      socket.join(`company:${companyId}`);
+      if (!socket.data.isPortalOnly) {
+        socket.join(`company:${companyId}:staff`);
+      }
+    }
     logger.info(`WS connected: user=${userId} company=${companyId} socket=${socket.id}`);
 
     socket.on('disconnect', () => {
@@ -127,6 +146,12 @@ export function emitToUser(userId: string, event: string, data: unknown) {
 export function emitToCompany(companyId: string, event: string, data: unknown) {
   if (!io) return;
   io.to(`company:${companyId}`).emit(event, data);
+}
+
+/** Emit an operational event ONLY to connected staff users of a company (excludes Tenant/Resident portal accounts) */
+export function emitToCompanyStaff(companyId: string, event: string, data: unknown) {
+  if (!io) return;
+  io.to(`company:${companyId}:staff`).emit(event, data);
 }
 
 /**

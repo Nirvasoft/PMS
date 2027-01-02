@@ -2,13 +2,11 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { prisma } from '../../../common/database';
-import { redis } from '../../../common/redis';
+import { redis, scanKeysByPrefix } from '../../../common/redis';
 import { config } from '../../../common/config';
 import { AppError } from '../../../common/errors';
 import { logger } from '../../../common/logger';
 import type { JwtPayload, AuthTokens, MfaChallengeResponse } from '../interfaces/auth.interfaces';
-
-const KEY_PREFIX = config.redis.prefix || '';
 
 export class TokenService {
   /**
@@ -63,14 +61,17 @@ export class TokenService {
       },
     });
 
-    // Store in Redis (primary lookup for speed — non-fatal if Redis is temporarily unavailable)
+    // Store in Redis with an O(1) reverse hash->family index so refresh validation never runs KEYS *
     try {
-      await redis.set(
-        `refresh:${user.id}:${family}`,
-        JSON.stringify({ tokenHash, deviceId }),
-        'EX',
-        ttl,
-      );
+      await Promise.all([
+        redis.set(
+          `refresh:${user.id}:${family}`,
+          JSON.stringify({ tokenHash, deviceId, rememberMe }),
+          'EX',
+          ttl,
+        ),
+        redis.set(`refresh_hash:${tokenHash}`, family, 'EX', ttl),
+      ]);
     } catch (err) {
       logger.warn(`Redis refresh token cache write failed: ${(err as Error).message}`);
     }
@@ -156,9 +157,8 @@ export class TokenService {
    */
   async getActiveSessions(userId: string): Promise<Array<{ family: string; deviceId: string | null }>> {
     const sessions: Array<{ family: string; deviceId: string | null }> = [];
-    const keys = await redis.keys(`${KEY_PREFIX}refresh:${userId}:*`);
-    for (const rawKey of keys) {
-      const key = rawKey.startsWith(KEY_PREFIX) ? rawKey.slice(KEY_PREFIX.length) : rawKey;
+    const keys = await scanKeysByPrefix(`refresh:${userId}:`);
+    for (const key of keys) {
       const stored = await redis.get(key);
       if (!stored) continue;
       const family = key.split(':').pop();
@@ -202,39 +202,45 @@ export class TokenService {
   ): Promise<{ family: string; deviceId: string | null; rememberMe: boolean }> {
     const tokenHash = this.hashToken(rawToken);
 
-    // Check Redis first (fast path)
-    // Note: redis.keys() does NOT auto-prefix like get/set/del, so we prepend manually
-    const keys = await redis.keys(`${KEY_PREFIX}refresh:${userId}:*`);
-    for (const rawKey of keys) {
-      // Strip prefix for redis.get() which auto-prefixes
-      const key = rawKey.startsWith(KEY_PREFIX) ? rawKey.slice(KEY_PREFIX.length) : rawKey;
-      const stored = await redis.get(key);
-      if (!stored) continue;
-      const data = JSON.parse(stored);
-      if (data.tokenHash === tokenHash) {
-        const family = key.split(':').pop()!;
-        // Original TTL tells us whether this session was started with "remember me" —
-        // that flag isn't stored anywhere else, so rotation must carry it forward via the token's lifespan.
-        const dbToken = await prisma.refreshToken.findUnique({ where: { tokenHash } });
-        if (dbToken && dbToken.userId !== userId) {
-          logger.warn('Refresh token owner mismatch on cached lookup!', {
-            claimedUserId: userId,
-            actualUserId: dbToken.userId,
-            family,
-          });
-          throw AppError.tokenInvalid();
+    // O(1) Redis lookup via reverse hash->family index (falls back to DB for pre-index legacy tokens)
+    let indexedFamily = await redis.get(`refresh_hash:${tokenHash}`);
+    let prefetchedDbToken: Awaited<ReturnType<typeof prisma.refreshToken.findUnique>> | undefined;
+    if (!indexedFamily) {
+      prefetchedDbToken = await prisma.refreshToken.findUnique({ where: { tokenHash } });
+      if (prefetchedDbToken && prefetchedDbToken.userId === userId) {
+        indexedFamily = prefetchedDbToken.family;
+      }
+    }
+
+    if (indexedFamily) {
+      const stored = await redis.get(`refresh:${userId}:${indexedFamily}`);
+      if (stored) {
+        const data = JSON.parse(stored) as { tokenHash?: string; deviceId?: string | null; rememberMe?: boolean };
+        if (data.tokenHash === tokenHash) {
+          let rememberMe = typeof data.rememberMe === 'boolean' ? data.rememberMe : undefined;
+          if (rememberMe === undefined) {
+            const dbToken = prefetchedDbToken ?? (await prisma.refreshToken.findUnique({ where: { tokenHash } }));
+            if (dbToken && dbToken.userId !== userId) {
+              logger.warn('Refresh token owner mismatch on cached lookup!', {
+                claimedUserId: userId,
+                actualUserId: dbToken.userId,
+                family: indexedFamily,
+              });
+              throw AppError.tokenInvalid();
+            }
+            rememberMe = dbToken
+              ? dbToken.expiresAt.getTime() - dbToken.issuedAt.getTime() > config.jwt.refreshExpiry * 1000
+              : false;
+          }
+          return { family: indexedFamily, deviceId: data.deviceId ?? null, rememberMe };
         }
-        const rememberMe = dbToken
-          ? dbToken.expiresAt.getTime() - dbToken.issuedAt.getTime() > config.jwt.refreshExpiry * 1000
-          : false;
-        return { family, deviceId: data.deviceId, rememberMe };
       }
     }
 
     // Not in Redis — check DB for token reuse attack
-    const dbToken = await prisma.refreshToken.findUnique({
-      where: { tokenHash },
-    });
+    const dbToken = prefetchedDbToken !== undefined
+      ? prefetchedDbToken
+      : await prisma.refreshToken.findUnique({ where: { tokenHash } });
 
     if (dbToken) {
       // Mandatory ownership check: a refresh token may NEVER authenticate a different userId
@@ -287,18 +293,15 @@ export class TokenService {
   ): Promise<void> {
     const tokenHash = this.hashToken(rawToken);
 
-    // Remove from Redis
-    const keys = await redis.keys(`${KEY_PREFIX}refresh:${userId}:*`);
-    for (const rawKey of keys) {
-      const key = rawKey.startsWith(KEY_PREFIX) ? rawKey.slice(KEY_PREFIX.length) : rawKey;
-      const stored = await redis.get(key);
-      if (stored) {
-        const data = JSON.parse(stored);
-        if (data.tokenHash === tokenHash) {
-          await redis.del(key);
-          break;
-        }
-      }
+    // Remove from Redis in O(1) via hash->family pointer (with DB fallback for legacy tokens)
+    let family = await redis.get(`refresh_hash:${tokenHash}`);
+    if (!family) {
+      const dbRec = await prisma.refreshToken.findFirst({ where: { tokenHash, userId }, select: { family: true } });
+      family = dbRec?.family ?? null;
+    }
+    await redis.del(`refresh_hash:${tokenHash}`);
+    if (family) {
+      await redis.del(`refresh:${userId}:${family}`);
     }
 
     // Mark as revoked in DB (scoped to owner)
@@ -334,16 +337,22 @@ export class TokenService {
     });
     for (const t of activeDbTokens) families.add(t.family);
 
-    // Clear Redis
-    const keys = await redis.keys(`${KEY_PREFIX}refresh:${userId}:*`);
+    // Clear Redis (non-blocking SCAN)
+    const keys = await scanKeysByPrefix(`refresh:${userId}:`);
     if (keys.length > 0) {
-      // Strip prefix for del() which auto-prefixes
-      const stripped = keys.map(k => k.startsWith(KEY_PREFIX) ? k.slice(KEY_PREFIX.length) : k);
-      for (const key of stripped) {
+      const toDelete = [...keys];
+      for (const key of keys) {
         const fam = key.split(':').pop();
         if (fam) families.add(fam);
+        const stored = await redis.get(key);
+        if (stored) {
+          try {
+            const parsed = JSON.parse(stored) as { tokenHash?: string };
+            if (parsed.tokenHash) toDelete.push(`refresh_hash:${parsed.tokenHash}`);
+          } catch { /* ignore */ }
+        }
       }
-      await redis.del(...stripped);
+      await redis.del(...toDelete);
     }
 
     // Revoke in DB
@@ -371,18 +380,17 @@ export class TokenService {
     });
     for (const t of dbTokens) families.add(t.family);
 
-    // Also scan Redis refresh keys in case any session matches this deviceId
-    const keys = await redis.keys(`${KEY_PREFIX}refresh:${userId}:*`);
-    for (const rawKey of keys) {
-      const key = rawKey.startsWith(KEY_PREFIX) ? rawKey.slice(KEY_PREFIX.length) : rawKey;
+    // Also scan Redis refresh keys (non-blocking SCAN) in case any session matches this deviceId
+    const keys = await scanKeysByPrefix(`refresh:${userId}:`);
+    for (const key of keys) {
       const stored = await redis.get(key);
       if (!stored) continue;
       try {
-        const data = JSON.parse(stored) as { deviceId?: string };
+        const data = JSON.parse(stored) as { deviceId?: string; tokenHash?: string };
         if (data.deviceId === deviceId) {
           const family = key.split(':').pop();
           if (family) families.add(family);
-          await redis.del(key);
+          await redis.del(key, ...(data.tokenHash ? [`refresh_hash:${data.tokenHash}`] : []));
         }
       } catch { /* ignore malformed entry */ }
     }

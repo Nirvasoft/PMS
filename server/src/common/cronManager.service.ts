@@ -190,6 +190,7 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
 
       for (const company of companies) {
         try {
+          // Deterministic chronological ordering so back-logged escalations always land on the latest rent
           const dueEscalations = await prisma.leaseEscalationSchedule.findMany({
             where: {
               effectiveDate: { lte: today },
@@ -201,21 +202,25 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
               },
             },
             include: { lease: true },
+            orderBy: [{ leaseId: 'asc' }, { effectiveDate: 'asc' }],
           });
 
           for (const esc of dueEscalations) {
             if (esc.lease.status !== 'active' || esc.lease.companyId !== company.id) continue;
-            await prisma.$transaction([
-              prisma.lease.update({
+            const appliedNow = await prisma.$transaction(async (tx) => {
+              // Atomic applied:false claim prevents double-application on overlapping runs
+              const claimed = await tx.leaseEscalationSchedule.updateMany({
+                where: { id: esc.id, applied: false },
+                data: { applied: true, appliedAt: new Date() },
+              });
+              if (claimed.count !== 1) return false;
+              await tx.lease.update({
                 where: { id: esc.leaseId },
                 data: { rentAmount: esc.newRent },
-              }),
-              prisma.leaseEscalationSchedule.update({
-                where: { id: esc.id },
-                data: { applied: true, appliedAt: new Date() },
-              }),
-            ]);
-            totalApplied++;
+              });
+              return true;
+            });
+            if (appliedNow) totalApplied++;
           }
         } catch (err: unknown) {
       const _errObj = (err ?? {}) as { message?: string };
@@ -563,20 +568,27 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
               status: 'active',
               endDate: { lt: now },
             },
+            select: { id: true, slotId: true },
           });
 
-          for (const alloc of expiredAllocations) {
-            await prisma.$transaction([
-              prisma.parkingAllocation.update({
-                where: { id: alloc.id },
+          if (expiredAllocations.length > 0) {
+            const allocIds = expiredAllocations.map((a) => a.id);
+            const slotIds = Array.from(new Set(expiredAllocations.map((a) => a.slotId)));
+            await prisma.$transaction(async (tx) => {
+              const updated = await tx.parkingAllocation.updateMany({
+                where: { id: { in: allocIds }, status: 'active' },
                 data: { status: 'expired' },
-              }),
-              prisma.parkingSlot.update({
-                where: { id: alloc.slotId },
+              });
+              totalExpired += updated.count;
+              // Only free slots that have NO other active allocation holding them
+              await tx.parkingSlot.updateMany({
+                where: {
+                  id: { in: slotIds },
+                  allocations: { none: { status: 'active' } },
+                },
                 data: { status: 'available' },
-              }),
-            ]);
-            totalExpired++;
+              });
+            });
           }
         } catch (err: unknown) {
       const _errObj = (err ?? {}) as { message?: string };
@@ -636,11 +648,23 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
     supportsManualTrigger: true,
     runner: async () => {
       const RETENTION_DAYS = 30;
+      const BATCH_SIZE = 5000;
       const cutoff = new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
-      const res = await prisma.userActivityTrace.deleteMany({
-        where: { createdAt: { lt: cutoff } },
-      });
-      return `Pruned ${res.count} user activity trace(s) older than ${RETENTION_DAYS} days (before ${cutoff.toISOString().slice(0, 10)})`;
+      let totalPruned = 0;
+      // Delete in bounded batches so cleanup never holds long table locks or bloats WAL
+      for (let batch = 0; batch < 200; batch++) {
+        const deleted = await prisma.$executeRaw`
+          DELETE FROM user_activity_traces
+          WHERE id IN (
+            SELECT id FROM user_activity_traces
+            WHERE created_at < ${cutoff}
+            LIMIT ${BATCH_SIZE}
+          )
+        `;
+        totalPruned += Number(deleted || 0);
+        if (Number(deleted || 0) < BATCH_SIZE) break;
+      }
+      return `Pruned ${totalPruned} user activity trace(s) older than ${RETENTION_DAYS} days (before ${cutoff.toISOString().slice(0, 10)})`;
     },
   },
 ];

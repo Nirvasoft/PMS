@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import ExcelJS from 'exceljs';
 import { prisma } from '../../common/database';
-import { AppError } from '../../common/errors';
+import { logger } from '../../common/logger';
 import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../common/propertySetupScope';
 import { unitsService, metersService } from '../units/units.service';
@@ -1955,16 +1955,19 @@ export const generalImportService = {
       const LEASE_BATCH_SIZE = 50;
       let pendingLeaseBatch: PreparedLease[] = [];
 
+      const recordSideEffectError = (step: string, err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        logger.error(`[GeneralImport] Lease batch side-effect failed (${step}): ${msg}`);
+        notes.push({ rowNo: 0, message: `Warning: ${step} failed for part of imported lease batch (${msg}).` });
+      };
+
       const applySideEffectsForInsertedLeases = async (insertedBatch: PreparedLease[]) => {
         if (insertedBatch.length === 0) return;
 
         // 1. Append notes and counters for successfully inserted leases
         for (const item of insertedBatch) {
           notes.push(...item.pendingNotes);
-          unitChargesCount += item.unitChargeOps.length;
-          billingSchedulesCount += item.schedulesToCreate.length;
           if (item.unitStatusChange) {
-            unitStatusUpdated++;
             touchedPropertyIds.add(item.unitStatusChange.propertyId);
           }
         }
@@ -2005,16 +2008,16 @@ export const generalImportService = {
           await prisma.unit.updateMany({
             where: { id: { in: occupiedUnitIds } },
             data: { status: 'occupied' },
-          }).catch(() => {});
+          }).then((r) => { unitStatusUpdated += r.count; }).catch((e) => recordSideEffectError('unit status update (occupied)', e));
         }
         if (reservedUnitIds.length > 0) {
           await prisma.unit.updateMany({
             where: { id: { in: reservedUnitIds } },
             data: { status: 'reserved' },
-          }).catch(() => {});
+          }).then((r) => { unitStatusUpdated += r.count; }).catch((e) => recordSideEffectError('unit status update (reserved)', e));
         }
         for (const chunk of chunkArray(statusHistoryRows, 250)) {
-          await prisma.unitStatusHistory.createMany({ data: chunk }).catch(() => {});
+          await prisma.unitStatusHistory.createMany({ data: chunk }).catch((e) => recordSideEffectError('unit status history insert', e));
         }
 
         // 3. Link unlinked invoices to their newly created leases (chunked updates)
@@ -2056,7 +2059,9 @@ export const generalImportService = {
 
         if (newUnitChargesById.size > 0) {
           for (const chunk of chunkArray(Array.from(newUnitChargesById.values()), 250)) {
-            await prisma.unitCharge.createMany({ data: chunk }).catch(() => {});
+            await prisma.unitCharge.createMany({ data: chunk })
+              .then((r) => { unitChargesCount += r.count; })
+              .catch((e) => recordSideEffectError('unit charges insert', e));
           }
         }
 
@@ -2078,7 +2083,7 @@ export const generalImportService = {
                 prisma.unitCharge.updateMany({
                   where: { id: { in: ids } },
                   data: { amount: amt },
-                }).catch(() => {})
+                }).then((r) => { unitChargesCount += r.count; }).catch((e) => recordSideEffectError('unit charges update', e))
               )
             );
           }
@@ -2090,14 +2095,19 @@ export const generalImportService = {
 
         // 5. Batch billing schedules
         const allSchedules = insertedBatch.flatMap((item) => item.schedulesToCreate);
+        const insertedScheduleIds: string[] = [];
         for (const chunk of chunkArray(allSchedules, 250)) {
-          await prisma.billingSchedule.createMany({ data: chunk }).catch(() => {});
+          try {
+            const res = await prisma.billingSchedule.createMany({ data: chunk });
+            billingSchedulesCount += res.count;
+            insertedScheduleIds.push(...chunk.map((s) => s.id));
+          } catch (e) {
+            recordSideEffectError('billing schedules insert', e);
+          }
         }
-        if (allSchedules.length > 0) {
-          await setScheduleTypeByIds(
-            allSchedules.map((s) => s.id),
-            'lease_activation',
-          ).catch(() => {});
+        if (insertedScheduleIds.length > 0) {
+          await setScheduleTypeByIds(insertedScheduleIds, 'lease_activation')
+            .catch((e) => recordSideEffectError('billing schedule type tagging', e));
         }
       };
 

@@ -1,13 +1,15 @@
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
 import { useState, useEffect, useRef } from 'react';
-import { useGetMeQuery } from '../../store/api/authApi';
-import { useGetUserQuery, useUpdateUserMutation } from '../../store/api/usersApi';
+import { useGetMeQuery, useSendVerificationEmailMutation } from '../../store/api/authApi';
+import { useGetUserQuery, useUpdateUserMutation, useUploadAvatarMutation } from '../../store/api/usersApi';
 import { useAppSelector } from '../../store';
 import toast from 'react-hot-toast';
 import { User, Mail, Phone, Building2, MapPin, Clock, Loader2, Camera, ShieldCheck, ShieldAlert } from 'lucide-react';
 
 export default function ProfilePage() {
-  const { user, accessToken } = useAppSelector((s) => s.auth);
+  const { user } = useAppSelector((s) => s.auth);
+  const [uploadAvatar] = useUploadAvatarMutation();
+  const [sendVerificationEmail] = useSendVerificationEmailMutation();
   const { data: meData, isLoading: meLoading, refetch } = useGetMeQuery();
   const { data: userDetailData, isLoading: userLoading, refetch: refetchUser } = useGetUserQuery(
     user?.id ?? '',
@@ -88,39 +90,32 @@ export default function ProfilePage() {
     if (!file || !user?.id) return;
     setUploadingAvatar(true);
     try {
-      const fd = new FormData();
-      fd.append('avatar', file);
-      const res = await fetch(`/api/v1/users/${user.id}/avatar`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${accessToken}`, 'X-Requested-With': 'XMLHttpRequest' },
-        body: fd,
-      });
-      const data = await res.json();
-      if (data.success) {
+      const data = await uploadAvatar({ userId: user.id, file }).unwrap();
+      if (data?.success && data.data?.avatarUrl) {
         setAvatarUrl(data.data.avatarUrl);
         toast.success('Avatar updated!');
         refetchUser();
-      } else { toast.error('Upload failed'); }
-    } catch { toast.error('Upload error'); }
-    finally { setUploadingAvatar(false); }
+      } else {
+        toast.error('Upload failed');
+      }
+    } catch {
+      toast.error('Upload error');
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const handleSendVerification = async () => {
     setSendingVerify(true);
     try {
-      const res = await fetch('/api/v1/auth/send-verification', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.success) throw new Error(data?.errors?.[0]?.message || 'Failed');
-      toast.success(data.data?.message || 'Verification email sent');
+      const data = await sendVerificationEmail().unwrap();
+      toast.success(data?.data?.message || 'Verification email sent');
       refetch();
-    } catch { toast.error('Failed to send verification email'); }
-    finally { setSendingVerify(false); }
+    } catch {
+      toast.error('Failed to send verification email');
+    } finally {
+      setSendingVerify(false);
+    }
   };
 
   if (meLoading && userLoading) return <div className="page-content"><TableSkeleton columns={5} rows={5} /></div>;

@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import { scheduleManagedCron } from '../../../common/cronRegistry';
 import { prisma } from '../../../common/database';
 import { logger } from '../../../common/logger';
 import { withDistributedLock } from '../../../common/distributedLock';
@@ -9,7 +9,7 @@ import { withDistributedLock } from '../../../common/distributedLock';
  * into the notification_queue, and handles recurring schedules.
  */
 export function startScheduledNotificationJob() {
-  cron.schedule('* * * * *', async () => {
+  scheduleManagedCron('* * * * *', async () => {
     await withDistributedLock('cron:scheduled_notifications', 55_000, async () => {
       try {
         await processScheduled();

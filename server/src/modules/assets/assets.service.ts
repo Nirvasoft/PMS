@@ -1,4 +1,5 @@
 import { prisma } from '../../common/database';
+import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { glService } from '../gl/gl.service';
@@ -130,7 +131,7 @@ class AssetsService {
 
   async transfer(id: string, companyId: string, userId: string, data: any) {
     const asset = await prisma.fixedAsset.findFirstOrThrow({ where: { id, companyId } });
-    if (asset.status !== 'active') throw new Error('Only active assets can be transferred');
+    if (asset.status !== 'active') throw AppError.validation('Only active assets can be transferred');
 
     const [updatedAsset] = await prisma.$transaction([
       prisma.fixedAsset.update({
@@ -156,7 +157,7 @@ class AssetsService {
 
   async dispose(id: string, companyId: string, data: any) {
     const asset = await prisma.fixedAsset.findFirstOrThrow({ where: { id, companyId } });
-    if (asset.status !== 'active') throw new Error('Only active assets can be disposed');
+    if (asset.status !== 'active') throw AppError.validation('Only active assets can be disposed');
 
     return prisma.fixedAsset.update({
       where: { id },
@@ -185,7 +186,7 @@ class AssetsService {
     const period = await prisma.fiscalPeriod.findFirst({
       where: { companyId, startDate: { lte: now }, endDate: { gte: now }, status: 'open' },
     });
-    if (!period) throw new Error('No open fiscal period for current date');
+    if (!period) throw AppError.validation('No open fiscal period for current date');
 
     // Find active assets that haven't been depreciated this period
     const assets = await prisma.fixedAsset.findMany({

@@ -243,13 +243,6 @@ function resolveChargeTypeCode(meterTypeLabel: string, categoryLabel: string): '
 }
 
 
-async function resolveChargeTypeId(companyId: string, code: string): Promise<string | null> {
-  const companySpecific = await prisma.chargeType.findFirst({ where: { code, companyId } });
-  if (companySpecific) return companySpecific.id;
-  const system = await prisma.chargeType.findFirst({ where: { code, companyId: null } });
-  return system?.id ?? null;
-}
-
 interface FloorControlOptions {
   floorNumber?: number;
   floorScope?: number[] | null;

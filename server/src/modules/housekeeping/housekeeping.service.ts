@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
+import { AppError } from '../../common/errors';
 
 export function createHousekeepingService({ prisma }: { prisma: PrismaClient }) {
   // ── Zones ─────────────────────────────
@@ -261,7 +262,7 @@ export function createHousekeepingService({ prisma }: { prisma: PrismaClient }) 
         const category = await prisma.maintenanceCategory.findFirst({
           where: { companyId, name: 'General' },
         }) || await prisma.maintenanceCategory.findFirst({ where: { companyId } });
-        if (!category) throw new Error('No maintenance category configured for this company');
+        if (!category) throw AppError.validation('No maintenance category configured for this company');
 
         const ticket = await prisma.maintenanceTicket.create({
           data: {

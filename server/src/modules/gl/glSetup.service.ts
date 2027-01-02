@@ -1,7 +1,6 @@
 import { prisma } from '../../common/database';
 import { logger } from '../../common/logger';
 import { AppError } from '../../common/errors';
-import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../common/propertySetupScope';
 import { isAccountingIntegrationActive } from '../integrations/v6Status.helper';
 
@@ -117,7 +116,7 @@ export class GlSetupService {
   async updateDepartmentCenter(id: string, companyId: string, data: any) {
     await ensurePropertySetupScope();
     const existing = await prisma.departmentCenter.findFirst({ where: { id, companyId } });
-    if (!existing) throw new Error('Department not found');
+    if (!existing) throw AppError.notFound('Department');
 
     const targetPropertyId =
       data.propertyId !== undefined ? (data.propertyId || null) : existing.propertyId;
@@ -156,7 +155,7 @@ export class GlSetupService {
   async deleteDepartmentCenter(id: string, companyId: string) {
     await ensurePropertySetupScope();
     const existing = await prisma.departmentCenter.findFirst({ where: { id, companyId } });
-    if (!existing) throw new Error('Department not found');
+    if (!existing) throw AppError.notFound('Department');
     await prisma.departmentCenter.delete({ where: { id } });
     return { deleted: true };
   }
@@ -229,7 +228,7 @@ export class GlSetupService {
   async updateCostCenter(id: string, companyId: string, data: any) {
     await ensurePropertySetupScope();
     const existing = await prisma.costCenter.findFirst({ where: { id, companyId } });
-    if (!existing) throw new Error('Cost Center not found');
+    if (!existing) throw AppError.notFound('Cost Center');
 
     const targetPropertyId =
       data.propertyId !== undefined ? (data.propertyId || null) : existing.propertyId;
@@ -270,7 +269,7 @@ export class GlSetupService {
   async deleteCostCenter(id: string, companyId: string) {
     await ensurePropertySetupScope();
     const existing = await prisma.costCenter.findFirst({ where: { id, companyId } });
-    if (!existing) throw new Error('Cost Center not found');
+    if (!existing) throw AppError.notFound('Cost Center');
     await prisma.costCenter.delete({ where: { id } });
     return { deleted: true };
   }

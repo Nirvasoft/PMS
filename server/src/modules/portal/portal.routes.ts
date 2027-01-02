@@ -371,7 +371,7 @@ export const adminPortalBrandingRouter = Router();
 /** GET /admin/portal/branding?propertyId=xxx */
 adminPortalBrandingRouter.get('/', asyncHandler(async (req, res) => {
   const propertyId = req.query.propertyId as string;
-  if (!propertyId) throw new Error('propertyId is required');
+  if (!propertyId) throw AppError.badRequest('propertyId is required');
   const data = await portalService.getPortalBranding(req.user!.companyId, propertyId);
   res.json({ success: true, data });
 }));
@@ -379,7 +379,7 @@ adminPortalBrandingRouter.get('/', asyncHandler(async (req, res) => {
 /** PUT /admin/portal/branding?propertyId=xxx */
 adminPortalBrandingRouter.put('/', asyncHandler(async (req, res) => {
   const propertyId = req.query.propertyId as string;
-  if (!propertyId) throw new Error('propertyId is required');
+  if (!propertyId) throw AppError.badRequest('propertyId is required');
   const data = await portalService.updatePortalBranding(req.user!.companyId, propertyId, req.body);
   res.json({ success: true, data });
 }));

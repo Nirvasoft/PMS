@@ -543,6 +543,7 @@ model UserDevice {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([fingerprint, userId], name: "uq_device_fingerprint_user")
+  @@index([userId])
   @@map("user_devices")
 }
 
@@ -643,6 +644,7 @@ model UserActivityTrace {
   @@index([companyId, userId, createdAt(sort: Desc)])
   @@index([companyId, sessionId, createdAt(sort: Asc)])
   @@index([companyId, eventType, createdAt(sort: Desc)])
+  @@index([createdAt])
   @@map("user_activity_traces")
 }
 
@@ -3223,6 +3225,7 @@ model BillingSchedule {
   @@index([status])
   @@index([scheduleType])
   @@index([propertyId, meterNo])
+  @@index([unitId])
   @@map("billing_schedules")
 }
 
@@ -3321,6 +3324,7 @@ model Invoice {
   @@index([companyId, status, dueDate])
   @@index([companyId, tenantId, invoiceDate])
   @@index([originalInvoiceId])
+  @@index([unitId])
   @@map("invoices")
 }
 
@@ -3429,6 +3433,7 @@ model Receipt {
   @@index([tenantId])
   @@index([companyId, receiptDate(sort: Desc)])
   @@index([companyId, status, receiptDate])
+  @@index([companyId, createdAt(sort: Desc)])
   @@map("receipts")
 }
 
@@ -3501,6 +3506,7 @@ model TenantCredit {
 
   @@index([companyId, tenantId])
   @@index([tenantId])
+  @@index([sourceType, sourceId])
   @@map("tenant_credits")
 }
 
@@ -4068,6 +4074,7 @@ model MaintenanceTicket {
   @@index([status])
   @@index([assignedToId])
   @@index([slaResolveDueAt])
+  @@index([unitId])
   @@map("maintenance_tickets")
 }
 
@@ -4194,6 +4201,7 @@ model SlaBreachEvent {
   escalatedTo User?             @relation("BreachEscalatedTo", fields: [escalatedToId], references: [id])
 
   @@index([ticketId])
+  @@index([ticketId, breachType])
   @@map("sla_breach_events")
 }
 

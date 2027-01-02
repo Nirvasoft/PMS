@@ -1,9 +1,8 @@
-import { Prisma } from '@prisma/client';
 import { prisma } from '../../common/database';
 import { sequenceService } from '../../common/sequence.service';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
-import { cacheGetOrSet, invalidateCacheByPrefix } from '../../common/redis';
+import { cacheGetOrSet } from '../../common/redis';
 import { billingNotifications } from './billingNotifications.service';
 import { workflowEngine } from '../workflow/services/engine.service';
 import { glService } from '../gl/gl.service';
@@ -676,6 +675,7 @@ export class InvoicesService {
     const totalTax = Number(invoice.taxAmount);
 
     // GL auto-posting: Dr Accounts Receivable / Cr per ChargeType GL Account / Cr Tax Payable
+    let glPostingWarning: string | undefined;
     if (accountingActive) {
       const glLines: Array<{
         accountCode: string;
@@ -769,7 +769,7 @@ export class InvoicesService {
           costCenterId: invCcId,
         });
       }
-      await glService.postAutoJournal({
+      const glJournal = await glService.postAutoJournal({
         companyId,
         entryDate: invoice.invoiceDate.toISOString().split('T')[0],
         entryType: 'ar_invoice',
@@ -781,6 +781,10 @@ export class InvoicesService {
         costCenterId: invCcId,
         lines: glLines,
       });
+      if (!glJournal) {
+        glPostingWarning = `Invoice ${invoiceNumber} was issued, but automatic GL journal posting was skipped (verify an open fiscal period and active GL accounts exist).`;
+        logger.error(glPostingWarning, { companyId, invoiceId: invoice.id, invoiceNumber });
+      }
     }
 
     // Reconcile partially-paid (non-monthly) lease Rent schedule if this invoice includes Rent
@@ -820,7 +824,7 @@ export class InvoicesService {
 
     webhookInvoiceIssued(invoice);
     await this.invalidateCompanyCache(companyId);
-    return invoice;
+    return glPostingWarning ? { ...invoice, glPostingWarning } : invoice;
   }
 
   async bulkIssue(invoiceIds: string[], companyId: string, userId: string) {

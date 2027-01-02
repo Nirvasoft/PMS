@@ -1,4 +1,4 @@
-import { Suspense, lazy as reactLazy, useEffect, useRef, type ComponentType } from 'react';
+import { Component, Suspense, lazy as reactLazy, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { Toaster, ToastBar, toast } from 'react-hot-toast';
@@ -780,9 +780,8 @@ function AppRoutes() {
 }
 
 // ── Global Error Boundary (catches ALL React errors) ──
-import { Component, type ReactNode as RN2 } from 'react';
 class GlobalErrorBoundary extends Component<
-  { children: RN2 },
+  { children: ReactNode },
   { hasError: boolean; isReloadingChunk: boolean; error?: Error; info?: string }
 > {
   state = { hasError: false, isReloadingChunk: false, error: undefined as Error | undefined, info: '' };

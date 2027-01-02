@@ -242,7 +242,7 @@ export class ApInvoicesService {
         description: `AP — ${invoice.apInvoiceNumber} (${invoice.vendorName})`,
       });
 
-      await glService.postAutoJournal({
+      const journal = await glService.postAutoJournal({
         companyId,
         entryDate: invoice.invoiceDate,
         entryType: 'ap_invoice',
@@ -252,9 +252,23 @@ export class ApInvoicesService {
         propertyId: invoice.propertyId || undefined,
         lines: glLines,
       });
+      if (journal) {
+        await prisma.apInvoice.update({
+          where: { id: invoice.id },
+          data: { glPosted: true, glJournalId: journal.id },
+        });
+        (updated as any).glPosted = true;
+        (updated as any).glJournalId = journal.id;
+      } else {
+        const msg = `AP Invoice ${invoice.apInvoiceNumber} was approved, but automatic GL journal posting was skipped (verify open fiscal period and GL accounts).`;
+        logger.error(msg, { companyId, apInvoiceId: invoice.id });
+        (updated as any).glPostingWarning = msg;
+      }
     } catch (err: unknown) {
       const _errObj = (err ?? {}) as { message?: string };
-      logger.warn(`GL auto-post for AP invoice ${invoice.apInvoiceNumber} failed: ${_errObj.message}`);
+      const msg = `AP Invoice ${invoice.apInvoiceNumber} was approved, but GL auto-posting failed: ${_errObj.message || 'unknown error'}`;
+      logger.error(msg, { companyId, apInvoiceId: invoice.id });
+      (updated as any).glPostingWarning = msg;
     }
     }
 
