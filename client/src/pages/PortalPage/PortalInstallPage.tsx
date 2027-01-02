@@ -18,9 +18,12 @@ import {
   type BeforeInstallPromptEvent,
 } from '../../utils/portalPush';
 import '../../styles/portal.css';
+import {
+  PORTAL_PREFILL_CODE_KEY,
+  PORTAL_PREFILL_EMAIL_KEY,
+} from '../../utils/portalPrefillKeys';
 
-export const PORTAL_PREFILL_CODE_KEY = 'pms_portal_prefill_code';
-export const PORTAL_PREFILL_EMAIL_KEY = 'pms_portal_prefill_email';
+export { PORTAL_PREFILL_CODE_KEY, PORTAL_PREFILL_EMAIL_KEY };
 
 export default function PortalInstallPage() {
   const navigate = useNavigate();

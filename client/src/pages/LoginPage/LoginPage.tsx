@@ -9,7 +9,7 @@ import { getDefaultRoute } from '../../utils/defaultRoute';
 import { getDeviceFingerprint, getDeviceName } from '../../utils/deviceFingerprint';
 import { detectAutomationSignals } from '../../utils/automationDetector';
 import { isStandalonePwa } from '../../utils/portalPush';
-import { PORTAL_PREFILL_CODE_KEY, PORTAL_PREFILL_EMAIL_KEY } from '../PortalPage/PortalInstallPage';
+import { PORTAL_PREFILL_CODE_KEY, PORTAL_PREFILL_EMAIL_KEY } from '../../utils/portalPrefillKeys';
 
 interface LoginApiError {
   status?: number | string;

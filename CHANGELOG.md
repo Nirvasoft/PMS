@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.73 - 2027-01-03
+- Improved Client: Eliminate 4 Vite INEFFECTIVE_DYNAMIC_IMPORT warnings via apiTagBridge & portalPrefillKeys
+
 ## v2.17.72 - 2027-01-03
 - Changed P3: Split CSS & self-host Inter font, lazy-load ShopMapView, deduplicate backend/frontend helpers & add integration tests
 

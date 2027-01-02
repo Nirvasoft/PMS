@@ -2,6 +2,7 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 import { baseQueryWithReauth } from './baseQuery';
 import { organizationApi } from './organizationApi';
 import { billingApi } from './billingApi';
+import { invalidateApiTags } from './apiTagBridge';
 import type { ContactChannelType } from '../../utils/contactChannels';
 
 // ─── Types ────────────────────────────────────
@@ -467,11 +468,7 @@ export const propertiesApi = createApi({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          const [{ unitsApi }, { billingApi }] = await Promise.all([
-            import('./unitsApi'),
-            import('./billingApi'),
-          ]);
-          dispatch(unitsApi.util.invalidateTags(['Units', 'FloorPlan']));
+          invalidateApiTags(dispatch, 'unitsApi', ['Units', 'FloorPlan']);
           dispatch(billingApi.util.invalidateTags(['MeterSetups']));
         } catch { /* mutation failed — nothing to invalidate */ }
       },
@@ -553,13 +550,9 @@ export const propertiesApi = createApi({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          const [{ unitsApi }, { leasesApi }] = await Promise.all([
-            import('./unitsApi'),
-            import('./leasesApi'),
-          ]);
-          dispatch(unitsApi.util.invalidateTags(['Units', 'UnitCharges']));
+          invalidateApiTags(dispatch, 'unitsApi', ['Units', 'UnitCharges']);
           dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
-          dispatch(leasesApi.util.invalidateTags(['Leases']));
+          invalidateApiTags(dispatch, 'leasesApi', ['Leases']);
         } catch { /* mutation failed — nothing to invalidate */ }
       },
     }),

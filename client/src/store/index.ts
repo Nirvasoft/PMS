@@ -45,6 +45,7 @@ import { meterRecordsApi } from './api/meterRecordsApi';
 import { generalImportApi } from './api/generalImportApi';
 import { sequenceApi } from './api/sequenceApi';
 import { aiApi } from './api/aiApi';
+import { registerApiInvalidator } from './api/apiTagBridge';
 
 // Every RTK Query slice, so its cache can be wiped on logout — otherwise a second user
 // signing in on the same tab (no full page reload) sees the previous user's cached data,
@@ -57,6 +58,12 @@ export const apiSlices = [
   bookingsApi, communityApi, mallApi, condoApi, biApi, integrationsApi, meterRecordsApi, generalImportApi,
   sequenceApi, aiApi,
 ];
+
+for (const slice of apiSlices) {
+  registerApiInvalidator(slice.reducerPath, (tags) =>
+    slice.util.invalidateTags(tags as never),
+  );
+}
 
 const resetApiCachesOnLogout: Middleware = (storeApi) => (next) => (action) => {
   const prevUserId = (storeApi.getState() as { auth?: { user?: { id?: string } | null } })

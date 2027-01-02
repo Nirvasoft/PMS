@@ -2,6 +2,7 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 import { baseQueryWithReauth } from './baseQuery';
 import { propertiesApi } from './propertiesApi';
 import { mallApi } from './mallApi';
+import { invalidateApiTags } from './apiTagBridge';
 
 // ─── Types ─────────────────────────────────────────
 
@@ -486,12 +487,8 @@ export const unitsApi = createApi({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          const [{ leasesApi }, { billingApi }] = await Promise.all([
-            import('./leasesApi'),
-            import('./billingApi'),
-          ]);
-          dispatch(leasesApi.util.invalidateTags(['Leases']));
-          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+          invalidateApiTags(dispatch, 'leasesApi', ['Leases']);
+          invalidateApiTags(dispatch, 'billingApi', ['BillingSchedules']);
         } catch { /* mutation failed — nothing to invalidate */ }
       },
     }),
@@ -503,12 +500,8 @@ export const unitsApi = createApi({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          const [{ leasesApi }, { billingApi }] = await Promise.all([
-            import('./leasesApi'),
-            import('./billingApi'),
-          ]);
-          dispatch(leasesApi.util.invalidateTags(['Leases']));
-          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+          invalidateApiTags(dispatch, 'leasesApi', ['Leases']);
+          invalidateApiTags(dispatch, 'billingApi', ['BillingSchedules']);
         } catch { /* mutation failed — nothing to invalidate */ }
       },
     }),
@@ -520,12 +513,8 @@ export const unitsApi = createApi({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          const [{ leasesApi }, { billingApi }] = await Promise.all([
-            import('./leasesApi'),
-            import('./billingApi'),
-          ]);
-          dispatch(leasesApi.util.invalidateTags(['Leases']));
-          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+          invalidateApiTags(dispatch, 'leasesApi', ['Leases']);
+          invalidateApiTags(dispatch, 'billingApi', ['BillingSchedules']);
         } catch { /* mutation failed — nothing to invalidate */ }
       },
     }),
@@ -541,12 +530,8 @@ export const unitsApi = createApi({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          const [{ leasesApi }, { billingApi }] = await Promise.all([
-            import('./leasesApi'),
-            import('./billingApi'),
-          ]);
-          dispatch(leasesApi.util.invalidateTags(['Leases']));
-          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+          invalidateApiTags(dispatch, 'leasesApi', ['Leases']);
+          invalidateApiTags(dispatch, 'billingApi', ['BillingSchedules']);
         } catch { /* mutation failed — nothing to invalidate */ }
       },
     }),
@@ -556,12 +541,8 @@ export const unitsApi = createApi({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          const [{ leasesApi }, { billingApi }] = await Promise.all([
-            import('./leasesApi'),
-            import('./billingApi'),
-          ]);
-          dispatch(leasesApi.util.invalidateTags(['Leases']));
-          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+          invalidateApiTags(dispatch, 'leasesApi', ['Leases']);
+          invalidateApiTags(dispatch, 'billingApi', ['BillingSchedules']);
         } catch { /* mutation failed — nothing to invalidate */ }
       },
     }),
@@ -573,12 +554,8 @@ export const unitsApi = createApi({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          const [{ leasesApi }, { billingApi }] = await Promise.all([
-            import('./leasesApi'),
-            import('./billingApi'),
-          ]);
-          dispatch(leasesApi.util.invalidateTags(['Leases']));
-          dispatch(billingApi.util.invalidateTags(['BillingSchedules']));
+          invalidateApiTags(dispatch, 'leasesApi', ['Leases']);
+          invalidateApiTags(dispatch, 'billingApi', ['BillingSchedules']);
         } catch { /* mutation failed — nothing to invalidate */ }
       },
     }),
