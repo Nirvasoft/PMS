@@ -824,14 +824,21 @@ function BulkStatusBar({ count, total, isLoading, mayClearShop, onApply, onClear
   onApply: (status: string) => void;
   onClear: () => void;
 }) {
+  const confirm = useConfirm();
   const [status, setStatus] = useState<string>(BULK_STATUS_OPTIONS[0].key);
 
   const warn = mayClearShop && status === 'available';
 
-  const apply = () => {
-    if (warn && !window.confirm(
-      'Reserved units moved to Available will have their shop name, logo and shopfront image permanently deleted. This cannot be undone.\n\nContinue?',
-    )) return;
+  const apply = async () => {
+    if (warn) {
+      const ok = await confirm({
+        title: 'Clear Reserved Shop Data?',
+        message: 'Reserved units moved to Available will have their shop name, logo and shopfront image permanently deleted. This cannot be undone.\n\nContinue?',
+        variant: 'danger',
+        confirmLabel: 'Continue',
+      });
+      if (!ok) return;
+    }
     onApply(status);
   };
 

@@ -3,6 +3,8 @@
  * Replaces the stub provider with live data from Prisma models.
  */
 import { prisma } from '../../../common/database';
+import { isUuid } from '../../../common/http/requestHelpers';
+import { OUTSTANDING_INVOICE_STATUSES } from '../../../common/constants/statuses';
 
 interface WidgetDataParams {
   companyId: string;
@@ -10,11 +12,6 @@ interface WidgetDataParams {
   dateFrom?: string;
   dateTo?: string;
   userId?: string;
-}
-
-function isUuid(val?: string | null): boolean {
-  if (!val) return false;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 }
 
 function getMonthLabels(count: number, endDate: Date = new Date()): string[] {
@@ -196,7 +193,7 @@ async function collectionRate(params: WidgetDataParams) {
 async function overdueInvoices(params: WidgetDataParams) {
   const now = new Date();
   const where: any = {
-    status: { in: ['issued', 'sent', 'partially_paid', 'overdue'] },
+    status: { in: [...OUTSTANDING_INVOICE_STATUSES] },
     dueDate: { lt: now },
   };
   if (params.dateFrom || params.dateTo) {

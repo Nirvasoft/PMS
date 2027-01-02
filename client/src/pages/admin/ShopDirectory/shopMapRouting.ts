@@ -1318,8 +1318,9 @@ export function computeWalkwayPath(
 }
 
 // ── Offline / Low-Connection Local Storage Cache for Floor Plans & Directory ──
+export { getCachedDirectory, saveCachedDirectory } from './shopDirectoryHelpers';
+
 const FLOOR_PLAN_CACHE_PREFIX = 'pms_mall_fp_v1:';
-const DIRECTORY_CACHE_PREFIX = 'pms_mall_dir_v1:';
 
 function readLocalJson<T>(key: string): T | null {
   if (typeof window === 'undefined') return null;
@@ -1353,25 +1354,4 @@ export function getCachedFloorPlan(propertyId: string | null | undefined, floor:
   return readLocalJson<{ data?: any }>(`${FLOOR_PLAN_CACHE_PREFIX}${propertyId}:${floor}`)?.data ?? null;
 }
 
-export function saveCachedDirectory(
-  propertyId: string | null | undefined,
-  payload: { property?: any; shops: any[] },
-): void {
-  if (!propertyId || !Array.isArray(payload?.shops)) return;
-  const existing = getCachedDirectory(propertyId);
-  writeLocalJson(`${DIRECTORY_CACHE_PREFIX}${propertyId}`, {
-    property: payload.property ?? existing?.property ?? null,
-    shops: payload.shops,
-    updatedAt: Date.now(),
-  });
-}
 
-export function getCachedDirectory(
-  propertyId: string | null | undefined,
-): { property?: any; shops: any[]; updatedAt?: number } | null {
-  if (!propertyId) return null;
-  const parsed = readLocalJson<{ property?: any; shops: any[]; updatedAt?: number }>(
-    `${DIRECTORY_CACHE_PREFIX}${propertyId}`,
-  );
-  return parsed && Array.isArray(parsed.shops) ? parsed : null;
-}

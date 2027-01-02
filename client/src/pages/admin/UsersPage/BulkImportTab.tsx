@@ -6,6 +6,7 @@ import { UploadCloud, Download, FileText, X } from 'lucide-react';
 import { useImportUsersMutation, type BulkImportResult } from '../../../store/api/usersApi';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { triggerBlobDownload } from '../../../utils/downloadFile';
 
 const MAX_SIZE = 5 * 1024 * 1024; // matches the server's csvUpload limit
 
@@ -45,12 +46,7 @@ export function BulkImportTab({ onViewUsers }: { onViewUsers?: () => void }) {
   const downloadTemplate = () => {
     const csv = 'email,firstname,lastname,role\njohn.doe@example.com,John,Doe,Manager\njane.smith@example.com,Jane,Smith,Staff';
     const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'users_import_template.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, 'users_import_template.csv');
   };
 
   const handleImport = async () => {

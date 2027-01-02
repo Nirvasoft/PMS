@@ -15,6 +15,7 @@ import { glApi } from '../../../store/api/glApi';
 import { billingApi } from '../../../store/api/billingApi';
 import { tenantsApi } from '../../../store/api/tenantsApi';
 import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
+import { triggerBlobDownload } from '../../../utils/downloadFile';
 import './GeneralImportPage.css';
 
 const IMPORT_OPTIONS: { value: GeneralImportType; label: string }[] = [
@@ -127,14 +128,8 @@ export default function GeneralImportPage() {
     if (!requireReady(false)) return;
     try {
       const blob = await sampleMut({ propertyId, type: importType }).unwrap();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${importType === 'charge' ? 'charges' : importType === 'coa' ? 'chart-of-accounts' : importType}-import-sample.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      const filename = `${importType === 'charge' ? 'charges' : importType === 'coa' ? 'chart-of-accounts' : importType}-import-sample.xlsx`;
+      triggerBlobDownload(blob, filename);
     } catch (e) {
       toast.error(errMessage(e, 'Failed to download sample'));
     }

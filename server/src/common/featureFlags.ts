@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from './database';
+import { isSuperAdminRoles } from './http/requestHelpers';
 
 /**
  * Map of feature flag keys to their settings key in Company.settings JSON.
@@ -36,16 +37,12 @@ export const FEATURE_FLAG_PERMISSION_PREFIXES: Record<FeatureFlagKey, readonly s
   condoModuleEnabled: ['condo-'],
 };
 
-function isSuperAdminRole(roles: string[]): boolean {
-  return roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin');
-}
-
 export function canUserManageFeatureFlag(
   flagKey: string,
   userRoles: string[],
   userPermissions: string[],
 ): boolean {
-  if (isSuperAdminRole(userRoles)) return true;
+  if (isSuperAdminRoles(userRoles)) return true;
   const prefixes = FEATURE_FLAG_PERMISSION_PREFIXES[flagKey as FeatureFlagKey];
   if (!prefixes) return true;
   return userPermissions.some((perm) => prefixes.some((prefix) => perm.startsWith(prefix)));

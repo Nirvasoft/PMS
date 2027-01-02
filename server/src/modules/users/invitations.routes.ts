@@ -4,11 +4,11 @@ import { invitationsService } from './invitations.service';
 import { rolesService } from './services/roles.service';
 import { requireInteractiveUser, requirePermission } from '../auth/guards/roleGuard';
 import { authSensitiveRateLimiter } from '../../middleware/authRateLimit';
+import { isSuperAdminRoles } from '../../common/http/requestHelpers';
 
 export const invitationsRouter = Router();
 
-const isCallerSuperAdmin = (req: Request): boolean =>
-  Boolean(req.user?.roles?.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin'));
+const isCallerSuperAdmin = (req: Request): boolean => isSuperAdminRoles(req.user?.roles);
 
 // List all invites for the company (hide Super Admin invites from non-Super Admins)
 invitationsRouter.get('/', requireInteractiveUser(), requirePermission('users.read', 'users.invite', 'users.create'), asyncHandler(async (req: Request, res: Response) => {

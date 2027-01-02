@@ -7,11 +7,10 @@ import { notificationService } from '../notifications/services/notification.serv
 import { webhookTicketCreated, webhookTicketAssigned, webhookTicketRated } from '../../common/webhookHooks';
 import { signPhotoUrls } from '../../common/privateFiles';
 import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
+import { isUuid } from '../../common/http/requestHelpers';
+import { CLOSED_TICKET_STATUSES } from '../../common/constants/statuses';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function isUuid(val?: string | null): boolean {
-  return typeof val === 'string' && UUID_REGEX.test(val);
-}
+export { isUuid };
 
 export class TicketsService {
   // ── Query ───────────────────────────────────
@@ -76,7 +75,7 @@ export class TicketsService {
       let slaStatus: 'on_track' | 'at_risk' | 'breached' | 'met' | null = null;
       let hoursUntilSla: number | null = null;
 
-      if (t.slaResolveDueAt && !['completed', 'closed', 'cancelled'].includes(t.status)) {
+      if (t.slaResolveDueAt && !(CLOSED_TICKET_STATUSES as readonly string[]).includes(t.status)) {
         const remaining = (t.slaResolveDueAt.getTime() - now.getTime()) / 3600000;
         hoursUntilSla = Math.round(remaining * 10) / 10;
         const totalSlaHours = t.slaResponseDueAt
@@ -920,6 +919,63 @@ export class TicketsService {
       entityType: 'work_order',
       entityId: woNumber,
     });
+  }
+
+  /**
+   * Persist uploaded ticket photos and return signed URLs.
+   * Shared by both admin maintenance and tenant portal photo-upload routes.
+   */
+  async uploadPhotos(params: {
+    companyId: string;
+    ticketId: string;
+    uploadedById: string;
+    files?: Array<{ filename: string }>;
+    storagePrefix: 'maintenance' | 'portal';
+    photoType?: string;
+    caption?: string | null;
+    skipTicketCheck?: boolean;
+  }) {
+    const {
+      companyId,
+      ticketId,
+      uploadedById,
+      files,
+      storagePrefix,
+      photoType = 'before',
+      caption = null,
+      skipTicketCheck = false,
+    } = params;
+
+    if (!skipTicketCheck) {
+      const ticket = await prisma.maintenanceTicket.findFirst({
+        where: { id: ticketId, companyId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!ticket) throw AppError.notFound('Maintenance ticket');
+    }
+
+    if (!files || files.length === 0) {
+      throw AppError.validation('No photos uploaded');
+    }
+
+    const photoData = files.map((f) => ({
+      companyId,
+      ticketId,
+      storageKey: `${storagePrefix}/${f.filename}`,
+      url: `/storage/${storagePrefix}/${f.filename}`,
+      photoType,
+      caption: caption || null,
+      uploadedById,
+    }));
+
+    await prisma.ticketPhoto.createMany({ data: photoData });
+    const photos = await prisma.ticketPhoto.findMany({
+      where: { ticketId, companyId },
+      orderBy: { createdAt: 'desc' },
+      take: files.length,
+    });
+
+    return signPhotoUrls(photos, companyId);
   }
 }
 

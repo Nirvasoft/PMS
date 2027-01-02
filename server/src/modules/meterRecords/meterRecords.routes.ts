@@ -4,13 +4,12 @@ import { asyncHandler, propertyAccessGuard, getUserFloorScope } from '../../midd
 import { requirePermission } from '../auth/guards/roleGuard';
 import { AppError } from '../../common/errors';
 import { meterRecordsService } from './meterRecords.service';
+import { param as p, isSuperAdminRoles } from '../../common/http/requestHelpers';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 function isAdminUser(req: Request): boolean {
-  const roles = req.user?.roles ?? [];
-  return roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin');
+  return isSuperAdminRoles(req.user?.roles);
 }
 
 async function resolveEffectiveFloorScope(req: Request): Promise<number[] | null> {

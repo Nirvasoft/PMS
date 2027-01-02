@@ -1,4 +1,5 @@
 import type { ChargeTypeReportRow } from '../../../store/api/billingApi';
+import { escapeHtml } from '../../../utils/sanitize';
 import {
   getPmsFaviconLinkTag,
   openHtmlPreviewWindow,
@@ -19,16 +20,6 @@ export interface ChargeTypeReportFiltersMeta {
   status?: string;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
-}
-
-function escapeHtml(str: string | number | null | undefined): string {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }
 
 function fmtInt(n: number): string {

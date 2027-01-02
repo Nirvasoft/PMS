@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { AppError } from '../../common/errors';
 import { requirePermission } from '../auth/guards/roleGuard';
@@ -14,7 +15,6 @@ import {
   createJournalEntrySchema,
 } from './gl.schema';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 const q = (req: Request, key: string) => (req.query[key] as string) || '';
 
 // ════════════════════════════════════════════════

@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { Copy, Download, ExternalLink, MapPin, QrCode, X } from 'lucide-react';
 import { useGetMallQrCodeQuery } from '../../store/api/mallApi';
 import type { PortalShopUnitItem } from '../../store/api/portalApi';
+import { triggerUrlDownload } from '../../utils/downloadFile';
 
 interface Props {
   unit: PortalShopUnitItem;
@@ -111,14 +112,11 @@ export default function ShopQrCodeModal({ unit, mapUrl, floorLabel, onClose }: P
       ctx.fillRect(0, H - 18, W, 18);
 
       const url = canvas.toDataURL('image/png');
-      const a = document.createElement('a');
       const safeName = `${shopName}-${unit.unitNumber}`
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
-      a.href = url;
-      a.download = `${safeName || 'shop'}-qr.png`;
-      a.click();
+      triggerUrlDownload(url, `${safeName || 'shop'}-qr.png`);
       toast.success('Shop QR poster downloaded!');
     } catch {
       toast.error('Failed to download QR image');

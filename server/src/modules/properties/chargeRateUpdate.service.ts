@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
+import { round2 } from '../../common/money';
 
 export const VALID_CHARGE_UPDATE_TYPES = [
   'amount_fixed',
@@ -108,8 +109,6 @@ async function ensureChargeRateUpdateHistoryTable(): Promise<void> {
   }
   return historyTablePromise;
 }
-
-const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 function computeNextValues(
   oldRate: number | null,

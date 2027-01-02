@@ -9,13 +9,9 @@ import {
 } from './widgets/widgetDefinitions';
 import { getRealWidgetData } from './widgets/realProvider';
 import { redis, invalidateCacheByPrefix } from '../../common/redis';
+import { isUuid } from '../../common/http/requestHelpers';
 
 const WIDGET_DEF_MAP = new Map(WIDGET_DEFINITIONS.map((def) => [def.code, def]));
-
-function isUuid(val?: string | null): boolean {
-  if (!val) return false;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
-}
 
 /** Cache TTL (seconds) per widget category */
 const CACHE_TTL: Record<string, number> = {

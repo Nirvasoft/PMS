@@ -10,8 +10,7 @@ import { useConfirm, useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import TableScrollWrapper from '../../../components/TableScrollWrapper';
 import './GLPage.css';
-
-const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+import { formatDisplayDate as fmtDate } from '../../../utils/formatDate';
 
 export default function FiscalPeriodsPage() {
   const { data: periods = [], isLoading } = useGetFiscalPeriodsQuery();

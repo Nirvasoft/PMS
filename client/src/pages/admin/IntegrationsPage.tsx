@@ -36,6 +36,7 @@ import { isSuperAdminRole } from '../../utils/permissions';
 import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
 import { isValidCurrencyOverridePasscode } from '../../utils/passcode';
 import AiAssistantConfigCard from './AiAssistantConfigCard';
+import '../../styles/integrations.css';
 
 const TYPE_META: Record<string, { name: string; icon: string; cat: string; color: string; image?: string }> = {
   v6erp:     { name: 'V6 ERP',    icon: '🔗', image: '/v6erp-logo.png', cat: 'ERP', color: '#2b579a' },

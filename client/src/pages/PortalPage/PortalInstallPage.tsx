@@ -17,6 +17,7 @@ import {
   onDeferredInstallPromptChange,
   type BeforeInstallPromptEvent,
 } from '../../utils/portalPush';
+import '../../styles/portal.css';
 
 export const PORTAL_PREFILL_CODE_KEY = 'pms_portal_prefill_code';
 export const PORTAL_PREFILL_EMAIL_KEY = 'pms_portal_prefill_email';

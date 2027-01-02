@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler, getUserPropertyScope } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { AppError } from '../../common/errors';
@@ -11,7 +12,6 @@ import {
   createTenantCreditSchema, applyCreditSchema,
 } from './ar.schema';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ════════════════════════════════════════════════
 // RECEIPTS — /api/v1/receipts

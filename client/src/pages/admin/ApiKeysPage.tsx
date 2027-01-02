@@ -16,6 +16,7 @@ import {
 import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
+import '../../styles/integrations.css';
 
 export default function ApiKeysPage() {
   const { data: res, isLoading } = useGetApiKeysQuery();

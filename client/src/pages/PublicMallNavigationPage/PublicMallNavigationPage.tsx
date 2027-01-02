@@ -15,6 +15,7 @@ import {
   unitKey,
   unitNumberOf,
 } from '../admin/ShopDirectory/shopMapLayout';
+import '../../styles/shop-directory.css';
 
 const MIT_WEBSITE_URL = 'https://www.mit.com.mm';
 

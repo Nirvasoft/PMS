@@ -1,0 +1,1502 @@
+/* ══════════════════════════════════════════════
+   MODULE 5.1 — TENANT & RESIDENT PORTAL
+   ══════════════════════════════════════════════ */
+
+/* ── Portal Layout ─────────────────────────── */
+.portal-sidebar .sidebar-header {
+  gap: 10px;
+}
+
+.portal-brand-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background: var(--gradient-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  flex-shrink: 0;
+}
+
+.portal-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.portal-unit-badge {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.portal-admin-link {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.portal-admin-link .nav-item {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.portal-page {
+  max-width: 1000px;
+}
+
+/* ── Welcome Banner ────────────────────────── */
+.portal-welcome-banner {
+  position: relative;
+  background: var(--gradient-primary);
+  border-radius: var(--radius-xl);
+  padding: 32px 36px;
+  margin-bottom: 28px;
+  overflow: hidden;
+  color: white;
+}
+
+.portal-welcome-banner h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+
+.portal-welcome-sub {
+  opacity: 0.85;
+  font-size: 0.95rem;
+}
+
+.portal-welcome-accent {
+  position: absolute;
+  top: -30px;
+  right: -30px;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ── Stats Grid ────────────────────────────── */
+.portal-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.portal-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: all var(--transition-base);
+  position: relative;
+}
+
+.portal-stat-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-glow);
+  transform: translateY(-2px);
+}
+
+.portal-stat-icon-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.balance-icon {
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--accent);
+}
+
+.paid-icon {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.ticket-icon {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.portal-stat-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portal-stat-label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.portal-stat-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.portal-stat-alert {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--error);
+  font-weight: 500;
+}
+
+.portal-stat-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.portal-stat-chevron {
+  position: absolute;
+  right: 16px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.portal-stat-card:hover .portal-stat-chevron {
+  opacity: 1;
+}
+
+/* ── Portal Cards ──────────────────────────── */
+.portal-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.portal-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  color: var(--text-primary);
+}
+
+.portal-card-header h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  flex: 1;
+}
+
+.portal-card-chevron {
+  color: var(--text-muted);
+  transition: transform var(--transition-fast);
+}
+
+.portal-card:hover .portal-card-chevron {
+  transform: translateX(3px);
+}
+
+.portal-card-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  transition: color var(--transition-fast);
+}
+
+.portal-card-action:hover {
+  color: var(--accent-hover);
+}
+
+.portal-card-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ── Facility Schedule Grid ───────────────── */
+.facility-schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  min-height: 400px;
+}
+.facility-schedule-day {
+  border: 1px solid var(--border-color, rgba(128,128,128,0.15));
+  border-radius: 10px;
+  background: var(--card-bg, #fff);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.facility-schedule-today {
+  border-color: var(--primary, #6366f1);
+  box-shadow: 0 0 0 1px var(--primary, #6366f1);
+}
+.facility-schedule-day-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-color, rgba(128,128,128,0.1));
+  background: var(--bg-secondary, rgba(128,128,128,0.04));
+}
+.facility-day-name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+.facility-day-date {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.facility-schedule-today .facility-day-date {
+  background: var(--primary, #6366f1);
+  color: #fff;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+}
+.facility-day-count {
+  margin-left: auto;
+  background: var(--primary, #6366f1);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+}
+.facility-schedule-day-body {
+  flex: 1;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 120px;
+  overflow-y: auto;
+}
+.facility-schedule-empty {
+  font-size: 0.75rem;
+  opacity: 0.35;
+  text-align: center;
+  padding: 24px 0;
+}
+.facility-booking-card {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border-left: 3px solid var(--border-color);
+  background: var(--bg-secondary, rgba(128,128,128,0.04));
+  font-size: 0.75rem;
+  transition: background 0.15s;
+}
+.facility-booking-card:hover {
+  background: rgba(99,102,241,0.06);
+}
+.facility-booking-card.booking-confirmed { border-left-color: var(--success, #22c55e); }
+.facility-booking-card.booking-pending { border-left-color: var(--warning, #f59e0b); }
+.facility-booking-card.booking-cancelled { border-left-color: var(--danger, #ef4444); opacity: 0.5; }
+.facility-booking-card.booking-completed { border-left-color: var(--info, #3b82f6); }
+.facility-booking-card.booking-no_show { border-left-color: var(--danger, #ef4444); }
+.facility-booking-time {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  font-size: 0.7rem;
+  color: var(--primary, #6366f1);
+}
+.facility-booking-name {
+  font-weight: 600;
+  font-size: 0.78rem;
+  margin: 2px 0;
+}
+.facility-booking-meta {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.7rem;
+  opacity: 0.65;
+}
+.facility-booking-purpose {
+  font-size: 0.68rem;
+  opacity: 0.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1024px) {
+  .facility-schedule-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .facility-schedule-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Quick Actions Grid ───────────────────── */
+.portal-quick-actions {
+  margin-bottom: 24px;
+}
+.portal-section-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 0 0 12px;
+  opacity: 0.8;
+}
+.portal-quick-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+.portal-quick-action-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color, rgba(128,128,128,0.15));
+  background: var(--card-bg, #fff);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font: inherit;
+  color: inherit;
+}
+.portal-quick-action-btn:hover {
+  background: var(--hover-bg, rgba(99,102,241,0.06));
+  border-color: var(--primary, #6366f1);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(99,102,241,0.12);
+}
+.portal-qa-icon {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.portal-qa-label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-align: center;
+  line-height: 1.2;
+}
+
+/* ── Dashboard Grid ────────────────────────── */
+.portal-dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+}
+
+/* ── Lease Summary Card ────────────────────── */
+.portal-lease-summary {
+  cursor: pointer;
+}
+
+.portal-lease-summary:hover {
+  border-color: var(--accent);
+}
+
+.portal-lease-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-lease-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88rem;
+}
+
+.portal-lease-label {
+  color: var(--text-muted);
+}
+
+.portal-lease-val {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.portal-lease-rent {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.portal-lease-progress-wrap {
+  margin-top: 8px;
+}
+
+.portal-lease-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: var(--surface-elevated);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.portal-lease-progress-bar.large {
+  height: 10px;
+  border-radius: 5px;
+}
+
+.portal-lease-progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--gradient-primary);
+  transition: width 0.5s ease;
+}
+
+.portal-lease-progress-text {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 6px;
+  display: block;
+}
+
+.portal-lease-progress-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* ── Ticket List (Dashboard) ───────────────── */
+.portal-ticket-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-ticket-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.portal-ticket-item:last-child {
+  border-bottom: none;
+}
+
+.portal-ticket-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portal-ticket-title {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-ticket-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* ── Status Badges ─────────────────────────── */
+.portal-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: capitalize;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.portal-status-badge.status-issued,
+.portal-status-badge.status-open,
+.portal-status-badge.status-draft {
+  background: rgba(96, 165, 250, 0.12);
+  color: var(--info);
+}
+
+.portal-status-badge.status-sent,
+.portal-status-badge.status-assigned,
+.portal-status-badge.status-in-progress {
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--accent);
+}
+
+.portal-status-badge.status-partially-paid,
+.portal-status-badge.status-on-hold {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.portal-status-badge.status-overdue,
+.portal-status-badge.status-cancelled {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.portal-status-badge.status-paid,
+.portal-status-badge.status-resolved,
+.portal-status-badge.status-closed,
+.portal-status-badge.status-active {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.portal-status-badge.status-pending {
+  background: rgba(251, 191, 36, 0.12);
+  color: var(--warning);
+}
+
+/* ── Priority Badges ───────────────────────── */
+.portal-priority-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.portal-priority-badge.priority-p1 {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.portal-priority-badge.priority-p2 {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.portal-priority-badge.priority-p3 {
+  background: rgba(96, 165, 250, 0.1);
+  color: var(--info);
+}
+
+.portal-priority-badge.priority-p4 {
+  background: var(--accent-subtle);
+  color: var(--text-muted);
+}
+
+/* ── Tab Bar ───────────────────────────────── */
+.portal-tab-bar {
+  display: flex;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 4px;
+  margin-bottom: 20px;
+}
+
+.portal-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.portal-tab:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.portal-tab.active {
+  background: var(--accent-subtle);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ── Filter Bar ────────────────────────────── */
+.portal-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+
+.portal-filter-chip {
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.portal-filter-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.portal-filter-chip.active {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ── Invoice Cards ─────────────────────────── */
+.portal-invoice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.portal-invoice-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 22px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  transition: all var(--transition-base);
+}
+
+.portal-invoice-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+.portal-invoice-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.portal-invoice-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.portal-invoice-number {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.portal-invoice-desc {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.portal-invoice-dates {
+  display: flex;
+  gap: 16px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.portal-invoice-lines {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.portal-invoice-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  padding: 3px 0;
+}
+
+.portal-invoice-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.portal-invoice-amount {
+  text-align: right;
+}
+
+.portal-invoice-total {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.portal-invoice-outstanding {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--error);
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.portal-invoice-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* ── Pagination ────────────────────────────── */
+.portal-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.portal-pagination-info {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* ── Payment History ───────────────────────── */
+.portal-payment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-payment-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.portal-payment-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.portal-payment-number {
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.portal-payment-date,
+.portal-payment-method {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.portal-payment-amount span {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--success);
+}
+
+.portal-payment-allocs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.portal-payment-alloc {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  background: var(--surface-elevated);
+  border-radius: 4px;
+}
+
+/* ── Maintenance Form ──────────────────────── */
+.portal-maint-form {
+  margin-bottom: 24px;
+}
+
+.portal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.portal-form-row {
+  display: flex;
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .portal-form-row { flex-direction: column; }
+}
+
+.portal-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* ── Ticket Grid (Full Cards) ──────────────── */
+.portal-ticket-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.portal-ticket-card-full {
+  padding: 18px 22px;
+}
+
+.portal-ticket-card-top {
+  display: flex;
+  gap: 16px;
+}
+
+.portal-ticket-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.portal-ticket-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.portal-ticket-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.portal-ticket-desc {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.portal-ticket-photos {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.portal-ticket-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+
+.portal-ticket-card-bottom {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.portal-ticket-rating {
+  display: flex;
+  gap: 2px;
+}
+
+/* ── Rating Stars ──────────────────────────── */
+.portal-rating-stars {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 0;
+}
+
+.portal-star-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  transition: transform var(--transition-fast);
+}
+
+.portal-star-btn:hover {
+  transform: scale(1.2);
+}
+
+/* ── Lease Highlights ──────────────────────── */
+.portal-lease-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.portal-highlight-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  transition: all var(--transition-base);
+}
+
+.portal-highlight-card:hover {
+  border-color: var(--accent);
+}
+
+.portal-highlight-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--accent-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.portal-highlight-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portal-highlight-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.portal-highlight-value {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+}
+
+/* ── Portal Table ──────────────────────────── */
+.portal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.portal-table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-weight: 600;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.portal-table td {
+  padding: 10px 12px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.portal-table tr:last-child td {
+  border-bottom: none;
+}
+
+.portal-table tr:hover td {
+  background: var(--surface-hover);
+}
+
+/* ── Document List ─────────────────────────── */
+.portal-doc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.portal-doc-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: background var(--transition-fast);
+}
+
+.portal-doc-item:hover {
+  background: var(--surface-hover);
+}
+
+.portal-doc-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.portal-doc-name {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-doc-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* ── Resident Grid ─────────────────────────── */
+.portal-resident-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.portal-resident-card {
+  display: flex;
+  gap: 14px;
+  padding: 18px 20px;
+  align-items: flex-start;
+}
+
+.portal-resident-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--gradient-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  flex-shrink: 0;
+}
+
+.portal-resident-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.portal-resident-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.portal-resident-name {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.portal-portal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.portal-resident-type {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 500;
+  text-transform: capitalize;
+}
+
+.portal-resident-detail {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  display: block;
+}
+
+.portal-resident-contacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.portal-resident-contacts span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.portal-resident-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* ── Profile Card ──────────────────────────── */
+.portal-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 28px 32px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  margin-bottom: 24px;
+}
+
+.portal-profile-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--gradient-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.portal-profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.portal-profile-header-info h2 {
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+
+.portal-profile-type {
+  font-size: 0.85rem;
+  color: var(--accent);
+  font-weight: 500;
+  text-transform: capitalize;
+  display: block;
+  margin-bottom: 8px;
+}
+
+.portal-profile-quick-info {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.portal-profile-quick-info span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* ── Empty State ───────────────────────────── */
+.portal-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 60px 20px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.portal-empty-state h2 {
+  color: var(--text-primary);
+  font-size: 1.2rem;
+}
+
+.portal-empty-state p {
+  max-width: 400px;
+  font-size: 0.9rem;
+}
+
+/* ── Smooth theme transitions for portal ───── */
+.portal-card,
+.portal-stat-card,
+.portal-invoice-card,
+.portal-payment-card,
+.portal-highlight-card,
+.portal-resident-card,
+.portal-profile-card,
+.portal-welcome-banner {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
+}
+
+/* ── Responsive ────────────────────────────── */
+@media (max-width: 768px) {
+  .portal-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .portal-dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .portal-lease-highlights {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .portal-resident-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .portal-invoice-card {
+    flex-direction: column;
+  }
+
+  .portal-invoice-right {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .portal-payment-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .portal-profile-card {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .portal-lease-highlights {
+    grid-template-columns: 1fr;
+  }
+
+  .portal-welcome-banner {
+    padding: 24px;
+  }
+}
+
+/* ════════════════════════════════════════════════════
+   PORTAL SHARED — Page Headers, Forms, States
+   ════════════════════════════════════════════════════ */
+
+.portal-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+  gap: 16px;
+}
+
+.portal-page-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  margin: 0 0 2px;
+}
+
+.portal-page-header .text-muted {
+  font-size: 0.82rem;
+}
+
+/* Form Card */
+.portal-form-card {
+  margin-bottom: 20px;
+  animation: portalSlideDown 0.25s ease;
+}
+
+.portal-form-card h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 16px;
+}
+
+@keyframes portalSlideDown {
+  from { opacity: 0; transform: translateY(-10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Form Grid */
+.portal-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+
+.portal-form-grid .form-group label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+
+.portal-form-grid .form-group input,
+.portal-form-grid .form-group select,
+.portal-form-grid .form-group textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-card, var(--card-bg));
+  color: var(--text);
+  font-size: 0.85rem;
+  transition: border-color var(--transition-fast, 0.15s);
+}
+
+.portal-form-grid .form-group input:focus,
+.portal-form-grid .form-group select:focus,
+.portal-form-grid .form-group textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px hsl(var(--primary-hue, 220) 70% 50% / 0.12);
+}
+
+.portal-form-grid .form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+/* Checkbox */
+.checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.checkbox-label input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  accent-color: var(--primary);
+}
+
+/* Loading */
+.portal-loading {
+  text-align: center;
+  padding: 48px 16px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+/* Empty State */
+.portal-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.portal-empty svg {
+  opacity: 0.3;
+  margin-bottom: 12px;
+}
+
+.portal-empty p {
+  font-size: 0.9rem;
+}
+
+/* Pagination */
+.portal-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.portal-pagination .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

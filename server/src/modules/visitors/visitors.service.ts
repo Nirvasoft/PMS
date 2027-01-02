@@ -2,11 +2,7 @@ import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
-
-function isUuid(val?: string | null): boolean {
-  if (!val) return false;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
-}
+import { isUuid } from '../../common/http/requestHelpers';
 
 class VisitorsService {
   /**

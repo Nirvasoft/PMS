@@ -1,9 +1,9 @@
 import { Router, Request } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { budgetsService } from './budgets.service';
 import { assetsService } from './assets.service';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 const q = (req: Request, key: string) => (req.query[key] as string) || '';
 
 // ════════════════════════════════════════════════

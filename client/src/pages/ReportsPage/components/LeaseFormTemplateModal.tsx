@@ -16,6 +16,8 @@ import {
   Outdent,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useConfirm } from '../../../components/DialogProvider';
+import { triggerBlobDownload } from '../../../utils/downloadFile';
 import {
   useGetLeaseFormPrintTemplateQuery,
   useSaveLeaseFormPrintTemplateMutation,
@@ -41,6 +43,7 @@ export const LeaseFormTemplateModal: React.FC<LeaseFormTemplateModalProps> = ({
   propertyId,
   onClose,
 }) => {
+  const confirm = useConfirm();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [fontSizePx, setFontSizePx] = useState(12.5);
   const [editorReadyKey, setEditorReadyKey] = useState(0);
@@ -189,7 +192,13 @@ export const LeaseFormTemplateModal: React.FC<LeaseFormTemplateModalProps> = ({
   };
 
   const handleReset = async () => {
-    if (!window.confirm('Reset Lease Form Template back to the built-in default?')) return;
+    const ok = await confirm({
+      title: 'Reset Lease Form Template',
+      message: 'Reset Lease Form Template back to the built-in default?',
+      variant: 'danger',
+      confirmLabel: 'Reset',
+    });
+    if (!ok) return;
     try {
       if (isCustom) {
         await resetTemplate({ propertyId: propertyId || null }).unwrap();
@@ -226,14 +235,7 @@ export const LeaseFormTemplateModal: React.FC<LeaseFormTemplateModalProps> = ({
       `</head><body><div class="WordSection1">${pagesContent}</div></body></html>`;
 
     const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Lease-Form-Template.doc';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    triggerBlobDownload(blob, 'Lease-Form-Template.doc', 3000);
   };
 
   return (

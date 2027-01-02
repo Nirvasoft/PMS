@@ -9,12 +9,9 @@ import { avatarUpload, csvUpload, saveUploadedFileToSpaces } from '../../common/
 import { prisma } from '../../common/database';
 import { requirePermission } from '../auth/guards/roleGuard';
 import { AppError } from '../../common/errors';
+import { param, isSuperAdminRoles } from '../../common/http/requestHelpers';
 
-/** Helper to extract route param as string */
-const param = (req: Request, name: string): string => req.params[name] as string;
-
-const isCallerSuperAdmin = (req: Request): boolean =>
-  Boolean(req.user?.roles?.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin'));
+const isCallerSuperAdmin = (req: Request): boolean => isSuperAdminRoles(req.user?.roles);
 
 async function assertCanAccessUser(req: Request, targetId: string, mode: 'read' | 'write'): Promise<void> {
   // Always enforce company isolation first — even Super Admin cannot cross into another company's users

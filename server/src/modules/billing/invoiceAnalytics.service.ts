@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../common/database';
 import { cacheGetOrSet, invalidateCacheByPrefix } from '../../common/redis';
+import { OUTSTANDING_INVOICE_STATUSES } from '../../common/constants/statuses';
 
 export class InvoiceAnalyticsService {
   async invalidateCompanyCache(companyId: string) {
@@ -138,7 +139,7 @@ export class InvoiceAnalyticsService {
     const overdueWhere: any = {
       ...baseWhere,
       invoiceType: 'invoice',
-      status: { in: ['overdue', 'issued', 'sent', 'partially_paid'] },
+      status: { in: [...OUTSTANDING_INVOICE_STATUSES] },
       OR: [
         { status: 'overdue' },
         { dueDate: { lt: startOfDay } },

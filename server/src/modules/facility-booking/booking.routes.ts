@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { bookingService } from './booking.service';
@@ -13,7 +14,6 @@ const facilityBlackoutGuard = requireModuleAccess({
   write: ['facility-schedule.write', 'community-admin.write'],
 });
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ═══════════════════════════════════════════════
 // FACILITY BOOKING ROUTER — /api/v1/facilities

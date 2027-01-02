@@ -19,6 +19,7 @@ import {
   useGetActivityTraceTimelineQuery,
 } from '../../store/api/authApi';
 import { formatAutomationSignals } from '../../utils/automationDetector';
+import { triggerBlobDownload } from '../../utils/downloadFile';
 import './UserTraceMapPanel.css';
 
 type QuickFilter = 'all' | 'writes' | 'deletes' | 'errors';
@@ -234,13 +235,8 @@ export function UserTraceMapPanel() {
     ]);
     const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
     const safeName = (selectedSession.user.fullName || 'user').replace(/[^a-z0-9_-]+/gi, '_');
-    a.download = `trace_${safeName}_${format(new Date(), 'yyyyMMdd_HHmm')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, `trace_${safeName}_${format(new Date(), 'yyyyMMdd_HHmm')}.csv`);
   };
 
   return (

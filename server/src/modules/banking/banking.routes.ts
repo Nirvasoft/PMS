@@ -1,9 +1,9 @@
-import { Router, Request, raw } from 'express';
+import { Router, raw } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { bankingService } from './banking.service';
 import { paymentGatewayService } from './paymentGateway.service';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 export const bankingRouter = Router();
 

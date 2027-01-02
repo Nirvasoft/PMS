@@ -1,4 +1,5 @@
 import type { InvoiceDetail, InvoiceListItem } from '../../../../store/api/billingApi';
+import { escapeHtml } from '../../../../utils/sanitize';
 import {
   getPmsFaviconLinkTag,
   openHtmlPreviewWindow,
@@ -31,16 +32,6 @@ const monthYr = (d: unknown): string => {
   if (isNaN(dt.getTime())) return '';
   return dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 };
-
-function escapeHtml(str: string | null | undefined): string {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
 
 function getTenantLabel(inv: InvoiceListItem | InvoiceDetail): string {
   if (!inv.tenant) return '-';

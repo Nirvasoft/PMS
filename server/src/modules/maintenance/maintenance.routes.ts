@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { ticketsService } from './tickets.service';
@@ -17,11 +18,6 @@ import {
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { prisma } from '../../common/database';
-import { AppError } from '../../common/errors';
-import { signPhotoUrls } from '../../common/privateFiles';
-
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ── Routers ──────────────────────────────────
 
@@ -141,37 +137,17 @@ const upload = multer({
 
 /** POST /maintenance/tickets/:id/photos */
 maintenanceTicketsRouter.post('/:id/photos', upload.array('photos', 10), asyncHandler(async (req, res) => {
-  const ticket = await prisma.maintenanceTicket.findFirst({
-    where: { id: p(req, 'id'), companyId: req.user!.companyId, deletedAt: null },
-  });
-  if (!ticket) throw AppError.notFound('Maintenance ticket');
-
-  const files = req.files as Express.Multer.File[];
-  if (!files || files.length === 0) {
-    throw AppError.validation('No photos uploaded');
-  }
-
-  const photoType = (req.body.photoType as string) || 'before';
-  const caption = req.body.caption as string | undefined;
-
-  const photoData = files.map((f) => ({
+  const data = await ticketsService.uploadPhotos({
     companyId: req.user!.companyId,
-    ticketId: ticket.id,
-    storageKey: `maintenance/${f.filename}`,
-    url: `/storage/maintenance/${f.filename}`,
-    photoType,
-    caption: caption || null,
+    ticketId: p(req, 'id'),
     uploadedById: req.user!.sub,
-  }));
-
-  await prisma.ticketPhoto.createMany({ data: photoData });
-  const photos = await prisma.ticketPhoto.findMany({
-    where: { ticketId: ticket.id },
-    orderBy: { createdAt: 'desc' },
-    take: files.length,
+    files: req.files as Express.Multer.File[] | undefined,
+    storagePrefix: 'maintenance',
+    photoType: (req.body.photoType as string) || 'before',
+    caption: req.body.caption as string | undefined,
   });
 
-  res.status(201).json({ success: true, data: signPhotoUrls(photos, req.user!.companyId) });
+  res.status(201).json({ success: true, data });
 }));
 
 // ────────────────────────────────────────────────

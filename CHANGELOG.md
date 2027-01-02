@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.72 - 2027-01-03
+- Changed P3: Split CSS & self-host Inter font, lazy-load ShopMapView, deduplicate backend/frontend helpers & add integration tests
+
 ## v2.17.71 - 2027-01-02
 - Improved PMS: Replace Redis KEYS, fix N+1 queries, harden crons, queues, and client API calls
 

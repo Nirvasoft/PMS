@@ -23,6 +23,7 @@ import {
 import { useConfirm } from '../../components/DialogProvider';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
+import '../../styles/integrations.css';
 
 const DELIVERY_STATUS: Record<string, { color: string; icon: any }> = {
   delivered: { color: 'var(--success)', icon: CheckCircle2 },

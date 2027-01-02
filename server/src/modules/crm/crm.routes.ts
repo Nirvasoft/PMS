@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { leadsService } from './leads.service';
@@ -12,7 +13,6 @@ import {
   createCampaignSchema, updateCampaignSchema,
 } from './crm.schema';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 export const leadsRouter     = Router();
 export const campaignsRouter = Router();

@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { AppError } from '../../common/errors';
 import {
@@ -7,7 +8,6 @@ import {
 } from './tenants.service';
 import { memoryUpload, processAvatar } from '../../common/upload';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 export const tenantsRouter = Router();
 export const kycRequirementsRouter = Router();

@@ -49,6 +49,8 @@ import '../../components/HorizontalNavbar.css';
 import './PortalTheme.css';
 import { triggerHaptic } from '../../utils/haptics';
 import { clearAppBadge } from '../../utils/appBadge';
+import '../../styles/portal.css';
+import '../../styles/portal-community.css';
 
 interface PortalMenuItem {
   to: string;

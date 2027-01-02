@@ -26,6 +26,7 @@ import {
   ArchiveX,
   Trash2,
 } from 'lucide-react';
+import '../../../styles/workflow.css';
 
 type Tab = 'definitions' | 'instances';
 

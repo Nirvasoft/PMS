@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import multer from 'multer';
 import { asyncHandler, propertyAccessGuard, getUserFloorScope } from '../../middleware';
 import { AppError } from '../../common/errors';
@@ -19,7 +20,6 @@ const upload = multer({
     }
   },
 });
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ═══════════════════════════════════════════════════
 // UNIT TYPES CATALOG

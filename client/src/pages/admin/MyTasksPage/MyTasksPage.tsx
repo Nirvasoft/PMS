@@ -9,6 +9,7 @@ import { useGetUsersQuery } from '../../../store/api/usersApi';
 import toast from 'react-hot-toast';
 import { UserCheck, ArrowRightLeft, Search, X, Paperclip } from 'lucide-react';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import '../../../styles/workflow.css';
 
 export default function MyTasksPage() {
   const [statusFilter, setStatusFilter] = useState('pending');

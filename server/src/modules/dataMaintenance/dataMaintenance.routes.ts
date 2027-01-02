@@ -2,15 +2,12 @@ import { Router, Request } from 'express';
 import { asyncHandler } from '../../middleware';
 import { AppError } from '../../common/errors';
 import { dataMaintenanceService, type PurgeScope } from './dataMaintenance.service';
+import { isSuperAdminRoles } from '../../common/http/requestHelpers';
 
 export const dataMaintenanceRouter = Router();
 
 const requireSuperAdmin = (req: Request) => {
-  const roles = req.user?.roles || [];
-  const isSuperAdmin = roles.some(
-    (r) => String(r).toLowerCase().replace(/\s+/g, '_') === 'super_admin',
-  );
-  if (!isSuperAdmin) {
+  if (!isSuperAdminRoles(req.user?.roles)) {
     throw AppError.forbidden('Only Super Admin can access Data Maintenance & Transaction Purge.');
   }
 };

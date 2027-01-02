@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -51,14 +51,15 @@ import {
 } from 'lucide-react';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { CachedUnitPhoto } from '../../components/common/CachedUnitPhoto';
-import ShopMapView from './ShopDirectory/ShopMapView';
 import ShopProfileRequestsModal from './ShopDirectory/ShopProfileRequestsModal';
 import {
   SHOP_CATEGORIES as CATEGORIES,
   getCachedDirectory,
   matchesShopQuery,
   saveCachedDirectory,
-} from './ShopDirectory/shopMapLayout';
+} from './ShopDirectory/shopDirectoryHelpers';
+
+const ShopMapView = lazy(() => import('./ShopDirectory/ShopMapView'));
 import {
   evictUnitPhotoCache,
   isImageFileName,
@@ -69,6 +70,7 @@ import {
   validateUnitPhotoFile,
 } from '../../utils/unitPhotoCache';
 import { UNIT_STATUSES, UNIT_STATUS_COLOR, UNIT_STATUS_LABEL, UNIT_STATUS_FALLBACK_COLOR } from '../../utils/unitStatus';
+import '../../styles/shop-directory.css';
 
 const INITIAL_CREATE_FORM = { unitId: '', brandName: '', shopNumber: '', tradeCategory: 'Other' };
 
@@ -790,14 +792,22 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
           {[1,2,3,4,5,6].map(i => <div key={i} className="module-skeleton-card" />)}
         </div>
       ) : viewMode === 'map' ? (
-        <ShopMapView
-          shops={allShops}
-          propertyId={propertyId}
-          searchQuery={search}
-          onOpenShop={openDetail}
-          fullScreen={fullScreenMap}
-          initialFloor={initialFloor}
-        />
+        <Suspense
+          fallback={
+            <div className="module-skeleton-grid">
+              {[1, 2, 3].map((i) => <div key={i} className="module-skeleton-card" />)}
+            </div>
+          }
+        >
+          <ShopMapView
+            shops={allShops}
+            propertyId={propertyId}
+            searchQuery={search}
+            onOpenShop={openDetail}
+            fullScreen={fullScreenMap}
+            initialFloor={initialFloor}
+          />
+        </Suspense>
       ) : shops.length === 0 ? (
         <div className="mall-empty-state">
           <Store size={48} strokeWidth={1} />

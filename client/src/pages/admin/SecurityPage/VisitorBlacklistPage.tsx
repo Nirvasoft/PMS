@@ -25,6 +25,7 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import '../../../styles/portal-community.css';
 
 export default function VisitorBlacklistPage() {
   const [page, setPage] = useState(1);

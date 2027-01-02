@@ -1,4 +1,6 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
+import { ticketsService } from '../maintenance/tickets.service';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { portalService } from './portal.service';
@@ -18,9 +20,6 @@ import fs from 'fs';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logoUpload, saveUploadedFileToSpaces } from '../../common/upload';
-import { signPhotoUrls } from '../../common/privateFiles';
-
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ═══════════════════════════════════════════════
 // PORTAL ROUTER — /api/v1/portal
@@ -268,29 +267,16 @@ portalRouter.post('/maintenance/:id/photos', upload.array('photos', 5), asyncHan
     req.user!.companyId, req.user!.sub, p(req, 'id'),
   );
 
-  const files = req.files as Express.Multer.File[];
-  if (!files || files.length === 0) {
-    throw AppError.validation('No photos uploaded');
-  }
-
-  const photoData = files.map((f) => ({
+  const data = await ticketsService.uploadPhotos({
     companyId: req.user!.companyId,
     ticketId: ticket.id,
-    storageKey: `portal/${f.filename}`,
-    url: `/storage/portal/${f.filename}`,
-    photoType: 'before',
-    caption: null,
     uploadedById: req.user!.sub,
-  }));
-
-  await prisma.ticketPhoto.createMany({ data: photoData });
-  const photos = await prisma.ticketPhoto.findMany({
-    where: { ticketId: ticket.id },
-    orderBy: { createdAt: 'desc' },
-    take: files.length,
+    files: req.files as Express.Multer.File[] | undefined,
+    storagePrefix: 'portal',
+    skipTicketCheck: true,
   });
 
-  res.status(201).json({ success: true, data: signPhotoUrls(photos, req.user!.companyId) });
+  res.status(201).json({ success: true, data });
 }));
 
 // ────────────────────────────────────────────────

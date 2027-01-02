@@ -14,6 +14,7 @@ import {
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { formatLocalIsoDate } from '../../../utils/formatDate';
+import '../../../styles/portal-community.css';
 
 const SCHEDULE_FILTER_FIELDS: FilterFieldDef[] = [
   {

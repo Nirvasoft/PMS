@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { visitorsService } from './visitors.service';
@@ -15,7 +16,6 @@ const securityVisitorGuard = requireModuleAccess({
   apiWriteScopes: ['visitors:write'],
 });
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ═══════════════════════════════════════════════
 // PUBLIC VISITOR PASS ROUTER — /api/v1/visitors (mounted before authMiddleware)

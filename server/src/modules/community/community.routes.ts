@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { communityService } from './community.service';
@@ -8,7 +9,6 @@ import {
   submitMoveRequestSchema, approveMoveRequestSchema, rejectMoveRequestSchema,
 } from './community.schema';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ═══════════════════════════════════════════════
 // PORTAL COMMUNITY — /api/v1/portal/community

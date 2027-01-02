@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
+import { Pagination as CommunityPagination } from '../../../components/common/Pagination';
 import {
   useGetAdminAnnouncementsQuery,
   useCreateAnnouncementMutation,
@@ -34,8 +35,6 @@ import {
   MessageSquare,
   Loader2,
   Star,
-  ChevronLeft,
-  ChevronRight,
   Trash2,
   XCircle,
   Ban,
@@ -59,6 +58,7 @@ import {
 } from '../../../components/common/TableSettings';
 import { useConfirm } from '../../../components/DialogProvider';
 import '../LeasesPage/LeaseListPage.css';
+import '../../../styles/portal-community.css';
 
 type Tab = 'announcements' | 'polls' | 'complaints' | 'moves';
 
@@ -134,50 +134,6 @@ function scrollToFirstInvalidField(formEl: HTMLFormElement | null) {
       firstErr.focus({ preventScroll: true });
     });
   });
-}
-
-function CommunityPagination({
-  meta,
-  page,
-  onPageChange,
-}: {
-  meta?: { total: number; page: number; limit: number; totalPages?: number };
-  page: number;
-  onPageChange: (next: number) => void;
-}) {
-  if (!meta || meta.total <= 25) return null;
-  const pageSize = meta.limit || 25;
-  const totalPages = Math.max(1, meta.totalPages ?? Math.ceil(meta.total / pageSize));
-  return (
-    <div className="lease-pagination billing-pagination">
-      <div className="pagination-left">
-        <span className="page-info">
-          {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, meta.total)} of {meta.total}
-        </span>
-      </div>
-      <div className="page-btns">
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
-          title="Previous page"
-        >
-          <ChevronLeft size={15} />
-        </button>
-        <span className="page-num-display">
-          Page {page} of {totalPages}
-        </span>
-        <button
-          type="button"
-          disabled={page >= totalPages}
-          onClick={() => onPageChange(page + 1)}
-          title="Next page"
-        >
-          <ChevronRight size={15} />
-        </button>
-      </div>
-    </div>
-  );
 }
 
 export default function CommunityAdminPage() {

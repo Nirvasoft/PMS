@@ -1,4 +1,5 @@
 import type { MeterRecordReportRow } from '../../../store/api/meterRecordsApi';
+import { escapeHtml } from '../../../utils/sanitize';
 import {
   getPmsFaviconLinkTag,
   openHtmlPreviewWindow,
@@ -26,16 +27,6 @@ export interface MeterRecordReportFiltersMeta {
   meterNo?: string;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
-}
-
-function escapeHtml(str: string | number | null | undefined): string {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }
 
 function fmtDate(dStr?: string | null): string {

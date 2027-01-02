@@ -1,0 +1,967 @@
+/* ════════════════════════════════════════════════════
+   MODULE 5.2 — VISITOR MANAGEMENT
+   ════════════════════════════════════════════════════ */
+
+.portal-nav-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 8px 16px;
+  opacity: 0.5;
+}
+
+/* Visitor Grid */
+.portal-visitors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
+}
+
+.portal-visitor-card {
+  background: var(--surface-card, var(--card-bg));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  padding: 18px;
+  transition: box-shadow var(--transition-fast, 0.2s), border-color var(--transition-fast, 0.2s), transform 0.15s;
+}
+
+.portal-visitor-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 4px 20px var(--shadow);
+  transform: translateY(-1px);
+}
+
+.portal-visitor-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.portal-visitor-name {
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--text-primary);
+}
+
+.portal-visitor-company {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.portal-visitor-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.portal-visitor-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.portal-visitor-purpose {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-style: italic;
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+
+.portal-visitor-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* Status Badge */
+.portal-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: capitalize;
+  padding: 3px 10px;
+  border-radius: 20px;
+  border: 1px solid;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.portal-status-badge.status-confirmed { color: var(--success); border-color: var(--success); background: hsl(142 60% 50% / 0.06); }
+.portal-status-badge.status-pending { color: var(--warning); border-color: var(--warning); background: hsl(36 80% 55% / 0.06); }
+.portal-status-badge.status-cancelled { color: var(--danger); border-color: var(--danger); background: hsl(0 70% 55% / 0.06); }
+.portal-status-badge.status-completed { color: var(--primary); border-color: var(--primary); background: hsl(var(--primary-hue, 220) 70% 50% / 0.06); }
+.portal-status-badge.status-open { color: var(--warning); border-color: var(--warning); background: hsl(36 80% 55% / 0.06); }
+.portal-status-badge.status-resolved,
+.portal-status-badge.status-closed { color: var(--success); border-color: var(--success); background: hsl(142 60% 50% / 0.06); }
+.portal-status-badge.status-in_review,
+.portal-status-badge.status-in-review { color: var(--primary); border-color: var(--primary); background: hsl(var(--primary-hue, 220) 70% 50% / 0.06); }
+.portal-status-badge.active { color: var(--success); border-color: var(--success); background: hsl(142 60% 50% / 0.06); }
+.portal-status-badge.ended { color: var(--text-muted); border-color: var(--text-muted); }
+
+/* Filter bar */
+.portal-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 20px;
+  flex-wrap: wrap;
+  color: var(--text-muted);
+}
+
+.portal-filter-chip {
+  font-size: 0.78rem;
+  padding: 6px 16px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-transform: capitalize;
+  font-weight: 500;
+  transition: all var(--transition-fast, 0.15s);
+}
+
+.portal-filter-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: hsl(var(--primary-hue, 220) 70% 50% / 0.04);
+}
+
+.portal-filter-chip.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px hsl(var(--primary-hue, 220) 70% 50% / 0.25);
+}
+
+/* QR Modal */
+.portal-qr-modal {
+  max-width: 380px;
+}
+
+.portal-qr-body {
+  padding: 24px;
+  text-align: center;
+}
+
+.portal-qr-placeholder {
+  background: var(--bg);
+  border-radius: var(--radius-lg, 12px);
+  padding: 28px;
+  margin-bottom: 16px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  border: 2px dashed var(--border);
+}
+
+.portal-qr-name {
+  font-weight: 600;
+  font-size: 1.1rem;
+  margin-bottom: 14px;
+  color: var(--text-primary);
+}
+
+/* Tab bar */
+.portal-tab-bar {
+  display: flex;
+  gap: 2px;
+  border-bottom: 2px solid var(--border);
+  margin-bottom: 24px;
+  overflow-x: auto;
+}
+
+.portal-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 20px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  transition: all var(--transition-fast, 0.15s);
+  white-space: nowrap;
+}
+
+.portal-tab:hover {
+  color: var(--primary);
+  background: hsl(var(--primary-hue, 220) 70% 50% / 0.04);
+}
+
+.portal-tab.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+  font-weight: 600;
+}
+
+/* ════════════════════════════════════════════════════
+   MODULE 5.3 — FACILITY BOOKING
+   ════════════════════════════════════════════════════ */
+
+/* Facility Grid */
+.portal-facility-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.portal-facility-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface-card, var(--card-bg));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  padding: 18px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.portal-facility-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 4px 20px var(--shadow);
+  transform: translateY(-2px);
+}
+
+.portal-facility-icon {
+  font-size: 1.8rem;
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: hsl(var(--primary-hue, 220) 70% 50% / 0.08);
+  border-radius: var(--radius-lg, 12px);
+  flex-shrink: 0;
+}
+
+.portal-facility-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.portal-facility-info h3 {
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin-bottom: 5px;
+  color: var(--text-primary);
+}
+
+.portal-facility-meta {
+  display: flex;
+  gap: 12px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.portal-facility-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Date picker */
+.portal-date-picker {
+  margin: 18px 0;
+}
+
+.portal-date-picker label {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  display: block;
+  margin-bottom: 6px;
+}
+
+.portal-date-picker input {
+  padding: 9px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-card, var(--card-bg));
+  color: var(--text);
+  font-size: 0.85rem;
+  transition: border-color var(--transition-fast, 0.15s);
+}
+
+.portal-date-picker input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px hsl(var(--primary-hue, 220) 70% 50% / 0.12);
+}
+
+/* Time Slots */
+.portal-time-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.portal-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 16px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--border);
+  background: var(--surface-card, var(--card-bg));
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.portal-slot:hover:not(.unavailable) {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: hsl(var(--primary-hue, 220) 70% 50% / 0.04);
+}
+
+.portal-slot.selected {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px hsl(var(--primary-hue, 220) 70% 50% / 0.3);
+}
+
+.portal-slot.unavailable {
+  opacity: 0.3;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+/* Slot Actions */
+.portal-slot-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.portal-slot-actions p {
+  font-size: 0.85rem;
+  color: var(--text);
+  flex: 1;
+}
+
+/* Booking Form */
+.portal-booking-form {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.portal-booking-form h4 {
+  margin-bottom: 4px;
+  color: var(--text-primary);
+}
+
+.portal-booking-form .form-group {
+  margin-bottom: 12px;
+}
+
+.portal-booking-form .form-group label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+
+.portal-booking-form .form-group input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-card, var(--card-bg));
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.portal-booking-form .form-group input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px hsl(var(--primary-hue, 220) 70% 50% / 0.12);
+}
+
+.portal-booking-form .form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.portal-booking-charge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  background: hsl(var(--primary-hue, 220) 70% 50% / 0.08);
+  border-radius: var(--radius-md, 8px);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary);
+  margin: 14px 0;
+  border: 1px solid hsl(var(--primary-hue, 220) 70% 50% / 0.15);
+}
+
+/* Bookings List */
+.portal-bookings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.portal-booking-card {
+  background: var(--surface-card, var(--card-bg));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  padding: 18px;
+  transition: border-color 0.15s;
+}
+
+.portal-booking-card:hover {
+  border-color: hsl(var(--primary-hue, 220) 70% 50% / 0.3);
+}
+
+.portal-booking-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.portal-booking-card-header h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.portal-booking-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.portal-booking-detail-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.portal-booking-detail-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.portal-booking-purpose {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-style: italic;
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+/* ════════════════════════════════════════════════════
+   MODULE 5.4 — COMMUNITY
+   ════════════════════════════════════════════════════ */
+
+/* Announcements */
+.portal-announcements-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-announcement-card {
+  background: var(--surface-card, var(--card-bg));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  padding: 16px 18px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.portal-announcement-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 12px var(--shadow);
+}
+
+.portal-announcement-card.pinned {
+  border-left: 3px solid var(--primary);
+}
+
+.portal-announcement-card.unread {
+  background: hsl(var(--primary-hue, 220) 70% 50% / 0.04);
+}
+
+.portal-announcement-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 6px;
+}
+
+.portal-announcement-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.portal-announcement-title-row h4 {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.portal-pin-icon {
+  color: var(--primary);
+  transform: rotate(45deg);
+}
+
+.portal-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  flex-shrink: 0;
+  animation: portalPulse 2s ease-in-out infinite;
+}
+
+@keyframes portalPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.portal-announcement-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.portal-category-badge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: hsl(var(--primary-hue, 220) 70% 50% / 0.1);
+  color: var(--primary);
+}
+
+.portal-announcement-preview {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.portal-announcement-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  animation: portalSlideDown 0.2s ease;
+}
+
+.portal-announcement-body p {
+  font-size: 0.85rem;
+  color: var(--text);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.portal-announcement-footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  font-size: 0.75rem;
+}
+
+.portal-announcement-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+}
+
+/* Polls */
+.portal-polls-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.portal-poll-card {
+  background: var(--surface-card, var(--card-bg));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  padding: 18px;
+}
+
+.portal-poll-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+
+.portal-poll-header h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.portal-poll-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.portal-poll-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+  overflow: hidden;
+}
+
+.portal-poll-option:hover {
+  border-color: var(--primary);
+  background: hsl(var(--primary-hue, 220) 70% 50% / 0.03);
+}
+
+.portal-poll-option.selected {
+  border-color: var(--primary);
+  background: hsl(var(--primary-hue, 220) 70% 50% / 0.08);
+}
+
+.portal-poll-option-text {
+  flex: 1;
+  font-size: 0.85rem;
+  color: var(--text);
+  z-index: 1;
+  font-weight: 500;
+}
+
+.portal-poll-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 130px;
+}
+
+.portal-poll-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--primary);
+  transition: width 0.5s ease;
+  flex: 1;
+}
+
+.portal-poll-pct {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  min-width: 32px;
+  text-align: right;
+}
+
+.portal-poll-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.portal-poll-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Complaints */
+.portal-complaints-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.portal-complaint-card {
+  background: var(--surface-card, var(--card-bg));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  padding: 18px;
+  transition: border-color 0.15s;
+}
+
+.portal-complaint-card:hover {
+  border-color: hsl(var(--primary-hue, 220) 70% 50% / 0.3);
+}
+
+.portal-complaint-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.portal-complaint-header h4 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-top: 6px;
+  color: var(--text-primary);
+}
+
+.portal-complaint-desc {
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+  line-height: 1.55;
+}
+
+.portal-complaint-response {
+  background: var(--bg);
+  border-radius: var(--radius-md, 8px);
+  padding: 14px;
+  margin-bottom: 12px;
+  border-left: 3px solid var(--success);
+}
+
+.portal-complaint-response strong {
+  font-size: 0.78rem;
+  color: var(--success);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.portal-complaint-response p {
+  font-size: 0.83rem;
+  color: var(--text);
+  margin: 6px 0 4px;
+  line-height: 1.5;
+}
+
+.portal-complaint-rating {
+  display: flex;
+  gap: 3px;
+  margin-top: 8px;
+}
+
+/* Rating modal */
+.portal-rating-modal {
+  max-width: 400px;
+}
+
+.portal-rating-stars {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 20px 0;
+}
+
+.portal-star-btn {
+  transition: transform 0.15s;
+}
+
+.portal-star-btn:hover {
+  transform: scale(1.25);
+}
+
+/* ════════════════════════════════════════════════════
+   MOVE REQUESTS
+   ════════════════════════════════════════════════════ */
+
+.portal-move-requests-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.portal-move-request-card {
+  background: var(--surface-card, var(--card-bg));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  padding: 18px;
+  transition: border-color 0.15s;
+}
+
+.portal-move-request-card:hover {
+  border-color: hsl(var(--primary-hue, 220) 70% 50% / 0.3);
+}
+
+.portal-move-request-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.portal-move-type {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.portal-move-type h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.portal-move-request-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.portal-move-request-details span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.portal-move-notes {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-style: italic;
+  margin: 6px 0 10px;
+  line-height: 1.4;
+}
+
+.portal-move-approved {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: var(--success);
+  font-weight: 500;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Shared utilities */
+.btn-danger-outline {
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  background: transparent;
+  padding: 5px 14px;
+  border-radius: var(--radius-md, 8px);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.15s;
+}
+
+.btn-danger-outline:hover {
+  background: var(--error-bg);
+  color: var(--danger);
+}
+
+.portal-booking-detail {
+  max-width: 680px;
+}
+
+/* ════════════════════════════════════════════════════
+   PORTAL RESPONSIVE — PHASE 5.2/5.3/5.4
+   ════════════════════════════════════════════════════ */
+
+@media (max-width: 768px) {
+  .portal-page-header {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .portal-page-header .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .portal-visitors-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .portal-facility-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .portal-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .portal-time-slots {
+    gap: 6px;
+  }
+
+  .portal-slot {
+    padding: 7px 12px;
+    font-size: 0.75rem;
+  }
+
+  .portal-poll-bar-wrap {
+    flex: 0 0 80px;
+  }
+
+  .portal-tab-bar {
+    gap: 0;
+  }
+
+  .portal-tab {
+    padding: 10px 14px;
+    font-size: 0.8rem;
+  }
+
+  .portal-filter-bar {
+    gap: 6px;
+  }
+
+  .portal-filter-chip {
+    padding: 5px 12px;
+    font-size: 0.75rem;
+  }
+}

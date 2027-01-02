@@ -5,6 +5,8 @@ import { logger } from '../../common/logger';
 import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../common/propertySetupScope';
 import { billingNotifications } from './billingNotifications.service';
 import { invalidateCacheByPrefix } from '../../common/redis';
+import { round2 } from '../../common/money';
+import { OUTSTANDING_INVOICE_STATUSES } from '../../common/constants/statuses';
 
 export class PenaltyService {
   async findConfigs(companyId: string, filters?: { propertyId?: string }) {
@@ -76,7 +78,7 @@ export class PenaltyService {
     const overdueInvoices = await prisma.invoice.findMany({
       where: {
         companyId,
-        status: { in: ['issued', 'sent', 'partially_paid', 'overdue'] },
+        status: { in: [...OUTSTANDING_INVOICE_STATUSES] },
         invoiceType: 'invoice',
         dueDate: { lt: today },
       },
@@ -138,7 +140,7 @@ export class PenaltyService {
         penaltyAmount = Math.min(penaltyAmount, maxPenalty);
       }
 
-      penaltyAmount = Math.round(penaltyAmount * 100) / 100;
+      penaltyAmount = round2(penaltyAmount);
       if (penaltyAmount <= 0) continue;
 
       // Skip if penalty hasn't changed (avoid unnecessary updates)
@@ -152,7 +154,7 @@ export class PenaltyService {
 
       // Lock the invoice row inside a transaction so concurrent receipt allocations cannot
       // race with penalty application and get clobbered back to 'overdue'.
-      const openStatuses = new Set(['issued', 'sent', 'partially_paid', 'overdue']);
+      const openStatuses = new Set<string>(OUTSTANDING_INVOICE_STATUSES);
       const wasUpdated = await prisma.$transaction(async (tx) => {
         const lockedRows = await tx.$queryRaw<Array<{
           id: string;

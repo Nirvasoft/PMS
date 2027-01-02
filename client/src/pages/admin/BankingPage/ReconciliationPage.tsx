@@ -13,8 +13,7 @@ import TableScrollWrapper from '../../../components/TableScrollWrapper';
 import '../GLPage/GLPage.css';
 
 import { formatCompactAmount as fmtAmt } from '../../../utils/formatCurrency';
-import { formatLocalIsoDate } from '../../../utils/formatDate';
-const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+import { formatLocalIsoDate, formatDisplayDate as fmtDate } from '../../../utils/formatDate';
 
 const STATUS_COLORS: Record<string, string> = {
   unmatched: 'draft', auto_matched: 'posted', manually_matched: 'posted', excluded: 'closed',

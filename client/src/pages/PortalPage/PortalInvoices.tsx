@@ -10,6 +10,7 @@ import {
 } from '../../store/api/portalApi';
 import PaymentSlipUploadModal from './PaymentSlipUploadModal';
 import { useSelectedPortalUnitId } from '../../utils/portalActiveUnit';
+import { triggerUrlDownload } from '../../utils/downloadFile';
 import { TableSkeletonRows } from '../../components/common/SkeletonLoaders';
 import { SearchInput } from '../../components/common/SearchInput';
 import { AddFilterBar, type FilterFieldDef } from '../../components/common/AddFilterBar';
@@ -156,15 +157,7 @@ export default function PortalInvoices() {
       const blobUrl = await fetchInvoicePdf(invoiceId, false).unwrap();
       if (!blobUrl) throw new Error('No PDF returned');
       const safeName = `${(invoiceNumber || 'invoice').replace(/[^a-zA-Z0-9-_]/g, '_')}.pdf`;
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = safeName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      if (blobUrl.startsWith('blob:')) {
-        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-      }
+      triggerUrlDownload(blobUrl, safeName, 60_000);
     } catch {
       toast.error('Failed to download invoice PDF');
     } finally {

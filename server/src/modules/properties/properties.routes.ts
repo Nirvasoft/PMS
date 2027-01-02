@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler, propertyAccessGuard, getUserPropertyScope } from '../../middleware';
 import { requirePermission } from '../auth/guards/roleGuard';
 import { AppError } from '../../common/errors';
@@ -8,7 +9,6 @@ import { rentalRateSetupService } from './rentalRateSetup.service';
 import { chargeRateUpdateService } from './chargeRateUpdate.service';
 import { memoryUpload } from '../../common/upload';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ═══════════════════════════════════════════════════
 // PROPERTIES ROUTES

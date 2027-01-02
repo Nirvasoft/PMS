@@ -30,6 +30,7 @@ import {
 } from '../../store/api/integrationsApi';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { useConfirm } from '../../components/DialogProvider';
+import { triggerUrlDownload } from '../../utils/downloadFile';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
 import { TableSkeletonRows } from '../../components/common/SkeletonLoaders';
 import './BillingPage/BillingPage.css';
@@ -77,6 +78,38 @@ export default function DataBackupPage() {
   const [uploadRestoreConfirm, setUploadRestoreConfirm] = useState('');
   const [uploadRestoreProgress, setUploadRestoreProgress] = useState(0);
   const restoreFileInputRef = useRef<HTMLInputElement>(null);
+  const activeIntervalsRef = useRef<Set<number>>(new Set());
+  const activeTimeoutsRef = useRef<Set<number>>(new Set());
+
+  const startTrackedInterval = (fn: () => void, ms: number): number => {
+    const id = window.setInterval(fn, ms);
+    activeIntervalsRef.current.add(id);
+    return id;
+  };
+
+  const clearTrackedInterval = (id: number) => {
+    window.clearInterval(id);
+    activeIntervalsRef.current.delete(id);
+  };
+
+  const scheduleTrackedTimeout = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      activeTimeoutsRef.current.delete(id);
+      fn();
+    }, ms);
+    activeTimeoutsRef.current.add(id);
+  };
+
+  useEffect(() => {
+    const intervals = activeIntervalsRef.current;
+    const timeouts = activeTimeoutsRef.current;
+    return () => {
+      intervals.forEach((id) => window.clearInterval(id));
+      intervals.clear();
+      timeouts.forEach((id) => window.clearTimeout(id));
+      timeouts.clear();
+    };
+  }, []);
 
   // Schedule form state
   const [schedEnabled, setSchedEnabled] = useState(false);
@@ -100,7 +133,7 @@ export default function DataBackupPage() {
 
   const handleBackupNow = async () => {
     setBackupProgress(8);
-    const timer = window.setInterval(() => {
+    const timer = startTrackedInterval(() => {
       setBackupProgress((prev) => {
         if (prev >= 92) return prev;
         const step = prev < 40 ? 9 : prev < 70 ? 5 : 2;
@@ -113,10 +146,10 @@ export default function DataBackupPage() {
         customName: backupFileName.trim() || undefined,
         notes: backupNotes.trim() || undefined,
       }).unwrap();
-      window.clearInterval(timer);
+      clearTrackedInterval(timer);
       setBackupProgress(100);
       toast.success('Database backup created successfully');
-      window.setTimeout(() => {
+      scheduleTrackedTimeout(() => {
         setShowCreateModal(false);
         setBackupFileName('');
         setBackupNotes('');
@@ -124,7 +157,7 @@ export default function DataBackupPage() {
       }, 350);
     } catch (err: unknown) {
       const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
-      window.clearInterval(timer);
+      clearTrackedInterval(timer);
       setBackupProgress(0);
       toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to create backup');
     }
@@ -157,15 +190,7 @@ export default function DataBackupPage() {
     try {
       const blobUrl = await downloadBackup(item.id, false).unwrap();
       if (!blobUrl) throw new Error('Download failed');
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = item.filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      if (blobUrl.startsWith('blob:')) {
-        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-      }
+      triggerUrlDownload(blobUrl, item.filename, 60_000);
     } catch {
       toast.error('Failed to download backup file');
     } finally {
@@ -198,7 +223,7 @@ export default function DataBackupPage() {
       return;
     }
     setRestoreProgress(8);
-    const timer = window.setInterval(() => {
+    const timer = startTrackedInterval(() => {
       setRestoreProgress((prev) => {
         if (prev >= 92) return prev;
         const step = prev < 35 ? 7 : prev < 70 ? 4 : 2;
@@ -208,17 +233,17 @@ export default function DataBackupPage() {
 
     try {
       await restoreBackup({ id: restoreTarget.id, confirmText: 'RESTORE' }).unwrap();
-      window.clearInterval(timer);
+      clearTrackedInterval(timer);
       setRestoreProgress(100);
       toast.success('Database restored successfully (a pre-restore safety backup was saved)');
-      window.setTimeout(() => {
+      scheduleTrackedTimeout(() => {
         setRestoreTarget(null);
         setRestoreConfirmInput('');
         setRestoreProgress(0);
       }, 400);
     } catch (err: unknown) {
       const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
-      window.clearInterval(timer);
+      clearTrackedInterval(timer);
       setRestoreProgress(0);
       toast.error(_errObj.data?.errors?.[0]?.message || 'Restore failed');
     }
@@ -235,7 +260,7 @@ export default function DataBackupPage() {
       return;
     }
     setUploadRestoreProgress(8);
-    const timer = window.setInterval(() => {
+    const timer = startTrackedInterval(() => {
       setUploadRestoreProgress((prev) => {
         if (prev >= 92) return prev;
         const step = prev < 35 ? 7 : prev < 70 ? 4 : 2;
@@ -248,10 +273,10 @@ export default function DataBackupPage() {
       fd.append('file', uploadRestoreFile);
       fd.append('confirmText', 'RESTORE');
       await restoreFromFile(fd).unwrap();
-      window.clearInterval(timer);
+      clearTrackedInterval(timer);
       setUploadRestoreProgress(100);
       toast.success('Database restored from uploaded file (a pre-restore safety backup was saved)');
-      window.setTimeout(() => {
+      scheduleTrackedTimeout(() => {
         setShowUploadRestoreModal(false);
         setUploadRestoreFile(null);
         setUploadRestoreConfirm('');
@@ -259,7 +284,7 @@ export default function DataBackupPage() {
       }, 400);
     } catch (err: unknown) {
       const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
-      window.clearInterval(timer);
+      clearTrackedInterval(timer);
       setUploadRestoreProgress(0);
       toast.error(_errObj.data?.errors?.[0]?.message || 'Restore from file failed');
     }

@@ -1,4 +1,5 @@
 import type { LeaseDetail } from '../../../../store/api/leasesApi';
+import { escapeHtml } from '../../../../utils/sanitize';
 import {
   getPmsFaviconLinkTag,
   openHtmlPreviewWindow,
@@ -8,16 +9,6 @@ import {
   REPORT_EXPORT_BUTTON_HTML,
   renderReportExportModalAndScript,
 } from '../../../ReportsPage/utils/reportExportToolbar';
-
-function escapeHtml(str: string | number | null | undefined): string {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
 
 /**
  * Converts a numeric amount to Myanmar currency words (e.g. 32100000 -> "သုံးဆယ်-နှစ်သန်း တစ်သိန်း")

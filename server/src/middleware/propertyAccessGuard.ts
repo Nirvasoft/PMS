@@ -13,6 +13,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../common/database';
 import { AppError } from '../common/errors';
+import { isSuperAdminRoles } from '../common/http/requestHelpers';
 
 /**
  * Resolve the set of property IDs a user is explicitly scoped to.
@@ -114,7 +115,7 @@ export async function propertyAccessGuard(req: Request, _res: Response, next: Ne
   await assertPropertyBelongsToCompany(propertyId, req.user.companyId);
 
   // Only Super Admin bypasses per-property scoping within their own company
-  if (req.user.roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin')) {
+  if (isSuperAdminRoles(req.user.roles)) {
     return next();
   }
 
@@ -141,7 +142,7 @@ export function createPropertyAccessGuard(paramKey: string) {
 
     await assertPropertyBelongsToCompany(propertyId, req.user.companyId);
 
-    if (req.user.roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin')) {
+    if (isSuperAdminRoles(req.user.roles)) {
       return next();
     }
 

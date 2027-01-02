@@ -1,3 +1,7 @@
+import { isSuperAdminRoles } from '../../common/http/requestHelpers';
+
+export { isSuperAdminRoles };
+
 export interface PmsGuideEntry {
   id: string;
   section: string;
@@ -752,10 +756,6 @@ export const AI_USE_PERMISSION = 'ai-assistant.use';
 
 export function isAdminRoles(roles: string[]): boolean {
   return isSuperAdminRoles(roles);
-}
-
-export function isSuperAdminRoles(roles: string[]): boolean {
-  return roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin');
 }
 
 export function hasUserPermission(

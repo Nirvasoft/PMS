@@ -11,6 +11,7 @@ import {
   User, ArrowRightLeft, AlertTriangle, Timer,
 } from 'lucide-react';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import '../../../styles/workflow.css';
 
 export default function WorkflowInstancePage() {
   const { id } = useParams<{ id: string }>();

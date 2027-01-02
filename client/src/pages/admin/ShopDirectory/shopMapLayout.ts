@@ -1,6 +1,7 @@
 // Pure helpers for the Shop Directory "Map" view (grid layout, sqft-based tile sizing).
 // Kept free of React so the logic is easy to reason about and test.
 
+import { matchesShopQuery as _matchesShopQuery } from './shopDirectoryHelpers';
 import {
   customShapeConvexUvParts,
   customShapeLabelOffsetPx,
@@ -2897,19 +2898,7 @@ export function isCircleTile(
   return it.label === 'unit:circle';
 }
 
-export const SHOP_CATEGORIES = [
-  'ATMs',
-  'Beauty & Wellness',
-  'Dining',
-  'Education',
-  'Fashion & Accessories',
-  'Health/Pharmacy',
-  'Services',
-  'Sports & Lifestyle',
-  'Supermarket',
-  'Watches & Jewellery',
-  'Other',
-] as const;
+export { SHOP_CATEGORIES, matchesShopQuery } from './shopDirectoryHelpers';
 
 export const DECORATION_LABELS: Record<Exclude<TileKind, 'unit'>, string> = {
   marker: 'You Are Here',
@@ -3002,18 +2991,6 @@ export function shopDisplayName(shop: any, fallback = ''): string {
   return name || unitNumberOf(shop) || fallback;
 }
 
-export function matchesShopQuery(shop: any, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    (shop?.brandName || '').toLowerCase().includes(q) ||
-    (shop?.shopNumber || '').toLowerCase().includes(q) ||
-    (shop?.tradeCategory || '').toLowerCase().includes(q) ||
-    (shop?.franchiseGroup || '').toLowerCase().includes(q) ||
-    (shop?.unit?.unitNumber || '').toLowerCase().includes(q)
-  );
-}
-
 export function scoreShopSearchMatch(shop: any, query: string): number {
   const q = query.trim().toLowerCase();
   if (!q) return 0;
@@ -3023,7 +3000,7 @@ export function scoreShopSearchMatch(shop: any, query: string): number {
   if (unitNo === q || brand === q || shopNo === q) return 4;
   if (unitNo.startsWith(q) || brand.startsWith(q) || shopNo.startsWith(q)) return 3;
   if (unitNo.includes(q) || brand.includes(q) || shopNo.includes(q)) return 2;
-  if (matchesShopQuery(shop, q)) return 1;
+  if (_matchesShopQuery(shop, q)) return 1;
   return 0;
 }
 

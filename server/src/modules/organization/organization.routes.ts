@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import { param } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { AppError } from '../../common/errors';
 import { requirePermission, requireStaffSession } from '../auth/guards/roleGuard';
@@ -16,7 +17,6 @@ import {
   invalidateFeatureFlagCache,
 } from '../../common/featureFlags';
 
-const param = (req: Request, name: string): string => req.params[name] as string;
 
 // ─── Company ───────────────────────────────────
 

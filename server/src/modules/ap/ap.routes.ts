@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { apInvoicesService } from './apInvoices.service';
@@ -10,7 +11,6 @@ import {
   createExpenseSchema,
 } from './ap.schema';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ════════════════════════════════════════════════
 // AP INVOICES — /api/v1/ap/invoices

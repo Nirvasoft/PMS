@@ -62,6 +62,20 @@ export default function DataMaintenancePage() {
   const [purgeError, setPurgeError] = useState<string | null>(null);
   const [copiedError, setCopiedError] = useState(false);
   const errorToastIdRef = useRef<string | null>(null);
+  const purgeIntervalRef = useRef<number | null>(null);
+  const purgeTimeoutRef = useRef<number | null>(null);
+  const copyTimeoutRef = useRef<number | null>(null);
+
+  const clearPurgeTimers = () => {
+    if (purgeIntervalRef.current !== null) {
+      window.clearInterval(purgeIntervalRef.current);
+      purgeIntervalRef.current = null;
+    }
+    if (purgeTimeoutRef.current !== null) {
+      window.clearTimeout(purgeTimeoutRef.current);
+      purgeTimeoutRef.current = null;
+    }
+  };
 
   const dismissErrorToast = () => {
     if (errorToastIdRef.current) {
@@ -70,7 +84,14 @@ export default function DataMaintenancePage() {
     }
   };
 
-  useEffect(() => () => dismissErrorToast(), []);
+  useEffect(() => () => {
+    dismissErrorToast();
+    clearPurgeTimers();
+    if (copyTimeoutRef.current !== null) {
+      window.clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = null;
+    }
+  }, []);
 
   // Default to the sidebar's active property on first load (or All Properties if none selected)
   useEffect(() => {
@@ -145,7 +166,11 @@ export default function DataMaintenancePage() {
     try {
       await navigator.clipboard.writeText(purgeError);
       setCopiedError(true);
-      window.setTimeout(() => setCopiedError(false), 1800);
+      if (copyTimeoutRef.current !== null) window.clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = window.setTimeout(() => {
+        copyTimeoutRef.current = null;
+        setCopiedError(false);
+      }, 1800);
     } catch {
       /* ignore clipboard failures */
     }
@@ -159,10 +184,11 @@ export default function DataMaintenancePage() {
     }
 
     dismissErrorToast();
+    clearPurgeTimers();
     setPurgeError(null);
     setCopiedError(false);
     setPurgeProgress(10);
-    const timer = window.setInterval(() => {
+    purgeIntervalRef.current = window.setInterval(() => {
       setPurgeProgress((prev) => {
         if (prev >= 90) return prev;
         const step = prev < 35 ? 8 : prev < 70 ? 5 : 2;
@@ -178,13 +204,17 @@ export default function DataMaintenancePage() {
         autoBackup,
       }).unwrap();
 
-      window.clearInterval(timer);
+      if (purgeIntervalRef.current !== null) {
+        window.clearInterval(purgeIntervalRef.current);
+        purgeIntervalRef.current = null;
+      }
       setPurgeProgress(100);
       toast.success(
         `Purged ${fmtNum(result.totalDeleted)} transaction rows (${result.backupJob ? `Backup: ${result.backupJob.filename}` : 'Backup skipped'})`,
         { duration: 6000 },
       );
-      window.setTimeout(() => {
+      purgeTimeoutRef.current = window.setTimeout(() => {
+        purgeTimeoutRef.current = null;
         setShowPurgeModal(false);
         setConfirmInput('');
         setPurgeProgress(0);
@@ -192,7 +222,10 @@ export default function DataMaintenancePage() {
         refetch();
       }, 400);
     } catch (err: unknown) {
-      window.clearInterval(timer);
+      if (purgeIntervalRef.current !== null) {
+        window.clearInterval(purgeIntervalRef.current);
+        purgeIntervalRef.current = null;
+      }
       setPurgeProgress(0);
       const message = extractErrorMessage(err, 'Failed to purge transactions');
       setPurgeError(message);

@@ -24,6 +24,7 @@ import {
   X,
   Trash2,
 } from 'lucide-react';
+import '../../styles/integrations.css';
 
 const FALLBACK_GEMINI_MODELS = [
   { value: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite (Fast & Recommended)' },

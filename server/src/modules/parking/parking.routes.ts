@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler, getUserPropertyScope, propertyAccessGuard } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { zonesService } from './zones.service';
@@ -17,7 +18,6 @@ import {
 } from './parking.schema';
 import { rfidService } from './rfid.service';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 // ════════════════════════════════════════════════
 // PARKING TYPES — /api/v1/properties/:propertyId/parking/types

@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { asyncHandler } from '../../middleware';
-import { parsePagination } from '../../common/http/requestHelpers';
+import { param, parsePagination } from '../../common/http/requestHelpers';
 import { isSuperAdminRequest } from '../auth/guards/roleGuard';
 import { definitionsService } from './services/definitions.service';
 import { workflowEngine } from './services/engine.service';
@@ -9,7 +9,6 @@ import { fileUpload, persistUploadedFile } from '../../common/upload';
 import { toSignedPrivateFileUrl } from '../../common/privateFiles';
 import { prisma } from '../../common/database';
 
-const param = (req: Request, name: string): string => req.params[name] as string;
 
 // ─── Definitions ───────────────────────────────
 

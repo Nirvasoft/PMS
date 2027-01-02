@@ -36,6 +36,7 @@ import {
   Power,
   Check,
 } from 'lucide-react';
+import '../../styles/integrations.css';
 
 /* ═══════════════════════════════════════════
    CONSTANTS

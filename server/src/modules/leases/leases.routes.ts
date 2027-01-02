@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { Router } from 'express';
+import { param as p } from '../../common/http/requestHelpers';
 import { asyncHandler } from '../../middleware';
 import { leasesService } from './services/leases.service';
 import { leasesLifecycleService } from './services/leases-lifecycle.service';
@@ -13,7 +14,6 @@ import {
   createLeaseTemplateSchema, updateLeaseTemplateSchema, createLeaseClauseSchema,
 } from './leases.schema';
 
-const p = (req: Request, key: string) => req.params[key] as string;
 
 export const leasesRouter    = Router();
 export const leaseTemplatesRouter = Router();

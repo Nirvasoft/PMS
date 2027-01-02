@@ -10,6 +10,7 @@ import {
   type ResolvedScope,
 } from './aiLiveData.service';
 import { hasUserPermission } from './pmsKnowledgeBase';
+import { round2 } from '../../common/money';
 import type { AiActionLink } from './ai.service';
 
 export interface AiToolContext {
@@ -113,10 +114,6 @@ function deniedResult(requiredPermission: string, scopeLabel: string): AiToolRes
     usedLiveData: false,
     scopeLabel,
   };
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
 }
 
 function dateStr(d?: Date | null): string | null {
