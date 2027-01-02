@@ -2522,10 +2522,10 @@ export function getTrapezoidUnitGeometry(
   const symInset = 0.20;
   const sideInset = 0.28;
 
-  let tl = { x: 0, y: 0 };
-  let tr = { x: 1, y: 0 };
-  let br = { x: 1, y: 1 };
-  let bl = { x: 0, y: 1 };
+  let tl: { x: number; y: number };
+  let tr: { x: number; y: number };
+  let br: { x: number; y: number };
+  let bl: { x: number; y: number };
 
   if (sTop && !sBottom) {
     // Attached below a sibling block: Top edge is 100% wide base, Bottom edge is tapered
@@ -3914,7 +3914,7 @@ function getExactEdgeFaceAngleDeg(
   edge: 'top' | 'right' | 'bottom' | 'left',
   face: PolygonAtriumWorldFace,
 ): number {
-  let rad = 0;
+  let rad: number;
   if (edge === 'top') rad = Math.atan2(-face.nx, face.ny);
   else if (edge === 'bottom') rad = Math.atan2(face.nx, -face.ny);
   else if (edge === 'left') rad = Math.atan2(face.ny, face.nx);

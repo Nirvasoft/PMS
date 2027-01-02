@@ -58,7 +58,7 @@ export default function LeaseDetailPage() {
   const { data: usersData } = useGetUsersQuery({ limit: '200' });
   const { data: leadsData } = useGetLeadsQuery({ limit: 100 });
   const { data: formTemplateResp } = useGetLeaseFormPrintTemplateQuery(
-    { propertyId: lease?.propertyId || null },
+    { propertyId: lease?.property?.id || null },
     { skip: !lease },
   );
 

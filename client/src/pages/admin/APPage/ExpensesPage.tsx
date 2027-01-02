@@ -1,5 +1,5 @@
 import { TableSkeletonRows } from '../../../components/common/SkeletonLoaders';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useGetExpensesQuery, useCreateExpenseMutation, useApproveExpenseMutation,
@@ -93,15 +93,6 @@ export default function ExpensesPage() {
 
   const expenses = expensesData?.data || [];
   const meta = expensesData?.meta;
-
-  const stats = useMemo(() => {
-    return {
-      pending: expenses.filter((e: any) => e.status === 'pending').length,
-      approved: expenses.filter((e: any) => e.status === 'approved').length,
-      totalPending: expenses.filter((e: any) => e.status === 'pending').reduce((s: number, e: any) => s + Number(e.amount), 0),
-      totalApproved: expenses.filter((e: any) => e.status === 'approved').reduce((s: number, e: any) => s + Number(e.amount), 0),
-    };
-  }, [expenses]);
 
   // Create form — propertyId is always seeded from the active property.
   const [form, setForm] = useState({

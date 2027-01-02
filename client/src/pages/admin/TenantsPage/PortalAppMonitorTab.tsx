@@ -107,7 +107,7 @@ export default function PortalAppMonitorTab() {
   const [statusFilter, setStatusFilter] = useState('');
   const [appFilter, setAppFilter] = useState('');
   const [pushFilter, setPushFilter] = useState('');
-  const [sortState, setSortState] = useState<SortState<PortalMonitorSortField>>({
+  const [sortState, setSortState] = useState<SortState<PortalMonitorSortField> | null>({
     field: 'lastSeenAt',
     order: 'desc',
   });

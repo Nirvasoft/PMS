@@ -18,6 +18,17 @@ const securityVisitorGuard = requireModuleAccess({
 const p = (req: Request, key: string) => req.params[key] as string;
 
 // ═══════════════════════════════════════════════
+// PUBLIC VISITOR PASS ROUTER — /api/v1/visitors (mounted before authMiddleware)
+// ═══════════════════════════════════════════════
+export const publicVisitorsRouter = Router();
+
+/** GET /visitors/pass/:token — Public QR pass page (accessible without login) */
+publicVisitorsRouter.get('/pass/:token', asyncHandler(async (req, res) => {
+  const data = await visitorsService.getPassByToken(p(req, 'token'));
+  res.json({ success: true, data });
+}));
+
+// ═══════════════════════════════════════════════
 // VISITORS ROUTER — /api/v1/visitors
 // ═══════════════════════════════════════════════
 export const visitorsRouter = Router();
@@ -26,12 +37,6 @@ export const visitorsRouter = Router();
 visitorsRouter.post('/pre-register', validateRequest(preRegisterVisitorSchema), asyncHandler(async (req, res) => {
   const data = await visitorsService.preRegister(req.user!.companyId, req.user!.sub, req.body);
   res.status(201).json({ success: true, data });
-}));
-
-/** GET /visitors/pass/:token — Public QR pass page */
-visitorsRouter.get('/pass/:token', asyncHandler(async (req, res) => {
-  const data = await visitorsService.getPassByToken(p(req, 'token'));
-  res.json({ success: true, data });
 }));
 
 /** POST /visitors/scan — Security gate scan */

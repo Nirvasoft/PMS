@@ -2,28 +2,9 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../../common/database';
 import { asyncHandler } from '../../middleware';
 import { getUserPropertyScope, getUserFloorScope } from '../../middleware/propertyAccessGuard';
+import { isUuid, isSuperAdminRoles, formatTenantDisplayName } from '../../common/http/requestHelpers';
 
 export const searchRouter = Router();
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function isAdminUser(roles: string[] = []): boolean {
-  return roles.some((r) => r.toLowerCase().replace(/\s+/g, '_') === 'super_admin');
-}
-
-function formatTenantName(t: {
-  tenantType?: string | null;
-  companyName?: string | null;
-  firstName?: string | null;
-  lastName?: string | null;
-  code?: string | null;
-}): string {
-  if (t.tenantType && t.tenantType !== 'individual') {
-    return (t.companyName || t.lastName || t.firstName || t.code || 'Unnamed Tenant').trim();
-  }
-  const full = (t.lastName || '').trim() || [t.firstName, t.lastName].filter(Boolean).join(' ').trim();
-  return full || t.companyName || t.code || 'Unnamed Tenant';
-}
 
 export interface GlobalSearchRecordItem {
   id: string;
@@ -49,10 +30,7 @@ searchRouter.get(
   '/',
   asyncHandler(async (req: Request, res: Response) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-    const requestedPropId =
-      typeof req.query.propertyId === 'string' && UUID_RE.test(req.query.propertyId)
-        ? req.query.propertyId
-        : undefined;
+    const requestedPropId = isUuid(req.query.propertyId) ? req.query.propertyId : undefined;
 
     if (q.length < 2) {
       res.json({ success: true, data: { groups: [] as GlobalSearchGroup[] } });
@@ -63,7 +41,7 @@ searchRouter.get(
     const userId = req.user!.sub;
     const roles = req.user!.roles || [];
     const perms = req.user!.permissions || [];
-    const isAdmin = isAdminUser(roles);
+    const isAdmin = isSuperAdminRoles(roles);
 
     const can = (perm: string) => isAdmin || perms.includes(perm);
 
@@ -251,7 +229,7 @@ searchRouter.get(
           const codeOrContact = t.code || t.phone || t.email || '';
           return {
             id: t.id,
-            title: formatTenantName(t),
+            title: formatTenantDisplayName(t),
             subtitle: codeOrContact ? `Tenant · ${codeOrContact}` : 'Tenant',
             path: `/admin/tenants/${t.id}`,
           };
@@ -266,7 +244,7 @@ searchRouter.get(
         searchAllLabel: `Search "${q}" in Leases`,
         searchAllPath: `/admin/leases?search=${encodedQ}`,
         items: leases.map((l) => {
-          const parts = ['Lease', l.unit?.unitNumber, l.tenant ? formatTenantName(l.tenant) : null].filter(Boolean);
+          const parts = ['Lease', l.unit?.unitNumber, l.tenant ? formatTenantDisplayName(l.tenant) : null].filter(Boolean);
           return {
             id: l.id,
             title: l.leaseNumber,
@@ -286,7 +264,7 @@ searchRouter.get(
         items: invoices.map((inv) => {
           const parts = [
             'Invoice',
-            inv.tenant ? formatTenantName(inv.tenant) : null,
+            inv.tenant ? formatTenantDisplayName(inv.tenant) : null,
             inv.unit?.unitNumber,
           ].filter(Boolean);
           return {

@@ -84,7 +84,6 @@ export default function PaymentVouchersPage() {
   const selectedProperty = useSelectedPropertyFilter();
   const { isV6PushActive: isV6Active, isAccountingIntegrationActive } = useV6IntegrationStatus(selectedProperty || undefined);
   const effectiveIsCash = !isV6Active ? true : isCash;
-  const tableColCount = isV6Active ? 9 : 7;
   const { data: propertiesData } = useGetMyPropertyScopeQuery();
   const properties = propertiesData?.data || [];
   const selectedPropertyName = properties.find((p) => p.id === selectedProperty)?.name || '';

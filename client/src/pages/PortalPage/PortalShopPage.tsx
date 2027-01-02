@@ -244,7 +244,7 @@ export default function PortalShopPage() {
               className="portal-shop-pill portal-shop-pill-btn"
               onClick={() => {
                 triggerHaptic();
-                setSelectedPortalUnitId(null);
+                setSelectedPortalUnitId(undefined);
               }}
             >
               Show All Units ({totalUnits})

@@ -1,6 +1,8 @@
 import ExcelJS from 'exceljs';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
+import { logger } from '../../common/logger';
+import { parseUtcCalendarDate } from '../../common/excel/excelHelpers';
 import { billingSchedulesService } from '../billing/billingSchedules.service';
 import { chargeTypesService } from '../billing/chargeTypes.service';
 import { setScheduleTypeByIds } from '../billing/scheduleType.helper';
@@ -216,32 +218,8 @@ function unwrapCellValue(v: unknown, field: string, rowNumber: number): unknown 
  */
 function parseDateCell(raw: unknown, field: string, rowNumber: number): Date {
   const v = unwrapCellValue(raw, field, rowNumber);
-  if (v instanceof Date && !isNaN(v.getTime())) {
-    // ExcelJS date cells are UTC-based; re-anchor via UTC getters to strip any time-of-day.
-    return new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate()));
-  }
-  if (typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 2958465) {
-    // Excel serial date number (epoch 1899-12-30 in UTC)
-    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000);
-    if (!isNaN(d.getTime())) {
-      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-    }
-  }
-  if (typeof v === 'string' && v.trim()) {
-    const s = v.trim();
-    const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); // M/D/YYYY or MM/DD/YYYY
-    if (slash) {
-      const [, m, d, y] = slash;
-      return new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
-    }
-    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/); // YYYY-MM-DD
-    if (iso) {
-      const [, y, m, d] = iso;
-      return new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
-    }
-    const parsed = new Date(s);
-    if (!isNaN(parsed.getTime())) return new Date(Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()));
-  }
+  const parsed = parseUtcCalendarDate(v);
+  if (parsed) return parsed;
   throw AppError.badRequest(`Row ${rowNumber}: invalid ${field} "${String(v ?? '')}"`, 'INVALID_FILE');
 }
 
@@ -1200,7 +1178,9 @@ class MeterRecordsService {
     // Ensure current_bill_* columns exist once before the update loop
     try {
       await billingSchedulesService.ensureBillPeriodColumns();
-    } catch (_e) {}
+    } catch (err) {
+      logger.warn(`ensureBillPeriodColumns failed during meter record sync: ${(err as Error).message}`);
+    }
 
     const scheduleRows: Array<{
       row: Omit<Prisma.MeterRecordListCreateManyInput, 'companyId' | 'propertyId'>;
@@ -1265,7 +1245,9 @@ class MeterRecordsService {
               SET "current_bill_start_date" = NULL, "current_bill_end_date" = NULL
               WHERE "id" = ${existingSchedule.id}::uuid
             `;
-          } catch (_e) {}
+          } catch (err) {
+            logger.warn(`Failed to update bill period dates for schedule ${existingSchedule.id}: ${(err as Error).message}`);
+          }
           registerTrackedSchedule({ ...existingSchedule, status: 'cancelled', nextBillingDate: null }, true);
           billingSchedulesUpdated++;
         }
@@ -1423,7 +1405,9 @@ class MeterRecordsService {
             SET "current_bill_start_date" = NULL, "current_bill_end_date" = NULL
             WHERE "id" = ${updated.id}::uuid
           `;
-        } catch (_e) {}
+        } catch (err) {
+          logger.warn(`Failed to update bill period dates for schedule ${updated.id}: ${(err as Error).message}`);
+        }
         registerTrackedSchedule(
           {
             id: updated.id,

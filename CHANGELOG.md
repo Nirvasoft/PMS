@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.68 - 2027-01-02
+- Changed Server: Extract shared utils and add tests
+
 ## v2.17.67 - 2027-01-02
 - Fixed Security: Add SSRF, rate limits, and perf fixes
 

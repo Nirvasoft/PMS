@@ -158,7 +158,7 @@ export default function AccessCardsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [search, setSearch] = useState('');
-  const [sortState, setSortState] = useState<SortState<SortField>>({
+  const [sortState, setSortState] = useState<SortState<SortField> | null>({
     field: 'issuedAt',
     order: 'desc',
   });

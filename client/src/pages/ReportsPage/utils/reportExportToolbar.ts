@@ -28,7 +28,7 @@ export function openHtmlPreviewWindow(
 ): Window | null {
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const blobUrl = URL.createObjectURL(blob);
-  let win: Window | null = null;
+  let win: Window | null;
   if (options?.targetWindow && !options.targetWindow.closed) {
     win = options.targetWindow;
     win.location.replace(blobUrl);

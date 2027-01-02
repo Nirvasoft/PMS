@@ -138,7 +138,7 @@ export default function QuickActionsAdminPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [sortState, setSortState] = useState<SortState<SortField>>({
+  const [sortState, setSortState] = useState<SortState<SortField> | null>({
     field: 'sortOrder',
     order: 'asc',
   });

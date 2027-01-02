@@ -5,6 +5,7 @@ import { tokenService } from '../modules/auth/services/token.service';
 import { ipPolicyService } from '../modules/auth/services/ip-policy.service';
 import { activityTraceService } from '../modules/auth/services/activity-trace.service';
 import { AppError } from '../common/errors';
+import { logger } from '../common/logger';
 import type { JwtPayload } from '../modules/auth/interfaces/auth.interfaces';
 
 // Extend Express Request
@@ -165,7 +166,7 @@ export function requestContextMiddleware(req: Request, _res: Response, next: Nex
 /**
  * Global error handler — converts AppError to structured JSON response
  */
-export function errorHandler(err: Error, _req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
       success: false,
@@ -229,7 +230,12 @@ export function errorHandler(err: Error, _req: Request, res: Response, _next: Ne
         statusCode = 500;
     }
 
-    console.error(`Prisma error [${prismaCode}]:`, err);
+    logger.error(`Prisma error [${prismaCode}]`, {
+      prismaCode,
+      method: req.method,
+      path: req.originalUrl,
+      message: (err as Error).message,
+    });
     res.status(statusCode).json({
       success: false,
       errors: [{ code: prismaCode, message }],
@@ -238,7 +244,12 @@ export function errorHandler(err: Error, _req: Request, res: Response, _next: Ne
   }
 
   // Unexpected errors
-  console.error('Unhandled error:', err);
+  logger.error('Unhandled API error', {
+    method: req.method,
+    path: req.originalUrl,
+    message: err.message,
+    stack: err.stack,
+  });
   const safeInternalMessage = process.env.NODE_ENV === 'production'
     ? 'An unexpected internal error occurred'
     : ((err as any).message || 'An unexpected error occurred');
@@ -257,13 +268,10 @@ function isFileFilterRejection(err: Error): boolean {
 }
 
 /**
- * Wrap async route handlers to catch promise rejections
+ * Re-export the canonical generic Promise.resolve()-based asyncHandler (handles both
+ * async rejections and synchronous throws uniformly).
  */
-export function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<void | Response>) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    fn(req, res, next).catch(next);
-  };
-}
+export { asyncHandler } from './asyncHandler';
 export * from './validateRequest';
 export { tenantContextMiddleware } from './tenantContext';
 export { propertyAccessGuard, createPropertyAccessGuard, getUserPropertyScope, getUserFloorScope } from './propertyAccessGuard';

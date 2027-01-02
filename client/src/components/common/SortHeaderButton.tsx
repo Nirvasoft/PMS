@@ -32,7 +32,7 @@ interface SortHeaderButtonProps {
   order: SortOrder | null;
   onClick: () => void;
   kind?: 'text' | 'number' | 'date';
-  align?: 'left' | 'right';
+  align?: 'left' | 'right' | 'center';
 }
 
 export function SortHeaderButton({

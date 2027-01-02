@@ -1,5 +1,6 @@
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
+import { logger } from '../../../common/logger';
 import { sequenceService } from '../../../common/sequence.service';
 import { calcLeaseTermMonths, daysUntilExpiry, getBillingCycleMonths } from './helpers';
 import { webhookLeaseCreated } from '../../../common/webhookHooks';
@@ -704,7 +705,9 @@ export class LeasesService {
       const pa = partialAmount != null ? Number(partialAmount) : null;
       try {
         await prisma.$executeRaw`UPDATE "leases" SET "payment_type" = ${pt}, "partial_amount" = ${pa} WHERE "id" = ${id}::uuid`;
-      } catch (_e) {}
+      } catch (err) {
+        logger.warn(`Failed to update lease payment_type/partial_amount for ${id}: ${(err as Error).message}`);
+      }
     }
 
     // Replace billing schedule charges when provided

@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { formatLocalIsoDate, startOfCurrentMonthIso } from '../../utils/formatDate';
 
 export type DatePresetKey = 'today' | 'mtd' | 'qtd' | 'ytd' | 'last30' | 'custom';
 
@@ -16,23 +17,11 @@ interface DashboardState {
   addWidgetPanelOpen: boolean;
 }
 
-function formatLocalDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function startOfMonth(): string {
-  const d = new Date();
-  return formatLocalDate(new Date(d.getFullYear(), d.getMonth(), 1));
-}
-
 const defaultFilters: DashboardFilters = {
   dateRange: {
     preset: 'mtd',
-    from: startOfMonth(),
-    to: formatLocalDate(new Date()),
+    from: startOfCurrentMonthIso(),
+    to: formatLocalIsoDate(),
   },
 };
 

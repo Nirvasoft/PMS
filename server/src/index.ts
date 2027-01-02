@@ -84,7 +84,7 @@ import { portalRouter, adminQuickActionsRouter, adminPortalAnalyticsRouter, admi
 import { backupRouter } from './modules/backup/backup.routes';
 import { dataBackupService } from './modules/backup/backup.service';
 import { dataMaintenanceRouter } from './modules/dataMaintenance/dataMaintenance.routes';
-import { visitorsRouter, portalVisitorsRouter, blacklistRouter } from './modules/visitors/visitors.routes';
+import { visitorsRouter, publicVisitorsRouter, portalVisitorsRouter, blacklistRouter } from './modules/visitors/visitors.routes';
 import { facilitiesRouter, bookingRulesRouter, portalBookingsRouter, adminFacilityBookingsRouter } from './modules/facility-booking/booking.routes';
 import { portalCommunityRouter, adminCommunityRouter } from './modules/community/community.routes';
 import { tenantPortalGuard } from './modules/auth/guards/tenantPortalGuard';
@@ -229,6 +229,7 @@ async function bootstrap() {
   });
   app.use('/api/v1/shared/documents', sharedDocumentsRouter);
   app.use('/api/v1/public/mall', publicMallRouter);
+  app.use('/api/v1/visitors', publicVisitorsRouter);
 
   app.use(authMiddleware);
   app.use(apiKeyAuth()); // Validate pms_sk_* API keys (after JWT passthrough)

@@ -74,7 +74,7 @@ export default function PortalInvoices() {
   const [tab, setTab] = useState<'invoices' | 'payments' | 'slips'>('invoices');
   const [selectedInvoice, setSelectedInvoice] = useState<Record<string, any> | null>(null);
   const [uploadSlipInvoice, setUploadSlipInvoice] = useState<Record<string, any> | null>(null);
-  const [sortState, setSortState] = useState<SortState<PortalInvoiceSortField>>({
+  const [sortState, setSortState] = useState<SortState<PortalInvoiceSortField> | null>({
     field: 'invoiceDate',
     order: 'desc',
   });

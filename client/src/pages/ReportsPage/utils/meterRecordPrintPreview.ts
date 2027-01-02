@@ -113,13 +113,13 @@ export function openMeterRecordReportPreview(
   if (meta.meterNo) filterBadges.push(`Meter No: ${meta.meterNo}`);
 
   const renderPage = (page: number, pageSize: number, targetWindow?: Window | null): boolean => {
-  let tableHtml = '';
+  let tableHtml: string;
   let totalItems = records.length;
   let totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   let safePage = Math.min(Math.max(1, page), totalPages);
   let startIdx = (safePage - 1) * pageSize;
   let startRow = totalItems === 0 ? 0 : startIdx + 1;
-  let endRow = Math.min(startIdx + pageSize, totalItems);
+  let endRow: number;
   let itemNoun = 'Record';
 
   if (reportType === 'detail') {

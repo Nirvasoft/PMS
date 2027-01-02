@@ -95,17 +95,6 @@ export default function ApInvoiceListPage() {
   const invoices = invoicesData?.data || [];
   const meta = invoicesData?.meta;
 
-  // Stats
-  const stats = useMemo(() => {
-    const all = invoices;
-    return {
-      pending: all.filter((i: any) => i.status === 'pending').length,
-      approved: all.filter((i: any) => i.status === 'approved').length,
-      overdue: all.filter((i: any) => new Date(i.dueDate) < new Date() && !['paid', 'void', 'rejected'].includes(i.status)).length,
-      totalOutstanding: all.reduce((s: number, i: any) => s + (Number(i.totalAmount) - Number(i.paidAmount)), 0),
-    };
-  }, [invoices]);
-
   // Create form — propertyId is seeded from and locked to the active property; only when
   // "All Properties" is active can it be chosen in the form itself.
   const propertyLocked = !!selectedProperty;

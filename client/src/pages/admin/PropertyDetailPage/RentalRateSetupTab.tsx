@@ -268,7 +268,7 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
     const unitLevelPayload = form.unitLevel.trim() || null;
 
     // Check matching existing units first and confirm update (Decision 3.A)
-    let matchingCount = 0;
+    let matchingCount: number;
     try {
       const countRes = await triggerCountMatchingUnits({
         propertyId,

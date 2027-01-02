@@ -35,6 +35,8 @@ function sanitize(stored: StoredSettings | null, columns: TableColumnDef[]): Sto
   return { order, hidden };
 }
 
+export type UseTableSettingsResult = ReturnType<typeof useTableSettings>;
+
 /**
  * Per-user, per-table column visibility & order (persisted in localStorage).
  */

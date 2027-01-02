@@ -220,7 +220,9 @@ export class BillingSchedulesService {
           tempMap.set(r.id, Boolean(r.is_temporary));
           scheduleTypeMap.set(r.id, normalizeScheduleType(r.schedule_type, 'manual'));
         }
-      } catch (_e) {}
+      } catch (err) {
+        logger.warn(`Failed to read billing schedule extra columns: ${(err as Error).message}`);
+      }
     }
     const billPeriodMap = await this.getBillPeriodMap(ids);
 
@@ -955,7 +957,9 @@ export class BillingSchedulesService {
           SET "current_bill_start_date" = NULL, "current_bill_end_date" = NULL
           WHERE "id" = ${id}::uuid
         `;
-      } catch (_e) {}
+      } catch (err) {
+        logger.warn(`Failed to persist is_temporary flag for schedule ${id}: ${(err as Error).message}`);
+      }
     }
     (updated as any).isTemporary = nextIsTemporary;
 
@@ -1466,7 +1470,9 @@ export class BillingSchedulesService {
         for (const r of rows) {
           (r as any).isTemporary = tempMap.get(r.id) ?? Boolean((r as any).isTemporary);
         }
-      } catch (_e) {}
+      } catch (err) {
+        logger.warn(`Failed to load is_temporary flags for billing schedules: ${(err as Error).message}`);
+      }
     }
 
     return rows;

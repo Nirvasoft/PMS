@@ -4,7 +4,7 @@ import {
   Activity, Banknote, BarChart3, BookOpen, Box, Briefcase, Building2, Calendar,
   CalendarClock, CalendarDays, Car, ClipboardCheck, ClipboardList, Clock, Coins, CreditCard, Database,
   DollarSign, DoorOpen, Eraser, FileText, FileUp, FolderOpen, Gauge, Gavel, GitBranch,
-  Home, Key, Landmark, Layers, LayoutDashboard, Link2, MapPin, Megaphone,
+  Home, Inbox, Key, Landmark, Layers, LayoutDashboard, Link2, MapPin, Megaphone,
   Package, Palette, PieChart, Plug, QrCode, Receipt, RotateCcw, Scale,
   Server, Settings, Shield, ShoppingCart, Sparkles, SquareKanban, Store, Tag,
   Target, Ticket, TrendingUp, Users, Users2, Wallet, Webhook, Workflow,
@@ -376,6 +376,7 @@ export const NAV_GROUPS: NavTopGroup[] = [
         id: 'set-system',
         title: 'System',
         items: [
+          { to: '/tasks', label: 'My Tasks', description: 'Pending workflow tasks and approvals', icon: Inbox, flag: 'workflowEnabled' },
           { to: '/admin/workflows', label: 'Workflow Engine', description: 'Approval workflows', icon: Workflow, permission: 'workflows-engine.read', flag: 'workflowEnabled' },
           { to: '/admin/developer/integrations', label: 'Integrations', description: 'Connected systems such as V6 ERP', icon: Plug, permission: 'developer-integrations.read' },
           { to: '/admin/developer/webhooks', label: 'Webhooks', description: 'Event callbacks to other systems', icon: Webhook, permission: 'developer-webhooks.read' },
@@ -408,11 +409,13 @@ export function isNavItemActive(item: NavMenuItem, pathname: string): boolean {
   return pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
 
+const EMPTY_LIST: string[] = [];
+
 /** NAV_GROUPS filtered by the current user's permissions and enabled feature flags. */
 export function useVisibleNavGroups(): NavTopGroup[] {
   const userId = useAppSelector((s) => s.auth.user?.id);
-  const permissions = useAppSelector((s) => s.auth.user?.permissions ?? []);
-  const roles = useAppSelector((s) => s.auth.user?.roles ?? []);
+  const permissions = useAppSelector((s) => s.auth.user?.permissions ?? EMPTY_LIST);
+  const roles = useAppSelector((s) => s.auth.user?.roles ?? EMPTY_LIST);
   const flags = useFeatureFlags();
   const isAdmin = isAdminRole(roles);
   const superAdminHiddenPerms = useSuperAdminHiddenPerms(userId);

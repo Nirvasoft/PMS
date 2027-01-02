@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { asyncHandler } from '../../middleware';
+import { param, parsePagination, isSuperAdminRoles } from '../../common/http/requestHelpers';
 import { prisma } from '../../common/database';
 import { emitToUser } from '../../common/socket';
 import { notificationService } from './services/notification.service';
@@ -50,8 +51,6 @@ const SUPER_ADMIN_SECURITY_TEMPLATES = [
   },
 ] as const;
 
-const param = (req: Request, name: string): string => req.params[name] as string;
-
 export const notificationsRouter = Router();
 
 // ─── Send Notification (admin / internal) ──────
@@ -69,8 +68,8 @@ notificationsRouter.post('/send', notifAdminGuard, asyncHandler(async (req: Requ
 
 notificationsRouter.get('/in-app', asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!.sub;
-  const isSuperAdmin = req.user!.roles.includes('Super Admin');
-  const { isRead, page = '1', limit = '20' } = req.query;
+  const isSuperAdmin = isSuperAdminRoles(req.user!.roles);
+  const { isRead } = req.query;
 
   const baseFilter: Record<string, unknown> = { userId };
   if (!isSuperAdmin) {
@@ -80,14 +79,16 @@ notificationsRouter.get('/in-app', asyncHandler(async (req: Request, res: Respon
   const where: Record<string, unknown> = { ...baseFilter };
   if (isRead !== undefined) where.isRead = isRead === 'true';
 
-  const pageNum = parseInt(page as string);
-  const limitNum = parseInt(limit as string);
+  const { page: pageNum, limit: limitNum, skip } = parsePagination(req.query as Record<string, unknown>, {
+    defaultLimit: 20,
+    maxLimit: 100,
+  });
 
   const [data, total, unreadCount] = await Promise.all([
     prisma.inAppNotification.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      skip: (pageNum - 1) * limitNum,
+      skip,
       take: limitNum,
     }),
     prisma.inAppNotification.count({ where }),

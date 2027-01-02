@@ -8,6 +8,7 @@ import type { TenantCreditWithTenant } from '../../../store/api/arApi';
 import { useGetTenantsQuery } from '../../../store/api/tenantsApi';
 import { useGetInvoicesQuery } from '../../../store/api/billingApi';
 import {
+  Plus,
   Coins, ChevronLeft, ChevronRight, X,
   ArrowRightCircle, Wallet,
   CreditCard, Gift,

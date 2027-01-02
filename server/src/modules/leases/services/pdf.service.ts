@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
-import puppeteer from 'puppeteer';
 import Handlebars from 'handlebars';
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
 import { logger } from '../../../common/logger';
+import { withPdfPage } from '../../../common/pdf/browserPool';
 
 // Ensure uploads directory exists once at module load (avoids blocking existsSync on every request)
 const uploadsDir = path.join(process.cwd(), 'uploads', 'leases');
@@ -64,14 +64,8 @@ export class PdfService {
     const filePath = path.join(uploadsDir, fileName);
     const fileUrl = `/uploads/leases/${fileName}`;
 
-    // Launch browser outside try so finally can always close it
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    });
-
-    try {
-      const page = await browser.newPage();
+    // Reuse the shared singleton Chromium pool (bounded concurrency + SSRF request interception)
+    await withPdfPage(async (page) => {
       await page.setContent(htmlContent, { waitUntil: 'domcontentloaded' });
       await page.pdf({
         path: filePath,
@@ -79,10 +73,7 @@ export class PdfService {
         printBackground: true,
         margin: { top: '20px', right: '20px', bottom: '20px', left: '20px' },
       });
-    } finally {
-      // Always close — prevents Chrome process leaks on error
-      await browser.close();
-    }
+    });
 
     // Save document URL to DB (outside try/finally — if this fails the PDF exists on disk)
     await prisma.lease.update({

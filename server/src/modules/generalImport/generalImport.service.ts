@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import ExcelJS from 'exceljs';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
+import { excelCellToString, parseUtcCalendarDate } from '../../common/excel/excelHelpers';
 import { sequenceService, extractTrailingSequenceNumber } from '../../common/sequence.service';
 import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../common/propertySetupScope';
 import { unitsService, metersService } from '../units/units.service';
@@ -710,23 +711,9 @@ function normalizeImportType(type: string): string {
   return type;
 }
 
-// ── Cell helpers ─────────────────────────────────────────────────────────────
+// ── Cell helpers (delegated to shared UTC-safe excelHelpers) ─────────────────
 
-function cellToString(v: ExcelJS.CellValue): string {
-  if (v === null || v === undefined) return '';
-  if (v instanceof Date) {
-    // ExcelJS dates are UTC-anchored.
-    return `${v.getUTCFullYear()}-${String(v.getUTCMonth() + 1).padStart(2, '0')}-${String(v.getUTCDate()).padStart(2, '0')}`;
-  }
-  if (typeof v === 'object') {
-    const o = v as unknown as Record<string, unknown>;
-    if ('result' in o) return cellToString(o.result as ExcelJS.CellValue);
-    if ('text' in o) return String(o.text ?? '').trim();
-    if ('richText' in o) return (o.richText as { text: string }[]).map((t) => t.text).join('').trim();
-    return '';
-  }
-  return String(v).trim();
-}
+const cellToString = excelCellToString;
 
 function num(raw?: string | null): number | null {
   if (raw === undefined || raw === null || raw === '') return null;
@@ -737,10 +724,7 @@ function num(raw?: string | null): number | null {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (s: string) => DATE_RE.test(s) && !isNaN(new Date(s).getTime());
 function parseDateStr(s?: string): Date | null {
-  if (!s || !s.trim()) return null;
-  const clean = s.trim().replace(/\//g, '-');
-  const d = new Date(clean);
-  return isNaN(d.getTime()) ? null : d;
+  return parseUtcCalendarDate(s);
 }
 const norm = (s?: string | null) => (s ? String(s).trim().toLowerCase().replace(/[\s-]+/g, '_') : '');
 

@@ -32,6 +32,7 @@ import { useRolePreview, clearRolePreview } from '../../utils/rolePreview';
 import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import ExpiringDocumentsWidget from '../../components/widgets/ExpiringDocumentsWidget';
 import { TableSkeleton } from '../../components/common/SkeletonLoaders';
+import { isChunkLoadError, canAutoReloadChunk, reloadOnceOnStaleChunk } from '../../utils/chunkRecovery';
 import { useState, useCallback, useEffect, type ReactNode, Component, lazy, Suspense } from 'react';
 
 const SIDEBAR_COLLAPSED_WIDTH = 64;
@@ -40,24 +41,6 @@ const AnalyticsDashboard = lazy(() => import('./AnalyticsDashboard'));
 
 // Error Boundary to prevent dashboard crashes from breaking the whole page
 const CHUNK_RELOAD_KEY = 'dashboard-chunk-reload';
-const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
-const CHUNK_LOAD_ERROR = /fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|failed to load module script|unable to preload css|unexpected token '<'|disallowed mime type|mime type of "text\/html"|chunkloaderror|loading chunk [\w-]+ failed|loading css chunk [\w-]+ failed/i;
-
-function isDashboardChunkError(error: unknown): boolean {
-  const msg = error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? '');
-  return CHUNK_LOAD_ERROR.test(msg);
-}
-
-function canAutoReloadDashboardChunk(): boolean {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-  try {
-    const pathKey = `${CHUNK_RELOAD_KEY}:${window.location.pathname}`;
-    const last = Number(sessionStorage.getItem(pathKey) || '0');
-    return Date.now() - last > CHUNK_RELOAD_COOLDOWN_MS;
-  } catch {
-    return false;
-  }
-}
 
 class DashboardErrorBoundary extends Component<
   { children: ReactNode },
@@ -67,30 +50,15 @@ class DashboardErrorBoundary extends Component<
   static getDerivedStateFromError(error: Error) {
     return {
       hasError: true,
-      isReloadingChunk: isDashboardChunkError(error) && canAutoReloadDashboardChunk(),
+      isReloadingChunk: isChunkLoadError(error) && canAutoReloadChunk(CHUNK_RELOAD_KEY),
       error,
     };
   }
 
   componentDidCatch(error: Error) {
-    if (!isDashboardChunkError(error) || !canAutoReloadDashboardChunk()) {
+    if (!reloadOnceOnStaleChunk(error, CHUNK_RELOAD_KEY)) {
       this.setState({ isReloadingChunk: false });
-      return;
     }
-    try {
-      const pathKey = `${CHUNK_RELOAD_KEY}:${window.location.pathname}`;
-      sessionStorage.setItem(pathKey, String(Date.now()));
-    } catch {
-      this.setState({ isReloadingChunk: false });
-      return;
-    }
-    const rootUrl = `${window.location.origin}/index.html?_t=${Date.now()}`;
-    Promise.allSettled([
-      fetch(rootUrl, { cache: 'reload', credentials: 'same-origin' }),
-      fetch(window.location.href, { cache: 'reload', credentials: 'same-origin' }),
-    ]).finally(() => {
-      window.location.reload();
-    });
   }
 
   render() {

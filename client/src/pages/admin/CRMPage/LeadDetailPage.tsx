@@ -19,7 +19,6 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import {
   Calendar,
-  Mail,
   CheckCircle,
   Clock,
   Target,
@@ -105,7 +104,6 @@ export default function LeadDetailPage() {
   if (!lead) return <div className="lead-detail-page"><p>Lead not found</p></div>;
 
   const displayName = [lead.firstName, lead.lastName].filter(Boolean).join(' ').trim() || lead.companyName || 'Unknown Lead';
-  const stageMeta = STAGE_META[lead.stage] || { label: lead.stage, color: '#666' };
   const convertDisabled = ['new', 'contacted', 'lost', 'duplicate', 'lease_signed'].includes(lead.stage) || lead.isBlacklisted;
 
   return (

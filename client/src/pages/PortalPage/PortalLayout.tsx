@@ -350,10 +350,10 @@ export default function PortalLayout() {
       .unwrap()
       .then((res) => {
         if (cancelled) {
-          if (res?.id) void endPortalSession(res.id);
+          if (res?.sessionId) void endPortalSession(res.sessionId);
           return;
         }
-        portalSessionIdRef.current = res?.id || null;
+        portalSessionIdRef.current = res?.sessionId || null;
       })
       .catch(() => { /* silent — analytics must never block portal */ });
 

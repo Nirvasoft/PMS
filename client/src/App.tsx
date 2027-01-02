@@ -12,54 +12,12 @@ import { DialogProvider } from './components/DialogProvider';
 import { LanguageProvider } from './i18n/LanguageProvider';
 import { useRefreshTokensMutation } from './store/api/authApi';
 import { setCredentials, setLoading } from './store/slices/authSlice';
+import { isChunkLoadError, canAutoReloadChunk, reloadOnceOnStaleChunk } from './utils/chunkRecovery';
 
 // Eagerly loaded login shell (DashboardLayout & DashboardHome are lazy-loaded so /login and Portal stay lean)
 import LoginPage from './pages/LoginPage/LoginPage';
 // Small and opened from every Horizontal Menu click — loaded eagerly so tiles appear instantly
 import MenuHubPage from './pages/MenuHubPage/MenuHubPage';
-
-const CHUNK_RELOAD_TS_KEY = 'pms-chunk-reload-ts';
-const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
-const CHUNK_LOAD_ERROR = /fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|failed to load module script|unable to preload css|unexpected token '<'|disallowed mime type|mime type of "text\/html"|chunkloaderror|loading chunk [\w-]+ failed|loading css chunk [\w-]+ failed/i;
-
-function isChunkLoadError(error: unknown): boolean {
-  const msg = error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? '');
-  return CHUNK_LOAD_ERROR.test(msg);
-}
-
-function canAutoReloadChunk(): boolean {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-  try {
-    const pathKey = `${CHUNK_RELOAD_TS_KEY}:${window.location.pathname}`;
-    const last = Number(sessionStorage.getItem(pathKey) || '0');
-    return Date.now() - last > CHUNK_RELOAD_COOLDOWN_MS;
-  } catch {
-    return false;
-  }
-}
-
-function triggerCacheBustingReload() {
-  const rootUrl = `${window.location.origin}/index.html?_t=${Date.now()}`;
-  Promise.allSettled([
-    fetch(rootUrl, { cache: 'reload', credentials: 'same-origin' }),
-    fetch(window.location.href, { cache: 'reload', credentials: 'same-origin' }),
-  ]).finally(() => {
-    window.location.reload();
-  });
-}
-
-function reloadOnceOnStaleChunk(error: unknown): boolean {
-  if (!isChunkLoadError(error)) return false;
-  if (!canAutoReloadChunk()) return false;
-  try {
-    const pathKey = `${CHUNK_RELOAD_TS_KEY}:${window.location.pathname}`;
-    sessionStorage.setItem(pathKey, String(Date.now()));
-    triggerCacheBustingReload();
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {

@@ -98,7 +98,7 @@ export default function PortalMaintenance() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
-  const [sortState, setSortState] = useState<SortState<MaintSortField>>({
+  const [sortState, setSortState] = useState<SortState<MaintSortField> | null>({
     field: 'createdAt',
     order: 'desc',
   });

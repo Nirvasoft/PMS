@@ -3088,7 +3088,6 @@ function ChargeTypeReportForm({ activeProperty }: { activeProperty: string }) {
             onChange={setChargeTypeFilter}
             options={filteredChargeTypeOptions}
             placeholder="All Charge Types"
-            emptyMessage="No charge types found"
           />
         </div>
 

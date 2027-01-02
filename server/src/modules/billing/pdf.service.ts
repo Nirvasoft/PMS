@@ -2,9 +2,10 @@ import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { assertSafeExternalUrl } from '../../common/ssrfGuard';
-import fs from 'fs';
-import puppeteer from 'puppeteer';
+import { withPdfPage, closePdfBrowser } from '../../common/pdf/browserPool';
 import Handlebars from 'handlebars';
+
+export { closePdfBrowser };
 
 // ─── Handlebars Helpers ────────────────────────────────────────────────────────
 // Guard prevents duplicate registration on hot-reload or multiple imports
@@ -312,94 +313,6 @@ const INVOICE_TEMPLATE = `
 </html>
 `;
 
-// ─── Singleton Browser Pool ────────────────────────────────────────────────────
-// Launching Puppeteer for every PDF adds 1–3 s of cold-start overhead.
-// We keep one browser process alive and reuse it across requests.
-let _browser: import('puppeteer').Browser | null = null;
-let _launching = false;
-const _launchQueue: Array<{ resolve: (b: import('puppeteer').Browser) => void; reject: (e: unknown) => void }> = [];
-
-// Bound concurrent Chromium pages so PDF burst requests never OOM the server
-const MAX_CONCURRENT_PDF_PAGES = Math.max(1, parseInt(process.env.PDF_MAX_CONCURRENT_PAGES || '4', 10) || 4);
-let _activePdfPages = 0;
-const _pageWaiters: Array<() => void> = [];
-
-async function acquirePdfPageSlot(): Promise<void> {
-  if (_activePdfPages < MAX_CONCURRENT_PDF_PAGES) {
-    _activePdfPages++;
-    return;
-  }
-  await new Promise<void>((resolve) => _pageWaiters.push(resolve));
-  _activePdfPages++;
-}
-
-function releasePdfPageSlot(): void {
-  _activePdfPages = Math.max(0, _activePdfPages - 1);
-  const next = _pageWaiters.shift();
-  if (next) next();
-}
-
-/** Close the shared singleton Chromium browser cleanly on server shutdown. */
-export async function closePdfBrowser(): Promise<void> {
-  if (!_browser) return;
-  const b = _browser;
-  _browser = null;
-  try {
-    await b.close();
-    logger.info('Puppeteer browser closed cleanly');
-  } catch (err) {
-    logger.warn(`Failed to close Puppeteer browser cleanly: ${(err as Error).message}`);
-  }
-}
-
-function resolveChromiumExecutable(): string | undefined {
-  if (process.env.PUPPETEER_EXECUTABLE_PATH && fs.existsSync(process.env.PUPPETEER_EXECUTABLE_PATH)) {
-    return process.env.PUPPETEER_EXECUTABLE_PATH;
-  }
-  const candidates = process.platform === 'win32'
-    ? [
-        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-      ]
-    : process.platform === 'darwin'
-      ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']
-      : ['/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium'];
-  return candidates.find((p) => fs.existsSync(p));
-}
-
-async function getBrowser(): Promise<import('puppeteer').Browser> {
-  if (_browser) {
-    try { await _browser.version(); return _browser; }
-    catch { logger.warn('Puppeteer browser disconnected — reconnecting…'); _browser = null; }
-  }
-  if (_launching) {
-    return new Promise<import('puppeteer').Browser>((resolve, reject) => {
-      _launchQueue.push({ resolve, reject });
-    });
-  }
-  _launching = true;
-  try {
-    const executablePath = resolveChromiumExecutable();
-    logger.info(`Launching Puppeteer browser (singleton)${executablePath ? ` using ${executablePath}` : ''}…`);
-    _browser = await puppeteer.launch({
-      headless: true,
-      ...(executablePath ? { executablePath } : {}),
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
-    });
-    _browser.on('disconnected', () => { logger.warn('Puppeteer browser disconnected'); _browser = null; });
-    for (const waiter of _launchQueue.splice(0)) waiter.resolve(_browser);
-    return _browser;
-  } catch (err) {
-    // Reject all queued waiters so they don't hang indefinitely
-    for (const waiter of _launchQueue.splice(0)) waiter.reject(err);
-    throw err;
-  } finally {
-    _launching = false;
-  }
-}
-
 // ─── Service Class ─────────────────────────────────────────────────────────────
 export class InvoicePdfService {
   private compiledTemplate = Handlebars.compile(INVOICE_TEMPLATE);
@@ -623,52 +536,20 @@ export class InvoicePdfService {
       displayCurrency,
     });
 
-    // ── Render PDF using the shared persistent browser (bounded concurrency) ──
-    await acquirePdfPageSlot();
-    let page: import('puppeteer').Page | null = null;
-    try {
-      const browser = await getBrowser();
-      page = await browser.newPage();
-      page.setDefaultTimeout(30_000);
-
-      // Block arbitrary outbound requests from Puppeteer (prevents SSRF / metadata access)
-      await page.setRequestInterception(true);
-      page.on('request', (req) => {
-        const reqUrl = req.url();
-        if (reqUrl.startsWith('data:') || reqUrl.startsWith('about:')) {
-          req.continue().catch(() => {});
-          return;
-        }
-        try {
-          const parsedReq = new URL(reqUrl);
-          const hostKey = parsedReq.host.toLowerCase();
-          if (
-            (parsedReq.protocol === 'http:' || parsedReq.protocol === 'https:') &&
-            allowedHosts.has(hostKey)
-          ) {
-            req.continue().catch(() => {});
-            return;
-          }
-        } catch { /* ignore */ }
-        req.abort('blockedbyclient').catch(() => {});
-      });
-
-      // domcontentloaded is sufficient — HTML is fully self-contained
-      await page.setContent(html, { waitUntil: 'domcontentloaded' });
-
-      const pdfBuffer = await page.pdf({
-        format: 'A4',
-        printBackground: true,
-        margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' },
-      });
-
-      logger.info(`PDF generated for invoice ${invoice.invoiceNumber}`);
-      return Buffer.from(pdfBuffer);
-    } finally {
-      // Close only the page — browser stays alive for the next request
-      if (page) await page.close().catch(() => {});
-      releasePdfPageSlot();
-    }
+    // ── Render PDF using the shared persistent browser pool (bounded concurrency + SSRF allowlist) ──
+    return withPdfPage(
+      async (page) => {
+        await page.setContent(html, { waitUntil: 'domcontentloaded' });
+        const pdfBuffer = await page.pdf({
+          format: 'A4',
+          printBackground: true,
+          margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' },
+        });
+        logger.info(`PDF generated for invoice ${invoice.invoiceNumber}`);
+        return Buffer.from(pdfBuffer);
+      },
+      { allowedHosts },
+    );
   }
 }
 

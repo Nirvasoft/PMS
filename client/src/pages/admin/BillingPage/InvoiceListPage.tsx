@@ -17,8 +17,6 @@ import { useGetFloorSetupsQuery } from '../../../store/api/propertiesApi';
 import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId';
 import { useV6IntegrationStatus } from '../../../hooks/useV6IntegrationStatus';
 import {
-  Plus,
-  Play,
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
@@ -28,7 +26,6 @@ import {
   Download,
   XCircle,
   X,
-  Building2,
   UploadCloud,
   CheckCircle2,
 } from 'lucide-react';
@@ -40,7 +37,6 @@ import { TableScrollWrapper } from './components/TableScrollWrapper';
 import './BillingPage.css';
 
 import {
-  formatCurrency as formatCurrencyHelper,
   formatFullAmount,
   formatCompactAmount as formatCompactAmountHelper,
 } from '../../../utils/formatCurrency';
@@ -68,8 +64,6 @@ const INVOICE_COL_META: Record<string, { width: number; align?: 'center' | 'righ
   status:        { width: 120, align: 'center' },
   dueDate:       { width: 115 },
 };
-const formatCurrency = (amount: string | number, currency = 'USD') =>
-  formatCurrencyHelper(amount, currency, 'code');
 const formatAmount = (amount: string | number) =>
   formatFullAmount(amount, { minDecimals: 2, maxDecimals: 2 });
 const formatCompactAmount = (amount: string | number) =>

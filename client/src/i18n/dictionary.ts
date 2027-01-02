@@ -991,7 +991,6 @@ export const UI_DICTIONARY: Record<string, TranslationEntry> = {
   'Tenant Detail': { my: 'အငှားချထားသူ အသေးစိတ်', th: 'รายละเอียดผู้เช่า' },
   'Portal Access': { my: 'Portal ဝင်ရောက်ခွင့်', th: 'สิทธิ์เข้าใช้พอร์ทัล' },
   'Tenant Portal Access': { my: 'အငှားချထားသူ Portal ဝင်ရောက်ခွင့်', th: 'สิทธิ์เข้าใช้พอร์ทัลผู้เช่า' },
-  'Tenant Portal': { my: 'အငှားချထားသူ Portal', th: 'พอร์ทัลผู้เช่า' },
   'Portal App': { my: 'Portal အက်ပ်', th: 'แอปพอร์ทัล' },
   'Installed on Phone': { my: 'ဖုန်းတွင် ထည့်သွင်းပြီး', th: 'ติดตั้งบนโทรศัพท์แล้ว' },
   'Online Now': { my: 'ယခု Online ရှိနေသူ', th: 'ออนไลน์ขณะนี้' },
@@ -1013,7 +1012,6 @@ export const UI_DICTIONARY: Record<string, TranslationEntry> = {
   'Payment Slips': { my: 'ငွေလွှဲပြေစာများ', th: 'สลิปการชำระเงิน' },
   'Submit Slip': { my: 'ပြေစာ ပေးပို့ရန်', th: 'ส่งสลิป' },
   'View Slip': { my: 'ပြေစာကြည့်ရန်', th: 'ดูสลิป' },
-  'My Profile': { my: 'ကျွန်ုပ်၏ ပရိုဖိုင်', th: 'โปรไฟล์ของฉัน' },
   'My Account': { my: 'ကျွန်ုပ်၏ အကောင့်', th: 'บัญชีของฉัน' },
   'Resident Services': { my: 'နေထိုင်သူ ဝန်ဆောင်မှုများ', th: 'บริการผู้พักอาศัย' },
   'KYC Documents': { my: 'KYC စာရွက်စာတမ်းများ', th: 'เอกสารยืนยันตัวตน (KYC)' },
@@ -1554,7 +1552,7 @@ export function translatePhrase(rawText: string, lang: SupportedLang): string {
   }
 
   // Strip decorative prefixes (+ , ← , • ) and suffixes (: , * , • , → , (count))
-  const prefixMatch = /^([+←•✓✗⚠🔒🔑💡⚙️🏢]+\s*)/.exec(trimmed);
+  const prefixMatch = /^((?:[+←•✓✗⚠]|🔒|🔑|💡|⚙️|🏢)+\s*)/u.exec(trimmed);
   const prefix = prefixMatch ? prefixMatch[1] : '';
   const afterPrefix = trimmed.slice(prefix.length);
 
