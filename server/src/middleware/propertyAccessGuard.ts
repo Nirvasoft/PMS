@@ -25,7 +25,12 @@ import { AppError } from '../common/errors';
  * Any single assignment that resolves to company-wide access (an unscoped assignment of an
  * unrestricted role) grants company-wide access overall, matching the pre-existing OR semantics.
  */
-async function resolveUserPropertyIds(userId: string): Promise<string[]> {
+/**
+ * Resolve the set of property IDs a user is explicitly scoped to.
+ * Returns `null` if user has company-wide access (at least one active unrestricted role).
+ * Returns `[]` (empty array) if user has NO active roles at all (fail-closed: deny access).
+ */
+async function resolveUserPropertyIds(userId: string): Promise<string[] | null> {
   const userRoles = await prisma.userRole.findMany({
     where: { userId },
     select: {
@@ -35,8 +40,10 @@ async function resolveUserPropertyIds(userId: string): Promise<string[]> {
   });
 
   const ids = new Set<string>();
+  let hasAnyActiveRole = false;
   for (const ur of userRoles) {
     if (!ur.role.isActive) continue;
+    hasAnyActiveRole = true;
 
     if (ur.propertyId) {
       // Assignment scoped to a single property — always restricts to that property.
@@ -46,10 +53,11 @@ async function resolveUserPropertyIds(userId: string): Promise<string[]> {
 
     // Assignment unscoped — falls back to the role's own property scope.
     if (ur.role.roleProperties.length === 0) {
-      return []; // this assignment grants company-wide access
+      return null; // this active role grants company-wide access
     }
     for (const rp of ur.role.roleProperties) ids.add(rp.propertyId);
   }
+  if (!hasAnyActiveRole) return []; // Fail closed: zero active roles → no property access
   return [...ids];
 }
 
@@ -112,8 +120,8 @@ export async function propertyAccessGuard(req: Request, _res: Response, next: Ne
 
   const allowedPropertyIds = await resolveUserPropertyIds(req.user.sub);
 
-  // Empty array = company-wide access → allow
-  if (allowedPropertyIds.length === 0) return next();
+  // null = company-wide access → allow; [] = zero active roles → fail-closed deny
+  if (allowedPropertyIds === null) return next();
 
   // Check if the requested property is in the user's allowed list
   if (!allowedPropertyIds.includes(propertyId)) {
@@ -138,7 +146,7 @@ export function createPropertyAccessGuard(paramKey: string) {
     }
 
     const allowedPropertyIds = await resolveUserPropertyIds(req.user.sub);
-    if (allowedPropertyIds.length === 0) return next();
+    if (allowedPropertyIds === null) return next();
 
     if (!allowedPropertyIds.includes(propertyId)) {
       throw new AppError(403, 'PROPERTY_ACCESS_DENIED', 'You do not have access to this property');
@@ -151,9 +159,9 @@ export function createPropertyAccessGuard(paramKey: string) {
 /**
  * Utility: get the list of property IDs a user can access.
  * Used in list queries to filter results by allowed properties.
- * Returns null if user has company-wide access (no filtering needed).
+ * Returns null if user has company-wide access (no filtering needed),
+ * or [] if user has no active roles (returns no properties).
  */
 export async function getUserPropertyScope(userId: string): Promise<string[] | null> {
-  const ids = await resolveUserPropertyIds(userId);
-  return ids.length > 0 ? ids : null;
+  return resolveUserPropertyIds(userId);
 }

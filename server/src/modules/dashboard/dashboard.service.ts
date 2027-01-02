@@ -8,13 +8,8 @@ import {
   getDefaultLayoutForRole,
 } from './widgets/widgetDefinitions';
 import { getRealWidgetData } from './widgets/realProvider';
-import { redis } from '../../common/redis';
-import { config } from '../../common/config';
+import { redis, invalidateCacheByPrefix } from '../../common/redis';
 
-// redis.keys() does NOT auto-prefix like get/set/del, so the prefix must be prepended
-// to the pattern manually, and stripped again from whatever keys() returns before
-// passing them to del() (which re-adds the prefix itself). See token.service.ts.
-const KEY_PREFIX = config.redis.prefix || '';
 const WIDGET_DEF_MAP = new Map(WIDGET_DEFINITIONS.map((def) => [def.code, def]));
 
 function isUuid(val?: string | null): boolean {
@@ -121,41 +116,46 @@ export class DashboardService {
     userId?: string;
     refresh?: boolean;
   }) {
-    // Verify widget exists
-    const widget = await prisma.widgetDefinition.findUnique({ where: { code } });
-    if (!widget || !widget.isActive) {
-      throw new AppError(404, 'WIDGET_NOT_FOUND', `Widget "${code}" not found`);
-    }
-
     const widgetDef = WIDGET_DEF_MAP.get(code);
 
-    // Check feature flag
-    const flag = widgetDef?.requiredFeature;
-    if (flag) {
-      const isEnabled = await getFeatureChecker(companyId);
-      if (!isEnabled(flag)) {
-        return { type: widget.widgetType, label: widget.name, value: 0, unit: '', disabled: true };
-      }
-    }
-
-    // Parse date range
+    // Parse date range & cache key first so warm cache hits avoid unnecessary DB lookups
     const [dateFrom, dateTo] = (query.dateRange || '').split(',');
     const cleanPropertyId = (query.propertyId && isUuid(query.propertyId)) ? query.propertyId : undefined;
     const propertyKey = cleanPropertyId || 'all';
-
-    // ─── Redis cache ────────────────────────────
     const ttl = CACHE_TTL[widgetDef?.category || ''] || 120;
     const cacheKey = `widget:${companyId}:${code}:${propertyKey}:${dateFrom || ''}:${dateTo || ''}`;
 
-    if (!query.refresh) {
+    if (widgetDef && !query.refresh) {
+      // Still verify feature flag before serving cached data for gated widgets
+      const flag = widgetDef.requiredFeature;
+      if (flag) {
+        const isEnabled = await getFeatureChecker(companyId);
+        if (!isEnabled(flag)) {
+          return { type: widgetDef.widgetType, label: widgetDef.name, value: 0, unit: '', disabled: true };
+        }
+      }
       try {
         const cached = await redis.get(cacheKey);
         if (cached) {
           return JSON.parse(cached);
         }
-      } catch (err) {
-        // Cache miss or Redis error — fall through to compute
+      } catch {
         logger.debug(`Widget cache miss for ${cacheKey}`);
+      }
+    }
+
+    // Verify widget exists in DB on cache miss or unknown widget code
+    const widget = await prisma.widgetDefinition.findUnique({ where: { code } });
+    if (!widget || !widget.isActive) {
+      throw new AppError(404, 'WIDGET_NOT_FOUND', `Widget "${code}" not found`);
+    }
+
+    // Check feature flag (for refresh=true or non-static widget codes)
+    const flag = widgetDef?.requiredFeature;
+    if (flag) {
+      const isEnabled = await getFeatureChecker(companyId);
+      if (!isEnabled(flag)) {
+        return { type: widget.widgetType, label: widget.name, value: 0, unit: '', disabled: true };
       }
     }
 
@@ -421,15 +421,9 @@ export class DashboardService {
    * mutation changes data a dashboard widget summarizes — e.g. after a task is approved.
    */
   async invalidateWidgetCache(companyId: string, codes: string[]): Promise<void> {
-    for (const code of codes) {
-      try {
-        const rawKeys = await redis.keys(`${KEY_PREFIX}widget:${companyId}:${code}:*`);
-        const keys = rawKeys.map((k) => (k.startsWith(KEY_PREFIX) ? k.slice(KEY_PREFIX.length) : k));
-        if (keys.length) await redis.del(...keys);
-      } catch (err) {
-        logger.debug(`Widget cache invalidation failed for ${code}: ${(err as Error).message}`);
-      }
-    }
+    await Promise.all(
+      codes.map((code) => invalidateCacheByPrefix(`widget:${companyId}:${code}:`)),
+    );
   }
 }
 

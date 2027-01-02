@@ -3,6 +3,7 @@ import { prisma } from './database';
 import { logger } from './logger';
 import { AppError } from './errors';
 import { withDistributedLock } from './distributedLock';
+import { emitNotification } from './socket';
 
 // Module services
 import { billingSchedulesService } from '../modules/billing/billingSchedules.service';
@@ -10,6 +11,69 @@ import { invoicesService } from '../modules/billing/invoices.service';
 import { penaltyService } from '../modules/billing/penalty.service';
 import { pmService } from '../modules/preventive-maintenance/pm.service';
 import { mallService } from '../modules/mall/mall.service';
+
+/**
+ * Send a concise in-app alert to active company administrators (Super Admin / Admin / Property Manager)
+ * for scheduled cron reminders so alerts are actually delivered rather than only counted.
+ */
+async function notifyCompanyAdmins(
+  companyId: string,
+  payload: {
+    title: string;
+    body: string;
+    icon: string;
+    actionUrl: string;
+    entityType: string;
+  },
+): Promise<number> {
+  try {
+    const admins = await prisma.user.findMany({
+      where: {
+        companyId,
+        isActive: true,
+        deletedAt: null,
+        userRoles: {
+          some: {
+            role: {
+              isActive: true,
+              name: { in: ['Super Admin', 'Company Admin', 'Admin', 'Property Manager'] },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (admins.length === 0) return 0;
+
+    await Promise.all(
+      admins.map(async (admin) => {
+        const notif = await prisma.inAppNotification.create({
+          data: {
+            companyId,
+            userId: admin.id,
+            title: payload.title,
+            body: payload.body,
+            icon: payload.icon,
+            actionType: 'navigate',
+            actionUrl: payload.actionUrl,
+            entityType: payload.entityType,
+          },
+        });
+        emitNotification(admin.id, {
+          id: notif.id,
+          title: notif.title,
+          body: notif.body,
+          icon: notif.icon ?? payload.icon,
+          actionUrl: notif.actionUrl,
+        });
+      }),
+    );
+    return admins.length;
+  } catch (err: any) {
+    logger.warn(`Cron admin notification failed for company ${companyId}: ${err.message}`);
+    return 0;
+  }
+}
 
 export interface CronJobDefinition {
   key: string;
@@ -169,12 +233,15 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
         select: { id: true, code: true },
       });
       let totalAlerts = 0;
+      let totalNotifications = 0;
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const alertDays = [90, 60, 30, 14, 7];
 
       for (const company of companies) {
         try {
+          const matchedMilestones: string[] = [];
+          let companyMatches = 0;
           for (const days of alertDays) {
             const targetDate = new Date(today);
             targetDate.setDate(targetDate.getDate() + days);
@@ -190,13 +257,26 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
               },
               select: { id: true, leaseNumber: true },
             });
-            totalAlerts += expiringLeases.length;
+            if (expiringLeases.length > 0) {
+              companyMatches += expiringLeases.length;
+              matchedMilestones.push(`${expiringLeases.length} in ${days}d`);
+            }
+          }
+          totalAlerts += companyMatches;
+          if (companyMatches > 0) {
+            totalNotifications += await notifyCompanyAdmins(company.id, {
+              title: 'Lease Renewal Alerts',
+              body: `${companyMatches} active lease(s) reached renewal milestones (${matchedMilestones.join(', ')}).`,
+              icon: 'file-text',
+              actionUrl: '/admin/leases',
+              entityType: 'lease_renewal',
+            });
           }
         } catch (err: any) {
           logger.error(`Lease renewal check failed for ${company.code}: ${err.message}`);
         }
       }
-      return `Renewal alert scan completed. Detected ${totalAlerts} upcoming milestones`;
+      return `Renewal alert scan completed. Detected ${totalAlerts} upcoming milestones and sent ${totalNotifications} admin notifications`;
     },
   },
 
@@ -245,6 +325,10 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
     defaultCron: '0 7 * * *', // Daily 7:00 AM
     supportsManualTrigger: true,
     runner: async () => {
+      const companies = await prisma.company.findMany({
+        where: { isActive: true },
+        select: { id: true, code: true },
+      });
       const today = new Date();
       const thresholds = [
         { days: 7, level: 'urgent' },
@@ -252,22 +336,41 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
         { days: 90, level: 'info' },
       ];
       let alertCount = 0;
-      for (const { days } of thresholds) {
-        const cutoff = new Date(today);
-        cutoff.setDate(cutoff.getDate() + days);
-        const prevCutoff = new Date(today);
-        prevCutoff.setDate(prevCutoff.getDate() + days - 1);
+      let sentCount = 0;
+      for (const company of companies) {
+        let companyCount = 0;
+        const details: string[] = [];
+        for (const { days } of thresholds) {
+          const cutoff = new Date(today);
+          cutoff.setDate(cutoff.getDate() + days);
+          const prevCutoff = new Date(today);
+          prevCutoff.setDate(prevCutoff.getDate() + days - 1);
 
-        const assets = await prisma.facilityAsset.findMany({
-          where: {
-            warrantyExpiry: { gte: prevCutoff, lte: cutoff },
-            status: { not: 'decommissioned' },
-          },
-          select: { id: true },
-        });
-        alertCount += assets.length;
+          const assets = await prisma.facilityAsset.findMany({
+            where: {
+              companyId: company.id,
+              warrantyExpiry: { gte: prevCutoff, lte: cutoff },
+              status: { not: 'decommissioned' },
+            },
+            select: { id: true },
+          });
+          if (assets.length > 0) {
+            companyCount += assets.length;
+            details.push(`${assets.length} in ${days}d`);
+          }
+        }
+        alertCount += companyCount;
+        if (companyCount > 0) {
+          sentCount += await notifyCompanyAdmins(company.id, {
+            title: 'Facility Warranty Expiration Alert',
+            body: `${companyCount} facility asset warrant(ies) expiring soon (${details.join(', ')}).`,
+            icon: 'wrench',
+            actionUrl: '/admin/assets',
+            entityType: 'facility_warranty',
+          });
+        }
       }
-      return `Scanned facility assets. Flagged ${alertCount} upcoming expirations`;
+      return `Scanned facility assets. Flagged ${alertCount} upcoming expirations and sent ${sentCount} admin notifications`;
     },
   },
 
@@ -319,6 +422,7 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
         select: { id: true, code: true },
       });
       let count = 0;
+      let sentCount = 0;
       for (const company of companies) {
         try {
           const leases = await prisma.commercialLease.findMany({
@@ -326,11 +430,20 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
             select: { leaseId: true },
           });
           count += leases.length;
+          if (leases.length > 0) {
+            sentCount += await notifyCompanyAdmins(company.id, {
+              title: 'Mall GTO Sales Submission Reminder',
+              body: `${leases.length} active commercial lease(s) require monthly GTO turnover sales submission.`,
+              icon: 'store',
+              actionUrl: '/admin/mall',
+              entityType: 'mall_gto_reminder',
+            });
+          }
         } catch (err: any) {
           logger.error(`GTO reminder failed for ${company.code}: ${err.message}`);
         }
       }
-      return `Scanned GTO submissions. Notified ${count} commercial retail leases`;
+      return `Scanned GTO submissions. Found ${count} retail leases and sent ${sentCount} admin notifications`;
     },
   },
 
@@ -343,11 +456,39 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
     defaultCron: '0 8 * * *', // Daily 8:00 AM
     supportsManualTrigger: true,
     runner: async () => {
-      const documents = await prisma.document.findMany({
-        where: { expiryDate: { not: null }, deletedAt: null, status: { not: 'archived' } },
-        select: { id: true },
+      const companies = await prisma.company.findMany({
+        where: { isActive: true },
+        select: { id: true, code: true },
       });
-      return `Document expiration scan complete across ${documents.length} registered documents`;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const soonCutoff = new Date(today);
+      soonCutoff.setDate(soonCutoff.getDate() + 30);
+
+      let expiringTotal = 0;
+      let sentCount = 0;
+      for (const company of companies) {
+        const expiringDocs = await prisma.document.findMany({
+          where: {
+            companyId: company.id,
+            expiryDate: { gte: today, lte: soonCutoff },
+            deletedAt: null,
+            status: { not: 'archived' },
+          },
+          select: { id: true },
+        });
+        expiringTotal += expiringDocs.length;
+        if (expiringDocs.length > 0) {
+          sentCount += await notifyCompanyAdmins(company.id, {
+            title: 'Documents Expiring Within 30 Days',
+            body: `${expiringDocs.length} document(s) will expire within the next 30 days.`,
+            icon: 'file-warning',
+            actionUrl: '/admin/documents',
+            entityType: 'document_expiry',
+          });
+        }
+      }
+      return `Document expiration scan complete. Found ${expiringTotal} expiring within 30 days and sent ${sentCount} admin notifications`;
     },
   },
   {
@@ -358,13 +499,35 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
     defaultCron: '0 1 * * *', // Daily 1:00 AM
     supportsManualTrigger: true,
     runner: async () => {
+      const companies = await prisma.company.findMany({
+        where: { isActive: true },
+        select: { id: true, code: true },
+      });
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      const expiredDocs = await prisma.tenantKycDocument.findMany({
-        where: { status: 'approved', expiryDate: { lt: today } },
-        select: { id: true },
-      });
-      return `Scanned tenant KYC verifications. Found ${expiredDocs.length} expired items`;
+      let expiredTotal = 0;
+      let sentCount = 0;
+      for (const company of companies) {
+        const expiredDocs = await prisma.tenantKycDocument.findMany({
+          where: {
+            status: 'approved',
+            expiryDate: { lt: today },
+            tenant: { companyId: company.id, deletedAt: null },
+          },
+          select: { id: true },
+        });
+        expiredTotal += expiredDocs.length;
+        if (expiredDocs.length > 0) {
+          sentCount += await notifyCompanyAdmins(company.id, {
+            title: 'Expired Tenant KYC Documents',
+            body: `${expiredDocs.length} approved tenant KYC document(s) have expired and require re-verification.`,
+            icon: 'shield-alert',
+            actionUrl: '/admin/tenants',
+            entityType: 'kyc_expiry',
+          });
+        }
+      }
+      return `Scanned tenant KYC verifications. Found ${expiredTotal} expired items and sent ${sentCount} admin notifications`;
     },
   },
   {
@@ -539,6 +702,19 @@ class CronManagerService {
       }
       this.initialized = true;
     }
+  }
+
+  /** Stop all scheduled business cron tasks cleanly during server shutdown. */
+  stopAll(): void {
+    for (const [key, task] of this.activeTasks.entries()) {
+      try {
+        task.stop();
+      } catch (err: any) {
+        logger.warn(`Failed to stop cron task [${key}]: ${err.message}`);
+      }
+    }
+    this.activeTasks.clear();
+    logger.info('Business Cron Manager stopped all tasks');
   }
 
   /**

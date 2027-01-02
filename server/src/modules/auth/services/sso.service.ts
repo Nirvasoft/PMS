@@ -346,9 +346,18 @@ export class SsoService {
    */
   private async resolveUser(
     config: { id: string; companyId: string; autoProvision: boolean; defaultRoleId: string | null; attributeMapping: unknown },
-    idpUser: { sub: string; email?: string; name?: string; given_name?: string; family_name?: string },
+    idpUser: { sub: string; email?: string; email_verified?: boolean; name?: string; given_name?: string; family_name?: string },
     companyId: string,
   ): Promise<{ user: { id: string; email: string; companyId: string }; isNewUser: boolean }> {
+    const assertAccountUsable = (u: { isActive: boolean; lockedUntil?: Date | null; deletedAt?: Date | null }) => {
+      if (u.deletedAt || !u.isActive) {
+        throw new AppError(403, 'ACCOUNT_INACTIVE', 'Your account has been deactivated');
+      }
+      if (u.lockedUntil && u.lockedUntil > new Date()) {
+        throw new AppError(423, 'ACCOUNT_LOCKED', 'Your account is currently locked');
+      }
+    };
+
     // Try to find by SSO identity first
     const existing = await prisma.ssoIdentity.findUnique({
       where: { uq_sso_identity: { ssoConfigId: config.id, externalId: idpUser.sub } },
@@ -356,18 +365,23 @@ export class SsoService {
     });
 
     if (existing) {
-      if (!existing.user.isActive) {
-        throw new AppError(403, 'ACCOUNT_INACTIVE', 'Your account has been deactivated');
+      if (existing.user.companyId !== companyId) {
+        throw new AppError(403, 'SSO_COMPANY_MISMATCH', 'SSO identity does not belong to this organization');
       }
+      assertAccountUsable(existing.user);
       return { user: existing.user, isNewUser: false };
     }
 
-    // Try to match by email
+    // Try to match by email (require IdP-verified email when claim is present)
     if (idpUser.email) {
+      if (idpUser.email_verified === false) {
+        throw new AppError(403, 'SSO_EMAIL_UNVERIFIED', 'Your identity provider email address is not verified');
+      }
       const userByEmail = await prisma.user.findFirst({
         where: { email: idpUser.email.toLowerCase(), companyId, deletedAt: null },
       });
       if (userByEmail) {
+        assertAccountUsable(userByEmail);
         return { user: userByEmail, isNewUser: false };
       }
     }

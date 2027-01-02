@@ -1,5 +1,6 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketServer, Socket } from 'socket.io';
+import { prisma } from './database';
 import { tokenService } from '../modules/auth/services/token.service';
 import { ipPolicyService } from '../modules/auth/services/ip-policy.service';
 import { auditService, AuthEventType } from '../modules/auth/services/audit.service';
@@ -8,13 +9,24 @@ import { logger } from './logger';
 let io: SocketServer | null = null;
 
 function extractSocketIp(socket: Socket): string {
+  const trustProxy =
+    process.env.TRUST_PROXY_HOPS !== undefined
+      ? Number(process.env.TRUST_PROXY_HOPS) > 0
+      : process.env.NODE_ENV === 'production';
+
   const headers = socket.handshake.headers;
-  const raw =
-    (typeof headers['cf-connecting-ip'] === 'string' && headers['cf-connecting-ip'].trim()) ||
-    (typeof headers['x-real-ip'] === 'string' && headers['x-real-ip'].trim()) ||
-    (typeof headers['x-forwarded-for'] === 'string' && headers['x-forwarded-for'].split(',')[0]?.trim()) ||
-    socket.handshake.address ||
-    '0.0.0.0';
+  let raw: string;
+  if (trustProxy) {
+    raw =
+      (process.env.TRUST_CLOUDFLARE_HEADER === 'true' && typeof headers['cf-connecting-ip'] === 'string'
+        ? headers['cf-connecting-ip'].trim()
+        : '') ||
+      (typeof headers['x-forwarded-for'] === 'string' && headers['x-forwarded-for'].split(',')[0]?.trim()) ||
+      socket.handshake.address ||
+      '0.0.0.0';
+  } else {
+    raw = socket.handshake.address || '0.0.0.0';
+  }
   return ipPolicyService.normalizeIp(raw);
 }
 
@@ -33,6 +45,26 @@ export function initSocketIO(httpServer: HttpServer, frontendUrl: string): Socke
       const token = socket.handshake.auth?.token as string | undefined;
       if (!token) return next(new Error('No token'));
       const payload = await tokenService.verifyAccessToken(token);
+
+      // Enforce token blacklist, session revocation, and screen lock on WebSocket connections
+      if (payload.jti && (await tokenService.isAccessTokenBlacklisted(payload.jti))) {
+        return next(new Error('TOKEN_REVOKED'));
+      }
+      if (payload.sessionId && (await tokenService.isSessionRevoked(payload.sessionId))) {
+        return next(new Error('SESSION_REVOKED'));
+      }
+      if (payload.sessionId && (await tokenService.isSessionLocked(payload.sessionId))) {
+        return next(new Error('SESSION_LOCKED'));
+      }
+
+      const user = await prisma.user.findFirst({
+        where: { id: payload.sub, companyId: payload.companyId, deletedAt: null },
+        select: { isActive: true, lockedUntil: true },
+      });
+      if (!user || !user.isActive || (user.lockedUntil && user.lockedUntil > new Date())) {
+        return next(new Error('ACCOUNT_INACTIVE'));
+      }
+
       const ipAddress = extractSocketIp(socket);
       const allowed = await ipPolicyService.checkIp(payload.companyId, payload.sub, ipAddress);
       if (!allowed) {
@@ -205,6 +237,19 @@ export async function forceLogoutUserSockets(
     logger.warn('Failed to force-logout user sockets', { error: (err as Error).message });
   }
   return kicked;
+}
+
+/** Cleanly close Socket.IO and disconnect active clients during graceful server shutdown. */
+export async function closeSocketIO(): Promise<void> {
+  if (!io) return;
+  const server = io;
+  io = null;
+  await new Promise<void>((resolve) => {
+    server.close(() => {
+      logger.info('Socket.IO closed cleanly');
+      resolve();
+    });
+  });
 }
 
 export { io };

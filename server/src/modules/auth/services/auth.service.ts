@@ -1,5 +1,7 @@
 import { prisma } from '../../../common/database';
 import { setTenantContext } from '../../../common/database';
+import { redis } from '../../../common/redis';
+import { config } from '../../../common/config';
 import { AppError } from '../../../common/errors';
 import { logger } from '../../../common/logger';
 import { emitNotification, emitToCompany, emitToUser, forceLogoutUserSockets } from '../../../common/socket';
@@ -543,6 +545,13 @@ export class AuthService {
   ): Promise<{ tokens: AuthTokens; user: Record<string, unknown> }> {
     const { sub: userId, companyId: mfaCompanyId, rememberMe } = tokenService.verifyMfaToken(mfaToken);
 
+    // Enforce per-challenge 5-attempt lockout against 6-digit TOTP brute force
+    const mfaAttemptKey = `mfa_fail:${crypto.createHash('sha256').update(mfaToken).digest('hex')}`;
+    const priorMfaFailures = Number((await redis.get(mfaAttemptKey)) || '0');
+    if (priorMfaFailures >= 5) {
+      throw new AppError(429, 'MFA_TOO_MANY_ATTEMPTS', 'Too many failed MFA attempts. Please sign in again.');
+    }
+
     // Set tenant context so RLS allows user lookup
     await setTenantContext(mfaCompanyId);
 
@@ -555,6 +564,7 @@ export class AuthService {
     );
 
     if (!valid) {
+      await redis.set(mfaAttemptKey, String(priorMfaFailures + 1), 'EX', 600);
       await auditService.log({
         userId: user.id,
         email: user.email,
@@ -573,6 +583,8 @@ export class AuthService {
       );
       throw AppError.invalidMfaCode();
     }
+
+    await redis.del(mfaAttemptKey).catch(() => {});
 
     const isMfaSuperAdmin = Boolean(
       await prisma.userRole.findFirst({
@@ -855,18 +867,34 @@ export class AuthService {
   }
 
   /**
-   * Logout — revoke refresh token, optionally all sessions
+   * Logout — revoke refresh token, immediately blacklist current access token/session,
+   * and optionally revoke all sessions.
    */
   async logout(
     userId: string,
     refreshToken: string | undefined,
     allDevices: boolean,
     context: RequestContext,
+    accessTokenMeta?: { jti?: string; exp?: number; sessionId?: string },
   ): Promise<void> {
     if (allDevices) {
       await tokenService.revokeAllUserTokens(userId);
-    } else if (refreshToken) {
-      await tokenService.revokeRefreshToken(refreshToken, userId, 'logout');
+    } else {
+      if (refreshToken) {
+        await tokenService.revokeRefreshToken(refreshToken, userId, 'logout');
+      }
+      if (accessTokenMeta?.sessionId) {
+        await tokenService.revokeSessionByFamily(userId, accessTokenMeta.sessionId, 'logout');
+      }
+    }
+
+    // Immediately blacklist the active access token so it cannot be reused during its remaining TTL
+    if (accessTokenMeta?.jti) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const remainingTtl = accessTokenMeta.exp
+        ? Math.max(1, accessTokenMeta.exp - nowSec)
+        : config.jwt.accessExpiry;
+      await tokenService.blacklistAccessToken(accessTokenMeta.jti, remainingTtl);
     }
 
     await auditService.log({
@@ -1060,8 +1088,8 @@ export class AuthService {
         },
       });
 
-      // TODO: Send email with reset link containing rawToken
-      logger.info(`Password reset token for ${email}: ${rawToken}`);
+      // Never log raw password reset tokens (secret leak in application logs)
+      logger.info(`Password reset token generated for ${email}`);
 
       await auditService.log({
         userId: user.id,

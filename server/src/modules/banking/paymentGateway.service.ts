@@ -124,6 +124,58 @@ class PaymentGatewayService {
   // ══════════════════════════════════════════════
 
   /**
+   * Validate that a payment returnUrl uses HTTP(S) and belongs to an allowlisted
+   * application origin (prevents open redirects / phishing redirects after checkout).
+   */
+  validateReturnUrl(rawUrl: string): string {
+    if (!rawUrl || typeof rawUrl !== 'string') {
+      throw AppError.validation('A valid returnUrl is required');
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl.trim());
+    } catch {
+      throw AppError.validation('Malformed returnUrl');
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw AppError.validation('returnUrl must use http:// or https://');
+    }
+    if (parsed.username || parsed.password) {
+      throw AppError.validation('returnUrl must not contain embedded credentials');
+    }
+
+    const isProd = process.env.NODE_ENV === 'production';
+    const host = parsed.hostname.toLowerCase();
+    if (!isProd && (host === 'localhost' || host === '127.0.0.1' || host === '[::1]')) {
+      return parsed.toString();
+    }
+
+    const allowedOrigins = new Set<string>();
+    const rawSources = [
+      config.frontendUrl,
+      process.env.CORS_ORIGINS || '',
+      process.env.ALLOWED_RETURN_ORIGINS || '',
+    ];
+    for (const src of rawSources) {
+      for (const entry of src.split(',')) {
+        const trimmed = entry.trim();
+        if (!trimmed) continue;
+        try {
+          allowedOrigins.add(new URL(trimmed).origin.toLowerCase());
+        } catch {
+          // ignore malformed env entry
+        }
+      }
+    }
+
+    if (!allowedOrigins.has(parsed.origin.toLowerCase())) {
+      throw AppError.validation('returnUrl origin is not allowed');
+    }
+
+    return parsed.toString();
+  }
+
+  /**
    * Initiate a payment. If Stripe is configured, creates a real
    * Checkout Session. Otherwise returns a mock URL for development.
    */
@@ -132,9 +184,17 @@ class PaymentGatewayService {
     amount: number; currency: string; payerEmail?: string;
     payerName?: string; propertyId?: string; returnUrl: string;
   }) {
+    const requestedAmount = Number(data.amount);
+    if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) {
+      throw AppError.validation('Payment amount must be a positive number greater than 0');
+    }
+
+    const safeReturnUrl = this.validateReturnUrl(data.returnUrl);
+    const safeData = { ...data, amount: requestedAmount, returnUrl: safeReturnUrl };
+
     // Verify the invoice exists and is payable
     const invoice = await prisma.invoice.findFirst({
-      where: { id: data.invoiceId, companyId },
+      where: { id: safeData.invoiceId, companyId },
       include: {
         tenant: { select: { id: true, firstName: true, lastName: true, email: true } },
         lines: { include: { chargeType: { select: { name: true } } } },
@@ -145,15 +205,15 @@ class PaymentGatewayService {
     const outstanding = Number(invoice.totalAmount) - Number(invoice.paidAmount);
     if (outstanding <= 0) throw AppError.validation('Invoice is already fully paid');
 
-    const payAmount = Math.min(data.amount, outstanding);
+    const payAmount = Math.min(requestedAmount, outstanding);
 
     // ── Stripe Checkout ─────────────────────────
-    if (data.gateway === 'stripe' && isStripeConfigured()) {
-      return this._initiateStripe(companyId, invoice, payAmount, data);
+    if (safeData.gateway === 'stripe' && isStripeConfigured()) {
+      return this._initiateStripe(companyId, invoice, payAmount, safeData);
     }
 
     // ── Mock / other gateways ───────────────────
-    return this._initiateMock(companyId, invoice, payAmount, data);
+    return this._initiateMock(companyId, invoice, payAmount, safeData);
   }
 
   /** Real Stripe Checkout Session */

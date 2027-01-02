@@ -163,7 +163,9 @@ function buildRuleDescription(
 }
 
 export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRateUpdateTabProps) {
-  const canUpdate = usePermission('properties.update') || usePermission('unit.update');
+  const canUpdateProperties = usePermission('properties.update');
+  const canUpdateUnits = usePermission('unit.update');
+  const canUpdate = canUpdateProperties || canUpdateUnits;
   const currency = property.currency || 'MMK';
 
   const [viewMode, setViewMode] = useState<'form' | 'history'>('form');

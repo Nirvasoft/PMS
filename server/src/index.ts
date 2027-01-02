@@ -13,7 +13,8 @@ import { authMiddleware, requestContextMiddleware, errorHandler, tenantContextMi
 import { requirePermission } from './modules/auth/guards/roleGuard';
 import { MODULE_GUARDS } from './modules/auth/guards/moduleAccessGuards';
 import { apiKeyAuth } from './middleware/apiKeyAuth';
-import { initSocketIO } from './common/socket';
+import { initSocketIO, closeSocketIO } from './common/socket';
+import { closePdfBrowser } from './modules/billing/pdf.service';
 import { startSlaEscalationJob } from './common/slaEscalation';
 import { startWorkflowDelayResumeJob } from './common/workflowDelayResume';
 import { authRouter } from './modules/auth/auth.routes';
@@ -105,6 +106,16 @@ async function bootstrap() {
   httpServer.keepAliveTimeout = 65_000;
   httpServer.headersTimeout = 66_000;
   httpServer.requestTimeout = 600_000;
+
+  // Trust reverse proxy hops in production (e.g. DigitalOcean App Platform / Cloudflare)
+  // while keeping local direct connections immune to client-spoofed forwarding headers.
+  const trustProxyHops =
+    process.env.TRUST_PROXY_HOPS !== undefined
+      ? Number(process.env.TRUST_PROXY_HOPS)
+      : process.env.NODE_ENV === 'production'
+        ? 1
+        : 0;
+  app.set('trust proxy', Number.isFinite(trustProxyHops) && trustProxyHops > 0 ? trustProxyHops : false);
 
   // Global middleware
   app.use(helmet({
@@ -547,17 +558,59 @@ async function bootstrap() {
     });
   });
 
-  // Graceful shutdown
-  const shutdown = async () => {
-    logger.info('Shutting down...');
-    stopNotificationQueueJob();
-    await disconnectDatabase();
-    await disconnectRedis();
-    process.exit(0);
+  // Graceful shutdown (idempotent with 10s safety force-exit timeout)
+  let isShuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    logger.info(`Received ${signal} — shutting down gracefully...`);
+
+    const forceTimer = setTimeout(() => {
+      logger.error('Graceful shutdown timed out after 10s — forcing exit');
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    try {
+      cronManager.stopAll();
+      stopNotificationQueueJob();
+
+      await new Promise<void>((resolve) => {
+        httpServer.close((err) => {
+          if (err) logger.warn(`HTTP server close warning: ${err.message}`);
+          resolve();
+        });
+      });
+
+      await Promise.allSettled([
+        closeSocketIO(),
+        closePdfBrowser(),
+      ]);
+
+      await Promise.allSettled([
+        disconnectDatabase(),
+        disconnectRedis(),
+      ]);
+
+      logger.info('Graceful shutdown complete');
+      process.exit(0);
+    } catch (err) {
+      logger.error('Error during graceful shutdown:', err);
+      process.exit(1);
+    }
   };
 
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+  process.on('SIGINT', () => { void shutdown('SIGINT'); });
+
+  process.on('unhandledRejection', (reason) => {
+    logger.error('Unhandled Promise Rejection:', reason);
+  });
+
+  process.on('uncaughtException', (err) => {
+    logger.error('Uncaught Exception:', err);
+    void shutdown('uncaughtException');
+  });
 }
 
 bootstrap().catch((err) => {

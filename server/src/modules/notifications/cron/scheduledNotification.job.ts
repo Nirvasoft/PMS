@@ -94,33 +94,53 @@ async function processScheduled() {
 }
 
 /**
- * Calculate the next occurrence of a cron expression from now.
- * Uses a simple parser for standard 5-field cron expressions.
+ * Calculate the next occurrence of a 5-field cron expression strictly after `from`.
+ * Expands valid minutes and hours first and advances day-by-day up to 366 days so
+ * non-zero minute schedules (e.g. `30 9 * * 1`) are never skipped.
  */
-function getNextCronDate(cronExpr: string): Date | null {
+export function getNextCronDate(cronExpr: string, from: Date = new Date()): Date | null {
   try {
-    // Use node-cron's validate to check, then calculate next time
     const cron = require('node-cron');
     if (!cron.validate(cronExpr)) return null;
 
-    // Simple approach: iterate minute-by-minute from now to find next match
-    const now = new Date();
-    const parts = cronExpr.split(/\s+/);
+    const parts = cronExpr.trim().split(/\s+/);
     if (parts.length < 5) return null;
+    const [minField, hourField, domField, monField, dowField] = parts;
 
-    // Try the next 24 hours (1440 minutes)
-    for (let i = 1; i <= 1440; i++) {
-      const candidate = new Date(now.getTime() + i * 60_000);
-      if (matchesCron(candidate, parts)) {
-        return candidate;
-      }
+    const validMinutes: number[] = [];
+    for (let m = 0; m < 60; m++) {
+      if (matchesField(m, minField, 0, 59)) validMinutes.push(m);
     }
+    const validHours: number[] = [];
+    for (let h = 0; h < 24; h++) {
+      if (matchesField(h, hourField, 0, 23)) validHours.push(h);
+    }
+    if (validMinutes.length === 0 || validHours.length === 0) return null;
 
-    // If nothing in 24h, try up to 32 days
-    for (let i = 1; i <= 32 * 24 * 60; i += 60) {
-      const candidate = new Date(now.getTime() + i * 60_000);
-      if (matchesCron(candidate, parts)) {
-        return candidate;
+    // Start searching strictly after `from` (rounded up to next whole minute)
+    const startMs = Math.floor(from.getTime() / 60_000) * 60_000 + 60_000;
+    const start = new Date(startMs);
+    const baseDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+
+    for (let dayOffset = 0; dayOffset <= 366; dayOffset++) {
+      const day = new Date(baseDay.getFullYear(), baseDay.getMonth(), baseDay.getDate() + dayOffset);
+      const month = day.getMonth() + 1;
+      const dom = day.getDate();
+      const dow = day.getDay();
+
+      if (!matchesField(month, monField, 1, 12)) continue;
+      if (!matchesField(dom, domField, 1, 31)) continue;
+      if (!matchesField(dow, dowField, 0, 6)) continue;
+
+      for (const hour of validHours) {
+        if (dayOffset === 0 && hour < start.getHours()) continue;
+        for (const minute of validMinutes) {
+          if (dayOffset === 0 && hour === start.getHours() && minute < start.getMinutes()) continue;
+          const candidate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute, 0, 0);
+          if (candidate.getTime() >= startMs) {
+            return candidate;
+          }
+        }
       }
     }
 
@@ -128,23 +148,6 @@ function getNextCronDate(cronExpr: string): Date | null {
   } catch {
     return null;
   }
-}
-
-function matchesCron(date: Date, parts: string[]): boolean {
-  const [minField, hourField, domField, monField, dowField] = parts;
-  const minute = date.getMinutes();
-  const hour = date.getHours();
-  const dom = date.getDate();
-  const month = date.getMonth() + 1;
-  const dow = date.getDay();
-
-  return (
-    matchesField(minute, minField, 0, 59) &&
-    matchesField(hour, hourField, 0, 23) &&
-    matchesField(dom, domField, 1, 31) &&
-    matchesField(month, monField, 1, 12) &&
-    matchesField(dow, dowField, 0, 6)
-  );
 }
 
 function matchesField(value: number, field: string, _min: number, _max: number): boolean {

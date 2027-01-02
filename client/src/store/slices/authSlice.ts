@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { clearUnitPhotoCache } from '../../utils/unitPhotoCache';
 
 interface AuthUser {
   id: string;
@@ -67,6 +68,7 @@ export const authSlice = createSlice({
       state.mfaToken = null;
       state.sessionExpiresAt = null;
       state.sessionLocked = false;
+      clearUnitPhotoCache();
     },
     setLoading: (state, action: PayloadAction<boolean>) => {
       state.isLoading = action.payload;

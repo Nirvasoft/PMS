@@ -210,19 +210,20 @@ export default function SharedDocumentPage() {
                   </button>
                 </div>
                 <div className="preview-content">
-                  {isPdf ? (
+                  {isPdf && /^(https?:\/\/|\/)/i.test(doc.previewUrl || '') ? (
                     <iframe
                       src={doc.previewUrl}
                       className="preview-pdf"
                       title={doc.name}
+                      referrerPolicy="no-referrer"
                     />
-                  ) : isImage ? (
+                  ) : isImage && /^(https?:\/\/|\/)/i.test(doc.previewUrl || '') ? (
                     <img
                       src={doc.previewUrl}
                       alt={doc.name}
                       className="preview-image"
                     />
-                  ) : isVideo ? (
+                  ) : isVideo && /^(https?:\/\/|\/)/i.test(doc.previewUrl || '') ? (
                     <video
                       src={doc.previewUrl}
                       className="preview-video"

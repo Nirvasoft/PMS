@@ -10,6 +10,7 @@ import {
   maskCredentialsObject,
 } from '../../common/secretCrypto';
 import { disablePropertyAccountAndJournalFlag } from './v6Status.helper';
+import { assertSafeExternalUrl } from '../../common/ssrfGuard';
 
 // ═════════════════════════════════════════
 // INTEGRATION TYPES REGISTRY
@@ -415,12 +416,13 @@ class IntegrationsService {
   }
 
   async createWebhook(companyId: string, userId: string, data: any) {
+    await assertSafeExternalUrl(String(data.url || ''), { allowLocalInDev: true, requireHttpsInProd: true });
     const secret = `whsec_${crypto.randomBytes(24).toString('hex')}`;
 
     const endpoint = await prisma.webhookEndpoint.create({
       data: {
         companyId,
-        url: data.url,
+        url: String(data.url).trim(),
         description: data.description,
         events: data.events || [],
         secret,
@@ -434,9 +436,17 @@ class IntegrationsService {
   async updateWebhook(id: string, companyId: string, data: any) {
     const existing = await prisma.webhookEndpoint.findFirst({ where: { id, companyId } });
     if (!existing) throw AppError.notFound('Webhook');
+    if (data.url !== undefined) {
+      await assertSafeExternalUrl(String(data.url || ''), { allowLocalInDev: true, requireHttpsInProd: true });
+    }
     return prisma.webhookEndpoint.update({
       where: { id },
-      data: { url: data.url, description: data.description, events: data.events, isActive: data.isActive },
+      data: {
+        ...(data.url !== undefined ? { url: String(data.url).trim() } : {}),
+        description: data.description,
+        events: data.events,
+        isActive: data.isActive,
+      },
     });
   }
 
@@ -490,11 +500,15 @@ class IntegrationsService {
       .digest('hex')}`;
 
     try {
+      // Re-validate DNS right before outbound request to defend against DNS rebinding
+      await assertSafeExternalUrl(url, { allowLocalInDev: true, requireHttpsInProd: true });
+
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 30000);
 
       const response = await fetch(url, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
           'X-PMS-Signature': signature,
@@ -507,14 +521,15 @@ class IntegrationsService {
       });
 
       clearTimeout(timeout);
-      const responseBody = await response.text().catch(() => '');
+      const rawResponseBody = await response.text().catch(() => '');
+      const safeSummary = rawResponseBody.replace(/[\r\n\t]+/g, ' ').slice(0, 250);
 
       const updated = await prisma.webhookDelivery.update({
         where: { id: deliveryId },
         data: {
           status: response.ok ? 'delivered' : 'failed',
           httpStatus: response.status,
-          responseBody: responseBody.substring(0, 1000),
+          responseBody: safeSummary,
           deliveredAt: response.ok ? new Date() : undefined,
         },
       });
@@ -808,6 +823,7 @@ class IntegrationsService {
    */
   async getV6CodexToken(config: any, forceRefresh = false): Promise<{ codex: string; domain: string; repoRoot: string }> {
     const { repoRoot, domain, clientID, clientSecret } = this.resolveV6Config(config);
+    await assertSafeExternalUrl(repoRoot, { allowLocalInDev: true });
     const cacheKey = `${repoRoot}|${clientID}`;
     const now = Date.now();
     const cached = this.v6TokenCache.get(cacheKey);

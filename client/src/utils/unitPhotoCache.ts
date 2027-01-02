@@ -4,6 +4,7 @@ export interface UnitPhotoEdgeMeta {
 }
 
 const PHOTO_CACHE_NAME = 'pms-unit-photos-v1';
+const MAX_MEMORY_PHOTO_ENTRIES = 150;
 const memoryPhotoCache = new Map<string, string>();
 const basePathPhotoCache = new Map<string, string>();
 const photoEdgeMetaCache = new Map<string, UnitPhotoEdgeMeta>();
@@ -11,6 +12,76 @@ const failedPhotoCache = new Set<string>();
 const inflightPhotoCache = new Map<string, Promise<string | null>>();
 const serverSyncedBasePaths = new Set<string>();
 const cacheListeners = new Set<() => void>();
+
+/**
+ * Store a resolved/blob photo URL with LRU eviction and automatic
+ * `URL.revokeObjectURL` cleanup on overwrite or eviction (prevents browser RAM leaks).
+ */
+function setMemoryPhoto(src: string, basePath: string, value: string): void {
+  const prev = memoryPhotoCache.get(src);
+  if (prev && prev !== value && prev.startsWith('blob:')) {
+    URL.revokeObjectURL(prev);
+  }
+  // Refresh LRU insertion order
+  memoryPhotoCache.delete(src);
+  memoryPhotoCache.set(src, value);
+
+  const prevBase = basePathPhotoCache.get(basePath);
+  if (value.startsWith('blob:') || !prevBase) {
+    if (prevBase && prevBase !== value && prevBase !== prev && prevBase.startsWith('blob:')) {
+      URL.revokeObjectURL(prevBase);
+    }
+    basePathPhotoCache.delete(basePath);
+    basePathPhotoCache.set(basePath, value);
+  }
+
+  // Evict oldest entries beyond LRU cap
+  while (memoryPhotoCache.size > MAX_MEMORY_PHOTO_ENTRIES) {
+    const oldestKey = memoryPhotoCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldestVal = memoryPhotoCache.get(oldestKey);
+    memoryPhotoCache.delete(oldestKey);
+    const oldestBase = getBasePath(oldestKey);
+    if (basePathPhotoCache.get(oldestBase) === oldestVal) {
+      basePathPhotoCache.delete(oldestBase);
+    }
+    if (oldestVal && oldestVal.startsWith('blob:')) {
+      URL.revokeObjectURL(oldestVal);
+    }
+  }
+}
+
+/**
+ * Revoke all active blob URLs and clear in-memory + CacheStorage photo caches.
+ * Called automatically on logout so shared devices never leak cached tenant/unit photos.
+ */
+export function clearUnitPhotoCache(): void {
+  const revoked = new Set<string>();
+  for (const val of memoryPhotoCache.values()) {
+    if (val.startsWith('blob:') && !revoked.has(val)) {
+      URL.revokeObjectURL(val);
+      revoked.add(val);
+    }
+  }
+  for (const val of basePathPhotoCache.values()) {
+    if (val.startsWith('blob:') && !revoked.has(val)) {
+      URL.revokeObjectURL(val);
+      revoked.add(val);
+    }
+  }
+  memoryPhotoCache.clear();
+  basePathPhotoCache.clear();
+  photoEdgeMetaCache.clear();
+  failedPhotoCache.clear();
+  inflightPhotoCache.clear();
+  serverSyncedBasePaths.clear();
+  cacheStorageHydrationPromise = null;
+
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    void window.caches.delete(PHOTO_CACHE_NAME).catch(() => {});
+  }
+  notifyCacheListeners();
+}
 
 let notifyScheduled = false;
 let cacheStorageHydrationPromise: Promise<void> | null = null;
@@ -161,10 +232,7 @@ export function markUnitPhotoCached(rawPhotoUrl?: string | null, workingSrc?: st
   const wasFailed = failedPhotoCache.delete(src);
   const prev = memoryPhotoCache.get(src);
   if (prev === target && !wasFailed) return;
-  memoryPhotoCache.set(src, target);
-  if (target.startsWith('blob:') || !basePathPhotoCache.has(basePath)) {
-    basePathPhotoCache.set(basePath, target);
-  }
+  setMemoryPhoto(src, basePath, target);
   notifyCacheListeners();
 }
 
@@ -258,8 +326,7 @@ export function primeUnitPhotoCacheFromFile(rawPhotoUrl: string | null | undefin
   const basePath = getBasePath(src);
   failedPhotoCache.delete(src);
   const blobUrl = URL.createObjectURL(file);
-  memoryPhotoCache.set(src, blobUrl);
-  basePathPhotoCache.set(basePath, blobUrl);
+  setMemoryPhoto(src, basePath, blobUrl);
 
   if (typeof window !== 'undefined' && 'caches' in window) {
     window.caches
@@ -312,8 +379,7 @@ export function hydrateAllUnitPhotosFromCacheStorage(): Promise<void> {
             const blob = await response.blob();
             if (!blob || blob.size === 0) return;
             const blobUrl = URL.createObjectURL(blob);
-            memoryPhotoCache.set(pathWithQuery, blobUrl);
-            basePathPhotoCache.set(basePath, blobUrl);
+            setMemoryPhoto(pathWithQuery, basePath, blobUrl);
             failedPhotoCache.delete(pathWithQuery);
             failedPhotoCache.delete(basePath);
             addedAny = true;
@@ -336,10 +402,6 @@ export function hydrateAllUnitPhotosFromCacheStorage(): Promise<void> {
   })();
 
   return cacheStorageHydrationPromise;
-}
-
-if (typeof window !== 'undefined' && 'caches' in window) {
-  void hydrateAllUnitPhotosFromCacheStorage();
 }
 
 async function readPhotoBlobFromCacheStorage(
@@ -367,8 +429,7 @@ async function readPhotoBlobFromCacheStorage(
     if (!blob || blob.size === 0) return null;
     const basePath = getBasePath(src);
     const blobUrl = URL.createObjectURL(blob);
-    memoryPhotoCache.set(src, blobUrl);
-    basePathPhotoCache.set(basePath, blobUrl);
+    setMemoryPhoto(src, basePath, blobUrl);
     syncCachedBlobToServerIfMissing(basePath, blob, false);
     return blobUrl;
   } catch {

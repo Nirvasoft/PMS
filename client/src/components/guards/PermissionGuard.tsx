@@ -32,6 +32,8 @@ const DENIED_TITLE = 'Permission required';
  * By default, a denied action stays visible but disabled (not-allowed cursor +
  * title tooltip). Pass `hideWhenDenied` to remove it from the tree instead (nav items).
  */
+const EMPTY_STRING_ARRAY: string[] = [];
+
 export function PermissionGuard({
   permission,
   requireAll = false,
@@ -40,8 +42,8 @@ export function PermissionGuard({
   children,
 }: PermissionGuardProps) {
   const userId = useAppSelector((state) => state.auth.user?.id);
-  const permissions = useAppSelector((state) => state.auth.user?.permissions ?? []);
-  const roles = useAppSelector((state) => state.auth.user?.roles ?? []);
+  const permissions = useAppSelector((state) => state.auth.user?.permissions ?? EMPTY_STRING_ARRAY);
+  const roles = useAppSelector((state) => state.auth.user?.roles ?? EMPTY_STRING_ARRAY);
   const superAdminHiddenPerms = useSuperAdminHiddenPerms(userId);
   const rolePreview = useRolePreview();
   const perms = Array.isArray(permission) ? permission : [permission];
@@ -81,7 +83,7 @@ export function PermissionGuard({
   // not-allowed cursor and the title tooltip on hover.
   return (
     <span className="perm-denied-wrap" title={DENIED_TITLE}>
-      <span className="perm-denied-inner" aria-disabled="true">
+      <span className="perm-denied-inner" aria-disabled="true" inert={true}>
         {children}
       </span>
     </span>

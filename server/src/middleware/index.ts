@@ -138,12 +138,22 @@ function normalizeIpAddress(raw?: string | null): string {
  * Extracts request context (IP, user agent) for audit logging
  */
 export function requestContextMiddleware(req: Request, _res: Response, next: NextFunction): void {
-  const rawIp =
-    (req.headers['cf-connecting-ip'] as string)?.trim()
-    || (req.headers['x-real-ip'] as string)?.trim()
-    || (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim()
-    || req.socket.remoteAddress
-    || '0.0.0.0';
+  // Only trust proxy forwarding headers when Express `trust proxy` is enabled (production behind
+  // a configured reverse proxy). In direct/local connections, use req.socket.remoteAddress so
+  // clients cannot spoof CF-Connecting-IP / X-Forwarded-For to bypass IP allow/deny policies.
+  const proxyTrusted = Boolean(req.app?.get?.('trust proxy'));
+  let rawIp: string;
+  if (proxyTrusted) {
+    rawIp =
+      (process.env.TRUST_CLOUDFLARE_HEADER === 'true'
+        ? (req.headers['cf-connecting-ip'] as string)?.trim()
+        : undefined)
+      || req.ip
+      || req.socket.remoteAddress
+      || '0.0.0.0';
+  } else {
+    rawIp = req.socket.remoteAddress || '0.0.0.0';
+  }
 
   req.requestContext = {
     ipAddress: normalizeIpAddress(rawIp),

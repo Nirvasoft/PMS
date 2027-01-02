@@ -1,7 +1,45 @@
 /**
  * System-wide amount & currency formatting helpers.
  * All amounts are always shown in full comma-separated format (never K, M, or B suffixes).
+ * Uses cached Intl.NumberFormat instances to avoid per-cell allocation overhead in large tables.
  */
+
+const numberFormatCache = new Map<string, Intl.NumberFormat>();
+const currencyFormatCache = new Map<string, Intl.NumberFormat | null>();
+
+function getNumberFormatter(minDecimals: number, maxDecimals: number): Intl.NumberFormat {
+  const key = `${minDecimals}:${maxDecimals}`;
+  let fmt = numberFormatCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: minDecimals,
+      maximumFractionDigits: maxDecimals,
+    });
+    numberFormatCache.set(key, fmt);
+  }
+  return fmt;
+}
+
+function getCurrencyFormatter(curr: string, display: 'symbol' | 'code'): Intl.NumberFormat | null {
+  const key = `${curr}:${display}`;
+  if (currencyFormatCache.has(key)) {
+    return currencyFormatCache.get(key) ?? null;
+  }
+  try {
+    const fmt = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: curr,
+      currencyDisplay: display === 'code' ? 'code' : 'symbol',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    currencyFormatCache.set(key, fmt);
+    return fmt;
+  } catch {
+    currencyFormatCache.set(key, null);
+    return null;
+  }
+}
 
 export function formatFullAmount(
   amount: string | number | null | undefined,
@@ -9,10 +47,7 @@ export function formatFullAmount(
 ): string {
   const num = Number(amount) || 0;
   const { minDecimals = 2, maxDecimals = 2 } = options;
-  return new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: minDecimals,
-    maximumFractionDigits: maxDecimals,
-  }).format(num);
+  return getNumberFormatter(minDecimals, maxDecimals).format(num);
 }
 
 export function formatCompactAmount(
@@ -29,18 +64,8 @@ export function formatCurrency(
 ): string {
   const num = Number(amount) || 0;
   const curr = currency || 'USD';
-
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: curr,
-      currencyDisplay: display === 'code' ? 'code' : 'symbol',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(num);
-  } catch {
-    return `${curr} ${formatFullAmount(num)}`;
-  }
+  const fmt = getCurrencyFormatter(curr, display);
+  return fmt ? fmt.format(num) : `${curr} ${formatFullAmount(num)}`;
 }
 
 export function getAdaptiveAmountFontSize(
@@ -65,17 +90,5 @@ export function formatFullCurrency(
   currency = 'USD',
   display: 'symbol' | 'code' = 'symbol',
 ): string {
-  const num = Number(amount) || 0;
-  const curr = currency || 'USD';
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: curr,
-      currencyDisplay: display === 'code' ? 'code' : 'symbol',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(num);
-  } catch {
-    return `${curr} ${formatFullAmount(num)}`;
-  }
+  return formatCurrency(amount, currency, display);
 }

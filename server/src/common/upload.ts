@@ -13,11 +13,50 @@ const UPLOAD_DIR = path.join(process.cwd(), 'uploads');
   if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true });
 });
 
+const MIME_TO_IMAGE_EXT: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+};
+
+const ALLOWED_IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp)$/i;
+
+/**
+ * Inspects file magic bytes to verify an image upload is truly JPEG, PNG, GIF, or WEBP
+ * (prevents disguised HTML/SVG/script Stored XSS in public static upload dirs).
+ */
+export function detectSafeImageMagic(buf: Buffer): { mime: string; ext: string } | null {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { mime: 'image/jpeg', ext: '.jpg' };
+  }
+  if (
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+    buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
+  ) {
+    return { mime: 'image/png', ext: '.png' };
+  }
+  const head6 = buf.subarray(0, 6).toString('ascii');
+  if (head6 === 'GIF87a' || head6 === 'GIF89a') {
+    return { mime: 'image/gif', ext: '.gif' };
+  }
+  if (
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { mime: 'image/webp', ext: '.webp' };
+  }
+  return null;
+}
+
 function buildStorage(subdir: string) {
   return multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, path.join(UPLOAD_DIR, subdir)),
     filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase();
+      // Derive extension strictly from allowlisted MIME (never preserve arbitrary user extension like .html/.svg)
+      const ext = MIME_TO_IMAGE_EXT[file.mimetype.toLowerCase()] || '.bin';
       const name = `${crypto.randomBytes(16).toString('hex')}${ext}`;
       cb(null, name);
     },
@@ -25,7 +64,9 @@ function buildStorage(subdir: string) {
 }
 
 function imageFilter(_req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) {
-  if (/^image\/(jpeg|png|gif|webp)$/i.test(file.mimetype)) {
+  const mimeOk = /^image\/(jpeg|jpg|png|gif|webp)$/i.test(file.mimetype);
+  const extOk = !path.extname(file.originalname) || ALLOWED_IMAGE_EXT_RE.test(file.originalname);
+  if (mimeOk && extOk) {
     cb(null, true);
   } else {
     cb(new Error('Only JPEG, PNG, GIF, WEBP images are allowed'));
@@ -106,18 +147,30 @@ export async function persistUploadedFile(
   file: Express.Multer.File,
   subdir: string,
 ): Promise<string> {
-  const ext = path.extname(file.originalname).toLowerCase();
-  const filename = `${crypto.randomBytes(16).toString('hex')}${ext}`;
+  if (BLOCKED_ATTACHMENT_EXT.test(file.originalname) || BLOCKED_ATTACHMENT_MIME.test(file.mimetype)) {
+    throw new Error('Disallowed file type');
+  }
+  let ext = path.extname(file.originalname).toLowerCase().replace(/[^a-z0-9.]/g, '');
+  let contentType = file.mimetype;
+  if (/^image\//i.test(file.mimetype)) {
+    const magic = detectSafeImageMagic(file.buffer);
+    if (!magic) {
+      throw new Error('Uploaded file is not a valid JPEG, PNG, GIF, or WEBP image');
+    }
+    ext = magic.ext;
+    contentType = magic.mime;
+  }
+  const filename = `${crypto.randomBytes(16).toString('hex')}${ext || '.bin'}`;
 
   if (isSpacesEnabled()) {
-    await uploadToSpaces(`${subdir}/${filename}`, file.buffer, file.mimetype, { isPublic: true });
+    await uploadToSpaces(`${subdir}/${filename}`, file.buffer, contentType, { isPublic: true });
     return getSpacesCdnUrl(`${subdir}/${filename}`);
   }
 
   // Local storage
   const dirPath = path.join(UPLOAD_DIR, subdir);
-  if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
-  fs.writeFileSync(path.join(dirPath, filename), file.buffer);
+  await fs.promises.mkdir(dirPath, { recursive: true });
+  await fs.promises.writeFile(path.join(dirPath, filename), file.buffer);
   return `/uploads/${subdir}/${filename}`;
 }
 
@@ -126,6 +179,9 @@ export async function persistUploadedFile(
  * Supports both local filesystem and DigitalOcean Spaces.
  */
 export async function processAvatar(buffer: Buffer): Promise<string> {
+  if (!detectSafeImageMagic(buffer)) {
+    throw new Error('Avatar must be a valid JPEG, PNG, GIF, or WEBP image');
+  }
   const filename = `${crypto.randomBytes(16).toString('hex')}.webp`;
   const processed = await sharp(buffer)
     .resize(300, 300, { fit: 'cover' })
@@ -137,30 +193,38 @@ export async function processAvatar(buffer: Buffer): Promise<string> {
     return getSpacesCdnUrl(`avatars/${filename}`);
   }
 
-  // Local filesystem
+  // Local filesystem — reuse processed buffer without double sharp() invocation
   const p = path.join(UPLOAD_DIR, 'avatars', filename);
-  await sharp(buffer)
-    .resize(300, 300, { fit: 'cover' })
-    .webp({ quality: 80 })
-    .toFile(p);
+  await fs.promises.writeFile(p, processed);
   return getFileUrl('avatars', filename);
 }
 
 /**
  * Save an uploaded file to Spaces (for routes using disk storage that need Spaces support).
- * Call this after multer processes the file when in Spaces mode.
+ * Also validates raster magic bytes on disk/memory image uploads to block spoofed files.
  */
 export async function saveUploadedFileToSpaces(
   file: Express.Multer.File,
   subdir: string,
 ): Promise<string> {
+  if (/^image\//i.test(file.mimetype)) {
+    const sampleBuf = file.buffer
+      ? file.buffer
+      : file.path
+        ? await fs.promises.readFile(file.path)
+        : null;
+    if (!sampleBuf || !detectSafeImageMagic(sampleBuf)) {
+      if (file.path) await fs.promises.unlink(file.path).catch(() => {});
+      throw new Error('Uploaded file is not a valid JPEG, PNG, GIF, or WEBP image');
+    }
+  }
   if (!isSpacesEnabled()) {
-    // Already saved to disk by multer
+    // Already saved to disk by multer with safe MIME-derived extension
     return getFileUrl(subdir, file.filename);
   }
 
   const filename = file.filename || `${crypto.randomBytes(16).toString('hex')}${path.extname(file.originalname)}`;
-  const buffer = file.buffer || fs.readFileSync(file.path);
+  const buffer = file.buffer || await fs.promises.readFile(file.path);
   await uploadToSpaces(`${subdir}/${filename}`, buffer, file.mimetype, { isPublic: true });
   return getSpacesCdnUrl(`${subdir}/${filename}`);
 }

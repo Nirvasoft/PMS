@@ -14,6 +14,13 @@ import './ARPage.css';
 const formatCurrency = (amount: string | number, _currency?: string) =>
   (Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const formatLocalDate = (d: Date) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
 export default function TenantStatementPage() {
   const navigate = useNavigate();
   const today = new Date();
@@ -22,8 +29,8 @@ export default function TenantStatementPage() {
   const propertyId = useSelectedPropertyFilter();
   const [tenantId, setTenantId] = useState('');
   const [tenantLabel, setTenantLabel] = useState('');
-  const [from, setFrom] = useState(firstOfMonth.toISOString().split('T')[0]);
-  const [to, setTo] = useState(today.toISOString().split('T')[0]);
+  const [from, setFrom] = useState(formatLocalDate(firstOfMonth));
+  const [to, setTo] = useState(formatLocalDate(today));
   const [hasAttemptedGenerate, setHasAttemptedGenerate] = useState(false);
 
   const [fetchStatement, { data, isFetching }] = useLazyGetTenantStatementQuery();

@@ -117,10 +117,10 @@ class BankingService {
       },
     });
 
-    // Create statement lines
-    for (const line of data.lines) {
-      await prisma.bankStatementLine.create({
-        data: {
+    // Bulk-create statement lines (replaces N sequential INSERTs)
+    if (data.lines.length > 0) {
+      await prisma.bankStatementLine.createMany({
+        data: data.lines.map((line) => ({
           importId: importRecord.id,
           bankAccountId,
           transactionDate: new Date(line.transactionDate),
@@ -130,7 +130,7 @@ class BankingService {
           creditAmount: line.creditAmount || 0,
           debitAmount: line.debitAmount || 0,
           balance: line.balance ?? null,
-        },
+        })),
       });
     }
 
@@ -250,43 +250,83 @@ class BankingService {
 
   private async autoMatchImport(importId: string, companyId: string) {
     const lines = await prisma.bankStatementLine.findMany({ where: { importId } });
+    const creditLines = lines.filter((l) => Number(l.creditAmount) > 0);
+    if (creditLines.length === 0) return;
 
-    for (const line of lines) {
-      const isCredit = Number(line.creditAmount) > 0;
-      const amount = isCredit ? Number(line.creditAmount) : Number(line.debitAmount);
+    // Fetch all candidate receipts across the full statement date range (±3 days) in ONE query
+    let minMs = Infinity;
+    let maxMs = -Infinity;
+    for (const l of creditLines) {
+      const t = new Date(l.transactionDate).getTime();
+      if (t < minMs) minMs = t;
+      if (t > maxMs) maxMs = t;
+    }
+    const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+    const candidateReceipts = await prisma.receipt.findMany({
+      where: {
+        companyId,
+        receiptDate: {
+          gte: new Date(minMs - threeDaysMs),
+          lte: new Date(maxMs + threeDaysMs),
+        },
+        status: { in: ['confirmed', 'posted', 'approved'] },
+      },
+      select: {
+        id: true,
+        amount: true,
+        receiptDate: true,
+        paymentReference: true,
+        receiptNumber: true,
+      },
+    });
 
-      if (isCredit) {
-        // Match against AR receipts by amount within ±3 days
-        const txDate = new Date(line.transactionDate);
-        const fromDate = new Date(txDate); fromDate.setDate(fromDate.getDate() - 3);
-        const toDate = new Date(txDate); toDate.setDate(toDate.getDate() + 3);
+    // Index candidate receipts by exact 2-decimal amount for O(1) lookup
+    const receiptsByAmount = new Map<string, typeof candidateReceipts>();
+    for (const r of candidateReceipts) {
+      const key = Number(r.amount).toFixed(2);
+      const bucket = receiptsByAmount.get(key);
+      if (bucket) bucket.push(r);
+      else receiptsByAmount.set(key, [r]);
+    }
 
-        const receipts = await prisma.receipt.findMany({
-          where: {
-            companyId,
-            amount: { equals: amount },
-            receiptDate: { gte: fromDate, lte: toDate },
-            status: { in: ['posted', 'approved'] },
-          },
-        });
+    const updates: Array<ReturnType<typeof prisma.bankStatementLine.update>> = [];
+    const now = new Date();
 
-        if (receipts.length === 1) {
-          const refMatch = line.description?.includes(receipts[0].paymentReference || '') ||
-            line.reference?.includes(receipts[0].receiptNumber || '');
-          const confidence = refMatch ? 95 : 70;
+    for (const line of creditLines) {
+      const amountKey = Number(line.creditAmount).toFixed(2);
+      const bucket = receiptsByAmount.get(amountKey);
+      if (!bucket || bucket.length === 0) continue;
 
-          await prisma.bankStatementLine.update({
+      const txMs = new Date(line.transactionDate).getTime();
+      const matching = bucket.filter((r) => {
+        const rMs = new Date(r.receiptDate).getTime();
+        return rMs >= txMs - threeDaysMs && rMs <= txMs + threeDaysMs;
+      });
+
+      if (matching.length === 1) {
+        const rec = matching[0];
+        const refMatch =
+          (rec.paymentReference && line.description?.includes(rec.paymentReference)) ||
+          (rec.receiptNumber && line.reference?.includes(rec.receiptNumber));
+        const confidence = refMatch ? 95 : 70;
+
+        updates.push(
+          prisma.bankStatementLine.update({
             where: { id: line.id },
             data: {
               matchStatus: 'auto_matched',
               matchedEntityType: 'receipt',
-              matchedEntityId: receipts[0].id,
+              matchedEntityId: rec.id,
               matchConfidence: confidence,
-              matchedAt: new Date(),
+              matchedAt: now,
             },
-          });
-        }
+          }),
+        );
       }
+    }
+
+    if (updates.length > 0) {
+      await prisma.$transaction(updates);
     }
   }
 

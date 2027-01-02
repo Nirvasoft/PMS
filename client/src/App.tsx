@@ -13,9 +13,8 @@ import { LanguageProvider } from './i18n/LanguageProvider';
 import { useRefreshTokensMutation } from './store/api/authApi';
 import { setCredentials, setLoading } from './store/slices/authSlice';
 
-// Eagerly loaded core shells (Login & Dashboard frame)
+// Eagerly loaded login shell (DashboardLayout & DashboardHome are lazy-loaded so /login and Portal stay lean)
 import LoginPage from './pages/LoginPage/LoginPage';
-import DashboardLayout, { DashboardHome } from './pages/DashboardPage/DashboardPage';
 // Small and opened from every Horizontal Menu click — loaded eagerly so tiles appear instantly
 import MenuHubPage from './pages/MenuHubPage/MenuHubPage';
 
@@ -248,6 +247,10 @@ const PortalAnalyticsPage = lazy(() => import('./pages/admin/PortalAnalyticsPage
 const AccessCardsPage = lazy(() => import('./pages/admin/AccessCardsPage/AccessCardsPage'));
 const PortalBrandingPage = lazy(() => import('./pages/admin/PortalBrandingPage/PortalBrandingPage'));
 const MallDashboard = lazy(() => import('./pages/admin/MallDashboard'));
+const DashboardLayout = lazy(() => import('./pages/DashboardPage/DashboardPage'));
+const DashboardHome = lazy(() =>
+  import('./pages/DashboardPage/DashboardPage').then((m) => ({ default: m.DashboardHome })),
+);
 const ShopDirectoryPage = lazy(() => import('./pages/admin/ShopDirectoryPage'));
 const PublicMallNavigationPage = lazy(() => import('./pages/PublicMallNavigationPage/PublicMallNavigationPage'));
 const GtoManagementPage = lazy(() => import('./pages/admin/GtoManagementPage'));

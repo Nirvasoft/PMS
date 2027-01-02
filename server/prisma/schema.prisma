@@ -1412,6 +1412,8 @@ model Unit {
   bylawViolations    BylawViolation[]    @relation("ViolationUnit")
 
   @@unique([unitNumber, propertyId], name: "uq_unit_number_property")
+  @@index([companyId])
+  @@index([companyId, propertyId, status])
   @@index([propertyId])
   @@index([towerId])
   @@index([status])
@@ -1922,6 +1924,8 @@ model Lease {
   camBillings     CamBilling[]     @relation("CamBillingLease")
 
   @@index([companyId])
+  @@index([companyId, status, endDate])
+  @@index([companyId, propertyId, status])
   @@index([propertyId])
   @@index([unitId])
   @@index([tenantId])
@@ -2065,6 +2069,7 @@ model WorkflowInstance {
   history    WorkflowHistory[]
   slaJobs    WorkflowSlaJob[]
 
+  @@index([companyId, status])
   @@index([entityType, entityId])
   @@index([status])
   @@map("workflow_instances")
@@ -3204,6 +3209,8 @@ model BillingSchedule {
   costCenter       CostCenter?       @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
   chargeType       ChargeType        @relation(fields: [chargeTypeId], references: [id])
 
+  @@index([companyId, status, nextBillingDate])
+  @@index([companyId, propertyId])
   @@index([nextBillingDate])
   @@index([tenantId])
   @@index([leaseId])
@@ -3306,6 +3313,9 @@ model Invoice {
   @@index([companyId, status, createdAt(sort: Desc)])
   @@index([companyId, billType])
   @@index([companyId, invoiceDate(sort: Desc)])
+  @@index([companyId, propertyId, invoiceDate])
+  @@index([companyId, status, dueDate])
+  @@index([companyId, tenantId, invoiceDate])
   @@index([originalInvoiceId])
   @@map("invoices")
 }
@@ -3414,6 +3424,7 @@ model Receipt {
   @@unique([companyId, propertyId, receiptNumber])
   @@index([tenantId])
   @@index([companyId, receiptDate(sort: Desc)])
+  @@index([companyId, status, receiptDate])
   @@map("receipts")
 }
 
@@ -3484,6 +3495,7 @@ model TenantCredit {
   company Company @relation(fields: [companyId], references: [id])
   tenant  Tenant  @relation("CreditTenant", fields: [tenantId], references: [id])
 
+  @@index([companyId, tenantId])
   @@index([tenantId])
   @@map("tenant_credits")
 }
@@ -4046,6 +4058,8 @@ model MaintenanceTicket {
 
   @@unique([companyId, ticketNumber])
   @@index([companyId])
+  @@index([companyId, propertyId, status])
+  @@index([companyId, status, priority])
   @@index([propertyId])
   @@index([status])
   @@index([assignedToId])
@@ -4115,6 +4129,7 @@ model WorkOrder {
 
   @@unique([companyId, woNumber])
   @@index([companyId])
+  @@index([companyId, status])
   @@index([ticketId])
   @@index([assignedToId])
   @@index([scheduledStart])
@@ -6202,6 +6217,7 @@ model ApInvoice {
 
   @@unique([companyId, apInvoiceNumber])
   @@index([companyId])
+  @@index([companyId, status, dueDate])
   @@index([status])
   @@index([dueDate])
   @@map("ap_invoices")

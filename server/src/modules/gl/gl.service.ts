@@ -1000,22 +1000,23 @@ class GlService {
     departmentCenterId?: string | null;
     costCenterId?: string | null;
     isArDebit?: boolean;
+    prefetchedAccounts?: Array<any>;
   }) {
-    await ensurePropertySetupScope();
+    if (!params.prefetchedAccounts) {
+      await ensurePropertySetupScope();
+    }
     const { companyId, propertyId, accountId, accountCode, departmentCenterId, costCenterId, isArDebit } = params;
     const normalizedCode = (accountCode || '').trim();
 
-    if (accountId) {
-      const byId = await prisma.glAccount.findFirst({
-        where: { id: accountId, companyId, isActive: true },
-      });
-      if (byId) return byId;
-    }
-
-    const allAccounts = await prisma.glAccount.findMany({
+    const allAccounts = params.prefetchedAccounts ?? await prisma.glAccount.findMany({
       where: { companyId, isActive: true },
       orderBy: [{ code: 'asc' }, { createdAt: 'asc' }],
     });
+
+    if (accountId) {
+      const byId = allAccounts.find((a) => a.id === accountId);
+      if (byId) return byId;
+    }
 
     const isCodeMatch = (a: any) =>
       (a.code || '').trim().toLowerCase() === normalizedCode.toLowerCase();
@@ -1167,6 +1168,13 @@ class GlService {
     });
     if (!period) throw new Error('No open fiscal period found for the entry date');
 
+    // Preload active Chart of Accounts once for this journal entry (eliminates N+1 per line)
+    await ensurePropertySetupScope();
+    const companyAccounts = await prisma.glAccount.findMany({
+      where: { companyId, isActive: true },
+      orderBy: [{ code: 'asc' }, { createdAt: 'asc' }],
+    });
+
     // Resolve account codes to IDs
     const lines: any[] = [];
     let totalDebit = 0, totalCredit = 0;
@@ -1179,6 +1187,7 @@ class GlService {
         accountCode: line.accountCode,
         departmentCenterId: line.departmentCenterId,
         costCenterId: line.costCenterId,
+        prefetchedAccounts: companyAccounts,
       });
       if (!account) throw new Error(`Account code ${line.accountCode} not found`);
       if (account.isControl && data.entryType !== 'manual') {
@@ -1456,6 +1465,13 @@ class GlService {
         return null;
       }
 
+      // Preload active Chart of Accounts once for this journal entry (eliminates N+1 per line)
+      await ensurePropertySetupScope();
+      const companyAccounts = await prisma.glAccount.findMany({
+        where: { companyId: params.companyId, isActive: true },
+        orderBy: [{ code: 'asc' }, { createdAt: 'asc' }],
+      });
+
       // Resolve account codes to IDs
       const resolvedLines: any[] = [];
       let totalDebit = 0, totalCredit = 0;
@@ -1473,6 +1489,7 @@ class GlService {
           departmentCenterId: lineDeptId,
           costCenterId: lineCcId,
           isArDebit,
+          prefetchedAccounts: companyAccounts,
         });
         if (!account && params.entryType === 'ar_invoice' && line.credit > 0 && line.accountCode !== '4100') {
           logger.warn(`GL auto-post: account code ${line.accountCode} not found, falling back to 4100`);
@@ -1482,6 +1499,7 @@ class GlService {
             accountCode: '4100',
             departmentCenterId: lineDeptId,
             costCenterId: lineCcId,
+            prefetchedAccounts: companyAccounts,
           });
         }
         if (!account) {
@@ -1558,17 +1576,19 @@ class GlService {
     }
     if (params.propertyId) where.propertyId = params.propertyId;
 
-    const lines = await prisma.journalEntryLine.findMany({
+    // Aggregate debit & credit in PostgreSQL instead of loading all historical rows into RAM
+    const grouped = await prisma.journalEntryLine.groupBy({
+      by: ['accountId'],
       where,
-      select: { accountId: true, debit: true, credit: true },
+      _sum: { debit: true, credit: true },
     });
 
-    // Aggregate by account
     const balances: Record<string, { debit: number; credit: number }> = {};
-    for (const l of lines) {
-      if (!balances[l.accountId]) balances[l.accountId] = { debit: 0, credit: 0 };
-      balances[l.accountId].debit += Number(l.debit);
-      balances[l.accountId].credit += Number(l.credit);
+    for (const g of grouped) {
+      balances[g.accountId] = {
+        debit: Number(g._sum.debit || 0),
+        credit: Number(g._sum.credit || 0),
+      };
     }
 
     let totalDebit = 0, totalCredit = 0;
@@ -1751,32 +1771,68 @@ class GlService {
       }
     }
 
-    const allLines = await prisma.journalEntryLine.findMany({
-      where: lineWhereBase,
-      include: {
-        journalEntry: {
-          select: {
-            id: true,
-            journalNumber: true,
-            entryDate: true,
-            entryType: true,
-            description: true,
-            referenceType: true,
-            referenceId: true,
-          },
-        },
-        departmentCenter: { select: { id: true, code: true, name: true } },
-        costCenter: { select: { id: true, code: true, name: true } },
+    // Split historical opening balances (aggregated in PostgreSQL via groupBy) from
+    // in-period transaction lines (fetched only for the requested date range) to prevent RAM OOM.
+    const openingWhere: any = {
+      ...lineWhereBase,
+      journalEntry: {
+        companyId,
+        status: { in: ['posted', 'reversed'] },
+        entryDate: isOpeningOnly ? { lte: effectiveToDate } : { lt: effectiveFromDate },
       },
-      orderBy: [
-        { journalEntry: { entryDate: 'asc' } },
-        { journalEntry: { journalNumber: 'asc' } },
-        { sortOrder: 'asc' },
-      ],
-    });
+    };
+    const periodWhere: any = {
+      ...lineWhereBase,
+      journalEntry: {
+        companyId,
+        status: { in: ['posted', 'reversed'] },
+        entryDate: { gte: effectiveFromDate, lte: effectiveToDate },
+      },
+    };
 
-    const linesByAccount: Record<string, typeof allLines> = {};
-    for (const line of allLines) {
+    const [openingGrouped, periodLinesAll] = await Promise.all([
+      prisma.journalEntryLine.groupBy({
+        by: ['accountId'],
+        where: openingWhere,
+        _sum: { debit: true, credit: true },
+      }),
+      isOpeningOnly
+        ? Promise.resolve([] as Array<any>)
+        : prisma.journalEntryLine.findMany({
+            where: periodWhere,
+            include: {
+              journalEntry: {
+                select: {
+                  id: true,
+                  journalNumber: true,
+                  entryDate: true,
+                  entryType: true,
+                  description: true,
+                  referenceType: true,
+                  referenceId: true,
+                },
+              },
+              departmentCenter: { select: { id: true, code: true, name: true } },
+              costCenter: { select: { id: true, code: true, name: true } },
+            },
+            orderBy: [
+              { journalEntry: { entryDate: 'asc' } },
+              { journalEntry: { journalNumber: 'asc' } },
+              { sortOrder: 'asc' },
+            ],
+          }),
+    ]);
+
+    const openingByAccount = new Map<string, { debit: number; credit: number }>();
+    for (const row of openingGrouped) {
+      openingByAccount.set(row.accountId, {
+        debit: Number(row._sum.debit || 0),
+        credit: Number(row._sum.credit || 0),
+      });
+    }
+
+    const linesByAccount: Record<string, typeof periodLinesAll> = {};
+    for (const line of periodLinesAll) {
       if (!linesByAccount[line.accountId]) linesByAccount[line.accountId] = [];
       linesByAccount[line.accountId].push(line);
     }
@@ -1790,36 +1846,26 @@ class GlService {
     const accountsResult = [];
 
     for (const acc of filteredAccounts) {
-      if (params.departmentCenterId && (!linesByAccount[acc.id] || linesByAccount[acc.id].length === 0)) {
+      const openingAgg = openingByAccount.get(acc.id);
+      const periodLines = linesByAccount[acc.id] || [];
+      const hasAnyLines = Boolean(openingAgg) || periodLines.length > 0;
+
+      if (params.departmentCenterId && !hasAnyLines) {
         if (acc.departmentCenterId !== params.departmentCenterId) continue;
       }
-      if (params.costCenterId && (!linesByAccount[acc.id] || linesByAccount[acc.id].length === 0)) {
+      if (params.costCenterId && !hasAnyLines) {
         if (acc.costCenterId !== params.costCenterId) continue;
       }
 
-      const accLines = linesByAccount[acc.id] || [];
       const isDebitNormal = acc.normalBalance === 'debit';
+      const openingDebit = openingAgg?.debit || 0;
+      const openingCredit = openingAgg?.credit || 0;
 
-      let openingDebit = 0;
-      let openingCredit = 0;
       let periodDebit = 0;
       let periodCredit = 0;
-
-      const periodLines: typeof accLines = [];
-
-      for (const l of accLines) {
-        const eDate = new Date(l.journalEntry.entryDate);
-        const d = Number(l.debit || 0);
-        const c = Number(l.credit || 0);
-
-        if (isOpeningOnly || eDate < effectiveFromDate) {
-          openingDebit += d;
-          openingCredit += c;
-        } else {
-          periodDebit += d;
-          periodCredit += c;
-          periodLines.push(l);
-        }
+      for (const l of periodLines) {
+        periodDebit += Number(l.debit || 0);
+        periodCredit += Number(l.credit || 0);
       }
 
       const openingBalance = isDebitNormal
@@ -2005,15 +2051,20 @@ class GlService {
     // 1. Net income from P&L
     const pnl = await this.getProfitAndLoss(companyId, params);
 
-    // 2. Get all posted journal entries in the period
+    // 2. Fetch ONLY posted journal entries touching cash/bank accounts in the period
+    // (avoids hydrating all non-cash invoices, accruals, and depreciation journals into RAM)
+    const cashAccountCodes = ['1200', '1210'];  // Cash & Bank accounts
     const where: any = {
       companyId,
       status: { in: ['posted', 'reversed'] },
       entryDate: { gte: new Date(params.fromDate), lte: new Date(params.toDate) },
+      lines: {
+        some: {
+          account: { code: { in: cashAccountCodes } },
+          ...(params.propertyId ? { propertyId: params.propertyId } : {}),
+        },
+      },
     };
-    if (params.propertyId) {
-      where.lines = { some: { propertyId: params.propertyId } };
-    }
 
     const journals = await prisma.journalEntry.findMany({
       where,
@@ -2023,9 +2074,6 @@ class GlService {
         },
       },
     });
-
-    // Categorize cash movements by entry type
-    const cashAccountCodes = ['1200', '1210'];  // Cash & Bank accounts
 
     // Operating activities: AR receipts, AR invoices (non-cash AR changes)
     let operatingCashIn = 0;

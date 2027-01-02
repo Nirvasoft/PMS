@@ -16,16 +16,23 @@ interface DashboardState {
   addWidgetPanelOpen: boolean;
 }
 
+function formatLocalDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function startOfMonth(): string {
   const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().split('T')[0];
+  return formatLocalDate(new Date(d.getFullYear(), d.getMonth(), 1));
 }
 
 const defaultFilters: DashboardFilters = {
   dateRange: {
     preset: 'mtd',
     from: startOfMonth(),
-    to: new Date().toISOString().split('T')[0],
+    to: formatLocalDate(new Date()),
   },
 };
 

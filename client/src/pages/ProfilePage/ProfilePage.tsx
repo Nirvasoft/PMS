@@ -128,7 +128,7 @@ export default function ProfilePage() {
   const companyDisplayName =
     (me?.company as Record<string, string> | undefined)?.name ||
     (user as unknown as Record<string, string> | undefined)?.companyName ||
-    'ACME Property Group';
+    '—';
 
   return (
     <div className="page-content">

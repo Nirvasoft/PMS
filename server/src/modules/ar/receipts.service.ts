@@ -726,23 +726,34 @@ export class ReceiptsService {
   // ── Collection Summary ──────────────────────
 
   async getCollectionSummary(companyId: string, params: { propertyId?: string }) {
-    const where: any = { companyId, invoiceType: 'invoice', status: { not: 'void' } };
-    if (params.propertyId) where.propertyId = params.propertyId;
+    const baseWhere: any = { companyId, invoiceType: 'invoice', status: { not: 'void' } };
+    if (params.propertyId) baseWhere.propertyId = params.propertyId;
+    const today = new Date();
 
-    const invoices = await prisma.invoice.findMany({
-      where,
-      select: { totalAmount: true, paidAmount: true, status: true, dueDate: true },
-    });
+    // Aggregate in PostgreSQL instead of loading all historical invoices into Node.js RAM
+    const [totalsAgg, overdueAgg] = await Promise.all([
+      prisma.invoice.aggregate({
+        where: baseWhere,
+        _sum: { totalAmount: true, paidAmount: true },
+      }),
+      prisma.invoice.aggregate({
+        where: {
+          ...baseWhere,
+          status: { in: ['overdue', 'issued', 'sent', 'partially_paid'] },
+          dueDate: { lt: today },
+        },
+        _sum: { totalAmount: true, paidAmount: true },
+        _count: { _all: true },
+      }),
+    ]);
 
-    const totalInvoiced = invoices.reduce((s, i) => s + Number(i.totalAmount), 0);
-    const totalCollected = invoices.reduce((s, i) => s + Number(i.paidAmount), 0);
+    const totalInvoiced = Number(totalsAgg._sum.totalAmount || 0);
+    const totalCollected = Number(totalsAgg._sum.paidAmount || 0);
     const totalOutstanding = totalInvoiced - totalCollected;
     const collectionRate = totalInvoiced > 0 ? Math.round((totalCollected / totalInvoiced) * 1000) / 10 : 0;
 
-    const today = new Date();
-    const overdueInvoices = invoices.filter(i => ['overdue', 'issued', 'sent', 'partially_paid'].includes(i.status) && new Date(i.dueDate) < today);
-    const overdueCount = overdueInvoices.length;
-    const overdueAmount = overdueInvoices.reduce((s, i) => s + Number(i.totalAmount) - Number(i.paidAmount), 0);
+    const overdueCount = overdueAgg._count._all;
+    const overdueAmount = Number(overdueAgg._sum.totalAmount || 0) - Number(overdueAgg._sum.paidAmount || 0);
 
     return { totalInvoiced, totalCollected, totalOutstanding, collectionRate, overdueCount, overdueAmount };
   }
@@ -763,15 +774,15 @@ export class ReceiptsService {
     const fromDate = new Date(from);
     const toDate = new Date(to);
 
-    // Get opening balance (outstanding before 'from' date)
-    const priorInvoices = await prisma.invoice.findMany({
+    // Get opening balance (outstanding before 'from' date) via SQL aggregate
+    const priorAgg = await prisma.invoice.aggregate({
       where: {
         companyId, tenantId, invoiceType: 'invoice', status: { not: 'void' },
         invoiceDate: { lt: fromDate },
       },
-      select: { totalAmount: true, paidAmount: true },
+      _sum: { totalAmount: true, paidAmount: true },
     });
-    const openingBalance = priorInvoices.reduce((s, i) => s + Number(i.totalAmount) - Number(i.paidAmount), 0);
+    const openingBalance = Number(priorAgg._sum.totalAmount || 0) - Number(priorAgg._sum.paidAmount || 0);
 
     // Invoices in period
     const invoices = await prisma.invoice.findMany({
@@ -864,41 +875,35 @@ export class ReceiptsService {
   // ── Outstanding by Property ──────────────────
 
   async getOutstandingByProperty(companyId: string) {
-    const invoices = await prisma.invoice.findMany({
+    const grouped = await prisma.invoice.groupBy({
+      by: ['propertyId'],
       where: {
         companyId,
         invoiceType: 'invoice',
         status: { in: ['issued', 'sent', 'partially_paid', 'overdue'] },
       },
-      select: {
-        totalAmount: true,
-        paidAmount: true,
-        propertyId: true,
-        property: { select: { id: true, name: true } },
-      },
+      _sum: { totalAmount: true, paidAmount: true },
+      _count: { _all: true },
     });
 
-    const propertyMap = new Map<string, { propertyId: string; propertyName: string; outstanding: number; invoiceCount: number }>();
+    const propIds = grouped.map((g) => g.propertyId).filter((id): id is string => Boolean(id));
+    const properties = propIds.length > 0
+      ? await prisma.property.findMany({
+          where: { id: { in: propIds }, companyId },
+          select: { id: true, name: true },
+        })
+      : [];
+    const propNameMap = new Map(properties.map((p) => [p.id, p.name]));
 
-    for (const inv of invoices) {
-      const outstanding = Number(inv.totalAmount) - Number(inv.paidAmount);
-      if (outstanding <= 0) continue;
-
-      const key = inv.propertyId || '__unassigned__';
-      if (!propertyMap.has(key)) {
-        propertyMap.set(key, {
-          propertyId: inv.propertyId || '',
-          propertyName: inv.property?.name || 'Unassigned',
-          outstanding: 0,
-          invoiceCount: 0,
-        });
-      }
-      const row = propertyMap.get(key)!;
-      row.outstanding += outstanding;
-      row.invoiceCount += 1;
-    }
-
-    return Array.from(propertyMap.values()).sort((a, b) => b.outstanding - a.outstanding);
+    return grouped
+      .map((g) => ({
+        propertyId: g.propertyId || '',
+        propertyName: (g.propertyId && propNameMap.get(g.propertyId)) || 'Unassigned',
+        outstanding: Number(g._sum.totalAmount || 0) - Number(g._sum.paidAmount || 0),
+        invoiceCount: g._count._all,
+      }))
+      .filter((r) => r.outstanding > 0)
+      .sort((a, b) => b.outstanding - a.outstanding);
   }
 
   // ── Aging Report CSV ─────────────────────────
@@ -924,38 +929,39 @@ export class ReceiptsService {
   // ── Overdue Trend (6 months) ─────────────────
 
   async getOverdueTrend(companyId: string) {
-    // Generate 6 monthly data points ending with current month
+    // Generate 6 monthly data points using parallel SQL aggregates instead of hydrating full history × 6
     const now = new Date();
-    const points: { month: string; overdueAmount: number; overdueCount: number }[] = [];
-
-    for (let i = 5; i >= 0; i--) {
+    const months = Array.from({ length: 6 }, (_, idx) => {
+      const i = 5 - idx;
       const asOf = new Date(now.getFullYear(), now.getMonth() - i + 1, 0); // end of month
       const monthLabel = asOf.toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
+      return { asOf, monthLabel };
+    });
 
-      const invoices = await prisma.invoice.findMany({
-        where: {
-          companyId,
-          invoiceType: 'invoice',
-          status: { in: ['issued', 'sent', 'partially_paid', 'overdue', 'paid'] },
-          dueDate: { lt: asOf },
-          invoiceDate: { lte: asOf },
-        },
-        select: { totalAmount: true, paidAmount: true, dueDate: true, status: true },
-      });
-
-      let overdueAmount = 0;
-      let overdueCount = 0;
-
-      for (const inv of invoices) {
-        const outstanding = Number(inv.totalAmount) - Number(inv.paidAmount);
-        if (outstanding > 0 && new Date(inv.dueDate) < asOf) {
-          overdueAmount += outstanding;
-          overdueCount++;
-        }
-      }
-
-      points.push({ month: monthLabel, overdueAmount, overdueCount });
-    }
+    const points = await Promise.all(
+      months.map(async ({ asOf, monthLabel }) => {
+        const agg = await prisma.invoice.aggregate({
+          where: {
+            companyId,
+            invoiceType: 'invoice',
+            status: { in: ['issued', 'sent', 'partially_paid', 'overdue'] },
+            dueDate: { lt: asOf },
+            invoiceDate: { lte: asOf },
+          },
+          _sum: { totalAmount: true, paidAmount: true },
+          _count: { _all: true },
+        });
+        const overdueAmount = Math.max(
+          0,
+          Number(agg._sum.totalAmount || 0) - Number(agg._sum.paidAmount || 0),
+        );
+        return {
+          month: monthLabel,
+          overdueAmount,
+          overdueCount: overdueAmount > 0 ? agg._count._all : 0,
+        };
+      }),
+    );
 
     return points;
   }
@@ -966,28 +972,39 @@ export class ReceiptsService {
     const statement = await this.getStatement(companyId, tenantId, from, to);
     const company = await prisma.company.findUnique({ where: { id: companyId }, select: { name: true } });
 
+    const escapeHtml = (val: unknown): string =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const safeCompanyName = escapeHtml(company?.name || '');
+    const safeTenantName = escapeHtml(statement.tenant.displayName);
+
     const fmtCur = (amount: number) =>
       new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
     const fmtDate = (d: string) =>
       new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
-    const txRows = statement.transactions.map(t =>
-      `<tr>
-        <td>${fmtDate(t.date)}</td>
-        <td><span class="type-badge type-${t.type}">${t.type.replace('_', ' ')}</span></td>
-        <td style="font-weight:600">${t.reference}</td>
-        <td>${t.description}</td>
-        <td class="text-right">${t.debit > 0 ? fmtCur(t.debit) : ''}</td>
-        <td class="text-right">${t.credit > 0 ? fmtCur(t.credit) : ''}</td>
-        <td class="text-right" style="font-weight:600">${fmtCur(t.balance)}</td>
-      </tr>`
-    ).join('\n');
+    const txRows = statement.transactions.map(t => {
+      const safeTypeClass = String(t.type).replace(/[^a-zA-Z0-9_-]/g, '');
+      return `<tr>
+        <td>${escapeHtml(fmtDate(t.date))}</td>
+        <td><span class="type-badge type-${safeTypeClass}">${escapeHtml(t.type.replace('_', ' '))}</span></td>
+        <td style="font-weight:600">${escapeHtml(t.reference)}</td>
+        <td>${escapeHtml(t.description)}</td>
+        <td class="text-right">${t.debit > 0 ? escapeHtml(fmtCur(t.debit)) : ''}</td>
+        <td class="text-right">${t.credit > 0 ? escapeHtml(fmtCur(t.credit)) : ''}</td>
+        <td class="text-right" style="font-weight:600">${escapeHtml(fmtCur(t.balance))}</td>
+      </tr>`;
+    }).join('\n');
 
     return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Statement — ${statement.tenant.displayName}</title>
+  <title>Statement — ${safeTenantName}</title>
   <style>
     @media print { .no-print { display: none !important; } @page { size: A4 landscape; margin: 12mm; } }
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -1022,23 +1039,23 @@ export class ReceiptsService {
 <body>
   <div class="no-print"><button onclick="window.print()">Print / Save as PDF</button></div>
   <div class="header">
-    <div><div class="company-name">${company?.name || ''}</div></div>
+    <div><div class="company-name">${safeCompanyName}</div></div>
     <div><div class="title">STATEMENT OF ACCOUNT</div></div>
   </div>
   <div class="meta-grid">
     <div class="meta-box">
       <div class="meta-label">Tenant</div>
-      <div class="meta-value">${statement.tenant.displayName}</div>
+      <div class="meta-value">${safeTenantName}</div>
     </div>
     <div class="meta-box">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-        <div><div class="meta-label">From</div><div class="meta-value">${fmtDate(from)}</div></div>
-        <div><div class="meta-label">To</div><div class="meta-value">${fmtDate(to)}</div></div>
+        <div><div class="meta-label">From</div><div class="meta-value">${escapeHtml(fmtDate(from))}</div></div>
+        <div><div class="meta-label">To</div><div class="meta-value">${escapeHtml(fmtDate(to))}</div></div>
       </div>
     </div>
   </div>
   <div style="margin-bottom:20px;width:320px;margin-left:auto;">
-    <div class="summary-row"><span class="label">Opening Balance</span><span class="amount">${fmtCur(statement.openingBalance)}</span></div>
+    <div class="summary-row"><span class="label">Opening Balance</span><span class="amount">${escapeHtml(fmtCur(statement.openingBalance))}</span></div>
   </div>
   <table>
     <thead><tr>
@@ -1051,9 +1068,9 @@ export class ReceiptsService {
     </tbody>
   </table>
   <div style="width:320px;margin-left:auto;">
-    <div class="summary-row closing"><span class="label">Closing Balance</span><span class="amount" style="color:${statement.closingBalance > 0 ? '#dc2626' : '#16a34a'}">${fmtCur(statement.closingBalance)}</span></div>
+    <div class="summary-row closing"><span class="label">Closing Balance</span><span class="amount" style="color:${statement.closingBalance > 0 ? '#dc2626' : '#16a34a'}">${escapeHtml(fmtCur(statement.closingBalance))}</span></div>
   </div>
-  <div class="footer">Generated on ${fmtDate(new Date().toISOString())} &bull; ${company?.name || ''}</div>
+  <div class="footer">Generated on ${escapeHtml(fmtDate(new Date().toISOString()))} &bull; ${safeCompanyName}</div>
 </body>
 </html>`;
   }

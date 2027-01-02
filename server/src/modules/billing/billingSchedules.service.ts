@@ -56,6 +56,10 @@ export class BillingSchedulesService {
     if (ids.length === 0) return map;
     try {
       await this.ensureBillPeriodColumns();
+      const validIds = ids.filter((id) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id),
+      );
+      if (validIds.length === 0) return map;
       const rows = await prisma.$queryRaw<
         Array<{
           id: string;
@@ -67,7 +71,7 @@ export class BillingSchedulesService {
       >`
         SELECT "id", "current_bill_start_date", "current_bill_end_date", "pre_bill_start_date", "pre_bill_end_date"
         FROM "billing_schedules"
-        WHERE "id"::text = ANY(${ids})
+        WHERE "id" = ANY(${validIds}::uuid[])
       `;
       for (const r of rows) {
         map.set(r.id, {
@@ -210,7 +214,7 @@ export class BillingSchedulesService {
       try {
         await ensureScheduleTypeColumn();
         const extraRows = await prisma.$queryRaw<Array<{ id: string; is_temporary: boolean; schedule_type: string | null }>>`
-          SELECT "id", "is_temporary", "schedule_type" FROM "billing_schedules" WHERE "id"::text = ANY(${ids})
+          SELECT "id", "is_temporary", "schedule_type" FROM "billing_schedules" WHERE "id" = ANY(${ids}::uuid[])
         `;
         for (const r of extraRows) {
           tempMap.set(r.id, Boolean(r.is_temporary));
@@ -1362,14 +1366,14 @@ export class BillingSchedulesService {
           UPDATE "billing_schedules"
           SET "current_bill_start_date" = ${startIso}::date,
               "current_bill_end_date" = ${endIso}::date
-          WHERE "id"::text = ANY(${matchedIds})
+          WHERE "id" = ANY(${matchedIds}::uuid[])
         `;
       } else {
         await tx.$executeRaw`
           UPDATE "billing_schedules"
           SET "current_bill_start_date" = NULL,
               "current_bill_end_date" = NULL
-          WHERE "id"::text = ANY(${matchedIds})
+          WHERE "id" = ANY(${matchedIds}::uuid[])
         `;
       }
       return upd;
@@ -1456,7 +1460,7 @@ export class BillingSchedulesService {
       try {
         const ids = rows.map((r) => r.id);
         const tempRows = await prisma.$queryRaw<Array<{ id: string; is_temporary: boolean }>>`
-          SELECT "id", "is_temporary" FROM "billing_schedules" WHERE "id"::text = ANY(${ids})
+          SELECT "id", "is_temporary" FROM "billing_schedules" WHERE "id" = ANY(${ids}::uuid[])
         `;
         const tempMap = new Map(tempRows.map((r) => [r.id, Boolean(r.is_temporary)]));
         for (const r of rows) {

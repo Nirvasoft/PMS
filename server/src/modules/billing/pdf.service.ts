@@ -1,6 +1,7 @@
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
+import { assertSafeExternalUrl } from '../../common/ssrfGuard';
 import fs from 'fs';
 import puppeteer from 'puppeteer';
 import Handlebars from 'handlebars';
@@ -318,6 +319,39 @@ let _browser: import('puppeteer').Browser | null = null;
 let _launching = false;
 const _launchQueue: Array<{ resolve: (b: import('puppeteer').Browser) => void; reject: (e: unknown) => void }> = [];
 
+// Bound concurrent Chromium pages so PDF burst requests never OOM the server
+const MAX_CONCURRENT_PDF_PAGES = Math.max(1, parseInt(process.env.PDF_MAX_CONCURRENT_PAGES || '4', 10) || 4);
+let _activePdfPages = 0;
+const _pageWaiters: Array<() => void> = [];
+
+async function acquirePdfPageSlot(): Promise<void> {
+  if (_activePdfPages < MAX_CONCURRENT_PDF_PAGES) {
+    _activePdfPages++;
+    return;
+  }
+  await new Promise<void>((resolve) => _pageWaiters.push(resolve));
+  _activePdfPages++;
+}
+
+function releasePdfPageSlot(): void {
+  _activePdfPages = Math.max(0, _activePdfPages - 1);
+  const next = _pageWaiters.shift();
+  if (next) next();
+}
+
+/** Close the shared singleton Chromium browser cleanly on server shutdown. */
+export async function closePdfBrowser(): Promise<void> {
+  if (!_browser) return;
+  const b = _browser;
+  _browser = null;
+  try {
+    await b.close();
+    logger.info('Puppeteer browser closed cleanly');
+  } catch (err) {
+    logger.warn(`Failed to close Puppeteer browser cleanly: ${(err as Error).message}`);
+  }
+}
+
 function resolveChromiumExecutable(): string | undefined {
   if (process.env.PUPPETEER_EXECUTABLE_PATH && fs.existsSync(process.env.PUPPETEER_EXECUTABLE_PATH)) {
     return process.env.PUPPETEER_EXECUTABLE_PATH;
@@ -433,6 +467,7 @@ export class InvoicePdfService {
     if (tenantCurrency && tenantCurrency !== invCurrency && invoice.propertyId) {
       rates = await prisma.currencyRate.findMany({
         where: { propertyId: invoice.propertyId, isActive: true },
+        orderBy: { effectiveDate: 'desc' },
         select: { currency: true, operator: true, rate: true, isBaseCurrency: true },
       });
     }
@@ -548,17 +583,32 @@ export class InvoicePdfService {
       hasMultiPages: totalPages > 1,
     }));
 
-    // ── Resolve property logo URL for Puppeteer ──────────────────────────────
+    // ── Resolve property logo URL for Puppeteer (SSRF-guarded) ───────────────
     const rawLogoUrl = (invoice.property as any).coverImageUrl
       || (invoice.property as any).imageUrl
       || null;
 
+    const port = process.env.PORT || 3000;
+    const allowedHosts = new Set<string>([`localhost:${port}`, `127.0.0.1:${port}`]);
+    for (const spacesUrl of [process.env.DO_SPACES_CDN_ENDPOINT, process.env.DO_SPACES_ENDPOINT]) {
+      if (spacesUrl) {
+        try {
+          allowedHosts.add(new URL(spacesUrl).host.toLowerCase());
+        } catch { /* ignore */ }
+      }
+    }
+
     let propertyLogoUrl: string | null = null;
-    if (rawLogoUrl) {
+    if (rawLogoUrl && typeof rawLogoUrl === 'string') {
       if (rawLogoUrl.startsWith('http://') || rawLogoUrl.startsWith('https://')) {
-        propertyLogoUrl = rawLogoUrl;
-      } else {
-        const port = process.env.PORT || 3000;
+        try {
+          const verified = await assertSafeExternalUrl(rawLogoUrl, { allowLocalInDev: true });
+          propertyLogoUrl = verified.toString();
+          allowedHosts.add(verified.host.toLowerCase());
+        } catch (err) {
+          logger.warn(`Blocked unsafe propertyLogoUrl during invoice PDF render: ${(err as Error).message}`);
+        }
+      } else if (rawLogoUrl.startsWith('/uploads/')) {
         propertyLogoUrl = `http://localhost:${port}${rawLogoUrl}`;
       }
     }
@@ -573,11 +623,36 @@ export class InvoicePdfService {
       displayCurrency,
     });
 
-    // ── Render PDF using the shared persistent browser ────────────────────────
-    const browser = await getBrowser();
-    const page = await browser.newPage();
+    // ── Render PDF using the shared persistent browser (bounded concurrency) ──
+    await acquirePdfPageSlot();
+    let page: import('puppeteer').Page | null = null;
     try {
+      const browser = await getBrowser();
+      page = await browser.newPage();
       page.setDefaultTimeout(30_000);
+
+      // Block arbitrary outbound requests from Puppeteer (prevents SSRF / metadata access)
+      await page.setRequestInterception(true);
+      page.on('request', (req) => {
+        const reqUrl = req.url();
+        if (reqUrl.startsWith('data:') || reqUrl.startsWith('about:')) {
+          req.continue().catch(() => {});
+          return;
+        }
+        try {
+          const parsedReq = new URL(reqUrl);
+          const hostKey = parsedReq.host.toLowerCase();
+          if (
+            (parsedReq.protocol === 'http:' || parsedReq.protocol === 'https:') &&
+            allowedHosts.has(hostKey)
+          ) {
+            req.continue().catch(() => {});
+            return;
+          }
+        } catch { /* ignore */ }
+        req.abort('blockedbyclient').catch(() => {});
+      });
+
       // domcontentloaded is sufficient — HTML is fully self-contained
       await page.setContent(html, { waitUntil: 'domcontentloaded' });
 
@@ -591,7 +666,8 @@ export class InvoicePdfService {
       return Buffer.from(pdfBuffer);
     } finally {
       // Close only the page — browser stays alive for the next request
-      await page.close().catch(() => {});
+      if (page) await page.close().catch(() => {});
+      releasePdfPageSlot();
     }
   }
 }

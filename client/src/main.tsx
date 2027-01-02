@@ -4,12 +4,12 @@ import './index.css'
 import './utils/portalPush'
 import App from './App.tsx'
 
-// Apply stored theme immediately to prevent flash of wrong theme
+// Apply stored theme immediately to prevent flash of wrong theme (mirrors themeSlice.ts)
 const storedTheme = localStorage.getItem('pms-theme');
-const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+const prefersLight = window.matchMedia?.('(prefers-color-scheme: light)').matches;
 const initialTheme = storedTheme === 'light' || storedTheme === 'dark'
   ? storedTheme
-  : prefersDark ? 'dark' : 'dark';
+  : prefersLight ? 'light' : 'dark';
 document.documentElement.setAttribute('data-theme', initialTheme);
 
 // Keep Android status bar / gesture bar theme-color synced with dark/light theme

@@ -1,5 +1,10 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../common/database';
 import { logger } from '../../common/logger';
+
+// Canonical status lists matching schema & domain services (with legacy fallbacks)
+const EXCLUDED_INVOICE_STATUSES = ['void', 'draft', 'cancelled'];
+const VACANT_UNIT_STATUSES = ['available', 'vacant'];
 
 class BiService {
   // ═══════════════════════════════════════
@@ -35,7 +40,7 @@ class BiService {
       prisma.unit.count({ where: { companyId, propertyId: { in: propIds }, deletedAt: null } }),
       prisma.unit.count({ where: { companyId, propertyId: { in: propIds }, status: 'occupied', deletedAt: null } }),
       prisma.invoice.aggregate({
-        where: { companyId, propertyId: { in: propIds }, invoiceDate: { gte: fromDate }, status: { not: 'cancelled' } },
+        where: { companyId, propertyId: { in: propIds }, invoiceDate: { gte: fromDate }, status: { notIn: EXCLUDED_INVOICE_STATUSES } },
         _sum: { totalAmount: true },
         _count: true,
       }),
@@ -62,33 +67,56 @@ class BiService {
     prevFromDate.setTime(fromDate.getTime() - periodLength);
 
     const prevRevenue = await prisma.invoice.aggregate({
-      where: { companyId, propertyId: { in: propIds }, invoiceDate: { gte: prevFromDate, lt: fromDate }, status: { not: 'cancelled' } },
+      where: { companyId, propertyId: { in: propIds }, invoiceDate: { gte: prevFromDate, lt: fromDate }, status: { notIn: EXCLUDED_INVOICE_STATUSES } },
       _sum: { totalAmount: true },
     });
 
     const prevRevenueTotal = Number(prevRevenue._sum.totalAmount || 0);
     const revenueTrendPct = prevRevenueTotal > 0 ? ((totalRevenue - prevRevenueTotal) / prevRevenueTotal * 100) : 0;
 
-    // ── Per-property breakdown ──
-    const propertyStats = await Promise.all(properties.map(async (prop) => {
-      const [units, occUnits, propRevenue, propPaid, propTickets] = await Promise.all([
-        prisma.unit.count({ where: { propertyId: prop.id, companyId, deletedAt: null } }),
-        prisma.unit.count({ where: { propertyId: prop.id, companyId, status: 'occupied', deletedAt: null } }),
-        prisma.invoice.aggregate({
-          where: { propertyId: prop.id, companyId, invoiceDate: { gte: fromDate }, status: { not: 'cancelled' } },
-          _sum: { totalAmount: true },
-        }),
-        prisma.invoice.aggregate({
-          where: { propertyId: prop.id, companyId, invoiceDate: { gte: fromDate }, status: 'paid' },
-          _sum: { totalAmount: true },
-        }),
-        prisma.maintenanceTicket.count({
-          where: { propertyId: prop.id, companyId, status: { in: ['open', 'in_progress', 'assigned'] } },
-        }),
-      ]);
+    // ── Per-property breakdown (batched groupBy — avoids 5×N connection pool starvation) ──
+    const [unitTotalsByProp, occupiedByProp, revByProp, paidByProp, ticketsByProp] = propIds.length > 0
+      ? await Promise.all([
+          prisma.unit.groupBy({
+            by: ['propertyId'],
+            where: { companyId, propertyId: { in: propIds }, deletedAt: null },
+            _count: { _all: true },
+          }),
+          prisma.unit.groupBy({
+            by: ['propertyId'],
+            where: { companyId, propertyId: { in: propIds }, status: 'occupied', deletedAt: null },
+            _count: { _all: true },
+          }),
+          prisma.invoice.groupBy({
+            by: ['propertyId'],
+            where: { companyId, propertyId: { in: propIds }, invoiceDate: { gte: fromDate }, status: { notIn: EXCLUDED_INVOICE_STATUSES } },
+            _sum: { totalAmount: true },
+          }),
+          prisma.invoice.groupBy({
+            by: ['propertyId'],
+            where: { companyId, propertyId: { in: propIds }, invoiceDate: { gte: fromDate }, status: 'paid' },
+            _sum: { totalAmount: true },
+          }),
+          prisma.maintenanceTicket.groupBy({
+            by: ['propertyId'],
+            where: { companyId, propertyId: { in: propIds }, status: { in: ['open', 'in_progress', 'assigned'] } },
+            _count: { _all: true },
+          }),
+        ])
+      : [[], [], [], [], []];
 
-      const propRevenueTotal = Number(propRevenue._sum.totalAmount || 0);
-      const propPaidTotal = Number(propPaid._sum.totalAmount || 0);
+    const unitTotalMap = new Map(unitTotalsByProp.map((r) => [r.propertyId, r._count._all]));
+    const occupiedMap = new Map(occupiedByProp.map((r) => [r.propertyId, r._count._all]));
+    const revMap = new Map(revByProp.map((r) => [r.propertyId, Number(r._sum.totalAmount || 0)]));
+    const paidMap = new Map(paidByProp.map((r) => [r.propertyId, Number(r._sum.totalAmount || 0)]));
+    const ticketMap = new Map(ticketsByProp.map((r) => [r.propertyId, r._count._all]));
+
+    const propertyStats = properties.map((prop) => {
+      const units = unitTotalMap.get(prop.id) || 0;
+      const occUnits = occupiedMap.get(prop.id) || 0;
+      const propRevenueTotal = revMap.get(prop.id) || 0;
+      const propPaidTotal = paidMap.get(prop.id) || 0;
+      const propTickets = ticketMap.get(prop.id) || 0;
 
       return {
         propertyId: prop.id,
@@ -100,7 +128,7 @@ class BiService {
         collectionRate: propRevenueTotal > 0 ? Math.round((propPaidTotal / propRevenueTotal) * 1000) / 10 : 0,
         openTickets: propTickets,
       };
-    }));
+    });
 
     // ── Top alerts ──
     const alerts = await this.generateAlerts(companyId, propIds, fromDate);
@@ -147,9 +175,9 @@ class BiService {
       alerts.push({ type: 'overdue_invoices', count: overdueInvoices.length, severity: 'high', message: `$${overdueTotal.toLocaleString()} overdue across ${overdueInvoices.length} invoices` });
     }
 
-    // Vacant units
+    // Vacant / available units
     const vacantUnits = await prisma.unit.count({
-      where: { companyId, propertyId: { in: propIds }, status: 'vacant' },
+      where: { companyId, propertyId: { in: propIds }, status: { in: VACANT_UNIT_STATUSES }, deletedAt: null },
     });
     if (vacantUnits > 5) {
       alerts.push({ type: 'vacant_units', count: vacantUnits, severity: 'medium', message: `${vacantUnits} vacant units across portfolio` });
@@ -266,37 +294,76 @@ class BiService {
   private async getMonthlyOccupancy(companyId: string, propertyId: string | undefined, months: number) {
     const result: { date: string; value: number }[] = [];
     const now = new Date();
+    const windowStart = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1);
+
+    const unitWhere: any = { companyId, deletedAt: null };
+    if (propertyId) unitWhere.propertyId = propertyId;
+
+    // Fetch total/current occupied + leases overlapping the window in 3 queries total (was 48)
+    const [totalUnits, liveOccupied, leases] = await Promise.all([
+      prisma.unit.count({ where: unitWhere }),
+      prisma.unit.count({ where: { ...unitWhere, status: 'occupied' } }),
+      prisma.lease.findMany({
+        where: {
+          companyId,
+          ...(propertyId ? { propertyId } : {}),
+          deletedAt: null,
+          status: { in: ['active', 'expired', 'terminated', 'renewed'] },
+          startDate: { lte: now },
+          endDate: { gte: windowStart },
+        },
+        select: { unitId: true, startDate: true, endDate: true },
+      }),
+    ]);
 
     for (let i = months - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const where: any = { companyId };
-      if (propertyId) where.propertyId = propertyId;
+      const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59, 999);
+      let occupied = liveOccupied;
+      if (i > 0 && leases.length > 0) {
+        const occupiedUnitIds = new Set<string>();
+        for (const l of leases) {
+          if (l.startDate <= monthEnd && l.endDate >= monthStart) {
+            occupiedUnitIds.add(l.unitId);
+          }
+        }
+        occupied = Math.min(totalUnits, occupiedUnitIds.size);
+      }
 
-      const [total, occupied] = await Promise.all([
-        prisma.unit.count({ where }),
-        prisma.unit.count({ where: { ...where, status: 'occupied' } }),
-      ]);
-
+      const y = monthStart.getFullYear();
+      const m = String(monthStart.getMonth() + 1).padStart(2, '0');
       result.push({
-        date: d.toISOString().split('T')[0],
-        value: total > 0 ? Math.round((occupied / total) * 1000) / 10 : 0,
+        date: `${y}-${m}-01`,
+        value: totalUnits > 0 ? Math.round((occupied / totalUnits) * 1000) / 10 : 0,
       });
     }
     return result;
   }
 
   private async getMonthlyRevenue(companyId: string, propertyId: string | undefined, months: number) {
-    const result: { date: string; value: number }[] = [];
     const now = new Date();
+    const startWindow = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1);
+    const endWindow = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
 
+    const propFilter = propertyId ? Prisma.sql`AND "property_id" = ${propertyId}::uuid` : Prisma.empty;
+    const rows = await prisma.$queryRaw<Array<{ month_key: string; total: unknown }>>`
+      SELECT to_char(date_trunc('month', "invoice_date"), 'YYYY-MM-01') AS month_key,
+             COALESCE(SUM("total_amount"), 0) AS total
+      FROM "invoices"
+      WHERE "company_id" = ${companyId}::uuid
+        AND "invoice_date" >= ${startWindow}
+        AND "invoice_date" <= ${endWindow}
+        AND "status" NOT IN ('void', 'draft', 'cancelled')
+        ${propFilter}
+      GROUP BY 1
+    `;
+    const byMonth = new Map(rows.map((r) => [r.month_key, Number(r.total || 0)]));
+
+    const result: { date: string; value: number }[] = [];
     for (let i = months - 1; i >= 0; i--) {
       const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
-      const where: any = { companyId, invoiceDate: { gte: start, lte: end }, status: { not: 'cancelled' } };
-      if (propertyId) where.propertyId = propertyId;
-
-      const agg = await prisma.invoice.aggregate({ where, _sum: { totalAmount: true } });
-      result.push({ date: start.toISOString().split('T')[0], value: Number(agg._sum.totalAmount || 0) });
+      const key = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-01`;
+      result.push({ date: key, value: byMonth.get(key) || 0 });
     }
     return result;
   }
@@ -377,23 +444,33 @@ class BiService {
   }
 
   private async detectBillingAnomalies(companyId: string, anomalies: any[]) {
-    // Get monthly invoice totals per tenant for last 12 months
-    const tenants = await prisma.tenant.findMany({
-      where: { companyId },
-      select: { id: true, firstName: true, lastName: true },
-    });
-
     const now = new Date();
     const twelveMonthsAgo = new Date(now.getFullYear() - 1, now.getMonth(), 1);
 
-    for (const tenant of tenants) {
-      const invoices = await prisma.invoice.findMany({
-        where: { companyId, tenantId: tenant.id, invoiceDate: { gte: twelveMonthsAgo }, status: { not: 'cancelled' } },
-        select: { totalAmount: true, invoiceDate: true, propertyId: true },
+    // Single batched query for all tenant invoices in the last 12 months (replaces N per-tenant queries)
+    const [tenants, allInvoices] = await Promise.all([
+      prisma.tenant.findMany({
+        where: { companyId, deletedAt: null },
+        select: { id: true, firstName: true, lastName: true },
+      }),
+      prisma.invoice.findMany({
+        where: { companyId, invoiceDate: { gte: twelveMonthsAgo }, status: { notIn: EXCLUDED_INVOICE_STATUSES } },
+        select: { tenantId: true, totalAmount: true, invoiceDate: true, propertyId: true },
         orderBy: { invoiceDate: 'asc' },
-      });
+      }),
+    ]);
 
-      if (invoices.length < 3) continue;
+    const invoicesByTenant = new Map<string, Array<{ totalAmount: any; invoiceDate: Date; propertyId: string | null }>>();
+    for (const inv of allInvoices) {
+      if (!inv.tenantId) continue;
+      const list = invoicesByTenant.get(inv.tenantId);
+      if (list) list.push(inv);
+      else invoicesByTenant.set(inv.tenantId, [inv]);
+    }
+
+    for (const tenant of tenants) {
+      const invoices = invoicesByTenant.get(tenant.id);
+      if (!invoices || invoices.length < 3) continue;
 
       const amounts = invoices.map(i => Number(i.totalAmount));
       const mean = amounts.reduce((s, a) => s + a, 0) / amounts.length;
@@ -424,14 +501,29 @@ class BiService {
   }
 
   private async detectOccupancyAnomalies(companyId: string, anomalies: any[]) {
-    const properties = await prisma.property.findMany({
-      where: { companyId },
-      select: { id: true, name: true },
-    });
+    const [properties, totalByProp, vacantByProp] = await Promise.all([
+      prisma.property.findMany({
+        where: { companyId },
+        select: { id: true, name: true },
+      }),
+      prisma.unit.groupBy({
+        by: ['propertyId'],
+        where: { companyId, deletedAt: null },
+        _count: { _all: true },
+      }),
+      prisma.unit.groupBy({
+        by: ['propertyId'],
+        where: { companyId, status: { in: VACANT_UNIT_STATUSES }, deletedAt: null },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const totalMap = new Map(totalByProp.map((r) => [r.propertyId, r._count._all]));
+    const vacantMap = new Map(vacantByProp.map((r) => [r.propertyId, r._count._all]));
 
     for (const prop of properties) {
-      const totalUnits = await prisma.unit.count({ where: { propertyId: prop.id, companyId, deletedAt: null } });
-      const vacant = await prisma.unit.count({ where: { propertyId: prop.id, companyId, status: 'vacant', deletedAt: null } });
+      const totalUnits = totalMap.get(prop.id) || 0;
+      const vacant = vacantMap.get(prop.id) || 0;
 
       if (totalUnits === 0) continue;
       const vacancyRate = (vacant / totalUnits) * 100;
@@ -453,24 +545,33 @@ class BiService {
   }
 
   private async detectLatePaymentAnomalies(companyId: string, anomalies: any[]) {
-    // Find tenants with >50% late payments in last 6 months
+    // Find tenants with >50% late payments in last 6 months (2 groupBy queries instead of 2×N)
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
 
-    const tenants = await prisma.tenant.findMany({
-      where: { companyId },
-      select: { id: true, firstName: true, lastName: true },
-    });
+    const [tenants, totalByTenant, lateByTenant] = await Promise.all([
+      prisma.tenant.findMany({
+        where: { companyId, deletedAt: null },
+        select: { id: true, firstName: true, lastName: true },
+      }),
+      prisma.invoice.groupBy({
+        by: ['tenantId'],
+        where: { companyId, invoiceDate: { gte: sixMonthsAgo }, status: { notIn: EXCLUDED_INVOICE_STATUSES } },
+        _count: { _all: true },
+      }),
+      prisma.invoice.groupBy({
+        by: ['tenantId'],
+        where: { companyId, invoiceDate: { gte: sixMonthsAgo }, status: { in: ['overdue', 'partially_paid'] } },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const totalMap = new Map(totalByTenant.map((r) => [r.tenantId, r._count._all]));
+    const lateMap = new Map(lateByTenant.map((r) => [r.tenantId, r._count._all]));
 
     for (const tenant of tenants) {
-      const [total, late] = await Promise.all([
-        prisma.invoice.count({
-          where: { companyId, tenantId: tenant.id, invoiceDate: { gte: sixMonthsAgo }, status: { not: 'cancelled' } },
-        }),
-        prisma.invoice.count({
-          where: { companyId, tenantId: tenant.id, invoiceDate: { gte: sixMonthsAgo }, status: { in: ['overdue', 'partially_paid'] } },
-        }),
-      ]);
+      const total = totalMap.get(tenant.id) || 0;
+      const late = lateMap.get(tenant.id) || 0;
 
       if (total < 3) continue;
       const lateRate = (late / total) * 100;
@@ -603,25 +704,43 @@ class BiService {
       where: { companyId, ...(config.propertyId ? { id: config.propertyId } : {}) },
       select: { id: true, name: true },
     });
+    const propIds = properties.map((p) => p.id);
 
-    const result = await Promise.all(properties.map(async (prop) => {
-      const [total, occupied, vacant, underReno] = await Promise.all([
-        prisma.unit.count({ where: { propertyId: prop.id, companyId, deletedAt: null } }),
-        prisma.unit.count({ where: { propertyId: prop.id, companyId, status: 'occupied', deletedAt: null } }),
-        prisma.unit.count({ where: { propertyId: prop.id, companyId, status: 'vacant', deletedAt: null } }),
-        prisma.unit.count({ where: { propertyId: prop.id, companyId, status: 'under_renovation', deletedAt: null } }),
-      ]);
+    // Single grouped query instead of 4×N queries
+    const grouped = propIds.length > 0
+      ? await prisma.unit.groupBy({
+          by: ['propertyId', 'status'],
+          where: { companyId, propertyId: { in: propIds }, deletedAt: null },
+          _count: { _all: true },
+        })
+      : [];
 
+    const statsByProp = new Map<string, { total: number; occupied: number; vacant: number; underReno: number }>();
+    for (const row of grouped) {
+      let s = statsByProp.get(row.propertyId);
+      if (!s) {
+        s = { total: 0, occupied: 0, vacant: 0, underReno: 0 };
+        statsByProp.set(row.propertyId, s);
+      }
+      const c = row._count._all;
+      s.total += c;
+      if (row.status === 'occupied') s.occupied += c;
+      else if (VACANT_UNIT_STATUSES.includes(row.status)) s.vacant += c;
+      else if (row.status === 'under_renovation') s.underReno += c;
+    }
+
+    const result = properties.map((prop) => {
+      const s = statsByProp.get(prop.id) || { total: 0, occupied: 0, vacant: 0, underReno: 0 };
       return {
         propertyId: prop.id,
         propertyName: prop.name,
-        totalUnits: total,
-        occupied,
-        vacant,
-        underRenovation: underReno,
-        occupancyRate: total > 0 ? Math.round((occupied / total) * 1000) / 10 : 0,
+        totalUnits: s.total,
+        occupied: s.occupied,
+        vacant: s.vacant,
+        underRenovation: s.underReno,
+        occupancyRate: s.total > 0 ? Math.round((s.occupied / s.total) * 1000) / 10 : 0,
       };
-    }));
+    });
 
     return { type: 'occupancy', data: result };
   }
@@ -629,29 +748,47 @@ class BiService {
   private async runRevenueReport(companyId: string, config: any) {
     const fromDate = config.fromDate ? new Date(config.fromDate) : new Date(new Date().getFullYear(), 0, 1);
     const toDate = config.toDate ? new Date(config.toDate) : new Date();
+    const rangeStart = new Date(fromDate.getFullYear(), fromDate.getMonth(), 1);
+    const rangeEnd = new Date(toDate.getFullYear(), toDate.getMonth() + 1, 0, 23, 59, 59, 999);
 
-    // Monthly revenue breakdown
+    const propFilter = config.propertyId ? Prisma.sql`AND "property_id" = ${config.propertyId}::uuid` : Prisma.empty;
+    const rows = await prisma.$queryRaw<
+      Array<{ month_key: string; invoiced: unknown; collected: unknown; invoice_count: bigint | number }>
+    >`
+      SELECT to_char(date_trunc('month', "invoice_date"), 'YYYY-MM-01') AS month_key,
+             COALESCE(SUM("total_amount"), 0) AS invoiced,
+             COALESCE(SUM(CASE WHEN "status" = 'paid' THEN "total_amount" ELSE 0 END), 0) AS collected,
+             COUNT(*)::int AS invoice_count
+      FROM "invoices"
+      WHERE "company_id" = ${companyId}::uuid
+        AND "invoice_date" >= ${rangeStart}
+        AND "invoice_date" <= ${rangeEnd}
+        AND "status" NOT IN ('void', 'draft', 'cancelled')
+        ${propFilter}
+      GROUP BY 1
+    `;
+    const byMonth = new Map(
+      rows.map((r) => [
+        r.month_key,
+        {
+          invoiced: Number(r.invoiced || 0),
+          collected: Number(r.collected || 0),
+          invoiceCount: Number(r.invoice_count || 0),
+        },
+      ]),
+    );
+
     const months: any[] = [];
-    const cursor = new Date(fromDate);
+    const cursor = new Date(rangeStart);
     while (cursor <= toDate) {
-      const start = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
-      const end = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
-
-      const where: any = { companyId, invoiceDate: { gte: start, lte: end }, status: { not: 'cancelled' } };
-      if (config.propertyId) where.propertyId = config.propertyId;
-
-      const [invoiced, collected] = await Promise.all([
-        prisma.invoice.aggregate({ where, _sum: { totalAmount: true }, _count: true }),
-        prisma.invoice.aggregate({ where: { ...where, status: 'paid' }, _sum: { totalAmount: true } }),
-      ]);
-
+      const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-01`;
+      const row = byMonth.get(key);
       months.push({
-        month: start.toISOString().split('T')[0],
-        invoiced: Number(invoiced._sum.totalAmount || 0),
-        collected: Number(collected._sum.totalAmount || 0),
-        invoiceCount: invoiced._count,
+        month: key,
+        invoiced: row?.invoiced || 0,
+        collected: row?.collected || 0,
+        invoiceCount: row?.invoiceCount || 0,
       });
-
       cursor.setMonth(cursor.getMonth() + 1);
     }
 

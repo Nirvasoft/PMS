@@ -18,6 +18,13 @@ import {
 } from '../../common/socket';
 import { prisma } from '../../common/database';
 import { setTenantContext } from '../../common/database';
+import { redis } from '../../common/redis';
+import { logger } from '../../common/logger';
+import {
+  loginRateLimiter,
+  mfaVerifyRateLimiter,
+  authSensitiveRateLimiter,
+} from '../../middleware/authRateLimit';
 import type { RequestContext } from './interfaces/auth.interfaces';
 import { requireRole } from './guards/roleGuard';
 import {
@@ -75,7 +82,7 @@ authRouter.get('/company/validate', asyncHandler(async (req: Request, res: Respo
   res.json({ success: true, data: company ? { name: company.name, logoUrl: company.logoUrl } : null });
 }));
 
-authRouter.post('/login', validateRequest(loginSchema), asyncHandler(async (req: Request, res: Response) => {
+authRouter.post('/login', loginRateLimiter, validateRequest(loginSchema), asyncHandler(async (req: Request, res: Response) => {
   const result = await authService.login(req.body, getContext(req));
 
   if (result.mfa) {
@@ -105,7 +112,7 @@ authRouter.post('/login', validateRequest(loginSchema), asyncHandler(async (req:
   }
 }));
 
-authRouter.post('/mfa/verify', validateRequest(mfaVerifySchema), asyncHandler(async (req: Request, res: Response) => {
+authRouter.post('/mfa/verify', mfaVerifyRateLimiter, validateRequest(mfaVerifySchema), asyncHandler(async (req: Request, res: Response) => {
   const { mfaToken, code, deviceFingerprint, deviceName } = req.body;
   const result = await authService.completeMfaLogin(mfaToken, code, getContext(req), {
     deviceFingerprint,
@@ -218,7 +225,7 @@ authRouter.post('/refresh', asyncHandler(async (req: Request, res: Response) => 
   });
 }));
 
-authRouter.post('/password/reset-request', validateRequest(passwordResetRequestSchema), asyncHandler(async (req: Request, res: Response) => {
+authRouter.post('/password/reset-request', authSensitiveRateLimiter, validateRequest(passwordResetRequestSchema), asyncHandler(async (req: Request, res: Response) => {
   await authService.requestPasswordReset(req.body.email, getContext(req));
   // Always return success to prevent email enumeration
   res.json({ success: true, data: { message: 'If that email exists, a reset link has been sent.' } });
@@ -260,7 +267,7 @@ authRouter.get('/password/reset-policy', asyncHandler(async (req: Request, res: 
   });
 }));
 
-authRouter.post('/password/reset', validateRequest(passwordResetSchema), asyncHandler(async (req: Request, res: Response) => {
+authRouter.post('/password/reset', authSensitiveRateLimiter, validateRequest(passwordResetSchema), asyncHandler(async (req: Request, res: Response) => {
   const { token, newPassword, confirmPassword } = req.body;
   if (newPassword !== confirmPassword) {
     res.status(422).json({ success: false, errors: [{ code: 'PASSWORD_MISMATCH', message: 'Passwords do not match' }] });
@@ -288,7 +295,11 @@ authRouter.post('/logout', validateRequest(logoutSchema), asyncHandler(async (re
     path: '/logout',
     label: req.body.allDevices ? 'Signed out from all devices' : 'Signed out',
   });
-  await authService.logout(req.user!.sub, refreshToken, req.body.allDevices || false, ctx);
+  await authService.logout(req.user!.sub, refreshToken, req.body.allDevices || false, ctx, {
+    jti: req.user!.jti,
+    exp: req.user!.exp,
+    sessionId: req.user!.sessionId,
+  });
   await tokenService.unlockSession(req.user!.sessionId);
   res.clearCookie('refreshToken', { path: '/api/v1/auth' });
   res.status(204).send();
@@ -1654,7 +1665,7 @@ authRouter.get('/me', asyncHandler(async (req: Request, res: Response) => {
 
 // ─── Email Verification ────────────────────────
 
-authRouter.post('/send-verification', asyncHandler(async (req: Request, res: Response) => {
+authRouter.post('/send-verification', authSensitiveRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!.sub;
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) { res.status(404).json({ success: false }); return; }
@@ -1670,14 +1681,13 @@ authRouter.post('/send-verification', asyncHandler(async (req: Request, res: Res
     data: { userId, tokenHash, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
   });
 
-  const verifyUrl = `${process.env['FRONTEND_URL'] || 'http://localhost:5173'}/verify-email?token=${token}`;
-  // In production this would send an email; for now log it
-  console.info(`[EMAIL VERIFICATION] To: ${user.email} URL: ${verifyUrl}`);
+  // Never leak raw verification URLs in API responses or production logs
+  logger.info(`Email verification requested for user ${user.id}`);
 
-  res.json({ success: true, data: { message: 'Verification email sent', verifyUrl } });
+  res.json({ success: true, data: { message: 'Verification email sent' } });
 }));
 
-authRouter.post('/verify-email', validateRequest(verifyEmailSchema), asyncHandler(async (req: Request, res: Response) => {
+authRouter.post('/verify-email', authSensitiveRateLimiter, validateRequest(verifyEmailSchema), asyncHandler(async (req: Request, res: Response) => {
   const { token } = req.body;
   if (!token) { res.status(400).json({ success: false, errors: [{ message: 'Token required' }] }); return; }
 
@@ -1753,6 +1763,15 @@ authRouter.get('/sso/initiate', asyncHandler(async (req: Request, res: Response)
     redirectUri,
   );
 
+  // Bind state -> (companyId, provider, redirectUri) server-side in Redis (10 min TTL, single-use)
+  // so multi-tenant SSO callback can never misroute to another company's IdP config.
+  await redis.set(
+    `sso_state:${result.state}`,
+    JSON.stringify({ companyId: String(companyId), provider: String(provider), redirectUri }),
+    'EX',
+    600,
+  );
+
   // Store state in a short-lived cookie for CSRF validation on callback
   res.cookie('sso_state', result.state, {
     httpOnly: true,
@@ -1778,36 +1797,43 @@ authRouter.get('/sso/callback', asyncHandler(async (req: Request, res: Response)
     return;
   }
 
-  if (!code || !state) {
+  if (!code || !state || typeof state !== 'string') {
     res.status(400).json({ success: false, errors: [{ message: 'Missing code or state parameter' }] });
     return;
   }
 
-  // Validate CSRF state
+  // Validate CSRF state cookie AND consume server-side bound SSO state (single-use)
   const savedState = req.cookies?.sso_state;
-  if (!savedState || savedState !== state) {
-    res.status(400).json({ success: false, errors: [{ message: 'Invalid SSO state — possible CSRF attack' }] });
-    return;
-  }
   res.clearCookie('sso_state', { path: '/api/v1/auth/sso' });
 
-  // Determine companyId from state or a cookie (in a real impl, encode in state)
-  // For now, look up which SSO config matches
-  const configs = await prisma.ssoConfig.findMany({ where: { isEnabled: true } });
-  if (configs.length === 0) {
-    res.status(404).json({ success: false, errors: [{ message: 'No SSO provider configured' }] });
+  const stateRedisKey = `sso_state:${state}`;
+  const boundRaw = await redis.get(stateRedisKey);
+  await redis.del(stateRedisKey).catch(() => {});
+
+  if (!savedState || savedState !== state || !boundRaw) {
+    res.status(400).json({ success: false, errors: [{ message: 'Invalid or expired SSO state — possible CSRF attack' }] });
     return;
   }
 
-  const config = configs[0]; // In production: decode companyId from the state token
-  const redirectUri = `${process.env['BACKEND_URL'] || 'http://localhost:4000'}/api/v1/auth/sso/callback`;
+  let bound: { companyId: string; provider: string; redirectUri: string };
+  try {
+    bound = JSON.parse(boundRaw);
+  } catch {
+    res.status(400).json({ success: false, errors: [{ message: 'Corrupted SSO state' }] });
+    return;
+  }
+
+  if (!bound.companyId || !bound.provider) {
+    res.status(400).json({ success: false, errors: [{ message: 'Invalid SSO state binding' }] });
+    return;
+  }
 
   const result = await ssoService.handleCallback(
-    config.companyId,
-    config.provider,
+    bound.companyId,
+    bound.provider,
     code as string,
-    state as string,
-    redirectUri,
+    state,
+    bound.redirectUri || `${process.env['BACKEND_URL'] || 'http://localhost:4000'}/api/v1/auth/sso/callback`,
     getContext(req),
   );
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.67 - 2027-01-02
+- Fixed Security: Add SSRF, rate limits, and perf fixes
+
 ## v2.17.66 - 2026-12-31
 - Fixed Security: Encrypt secrets and harden guards
 

@@ -84,8 +84,8 @@ export async function tenantPortalGuard(req: Request, _res: Response, next: Next
     }
   } catch (err) {
     if (err instanceof AppError) throw err;
-    // DB error — let the request through, downstream handlers will catch it
-    req.portalContext = null;
+    // Fail closed on unexpected DB errors so portal ownership checks can never be bypassed
+    throw new AppError(503, 'PORTAL_ACCESS_UNAVAILABLE', 'Unable to verify portal access right now. Please retry.');
   }
 
   next();

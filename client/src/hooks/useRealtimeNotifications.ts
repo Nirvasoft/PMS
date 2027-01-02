@@ -1,10 +1,15 @@
 import { useEffect, useRef } from 'react';
-import { io, Socket } from 'socket.io-client';
 import { useAppSelector, useAppDispatch } from '../store';
 import { clearAuth } from '../store/slices/authSlice';
 import { notificationsApi } from '../store/api/notificationsApi';
 import { authApi } from '../store/api/authApi';
 import { getDeviceFingerprint } from '../utils/deviceFingerprint';
+import {
+  acquireSharedSocket,
+  updateSharedSocketToken,
+  releaseSharedSocket,
+  disconnectSharedSocket,
+} from '../utils/socketManager';
 import { showIncomingNotificationToast } from '../components/notifications/notificationAlert';
 import toast from 'react-hot-toast';
 import { triggerNotificationHaptic } from '../utils/haptics';
@@ -32,65 +37,40 @@ const VALID_AUTH_TAGS = new Set<AuthTag>([
   'MfaUsers',
 ]);
 
-let socketInstance: Socket | null = null;
-
 export function useRealtimeNotifications() {
   const { accessToken } = useAppSelector((s) => s.auth);
   const dispatch = useAppDispatch();
+  const isAuthenticated = Boolean(accessToken);
   const tokenRef = useRef<string | null>(accessToken);
   tokenRef.current = accessToken;
 
+  // Keep shared socket auth in sync across token refreshes without reconnecting
   useEffect(() => {
-    if (!accessToken) {
-      if (socketInstance) {
-        socketInstance.disconnect();
-        socketInstance = null;
-      }
+    updateSharedSocketToken(accessToken);
+  }, [accessToken]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !tokenRef.current) {
       return;
     }
 
-    // Reuse existing live socket when accessToken rotates (refresh) — just update auth payload
-    if (socketInstance) {
-      socketInstance.auth = {
-        token: accessToken,
-        deviceFingerprint: getDeviceFingerprint(),
-      };
-      if (!socketInstance.connected) {
-        socketInstance.connect();
-      }
-      return;
-    }
+    const sock = acquireSharedSocket(tokenRef.current);
 
-    // Connect to same-origin root namespace so Vite dev proxy and production /socket.io route both work seamlessly
-    const sock = io({
-      auth: {
-        token: accessToken,
-        deviceFingerprint: getDeviceFingerprint(),
-      },
-      path: '/socket.io',
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-    });
-    socketInstance = sock;
-
-    sock.on('connect', () => {
+    const onConnect = () => {
       console.info('[WS] Connected');
-    });
+    };
 
-    sock.on('notification', (payload: { id: string; title: string; body?: string; icon?: string; actionUrl?: string | null }) => {
+    const onNotification = (payload: { id: string; title: string; body?: string; icon?: string; actionUrl?: string | null }) => {
       dispatch(notificationsApi.util.invalidateTags(['InAppNotifications']));
       showIncomingNotificationToast(payload);
-      // Vibrate the phone when a notification arrives while the app is open on screen
       triggerNotificationHaptic();
-    });
+    };
 
-    sock.on('devices:updated', () => {
+    const onDevicesUpdated = () => {
       dispatch(authApi.util.invalidateTags(['Devices', 'AuditLogs']));
-    });
+    };
 
-    sock.on('security:updated', (payload?: { tags?: string[] }) => {
+    const onSecurityUpdated = (payload?: { tags?: string[] }) => {
       const validTags = (payload?.tags || []).filter((t): t is AuthTag =>
         VALID_AUTH_TAGS.has(t as AuthTag),
       );
@@ -114,9 +94,9 @@ export function useRealtimeNotifications() {
         );
         dispatch(notificationsApi.util.invalidateTags(['Preferences']));
       }
-    });
+    };
 
-    sock.on('auth:force-logout', (payload?: { code?: string; message?: string }) => {
+    const onForceLogout = (payload?: { code?: string; message?: string }) => {
       const msg = payload?.message || 'Your session has been terminated.';
       toast.error(msg, { id: 'security-force-logout', duration: 6000 });
       void fetch('/api/v1/auth/logout', {
@@ -125,29 +105,26 @@ export function useRealtimeNotifications() {
         headers: { 'Content-Type': 'application/json' },
         body: '{}',
       }).catch(() => {});
-      sock.disconnect();
-      socketInstance = null;
+      disconnectSharedSocket();
       dispatch(clearAuth());
       dispatch(authApi.util.resetApiState());
-    });
+    };
 
-    sock.on('disconnect', () => {
+    const onDisconnect = () => {
       console.info('[WS] Disconnected');
-    });
+    };
 
-    sock.on('connect_error', (err) => {
+    const onConnectError = (err: Error) => {
       if (err.message === 'IP_BLOCKED') {
         toast.error('Access from your IP address is not allowed', {
           id: 'security-force-logout',
           duration: 6000,
         });
-        sock.disconnect();
-        socketInstance = null;
+        disconnectSharedSocket();
         dispatch(clearAuth());
         dispatch(authApi.util.resetApiState());
         return;
       }
-      // If token expired while reconnecting, keep latest token ready
       if (tokenRef.current) {
         sock.auth = {
           token: tokenRef.current,
@@ -155,24 +132,25 @@ export function useRealtimeNotifications() {
         };
       }
       console.warn('[WS] Connection error:', err.message);
-    });
+    };
+
+    sock.on('connect', onConnect);
+    sock.on('notification', onNotification);
+    sock.on('devices:updated', onDevicesUpdated);
+    sock.on('security:updated', onSecurityUpdated);
+    sock.on('auth:force-logout', onForceLogout);
+    sock.on('disconnect', onDisconnect);
+    sock.on('connect_error', onConnectError);
 
     return () => {
-      // Only disconnect on unmount if token was cleared; avoid churn across token refresh renders
-      if (!tokenRef.current && socketInstance === sock) {
-        sock.disconnect();
-        socketInstance = null;
-      }
+      sock.off('connect', onConnect);
+      sock.off('notification', onNotification);
+      sock.off('devices:updated', onDevicesUpdated);
+      sock.off('security:updated', onSecurityUpdated);
+      sock.off('auth:force-logout', onForceLogout);
+      sock.off('disconnect', onDisconnect);
+      sock.off('connect_error', onConnectError);
+      releaseSharedSocket();
     };
-  }, [accessToken, dispatch]);
-
-  // Clean disconnect on full DashboardLayout unmount
-  useEffect(() => {
-    return () => {
-      if (socketInstance) {
-        socketInstance.disconnect();
-        socketInstance = null;
-      }
-    };
-  }, []);
+  }, [isAuthenticated, dispatch]);
 }

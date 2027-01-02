@@ -52,22 +52,39 @@ export class TowersService {
       orderBy: { sortOrder: 'asc' },
     });
 
-    // Add per-status unit counts
-    const result = await Promise.all(towers.map(async (t) => {
-      const statusCounts = await prisma.unit.groupBy({
-        by: ['status'],
-        where: { towerId: t.id, deletedAt: null },
-        _count: true,
-      });
-      const activeTotal = statusCounts.reduce((sum, s) => sum + s._count, 0);
-      const unitStats = { total: activeTotal, available: 0, occupied: 0, reserved: 0, maintenance: 0, not_for_rent: 0 };
-      for (const s of statusCounts) {
-        (unitStats as any)[s.status] = s._count;
-      }
-      return { ...t, unitStats };
-    }));
+    // Single grouped query for per-tower status counts (eliminates N+1 per tower)
+    const towerIds = towers.map((t) => t.id);
+    const allCounts = towerIds.length > 0
+      ? await prisma.unit.groupBy({
+          by: ['towerId', 'status'],
+          where: { towerId: { in: towerIds }, deletedAt: null },
+          _count: true,
+        })
+      : [];
 
-    return result;
+    const statsByTower = new Map<string, Record<string, number>>();
+    for (const row of allCounts) {
+      if (!row.towerId) continue;
+      let stats = statsByTower.get(row.towerId);
+      if (!stats) {
+        stats = { total: 0, available: 0, occupied: 0, reserved: 0, maintenance: 0, not_for_rent: 0 };
+        statsByTower.set(row.towerId, stats);
+      }
+      stats.total += row._count;
+      stats[row.status] = row._count;
+    }
+
+    return towers.map((t) => ({
+      ...t,
+      unitStats: statsByTower.get(t.id) || {
+        total: 0,
+        available: 0,
+        occupied: 0,
+        reserved: 0,
+        maintenance: 0,
+        not_for_rent: 0,
+      },
+    }));
   }
 
   async create(propertyId: string, companyId: string, dto: Record<string, unknown>) {
