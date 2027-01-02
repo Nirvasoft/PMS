@@ -73,8 +73,9 @@ export default function VisitorBlacklistPage() {
       toast.success('Added to blacklist');
       setShowForm(false);
       setForm({ visitorName: '', visitorIc: '', visitorMobile: '', reason: '', propertyId: '' });
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to add');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to add');
     }
   };
 

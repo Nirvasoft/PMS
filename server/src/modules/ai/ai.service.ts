@@ -543,9 +543,10 @@ export class AiAssistantService {
     for (const modelName of candidateModels) {
       try {
         return await this.invokeGeminiOnce(apiKey, modelName, systemInstruction, contents, toolDeclarations);
-      } catch (err: any) {
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { status?: number };
         lastError = err instanceof Error ? err : new Error(String(err));
-        const status = err?.status as number | undefined;
+        const status = _errObj.status as number | undefined;
         if (status === 404 || status === 429 || status === 503) {
           continue;
         }

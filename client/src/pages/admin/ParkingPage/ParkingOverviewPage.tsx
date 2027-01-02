@@ -693,8 +693,9 @@ function SlotsManager({
       }
       if (created > 0) toast.success(`Created ${created} of ${total} slots`);
       if (created > 0 || !duplicates?.length) onCloseBulk();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 
@@ -704,8 +705,9 @@ function SlotsManager({
       await updateSlot({ propertyId, id: editingSlot.id, data: form }).unwrap();
       toast.success('Slot updated');
       setEditingSlot(null);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 
@@ -715,8 +717,9 @@ function SlotsManager({
       await deleteSlot({ propertyId, id: deletingSlot.id }).unwrap();
       toast.success('Slot deleted');
       setDeletingSlot(null);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 
@@ -1079,8 +1082,9 @@ function ZonesManager({
       await createZone({ propertyId, data: { ...form, unitId } }).unwrap();
       toast.success('Zone created');
       onCloseCreate();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 
@@ -1090,8 +1094,9 @@ function ZonesManager({
       await updateZone({ propertyId, id: editingZone.id, data: form }).unwrap();
       toast.success('Zone updated');
       setEditingZone(null);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 
@@ -1101,8 +1106,9 @@ function ZonesManager({
       await deleteZone({ propertyId, id: deletingZone.id }).unwrap();
       toast.success('Zone deleted');
       setDeletingZone(null);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 

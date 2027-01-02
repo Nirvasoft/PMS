@@ -198,8 +198,9 @@ export default function CronJobsPage() {
 
       toast.success(`Updated schedule for "${editingJob.name}"`);
       setEditingJob(null);
-    } catch (err: any) {
-      toast.error(err?.data?.message || err?.data?.errors?.[0]?.message || err?.message || 'Failed to update cron job');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+      toast.error(_errObj.data?.message || _errObj.data?.errors?.[0]?.message || _errObj.message || 'Failed to update cron job');
     }
   };
 
@@ -211,8 +212,9 @@ export default function CronJobsPage() {
         data: { isEnabled: !job.isEnabled },
       }).unwrap();
       toast.success(`${job.name} is now ${!job.isEnabled ? 'Active' : 'Paused'}`);
-    } catch (err: any) {
-      toast.error(err?.data?.message || err?.data?.errors?.[0]?.message || err?.message || 'Failed to toggle status');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+      toast.error(_errObj.data?.message || _errObj.data?.errors?.[0]?.message || _errObj.message || 'Failed to toggle status');
     }
   };
 
@@ -228,8 +230,9 @@ export default function CronJobsPage() {
         toast.error(res.message || 'Job finished with errors', { id: toastId });
       }
       setRunConfirmJob(null);
-    } catch (err: any) {
-      toast.error(err?.data?.message || err?.data?.errors?.[0]?.message || err?.message || 'Execution error', { id: toastId });
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+      toast.error(_errObj.data?.message || _errObj.data?.errors?.[0]?.message || _errObj.message || 'Execution error', { id: toastId });
     }
   };
 

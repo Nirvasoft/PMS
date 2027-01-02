@@ -611,8 +611,9 @@ function AccountModal({
         toast.success('Account created successfully');
       }
       onClose();
-    } catch (err: any) {
-      alertDialog(err.data?.message || err.data?.errors?.[0]?.message || 'Error saving account');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.message || _errObj.data?.errors?.[0]?.message || 'Error saving account');
     }
   };
 

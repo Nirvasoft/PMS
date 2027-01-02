@@ -97,8 +97,9 @@ export default function PaymentSlipUploadModal({
       toast.success('Payment slip uploaded — pending admin verification');
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to upload payment slip');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to upload payment slip');
     }
   };
 

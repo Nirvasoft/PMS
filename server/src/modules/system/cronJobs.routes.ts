@@ -15,7 +15,7 @@ cronJobsRouter.get('/', asyncHandler(async (_req, res) => {
 cronJobsRouter.patch('/:jobKey', asyncHandler(async (req, res) => {
   const jobKey = String(req.params.jobKey);
   const { cronExpression, timezone, isEnabled } = req.body;
-  const userEmail = (req as any).user?.email || 'admin';
+  const userEmail = req.user?.email || 'admin';
 
   let result;
   if (typeof isEnabled === 'boolean' && cronExpression === undefined) {
@@ -35,7 +35,7 @@ cronJobsRouter.patch('/:jobKey', asyncHandler(async (req, res) => {
 // POST /api/v1/developer/cron-jobs/:jobKey/run-now
 cronJobsRouter.post('/:jobKey/run-now', asyncHandler(async (req, res) => {
   const jobKey = String(req.params.jobKey);
-  const userEmail = (req as any).user?.email || 'admin';
+  const userEmail = req.user?.email || 'admin';
 
   const result = await cronManager.executeJob(jobKey, `manual:${userEmail}`);
   if (!result.success && result.error === 'Job is already currently running') {

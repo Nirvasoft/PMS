@@ -50,8 +50,9 @@ export default function MergeTenantPage({
       const result = await mergeTenants({ primaryTenantId: primaryId, duplicateTenantId: duplicateId, confirmActiveLeasesTransfer: confirmActive }).unwrap();
       toast.success(result.data.message);
       navigate(`/admin/tenants/${primaryId}`);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Merge failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Merge failed');
     }
   };
 

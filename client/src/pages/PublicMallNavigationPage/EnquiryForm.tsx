@@ -59,11 +59,12 @@ export default function EnquiryForm({ propertyId, propertyName, unit }: Props) {
         },
       }).unwrap();
       setSent(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { status?: number | string; data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       setError(
-        err?.status === 429
+        _errObj.status === 429
           ? 'Too many enquiries from this device. Please try again in a few minutes.'
-          : err?.data?.errors?.[0]?.message || err?.data?.message || 'Could not send your enquiry. Please try again.',
+          : _errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Could not send your enquiry. Please try again.',
       );
     }
   };

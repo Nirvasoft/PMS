@@ -54,8 +54,9 @@ export default function DepartmentCentersPage() {
     try {
       await deleteDepartmentCenter(dc.id).unwrap();
       toast.success('Department deleted');
-    } catch (err: any) {
-      toast.error(err.data?.errors?.[0]?.message || 'Failed to delete Department');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to delete Department');
     }
   };
 
@@ -245,8 +246,9 @@ function DepartmentCenterModal({
         toast.success('Department created');
       }
       onClose();
-    } catch (err: any) {
-      alertDialog(err.data?.errors?.[0]?.message || err.data?.message || 'Error saving Department');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Error saving Department');
     }
   };
 

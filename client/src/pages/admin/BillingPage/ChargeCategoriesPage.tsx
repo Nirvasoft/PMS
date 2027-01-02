@@ -137,8 +137,9 @@ export default function ChargeCategoriesPage() {
         await createChargeCategory(payload).unwrap();
       }
       closeForm();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || `Failed to ${editing ? 'update' : 'create'} charge category`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || `Failed to ${editing ? 'update' : 'create'} charge category`);
     }
   };
 
@@ -146,8 +147,9 @@ export default function ChargeCategoriesPage() {
     if (!(await confirmDialog(`Delete charge category "${cc.code}"?`, { danger: true, confirmText: 'Delete' }))) return;
     try {
       await deleteChargeCategory(cc.id).unwrap();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || 'Failed to delete charge category');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || 'Failed to delete charge category');
     }
   };
 

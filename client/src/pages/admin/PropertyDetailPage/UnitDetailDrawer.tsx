@@ -344,8 +344,9 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       }
       toast.success('Unit updated');
       setEditing(false);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to update');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to update');
     }
   };
 
@@ -395,7 +396,8 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       setStatusReason('');
       setEstimatedCompletion('');
       setConfirmLeaseTermination(false);
-    } catch (e: any) { toast.error(e?.data?.errors?.[0]?.message || 'Failed to update status'); }
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } }; toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to update status'); }
   };
 
   const handleAddMeter = async () => {
@@ -424,9 +426,10 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       toast.success('Meter added');
       setAddingMeter(false);
       setMeterForm({ meterType: '', meterSerialNo: '', meterProvider: '', isSmartMeter: false, location: '', installedAt: '', smartMeterId: '' });
-    } catch (e: any) {
-      const code = e?.data?.errors?.[0]?.code;
-      const msg  = e?.data?.errors?.[0]?.message || 'Failed';
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+      const code = _eObj.data?.errors?.[0]?.code;
+      const msg  = _eObj.data?.errors?.[0]?.message || 'Failed';
       if (code === 'METER_SERIAL_EXISTS') setMeterFormErrors((p) => ({ ...p, meterSerialNo: msg }));
       else toast.error(msg);
     }
@@ -465,9 +468,10 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       }}).unwrap();
       toast.success('Meter updated');
       setEditingMeterId(null);
-    } catch (e: any) {
-      const code = e?.data?.errors?.[0]?.code;
-      const msg  = e?.data?.errors?.[0]?.message || 'Failed to update meter';
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+      const code = _eObj.data?.errors?.[0]?.code;
+      const msg  = _eObj.data?.errors?.[0]?.message || 'Failed to update meter';
       if (code === 'METER_SERIAL_EXISTS') setMeterEditFormErrors((p) => ({ ...p, meterSerialNo: msg }));
       else toast.error(msg);
     }
@@ -498,7 +502,8 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       setReadingValue('');
       setReadingStartDate('');
       setReadingFormErrors({});
-    } catch (e: any) { toast.error(e?.data?.errors?.[0]?.message || 'Failed'); }
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } }; toast.error(_eObj.data?.errors?.[0]?.message || 'Failed'); }
   };
 
   const handleToggleAmenity = async (amenity: string) => {
@@ -620,8 +625,9 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       setChargeForm({ chargeTypeId: '', calculationType: 'fixed', rate: '', amount: '', startDate: '' });
       setChargeFormErrors({});
       setAddingCharge(false);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Failed to add charge');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || _eObj.data?.message || 'Failed to add charge');
     } finally { setSavingCharge(false); }
   };
 
@@ -660,8 +666,9 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
       toast.success(data.syncSchedules ? 'Charge and billing schedules updated' : 'Charge updated');
       setEditingChargeId(null);
       setSyncConfirmPending(null);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to update charge');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to update charge');
     } finally { setSavingChargeEdit(false); }
   };
 

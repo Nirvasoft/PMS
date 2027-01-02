@@ -553,7 +553,7 @@ async function bootstrap() {
         try { startViewingReminderJob(); } catch (e) { logger.warn('Viewing reminder cron skipped'); }
 
         await cronManager.init();
-      } catch (e: any) {
+      } catch (e: unknown) {
         logger.error('Failed during background startup initialization:', e);
       }
     });

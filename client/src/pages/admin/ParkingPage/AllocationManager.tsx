@@ -124,8 +124,9 @@ export default function AllocationManager() {
     try {
       await cancelAllocation(id).unwrap();
       toast.success('Allocation cancelled');
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 
@@ -381,8 +382,9 @@ function EditAllocationModal({ allocation, onClose }: { allocation: ParkingAlloc
       await updateAllocation({ id: allocation.id, data }).unwrap();
       toast.success('Allocation updated');
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to update');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to update');
     }
   };
 
@@ -546,8 +548,9 @@ function CreateAllocationModal({ activeProperty, onClose }: { activeProperty: st
       }).unwrap();
       toast.success('Allocation created');
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 

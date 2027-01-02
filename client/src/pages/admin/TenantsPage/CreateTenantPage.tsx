@@ -118,8 +118,9 @@ export default function CreateTenantPage() {
       const result = await createTenant(payload).unwrap();
       toast.success('Tenant created successfully');
       navigate(`/admin/tenants/${result.data.id}`);
-    } catch (e: any) {
-      const err = e?.data?.errors?.[0];
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+      const err = _eObj.data?.errors?.[0];
       const code = err?.code;
       if (code === 'DUPLICATE_TENANT') {
         toast.error(err?.message || 'Duplicate code — another tenant already uses this code');

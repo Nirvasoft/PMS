@@ -100,12 +100,13 @@ export function startSlaEscalationJob() {
                 data: { status: 'executed', executedAt: now },
               });
           }
-        } catch (err: any) {
-          logger.error(`SLA job ${job.id} (${job.type}) failed: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`SLA job ${job.id} (${job.type}) failed: ${_errObj.message}`);
           // Mark as executed to prevent infinite retries
           await prisma.workflowSlaJob.update({
             where: { id: job.id },
-            data: { status: 'executed', executedAt: new Date(), metadata: { error: err.message } as any },
+            data: { status: 'executed', executedAt: new Date(), metadata: { error: _errObj.message } as any },
           });
         }
       }

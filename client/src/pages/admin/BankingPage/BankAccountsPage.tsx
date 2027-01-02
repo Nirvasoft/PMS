@@ -208,8 +208,9 @@ function CreateBankAccountModal({
         propertyId: form.propertyId || null,
       }).unwrap();
       onClose();
-    } catch (err: any) {
-      alertDialog(err.data?.errors?.[0]?.message || 'Error creating bank account');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || 'Error creating bank account');
     }
   };
 

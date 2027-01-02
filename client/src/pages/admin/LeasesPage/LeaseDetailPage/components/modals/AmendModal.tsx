@@ -13,7 +13,8 @@ export function AmendModal({ leaseId, onClose }: { leaseId: string; onClose: () 
       await create({ leaseId, ...form, newRentAmount: form.newRentAmount ? Number(form.newRentAmount) : undefined, newEndDate: form.newEndDate || undefined }).unwrap();
       toast.success('Amendment created');
       onClose();
-    } catch (e: any) { toast.error(e?.data?.errors?.[0]?.message || 'Failed'); }
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; toast.error(_eObj.data?.errors?.[0]?.message || 'Failed'); }
   };
 
   return (

@@ -105,7 +105,8 @@ export default function PmScheduleListPage() {
     try { await resumeSchedule(id).unwrap(); toast.success('Schedule resumed'); } catch { toast.error('Failed'); }
   };
   const handleGenerate = async (id: string) => {
-    try { await generateWo(id).unwrap(); toast.success('Work order generated'); } catch (e: any) { toast.error(e?.data?.errors?.[0]?.message || 'Failed'); }
+    try { await generateWo(id).unwrap(); toast.success('Work order generated'); } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; toast.error(_eObj.data?.errors?.[0]?.message || 'Failed'); }
   };
 
   return (
@@ -344,8 +345,9 @@ function CreateScheduleModal({ categories, properties, onClose }: {
       }).unwrap();
       toast.success('PM schedule created');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to create');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to create');
     }
   };
 

@@ -69,8 +69,9 @@ export default function VisitorParkingPage() {
     try {
       await cancelPass(id).unwrap();
       toast.success('Pass cancelled');
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 
@@ -363,8 +364,9 @@ function IssuePassModal({ activeProperty, onClose }: { activeProperty: string; o
       }).unwrap();
       toast.success('Visitor pass issued');
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 

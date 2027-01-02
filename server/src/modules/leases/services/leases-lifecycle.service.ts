@@ -239,9 +239,10 @@ export class LeasesLifecycleService {
       // 3. Sync draft leaseCharge schedules: monthly=true → active postpaid; monthly=false → remove draft (direct-invoiced)
       await billingSchedulesService.updateChargeSchedulesFromLease(lease);
       logger.info(`Billing schedules synced for lease ${lease.leaseNumber} (paymentType=${paymentType})`);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
       // Don't fail activation if billing setup fails — log and continue
-      logger.error(`Billing setup failed for lease ${lease.leaseNumber}: ${err.message}`);
+      logger.error(`Billing setup failed for lease ${lease.leaseNumber}: ${_errObj.message}`);
     }
 
     logger.info(`Lease ${lease.leaseNumber} activated, unit → ${unitStatus}`);

@@ -159,8 +159,9 @@ export function TowerFormModal({ propertyId, tower, onClose }: Props) {
         toast.success(`"${name}" created`);
       }
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'} tower`);
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'} tower`);
     }
   };
 
@@ -170,8 +171,9 @@ export function TowerFormModal({ propertyId, tower, onClose }: Props) {
       await deleteTower({ propertyId, towerId: tower!.id }).unwrap();
       toast.success(`"${tower!.name}" deleted`);
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Cannot delete tower');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Cannot delete tower');
     }
   };
 

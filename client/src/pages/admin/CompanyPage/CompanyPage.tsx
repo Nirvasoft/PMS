@@ -751,8 +751,9 @@ function FeaturesTab() {
     try {
       await updateSettings({ [key]: !currentValue }).unwrap();
       toast.success(`${!currentValue ? 'Enabled' : 'Disabled'} successfully`);
-    } catch (err: any) {
-      const msg = err?.data?.errors?.[0]?.message || err?.data?.message || 'Failed to update';
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      const msg = _errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Failed to update';
       toast.error(msg);
     }
   };

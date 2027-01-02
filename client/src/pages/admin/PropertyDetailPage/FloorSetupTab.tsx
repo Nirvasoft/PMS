@@ -142,8 +142,9 @@ export default function FloorSetupTab({ propertyId, property }: FloorSetupTabPro
         await createFloorSetup(payload).unwrap();
       }
       closeForm();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || err?.data?.message || `Failed to ${editing ? 'update' : 'create'} floor`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || `Failed to ${editing ? 'update' : 'create'} floor`);
     }
   };
 
@@ -151,8 +152,9 @@ export default function FloorSetupTab({ propertyId, property }: FloorSetupTabPro
     if (!(await confirmDialog(`Delete floor "${f.floorLabel}"?`, { danger: true, confirmText: 'Delete' }))) return;
     try {
       await deleteFloorSetup(f.id).unwrap();
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || e?.data?.message || 'Failed to delete floor');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || _eObj.data?.message || 'Failed to delete floor');
     }
   };
 

@@ -293,8 +293,9 @@ export default function ChargeTypesPage() {
         await createChargeType(payload).unwrap();
       }
       closeForm();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || `Failed to ${editing ? 'update' : 'create'} charge type`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || `Failed to ${editing ? 'update' : 'create'} charge type`);
     }
   };
 

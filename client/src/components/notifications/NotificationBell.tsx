@@ -94,9 +94,10 @@ export default function NotificationBell() {
       setPhonePushState('enabled');
       window.dispatchEvent(new Event('pms-portal-push-updated'));
       toast.success('Phone notifications enabled on this device!');
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string; data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       await refreshPhonePushState();
-      toast.error(err?.message || err?.data?.errors?.[0]?.message || 'Could not enable phone notifications on this device');
+      toast.error(_errObj.message || _errObj.data?.errors?.[0]?.message || 'Could not enable phone notifications on this device');
     }
   };
 

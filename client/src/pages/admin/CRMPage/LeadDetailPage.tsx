@@ -73,8 +73,9 @@ export default function LeadDetailPage() {
       await deleteLead(id!).unwrap();
       toast.success('Lead deleted');
       navigate('/admin/crm/leads');
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to delete');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to delete');
     }
   };
 
@@ -85,8 +86,9 @@ export default function LeadDetailPage() {
       toast.success('Lead blacklisted');
       setShowBlacklistConfirm(false);
       setBlacklistReason('');
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Failed to blacklist');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || _eObj.data?.message || 'Failed to blacklist');
     }
   };
 
@@ -95,8 +97,9 @@ export default function LeadDetailPage() {
     try {
       await unblacklistLead(id!).unwrap();
       toast.success('Lead removed from blacklist');
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to unblacklist');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to unblacklist');
     }
   };
 
@@ -307,8 +310,9 @@ function StageSelector({ leadId, currentStage }: { leadId: string; currentStage:
     try {
       await updateStage({ id: leadId, stage }).unwrap();
       toast.success(`Stage updated to ${stage}`);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Cannot change stage');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Cannot change stage');
     }
   };
 
@@ -317,8 +321,9 @@ function StageSelector({ leadId, currentStage }: { leadId: string; currentStage:
       await updateStage({ id: leadId, stage: 'lost', reason }).unwrap();
       toast.success('Lead marked as lost');
       setShowLost(false);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 
@@ -466,8 +471,9 @@ function InfoTab({ lead, leadId }: { lead: any; leadId: string }) {
       await updateLead({ id: leadId, data: payload }).unwrap();
       toast.success('Lead updated');
       setIsEditing(false);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to save');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to save');
     }
   };
 
@@ -897,8 +903,9 @@ function ViewingsTab({ leadId }: { leadId: string }) {
       await scheduleViewing({ leadId, data: formData }).unwrap();
       toast.success('Viewing scheduled');
       setShowSchedule(false);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to schedule');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to schedule');
     }
   };
 
@@ -907,8 +914,9 @@ function ViewingsTab({ leadId }: { leadId: string }) {
       await rescheduleViewing({ leadId, viewingId, data: formData }).unwrap();
       toast.success('Viewing rescheduled');
       setRescheduleTarget(null);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to reschedule');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to reschedule');
     }
   };
 

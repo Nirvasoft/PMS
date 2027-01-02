@@ -86,8 +86,9 @@ export default function SmartMeterPage() {
     try {
       const res = await generateInvoice({ unitId, data: { from: invoiceForm.from, to: invoiceForm.to } }).unwrap();
       setInvoiceResult(res.data);
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Failed to generate invoice');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || 'Failed to generate invoice');
     } finally {
       setInvoiceGenerating(false);
     }
@@ -153,8 +154,9 @@ export default function SmartMeterPage() {
             try {
               const res = await checkOffline().unwrap();
               setOfflineResult(res.data);
-            } catch (e: any) {
-              alertDialog(e?.data?.errors?.[0]?.message || 'Check failed');
+            } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+              alertDialog(_eObj.data?.errors?.[0]?.message || 'Check failed');
             }
           }}
           disabled={isChecking}
@@ -330,8 +332,9 @@ export default function SmartMeterPage() {
                                 setSyncingMeterId(d.meterId);
                                 try {
                                   await syncMeter(d.meterId).unwrap();
-                                } catch (e: any) {
-                                  alertDialog(e?.data?.errors?.[0]?.message || 'Sync failed');
+                                } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+                                  alertDialog(_eObj.data?.errors?.[0]?.message || 'Sync failed');
                                 } finally {
                                   setSyncingMeterId(null);
                                 }

@@ -381,8 +381,9 @@ export default function MeterSetupPage() {
         await createMeterSetup(payload).unwrap();
       }
       closeForm();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || `Failed to ${editing ? 'update' : 'create'} meter`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || `Failed to ${editing ? 'update' : 'create'} meter`);
     }
   };
 
@@ -391,8 +392,9 @@ export default function MeterSetupPage() {
     if (!(await confirmDialog(`Delete ${label}?`, { danger: true, confirmText: 'Delete' }))) return;
     try {
       await deleteMeterSetup(m.id).unwrap();
-    } catch (e: any) {
-      const msg = e?.data?.errors?.[0]?.message || 'Failed to delete meter';
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      const msg = _eObj.data?.errors?.[0]?.message || 'Failed to delete meter';
       alertDialog(msg);
     }
   };

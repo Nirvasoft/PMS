@@ -8,93 +8,12 @@ export type UnitLevelValue = (typeof VALID_UNIT_LEVELS)[number];
 export const VALID_C_METHODS = ['fixed', 'per_sqft'] as const;
 export type CMethodValue = (typeof VALID_C_METHODS)[number];
 
-let rentalRateHistoryTablePromise: Promise<void> | null = null;
-
+/**
+ * `rental_rate_setup_history` table and indexes are declared in `schema.prisma`
+ * and managed via Prisma migrations (no runtime request-path DDL).
+ */
 async function ensureRentalRateHistoryTable(): Promise<void> {
-  if (!rentalRateHistoryTablePromise) {
-    rentalRateHistoryTablePromise = (async () => {
-      await prisma.$executeRawUnsafe(`
-        CREATE TABLE IF NOT EXISTS "rental_rate_setup_history" (
-          "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-          "company_id" UUID NOT NULL REFERENCES "companies"("id") ON DELETE CASCADE,
-          "property_id" UUID NOT NULL REFERENCES "properties"("id") ON DELETE CASCADE,
-          "rental_rate_setup_id" UUID REFERENCES "rental_rate_setups"("id") ON DELETE SET NULL,
-          "rate_code" VARCHAR(50) NOT NULL,
-          "unit_type" VARCHAR(50) NOT NULL,
-          "floor_number" SMALLINT NOT NULL,
-          "floor_label" VARCHAR(50),
-          "unit_level" VARCHAR(30),
-          "old_c_method" VARCHAR(20),
-          "new_c_method" VARCHAR(20),
-          "old_rate" DECIMAL(15, 2),
-          "new_rate" DECIMAL(15, 2),
-          "action" VARCHAR(30) NOT NULL,
-          "changed_by" UUID REFERENCES "users"("id") ON DELETE SET NULL,
-          "changed_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          CONSTRAINT "rental_rate_setup_history_pkey" PRIMARY KEY ("id")
-        )
-      `);
-      await prisma.$executeRawUnsafe(
-        `ALTER TABLE "rental_rate_setup_history" ALTER COLUMN "id" SET DEFAULT gen_random_uuid()`,
-      );
-      await prisma.$executeRawUnsafe(
-        `CREATE INDEX IF NOT EXISTS "rental_rate_setup_history_company_id_idx" ON "rental_rate_setup_history"("company_id")`,
-      );
-      await prisma.$executeRawUnsafe(
-        `CREATE INDEX IF NOT EXISTS "rental_rate_setup_history_property_id_idx" ON "rental_rate_setup_history"("property_id")`,
-      );
-      await prisma.$executeRawUnsafe(
-        `CREATE INDEX IF NOT EXISTS "rental_rate_setup_history_setup_id_idx" ON "rental_rate_setup_history"("rental_rate_setup_id")`,
-      );
-      await prisma.$executeRawUnsafe(
-        `CREATE INDEX IF NOT EXISTS "rental_rate_setup_history_property_rate_code_idx" ON "rental_rate_setup_history"("property_id", "rate_code")`,
-      );
-      await prisma.$executeRawUnsafe(`
-        INSERT INTO "rental_rate_setup_history" (
-          "id",
-          "company_id",
-          "property_id",
-          "rental_rate_setup_id",
-          "rate_code",
-          "unit_type",
-          "floor_number",
-          "floor_label",
-          "unit_level",
-          "old_c_method",
-          "new_c_method",
-          "old_rate",
-          "new_rate",
-          "action",
-          "changed_at"
-        )
-        SELECT
-          gen_random_uuid(),
-          rr."company_id",
-          rr."property_id",
-          rr."id",
-          rr."rate_code",
-          rr."unit_type",
-          rr."floor_number",
-          rr."floor_label",
-          rr."unit_level",
-          NULL,
-          rr."c_method",
-          NULL,
-          rr."rate",
-          'create',
-          rr."created_at"
-        FROM "rental_rate_setups" rr
-        WHERE NOT EXISTS (
-          SELECT 1 FROM "rental_rate_setup_history" h
-          WHERE h."rental_rate_setup_id" = rr."id"
-        )
-      `);
-    })().catch((err) => {
-      logger.warn('[RentalRateSetup] Could not ensure rental_rate_setup_history table:', err);
-      rentalRateHistoryTablePromise = null;
-    });
-  }
-  return rentalRateHistoryTablePromise;
+  return;
 }
 
 export function normalizeUnitLevel(raw: unknown): UnitLevelValue | null {

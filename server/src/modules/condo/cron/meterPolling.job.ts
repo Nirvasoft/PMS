@@ -69,19 +69,21 @@ export function startSmartMeterPollingJob() {
               });
 
               totalPolled++;
-            } catch (err: any) {
+            } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
               await prisma.smartMeterDevice.update({
                 where: { id: device.id },
                 data: {
                   connectionStatus: 'error',
-                  errorMessage: err.message,
+                  errorMessage: _errObj.message,
                 },
               });
-              logger.error(`Smart meter poll error for device ${device.id}: ${err.message}`);
+              logger.error(`Smart meter poll error for device ${device.id}: ${_errObj.message}`);
             }
           }
-        } catch (err: any) {
-          logger.error(`Smart meter polling error for company ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Smart meter polling error for company ${company.code}: ${_errObj.message}`);
         }
       }
 

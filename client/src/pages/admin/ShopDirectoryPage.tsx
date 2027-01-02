@@ -393,8 +393,9 @@ export default function ShopDirectoryPage({ fullScreenMap = false }: { fullScree
       }
       setShopToDelete(null);
       toast.success(`Removed "${label}" from Shop Directory`);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to delete shop from directory');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to delete shop from directory');
     }
   };
 

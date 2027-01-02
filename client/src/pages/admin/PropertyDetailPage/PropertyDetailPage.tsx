@@ -1297,8 +1297,9 @@ function SettingsTab({ property }: { property: any }) {
       }).unwrap();
       toast.success('Settings saved');
       setSaved(true);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to save settings');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to save settings');
     }
   };
 

@@ -117,8 +117,9 @@ export default function InvoiceDetailPage() {
       await voidInvoice({ id: id!, reason }).unwrap();
       toast.success('Invoice voided');
       setShowVoidModal(false);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to void invoice');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to void invoice');
     }
   };
 
@@ -137,8 +138,9 @@ export default function InvoiceDetailPage() {
       await issueInvoice(inv.id).unwrap();
       toast.success(`Invoice ${inv.invoiceNumber} issued`);
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to issue invoice');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to issue invoice');
     }
   };
 
@@ -147,8 +149,9 @@ export default function InvoiceDetailPage() {
     try {
       const result = await sendInvoice(id!).unwrap();
       alertDialog(`Invoice sent to ${result.data.sentTo}`);
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || 'Failed to send invoice');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || 'Failed to send invoice');
     }
   };
 
@@ -168,8 +171,9 @@ export default function InvoiceDetailPage() {
       } else if (result.data?.failed > 0) {
         toast.error(`Failed to send invoice to V6 ERP: ${result.data?.results?.[0]?.error || 'Unknown error'}`);
       }
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || err?.data?.message || 'Failed to send to V6 ERP');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Failed to send to V6 ERP');
     }
   };
 
@@ -211,8 +215,9 @@ export default function InvoiceDetailPage() {
       setHasAttemptedCreditSubmit(false);
       setCreditReason('');
       setCreditLines([{ chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0 }]);
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || 'Failed to create credit note');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || 'Failed to create credit note');
     }
   };
 

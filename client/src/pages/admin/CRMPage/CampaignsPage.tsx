@@ -333,8 +333,9 @@ function CampaignRow({
     try {
       await deleteCampaign(campaign.id).unwrap();
       toast.success('Campaign deleted');
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to delete');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to delete');
     }
   };
 
@@ -507,8 +508,9 @@ function CampaignFormModal({ campaign, activePropertyId, onClose }: {
         toast.success('Campaign created');
       }
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'} campaign`);
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'} campaign`);
     }
   };
 

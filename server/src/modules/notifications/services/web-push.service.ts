@@ -188,9 +188,10 @@ class WebPushService {
         FROM "push_subscriptions"
         WHERE "user_id" = ${userId}::uuid
       `;
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
       logger.warn('Failed to query push_subscriptions', { userId, err });
-      return { deviceCount: 0, sentCount: 0, failedCount: 0, lastError: err?.message || 'DB query failed' };
+      return { deviceCount: 0, sentCount: 0, failedCount: 0, lastError: _errObj.message || 'DB query failed' };
     }
 
     if (subs.length === 0) {

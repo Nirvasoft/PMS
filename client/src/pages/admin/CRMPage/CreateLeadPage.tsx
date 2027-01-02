@@ -81,8 +81,9 @@ export default function CreateLeadPage() {
       const result = await createLead(body).unwrap();
       toast.success('Lead created');
       navigate(`/admin/crm/leads/${result.data.id}`);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to create lead');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to create lead');
     }
   };
 

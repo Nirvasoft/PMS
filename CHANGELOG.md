@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.69 - 2027-01-02
+- Changed Arch: Complete E-3 DDL cleanup, E-2 service layer, E-1 monolith splits, and D-1 TS strictness
+
 ## v2.17.68 - 2027-01-02
 - Changed Server: Extract shared utils and add tests
 

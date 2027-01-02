@@ -104,7 +104,8 @@ async function processQueue() {
         where: { id: item.id },
         data: { status: 'sent', processedAt: new Date(), errorMessage: null },
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
       // `attempts` was already incremented atomically when the row was claimed above
       const currentAttempts = item.attempts;
       const backoffMs = Math.min(
@@ -116,14 +117,14 @@ async function processQueue() {
         where: { id: item.id },
         data: {
           status: 'failed',
-          errorMessage: err.message?.substring(0, 500) || 'Unknown error',
+          errorMessage: _errObj.message?.substring(0, 500) || 'Unknown error',
           nextRetryAt: currentAttempts < item.maxAttempts
             ? new Date(Date.now() + backoffMs)
             : null,
         },
       });
 
-      logger.error(`Queue item ${item.id} failed (attempt ${currentAttempts}/${item.maxAttempts}):`, err.message);
+      logger.error(`Queue item ${item.id} failed (attempt ${currentAttempts}/${item.maxAttempts}):`, _errObj.message);
     }
   }
 }

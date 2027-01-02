@@ -132,8 +132,9 @@ export default function FootfallAnalyticsPage() {
       }
       setSensorModal(null);
       setSensorSubmitted(false);
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Failed to save sensor');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || 'Failed to save sensor');
     }
   };
 
@@ -143,8 +144,9 @@ export default function FootfallAnalyticsPage() {
     try {
       const res = await deleteSensor(s.id).unwrap();
       if (res.data?.deactivated) alertDialog(res.data.reason);
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Failed to delete sensor');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || 'Failed to delete sensor');
     }
   };
 
@@ -163,8 +165,9 @@ export default function FootfallAnalyticsPage() {
     try {
       const res = await syncSensor(sensorId).unwrap();
       setSyncResult(res.data);
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Sync failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || 'Sync failed');
     } finally {
       setSyncingSensorId(null);
     }
@@ -174,8 +177,9 @@ export default function FootfallAnalyticsPage() {
     try {
       const res = await syncAll({ propertyId: selectedPropId }).unwrap();
       setSyncResult(res.data);
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Sync all failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || 'Sync all failed');
     }
   };
 

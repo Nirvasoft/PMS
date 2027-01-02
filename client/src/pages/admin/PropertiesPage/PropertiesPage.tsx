@@ -243,8 +243,9 @@ function EditDrawer({ property, onClose }: { property: PropertyListItem; onClose
       }).unwrap();
       toast.success(`"${form.name}" updated`);
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to update property');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to update property');
     }
   };
 
@@ -688,8 +689,9 @@ export default function PropertiesPage() {
     try {
       await deleteProperty(id).unwrap();
       toast.success(`"${name}" deleted`);
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to delete');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to delete');
     }
   };
 

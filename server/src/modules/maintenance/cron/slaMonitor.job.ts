@@ -21,8 +21,9 @@ export function startSlaMonitorJob() {
         // Warnings first — fire before breach is recorded in same cycle
         await slaService.checkWarnings();
         await slaService.checkBreaches();
-      } catch (err: any) {
-        logger.error(`SLA monitor job failed: ${err.message}`);
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+        logger.error(`SLA monitor job failed: ${_errObj.message}`);
       }
     });
   });

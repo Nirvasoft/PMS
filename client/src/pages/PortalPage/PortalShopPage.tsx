@@ -201,8 +201,9 @@ export default function PortalShopPage() {
       await submitRequest({ unitId: editingUnit.unitId, formData: fd }).unwrap();
       toast.success('Submitted for Management approval! You will be notified once reviewed.');
       closeEditor();
-    } catch (err: any) {
-      toast.error(err?.data?.message || err?.data?.error?.message || 'Failed to submit shop profile.');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: { message?: string }; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.message || _errObj.data?.error?.message || 'Failed to submit shop profile.');
     }
   };
 
@@ -211,8 +212,9 @@ export default function PortalShopPage() {
     try {
       await cancelRequest(requestId).unwrap();
       toast.success('Pending request withdrawn.');
-    } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to withdraw request.');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.message || 'Failed to withdraw request.');
     }
   };
 

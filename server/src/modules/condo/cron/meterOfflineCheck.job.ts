@@ -29,8 +29,9 @@ export function startMeterOfflineCheckJob() {
           await setTenantContext(company.id);
           const result = await checkAndCreateTickets(company.id);
           totalTicketsCreated += result;
-        } catch (err: any) {
-          logger.error(`Meter offline check error for company ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Meter offline check error for company ${company.code}: ${_errObj.message}`);
         }
       }
 

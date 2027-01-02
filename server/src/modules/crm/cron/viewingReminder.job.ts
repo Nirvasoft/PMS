@@ -135,8 +135,9 @@ async function processViewingReminders() {
         where: { id: viewing.id },
         data: { reminderSent: true },
       });
-    } catch (err: any) {
-      logger.error(`Failed to send viewing reminder for ${viewing.id}:`, err.message);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error(`Failed to send viewing reminder for ${viewing.id}:`, _errObj.message);
     }
   }
 
@@ -233,8 +234,9 @@ async function processViewingReminders() {
         reminders24h++;
         // Note: Don't set reminderSent=true for 24h — the 1-hour reminder still needs to fire
       }
-    } catch (err: any) {
-      logger.error(`Failed to send 24h viewing reminder for ${viewing.id}:`, err.message);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error(`Failed to send 24h viewing reminder for ${viewing.id}:`, _errObj.message);
     }
   }
 

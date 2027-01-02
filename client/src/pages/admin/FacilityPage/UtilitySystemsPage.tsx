@@ -51,8 +51,9 @@ export default function UtilitySystemsPage() {
       await deleteSystem(id).unwrap();
       toast.success('Utility system deleted');
       setDeleteConfirm(null);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to delete');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to delete');
     }
   };
 
@@ -257,8 +258,9 @@ function UtilitySystemModal({ system, properties, onClose }: {
         toast.success('Utility system created');
       }
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'}`);
     }
   };
 

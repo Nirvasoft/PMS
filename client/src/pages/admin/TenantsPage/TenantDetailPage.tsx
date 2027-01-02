@@ -99,8 +99,9 @@ export default function TenantDetailPage() {
     try {
       await uploadAvatar({ id, file }).unwrap();
       toast.success('Avatar updated successfully');
-    } catch (err: any) {
-      toast.error(err.data?.errors?.[0]?.message || 'Failed to upload avatar');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to upload avatar');
     }
   };
 
@@ -944,8 +945,9 @@ function ProfileTab({
       await updateTenant({ id: tenantId, data: payload }).unwrap();
       toast.success('Profile updated');
       onEditingChange(false);
-    } catch (e: any) {
-      const err = e?.data?.errors?.[0];
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+      const err = _eObj.data?.errors?.[0];
       if (err?.code === 'DUPLICATE_TENANT') {
         toast.error(err?.message || 'Duplicate code — another tenant already uses this code');
       } else {

@@ -38,8 +38,9 @@ export function startWorkflowDelayResumeJob() {
             await setTenantContext(inst.companyId);
             await engine.resumeDelayedInstance(inst.id);
             logger.info(`Delay resume: instance ${inst.id} resumed`);
-          } catch (err: any) {
-            logger.error(`Delay resume failed for instance ${inst.id}: ${err.message}`);
+          } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+            logger.error(`Delay resume failed for instance ${inst.id}: ${_errObj.message}`);
           }
         }
       } catch (err) {

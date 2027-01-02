@@ -110,8 +110,9 @@ export default function AiAssistantConfigCard({
         toast.success('AI Assistant settings saved (currently OFF)');
       }
       closeModal();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to save AI settings');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to save AI settings');
     }
   };
 
@@ -131,8 +132,9 @@ export default function AiAssistantConfigCard({
       setApiKeyInput('');
       setTestResult(null);
       toast.success('Saved Gemini API key removed');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to remove API key');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to remove API key');
     }
   };
 
@@ -152,8 +154,9 @@ export default function AiAssistantConfigCard({
       setTestResult(null);
       toast.success('AI Assistant integration removed');
       onDeleted?.();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to remove AI Assistant');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to remove AI Assistant');
     }
   };
 
@@ -171,8 +174,9 @@ export default function AiAssistantConfigCard({
       } else {
         toast.error(res.data.message);
       }
-    } catch (err: any) {
-      const msg = err?.data?.errors?.[0]?.message || 'Failed to test Gemini connection';
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      const msg = _errObj.data?.errors?.[0]?.message || 'Failed to test Gemini connection';
       setTestResult({ ok: false, model, latencyMs: 0, source: 'none', message: msg });
       toast.error(msg);
     }

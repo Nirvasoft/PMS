@@ -467,8 +467,9 @@ function CreateTicketModal({ categories, properties, initialPropertyId, onClose 
 
       toast.success('Ticket created successfully');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || err?.data?.message || 'Failed to create ticket');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Failed to create ticket');
     }
   };
 

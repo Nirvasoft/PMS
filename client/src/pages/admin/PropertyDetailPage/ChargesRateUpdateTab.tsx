@@ -326,8 +326,9 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
       setPreviewData(res.data);
       setPreviewPage(1);
       return res.data;
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to preview charge rate update');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to preview charge rate update');
       return null;
     }
   };
@@ -374,8 +375,9 @@ export default function ChargesRateUpdateTab({ propertyId, property }: ChargesRa
       setPreviewData(null);
       setRateInput('');
       setRemarks('');
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to update unit charges');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to update unit charges');
     }
   };
 

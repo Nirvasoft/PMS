@@ -96,8 +96,9 @@ export default function MallDashboard() {
       toast.success('Mall settings saved');
       setShowConfig(false);
       refetchConfig();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Failed to save mall settings');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || _eObj.data?.message || 'Failed to save mall settings');
     }
   };
 

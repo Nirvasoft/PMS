@@ -308,9 +308,10 @@ export default function PortalInstallBanner() {
       setPushSubscribed(true);
       window.dispatchEvent(new Event('pms-portal-push-updated'));
       toast.success('Phone notifications enabled!');
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string; data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       if (typeof Notification !== 'undefined') setPermission(Notification.permission);
-      toast.error(err?.message || err?.data?.errors?.[0]?.message || 'Failed to enable notifications');
+      toast.error(_errObj.message || _errObj.data?.errors?.[0]?.message || 'Failed to enable notifications');
     }
   };
 

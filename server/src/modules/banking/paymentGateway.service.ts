@@ -377,9 +377,10 @@ class PaymentGatewayService {
         signature,
         config.stripe.webhookSecret,
       );
-    } catch (err: any) {
-      logger.error(`Stripe webhook signature verification failed: ${err.message}`);
-      throw AppError.validation(`Webhook signature verification failed: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error(`Stripe webhook signature verification failed: ${_errObj.message}`);
+      throw AppError.validation(`Webhook signature verification failed: ${_errObj.message}`);
     }
 
     logger.info(`Stripe webhook received: ${event.type} [${event.id}]`);
@@ -452,8 +453,9 @@ class PaymentGatewayService {
           feeAmount = bt.fee / 100; // convert from cents
         }
         paymentMethodType = charge?.payment_method_details?.type || 'card';
-      } catch (err: any) {
-        logger.warn(`Could not retrieve Stripe fee details: ${err.message}`);
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+        logger.warn(`Could not retrieve Stripe fee details: ${_errObj.message}`);
       }
     }
 
@@ -712,9 +714,10 @@ class PaymentGatewayService {
           logger.info(`Stripe refund initiated for PI: ${paymentIntentId}`);
           // The charge.refunded webhook will handle the DB update
           // But we still update here in case webhook is delayed
-        } catch (err: any) {
-          logger.error(`Stripe refund failed: ${err.message}`);
-          throw AppError.validation(`Stripe refund failed: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Stripe refund failed: ${_errObj.message}`);
+          throw AppError.validation(`Stripe refund failed: ${_errObj.message}`);
         }
       }
     }

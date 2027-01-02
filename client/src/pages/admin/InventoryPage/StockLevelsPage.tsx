@@ -126,8 +126,9 @@ export default function StockLevelsPage() {
       }
       toast.success(`Stock ${type} successful`);
       setModal(null);
-    } catch (err: any) {
-      toast.error(err?.data?.error || `Stock ${type} failed`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.error || `Stock ${type} failed`);
     }
   };
 

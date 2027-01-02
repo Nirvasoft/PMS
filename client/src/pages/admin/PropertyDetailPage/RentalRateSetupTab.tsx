@@ -316,10 +316,11 @@ export default function RentalRateSetupTab({ propertyId, property }: RentalRateS
         toast.success(`Rental rate "${rateCode}" ${editing ? 'updated' : 'created'}`);
       }
       closeForm();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       alertDialog(
-        err?.data?.errors?.[0]?.message ||
-          err?.data?.message ||
+        _errObj.data?.errors?.[0]?.message ||
+          _errObj.data?.message ||
           `Failed to ${editing ? 'update' : 'create'} rental rate`,
       );
     }

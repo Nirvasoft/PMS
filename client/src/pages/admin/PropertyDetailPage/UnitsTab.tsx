@@ -580,8 +580,9 @@ export default function UnitsTab() {
                           toast.error(`${res.data.failed.length} unit${res.data.failed.length === 1 ? '' : 's'} could not be updated: ${res.data.failed[0].reason}`);
                         }
                         setSelectedIds([]);
-                      } catch (e: any) {
-                        toast.error(e?.data?.errors?.[0]?.message || 'Bulk update failed');
+                      } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+                        toast.error(_eObj.data?.errors?.[0]?.message || 'Bulk update failed');
                       }
                     }}
                   />
@@ -629,8 +630,9 @@ export default function UnitsTab() {
                             try {
                               await deleteUnit({ propertyId: propertyId!, unitId: unit.id }).unwrap();
                               toast.success('Deleted');
-                            } catch (e: any) {
-                              toast.error(e?.data?.errors?.[0]?.message || 'Cannot delete');
+                            } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+                              toast.error(_eObj.data?.errors?.[0]?.message || 'Cannot delete');
                             }
                           }}
                         />
@@ -1097,8 +1099,9 @@ function CreateUnitModal({
       }
       toast.success(`P-Unit ${fullUnitNumber} created`);
       close();
-    } catch (e: any) {
-      const err = e?.data?.errors?.[0];
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; code?: string }> } };
+      const err = _eObj.data?.errors?.[0];
       if (err?.code === 'UNIT_NUMBER_TAKEN') {
         toast.error(`P-Unit number "${fullUnitNumber}" already exists`);
       } else {

@@ -558,8 +558,9 @@ export default function BillingSchedulesPage() {
       if (action === 'pause') await pauseSchedule(id).unwrap();
       if (action === 'resume') await resumeSchedule(id).unwrap();
       if (action === 'cancel') await cancelSchedule(id).unwrap();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || `Failed to ${action} schedule`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || `Failed to ${action} schedule`);
     }
   };
 
@@ -672,8 +673,9 @@ export default function BillingSchedulesPage() {
         await createSchedule(payload).unwrap();
       }
       setShowForm(false);
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || `Failed to ${editId ? 'update' : 'create'} schedule`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || `Failed to ${editId ? 'update' : 'create'} schedule`);
     }
   };
 

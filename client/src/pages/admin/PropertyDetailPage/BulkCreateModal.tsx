@@ -207,8 +207,9 @@ export function BulkCreateModal({ propertyId, towers }: Props) {
       }).unwrap();
       toast.success(`✅ Created ${result.data.created} units`);
       dispatch(setBulkCreateOpen(false));
-    } catch (e: any) {
-      const apiError = e?.data?.errors?.[0];
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string; meta?: Record<string, unknown> }> } };
+      const apiError = _eObj.data?.errors?.[0];
       const serverConflicts = apiError?.meta?.conflicts as string[] | undefined;
       toast.error(serverConflicts?.length
         ? `${serverConflicts.length} unit number(s) already exist: ${serverConflicts.slice(0, 3).join(', ')}…`

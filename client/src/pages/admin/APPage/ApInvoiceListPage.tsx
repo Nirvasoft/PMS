@@ -193,8 +193,9 @@ export default function ApInvoiceListPage() {
         dueDate: format(new Date(Date.now() + 30 * 86400000), 'yyyy-MM-dd'), description: '', currency: 'USD',
         departmentId: '', costCenter: '', poReference: '', notes: '' });
       setLines([{ chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0, glAccountCode: '' }]);
-    } catch (err: any) {
-      toast.error(err?.data?.error?.message || err?.data?.message || 'Failed to create AP invoice');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: { message?: string }; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.error?.message || _errObj.data?.message || 'Failed to create AP invoice');
     }
   };
 

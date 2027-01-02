@@ -490,8 +490,9 @@ export default function InvoiceListPage() {
       } else if (failedCount > 0) {
         toast.error(result.data.failed[0]?.message || `Failed to issue ${failedCount} invoice(s)`);
       }
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to issue draft invoices');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to issue draft invoices');
     } finally {
       setBulkProcessing(false);
     }
@@ -564,8 +565,9 @@ export default function InvoiceListPage() {
       }
       setRunBillingModalOpen(false);
       if (!status || status === 'issued') refetchAllIssued();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to run billing');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to run billing');
     }
   };
 
@@ -596,10 +598,11 @@ export default function InvoiceListPage() {
       refetchAllIssued();
       if (result.data.sent > 0) toast.success(`${result.data.sent} invoice(s) sent to V6 ERP (status changed to sent).`);
       if (result.data.failed > 0) toast.error(`${result.data.failed} invoice(s) failed.`);
-    } catch (err: any) {
-      const msg = err?.data?.errors?.[0]?.message
-        || err?.data?.message
-        || err?.error
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; error?: string };
+      const msg = _errObj.data?.errors?.[0]?.message
+        || _errObj.data?.message
+        || _errObj.error
         || 'Failed to connect to V6 ERP. Check Developer → Integrations → V6 ERP config.';
       toast.error(msg);
       console.error('[V6 ERP] push error:', err);
@@ -623,8 +626,9 @@ export default function InvoiceListPage() {
       refetchAllIssued();
       if (result.data.sent > 0) toast.success(`${result.data.sent} invoice(s) sent to V6 ERP (status changed to sent).`);
       if (result.data.failed > 0) toast.error(`${result.data.failed} invoice(s) failed.`);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to connect to V6 ERP.');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to connect to V6 ERP.');
     }
   };
 

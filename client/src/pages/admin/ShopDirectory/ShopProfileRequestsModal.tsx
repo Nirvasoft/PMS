@@ -67,7 +67,7 @@ export default function ShopProfileRequestsModal({ propertyId, onClose }: Props)
     try {
       await approveRequest({ id: req.id }).unwrap();
       toast.success(`Approved & published "${req.brandName || req.unitNumber}" to Shopping Directory.`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error(extractErrorMessage(err, 'Failed to approve request'));
     } finally {
       setActiveId(null);
@@ -86,7 +86,7 @@ export default function ShopProfileRequestsModal({ propertyId, onClose }: Props)
       toast.success('Request declined and tenant notified.');
       setRejectingId(null);
       setRejectReason('');
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error(extractErrorMessage(err, 'Failed to decline request'));
     } finally {
       setActiveId(null);

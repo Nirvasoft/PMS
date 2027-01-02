@@ -20,8 +20,8 @@ const router = Router();
 const publicRouter = Router();
 
 // Helper
-const getCompanyId = (req: Request) => (req as any).user.companyId;
-const getUserId = (req: Request) => (req as any).user.sub || (req as any).user.id;
+const getCompanyId = (req: Request): string => req.user!.companyId;
+const getUserId = (req: Request): string => req.user!.sub;
 
 // ═══════════════════════════════════════
 //  MALL PROPERTY CONFIG

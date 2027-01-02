@@ -69,8 +69,9 @@ export default function PmWorkOrderListPage() {
     try {
       await completeWo({ id: woId, data: { checklistResults: [], severity: 'none' } }).unwrap();
       toast.success('Work order completed');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 
@@ -78,8 +79,9 @@ export default function PmWorkOrderListPage() {
     try {
       await skipWo({ id: woId }).unwrap();
       toast.success('Work order skipped');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed');
     }
   };
 

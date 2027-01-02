@@ -361,8 +361,9 @@ export default function CreateLeasePage() {
       }
 
       navigate(`/admin/leases/${result.data.id}`);
-    } catch (e: any) {
-      const msg = e?.data?.errors?.[0]?.message || e?.data?.message || e?.message || 'Failed to create lease';
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+      const msg = _eObj.data?.errors?.[0]?.message || _eObj.data?.message || _eObj.message || 'Failed to create lease';
       toast.error(msg);
     }
   };

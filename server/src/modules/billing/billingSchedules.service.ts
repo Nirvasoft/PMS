@@ -28,27 +28,13 @@ export interface ScheduleBillPeriods {
 }
 
 export class BillingSchedulesService {
-  private billPeriodColsEnsured = false;
-
   /**
-   * Ensures the 4 billing-period tracking columns exist on billing_schedules
-   * without destructive schema pushes. Safe to call repeatedly (runs DDL once per process).
+   * Billing period columns (`current_bill_start_date`, `current_bill_end_date`,
+   * `pre_bill_start_date`, `pre_bill_end_date`) are declared in `schema.prisma`
+   * and managed via Prisma migrations (no runtime request-path DDL).
    */
   public async ensureBillPeriodColumns(): Promise<void> {
-    if (this.billPeriodColsEnsured) return;
-    await prisma.$executeRawUnsafe(
-      'ALTER TABLE "billing_schedules" ADD COLUMN IF NOT EXISTS "current_bill_start_date" DATE',
-    );
-    await prisma.$executeRawUnsafe(
-      'ALTER TABLE "billing_schedules" ADD COLUMN IF NOT EXISTS "current_bill_end_date" DATE',
-    );
-    await prisma.$executeRawUnsafe(
-      'ALTER TABLE "billing_schedules" ADD COLUMN IF NOT EXISTS "pre_bill_start_date" DATE',
-    );
-    await prisma.$executeRawUnsafe(
-      'ALTER TABLE "billing_schedules" ADD COLUMN IF NOT EXISTS "pre_bill_end_date" DATE',
-    );
-    this.billPeriodColsEnsured = true;
+    return;
   }
 
   public async getBillPeriodMap(ids: string[]): Promise<Map<string, ScheduleBillPeriods>> {
@@ -81,8 +67,9 @@ export class BillingSchedulesService {
           preBillEndDate: r.pre_bill_end_date ? new Date(r.pre_bill_end_date) : null,
         });
       }
-    } catch (err: any) {
-      logger.warn(`Failed to load billing period columns: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`Failed to load billing period columns: ${_errObj.message}`);
     }
     return map;
   }

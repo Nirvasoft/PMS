@@ -109,8 +109,9 @@ export default function TicketDetailPage() {
       await autoAssign(ticket.id).unwrap();
       toast.success('Ticket auto-assigned');
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Auto-assign failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Auto-assign failed');
     }
   };
 
@@ -124,8 +125,9 @@ export default function TicketDetailPage() {
       }
       toast.success(`Work order ${action}ed`);
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || `Failed to ${action}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || `Failed to ${action}`);
     }
   };
 
@@ -141,8 +143,9 @@ export default function TicketDetailPage() {
       toast.success(`${pendingFiles.length} photo(s) uploaded`);
       setPendingFiles([]);
       refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Upload failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Upload failed');
     }
   };
 
@@ -780,8 +783,9 @@ function AssignModal({ ticketId, propertyId, onClose }: { ticketId: string; prop
       await assignTicket({ id: ticketId, data: form }).unwrap();
       toast.success('Ticket assigned');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Assignment failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Assignment failed');
     }
   };
 
@@ -851,8 +855,9 @@ function EscalateModal({ ticketId, onClose }: { ticketId: string; onClose: () =>
       await escalate({ id: ticketId, data: payload }).unwrap();
       toast.success('Ticket escalated');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Escalation failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Escalation failed');
     }
   };
 
@@ -899,8 +904,9 @@ function CancelModal({ ticketId, onClose }: { ticketId: string; onClose: () => v
       await cancelTicket({ id: ticketId, reason }).unwrap();
       toast.success('Ticket cancelled');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Cancellation failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Cancellation failed');
     }
   };
 
@@ -946,8 +952,9 @@ function RateModal({ ticketId, onClose }: { ticketId: string; onClose: () => voi
       await rateTicket({ id: ticketId, rating, comment }).unwrap();
       toast.success('Rating submitted');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Rating failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Rating failed');
     }
   };
 

@@ -54,8 +54,9 @@ export default function CostCentersPage() {
     try {
       await deleteCostCenter(cc.id).unwrap();
       toast.success('Cost Center deleted');
-    } catch (err: any) {
-      toast.error(err.data?.errors?.[0]?.message || 'Failed to delete Cost Center');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to delete Cost Center');
     }
   };
 
@@ -242,8 +243,9 @@ function CostCenterModal({
         toast.success('Cost Center created');
       }
       onClose();
-    } catch (err: any) {
-      alertDialog(err.data?.errors?.[0]?.message || err.data?.message || 'Error saving Cost Center');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Error saving Cost Center');
     }
   };
 

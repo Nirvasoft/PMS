@@ -176,8 +176,9 @@ export default function PortalMaintenance() {
       }).unwrap();
       toast.success('Maintenance request submitted');
       closeForm();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to submit request');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to submit request');
     }
   };
 
@@ -189,8 +190,9 @@ export default function PortalMaintenance() {
       setRatingTicket(null);
       setRatingValue(0);
       setRatingComment('');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to submit rating');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to submit rating');
     }
   };
 

@@ -8,8 +8,6 @@ const VALID_SCHEDULE_TYPES = new Set<BillingScheduleType>([
   'meter_import',
 ]);
 
-let scheduleTypeColEnsured = false;
-
 export function normalizeScheduleType(
   raw: unknown,
   fallback: BillingScheduleType = 'manual',
@@ -22,19 +20,11 @@ export function normalizeScheduleType(
 }
 
 /**
- * Ensures the `schedule_type` column and index exist on `billing_schedules`
- * without destructive schema pushes. Call before starting a transaction if
- * writing `schedule_type` inside `prisma.$transaction(...)`.
+ * `schedule_type` column and index on `billing_schedules` are declared in `schema.prisma`
+ * and managed via Prisma migrations (no runtime request-path DDL).
  */
 export async function ensureScheduleTypeColumn(): Promise<void> {
-  if (scheduleTypeColEnsured) return;
-  await prisma.$executeRawUnsafe(
-    `ALTER TABLE "billing_schedules" ADD COLUMN IF NOT EXISTS "schedule_type" VARCHAR(50) NOT NULL DEFAULT 'manual'`,
-  );
-  await prisma.$executeRawUnsafe(
-    `CREATE INDEX IF NOT EXISTS "billing_schedules_schedule_type_idx" ON "billing_schedules" ("schedule_type")`,
-  );
-  scheduleTypeColEnsured = true;
+  return;
 }
 
 export async function setScheduleTypeByIds(
@@ -44,13 +34,10 @@ export async function setScheduleTypeByIds(
 ): Promise<void> {
   const idList = Array.isArray(ids) ? ids.filter(Boolean) : [ids].filter(Boolean);
   if (idList.length === 0) return;
-  if (client === prisma) {
-    await ensureScheduleTypeColumn();
-  }
   await client.$executeRaw`
     UPDATE "billing_schedules"
     SET "schedule_type" = ${scheduleType}
-    WHERE "id"::text = ANY(${idList})
+    WHERE "id" = ANY(${idList}::uuid[])
   `;
 }
 
@@ -60,9 +47,6 @@ export async function setLeaseDraftScheduleType(
   client: { $executeRaw: typeof prisma.$executeRaw } = prisma,
 ): Promise<void> {
   if (!leaseId) return;
-  if (client === prisma) {
-    await ensureScheduleTypeColumn();
-  }
   await client.$executeRaw`
     UPDATE "billing_schedules"
     SET "schedule_type" = ${scheduleType}

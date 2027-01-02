@@ -802,8 +802,9 @@ class MallService {
         logger.info(`GTO submission ${submission.id}: Created percentage rent invoice ${invoice.invoiceNumber} for ${data.currency || 'USD'} ${percentageRent.toFixed(2)}`);
 
         return { ...submission, invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber };
-      } catch (err: any) {
-        logger.error(`GTO submission ${submission.id}: Failed to create percentage rent invoice: ${err.message}`);
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+        logger.error(`GTO submission ${submission.id}: Failed to create percentage rent invoice: ${_errObj.message}`);
         // Return the submission even if invoice creation fails — don't block the GTO
       }
     }
@@ -1153,8 +1154,8 @@ class MallService {
 
             invoiceCount++;
             logger.info(`CAM billing ${billing.id}: Invoice ${invoice.invoiceNumber} created for ${allocatedAmount.toFixed(2)}`);
-          } catch (err: any) {
-            logger.error(`CAM billing ${billing.id}: Failed to create invoice: ${err.message}`);
+          } catch (err: unknown) {
+            logger.error(`CAM billing ${billing.id}: Failed to create invoice: ${err instanceof Error ? err.message : String(err)}`);
           }
         }
 
@@ -1250,8 +1251,8 @@ class MallService {
 
             invoiceCount++;
             logger.info(`CAM recon ${recon.id}: ${noteType} invoice ${invoice.invoiceNumber} for $${absVariance.toFixed(2)}`);
-          } catch (err: any) {
-            logger.error(`CAM recon ${recon.id}: Failed to create ${action} invoice: ${err.message}`);
+          } catch (err: unknown) {
+            logger.error(`CAM recon ${recon.id}: Failed to create ${action} invoice: ${err instanceof Error ? err.message : String(err)}`);
           }
         }
 
@@ -1564,8 +1565,8 @@ class MallService {
         results.push({ sensorId: sensor.id, name: sensor.name, ...result });
         if (result.synced) synced++;
         else skipped++;
-      } catch (err: any) {
-        results.push({ sensorId: sensor.id, name: sensor.name, synced: false, error: err.message });
+      } catch (err: unknown) {
+        results.push({ sensorId: sensor.id, name: sensor.name, synced: false, error: err instanceof Error ? err.message : String(err) });
         skipped++;
       }
     }

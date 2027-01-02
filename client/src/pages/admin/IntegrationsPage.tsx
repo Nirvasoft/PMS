@@ -157,11 +157,12 @@ export default function IntegrationsPage() {
       setCreateSubmitted(false);
       setTypeDropdownOpen(false);
       setCreateForm({ integrationType: 'v6erp', name: '', description: '', syncFrequency: 'daily' });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string; status?: number | string };
       const serverMsg =
-        err?.data?.errors?.[0]?.message || err?.data?.message || err?.message || '';
+        _errObj.data?.errors?.[0]?.message || _errObj.data?.message || _errObj.message || '';
       if (
-        err?.status === 409 ||
+        _errObj.status === 409 ||
         /already exists|duplicate|unique/i.test(String(serverMsg))
       ) {
         toast.error(`${typeLabel} integration already exists.`);
@@ -181,8 +182,9 @@ export default function IntegrationsPage() {
       setTestResult({ id, status: 'success', ...res.data });
       toast.success(res?.data?.connected ? 'Connection successful!' : 'Connected');
       setTimeout(() => setTestResult((prev: any) => (prev?.id === id ? null : prev)), 8000);
-    } catch (err: any) {
-      const errMsg = err?.data?.message || err?.message || 'Connection test failed';
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+      const errMsg = _errObj.data?.message || _errObj.message || 'Connection test failed';
       setTestResult({ id, status: 'error', error: errMsg });
       toast.error(errMsg);
       setTimeout(() => setTestResult((prev: any) => (prev?.id === id ? null : prev)), 8000);
@@ -202,8 +204,9 @@ export default function IntegrationsPage() {
         },
       }).unwrap();
       toast.success(res?.message || res?.data?.message || 'Sync completed successfully');
-    } catch (err: any) {
-      toast.error(err?.data?.message || err?.message || 'Sync failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+      toast.error(_errObj.data?.message || _errObj.message || 'Sync failed');
     } finally {
       setSyncingId(null);
     }
@@ -214,8 +217,9 @@ export default function IntegrationsPage() {
       try {
         await deleteIntegration(id).unwrap();
         toast.success('Integration deleted');
-      } catch (err: any) {
-        toast.error(err?.data?.message || err?.message || 'Failed to delete integration');
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+        toast.error(_errObj.data?.message || _errObj.message || 'Failed to delete integration');
       }
     }
   };
@@ -319,8 +323,9 @@ export default function IntegrationsPage() {
       setShowCredentialsPasscodePrompt(false);
       setCredentialsPasscodeInput('');
       setCredentialsPasscodeError('');
-    } catch (err: any) {
-      toast.error(err?.data?.message || err?.message || 'Failed to update integration');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+      toast.error(_errObj.data?.message || _errObj.message || 'Failed to update integration');
     }
   };
 
@@ -1165,8 +1170,9 @@ function EntityMapDrawer({ integrationId, integration, onClose }: { integrationI
       try {
         await deleteEntityMap(mapId).unwrap();
         toast.success('Mapping unlinked successfully');
-      } catch (err: any) {
-        toast.error(err?.data?.message || err?.message || 'Failed to unlink mapping');
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+        toast.error(_errObj.data?.message || _errObj.message || 'Failed to unlink mapping');
       }
     }
   };

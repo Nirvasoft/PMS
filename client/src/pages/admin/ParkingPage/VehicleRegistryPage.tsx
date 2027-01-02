@@ -453,8 +453,9 @@ function VehicleFormModal({
         toast.success('Vehicle registered');
       }
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'add'} vehicle`);
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'add'} vehicle`);
     }
   };
 
@@ -571,8 +572,9 @@ function DeleteVehicleConfirm({
       await deactivateVehicle({ tenantId, vehicleId: vehicle.id }).unwrap();
       toast.success('Vehicle deactivated');
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || 'Failed to deactivate');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to deactivate');
     }
   };
 

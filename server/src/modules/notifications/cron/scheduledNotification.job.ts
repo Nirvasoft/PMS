@@ -80,15 +80,16 @@ async function processScheduled() {
         });
         logger.info(`Scheduled notification ${item.id} enqueued (one-shot)`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
       await prisma.scheduledNotification.update({
         where: { id: item.id },
         data: {
           status: 'failed',
-          errorMessage: err.message?.substring(0, 500) || 'Unknown error',
+          errorMessage: _errObj.message?.substring(0, 500) || 'Unknown error',
         },
       });
-      logger.error(`Scheduled notification ${item.id} failed:`, err.message);
+      logger.error(`Scheduled notification ${item.id} failed:`, _errObj.message);
     }
   }
 }

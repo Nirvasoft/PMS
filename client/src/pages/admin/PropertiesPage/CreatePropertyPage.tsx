@@ -361,9 +361,10 @@ export default function CreatePropertyPage() {
       toast.success(`Property "${res.data.name}" created`);
       dispatch(setSelectedProperty(pid));
       navigate(`/admin/properties/${pid}`);
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       console.error('Create property error:', e);
-      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Failed to create property');
+      toast.error(_eObj.data?.errors?.[0]?.message || _eObj.data?.message || 'Failed to create property');
     }
   };
 

@@ -414,8 +414,9 @@ function RefundActionModal({
         toast.success('Refund marked as paid');
       }
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Action failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Action failed');
     }
   };
 
@@ -579,8 +580,9 @@ function CreateRefundModal({ onClose }: { onClose: () => void }) {
       }).unwrap();
       toast.success('Refund request created');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to create refund request');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to create refund request');
     }
   };
 

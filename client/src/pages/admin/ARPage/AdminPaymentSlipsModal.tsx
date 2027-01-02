@@ -37,8 +37,9 @@ export default function AdminPaymentSlipsModal({ onClose }: { onClose: () => voi
     try {
       await reviewProof({ id: proof.id, action: 'approve' }).unwrap();
       toast.success(`Approved slip for ${proof.invoiceNumber || 'invoice'} — tenant notified`);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to approve payment slip');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to approve payment slip');
     }
   };
 
@@ -52,8 +53,9 @@ export default function AdminPaymentSlipsModal({ onClose }: { onClose: () => voi
       toast.success(`Rejected slip for ${proof.invoiceNumber || 'invoice'} — tenant notified`);
       setRejectingId(null);
       setRejectNote('');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to reject payment slip');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to reject payment slip');
     }
   };
 

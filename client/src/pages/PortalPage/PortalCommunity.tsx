@@ -69,8 +69,9 @@ export default function PortalCommunity() {
     try {
       await votePoll({ pollId, optionIds: selected }).unwrap();
       toast.success('Vote submitted');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to vote');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to vote');
     }
   };
 
@@ -82,8 +83,9 @@ export default function PortalCommunity() {
       toast.success('Complaint submitted');
       setShowComplaintForm(false);
       setComplaintForm({ category: 'other', title: '', description: '', isAnonymous: false });
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to submit');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to submit');
     }
   };
 

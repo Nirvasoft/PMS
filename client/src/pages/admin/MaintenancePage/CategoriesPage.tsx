@@ -79,8 +79,9 @@ export default function CategoriesPage() {
     try {
       await deleteCategory(cat.id).unwrap();
       toast.success(ticketCount > 0 ? 'Category deactivated' : 'Category deleted');
-    } catch (err: any) {
-      toast.error(err?.data?.message || err?.data?.errors?.[0]?.message || 'Failed to delete');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.message || _errObj.data?.errors?.[0]?.message || 'Failed to delete');
     } finally {
       setDeletingId(null);
     }
@@ -265,8 +266,9 @@ function CategoryModal({ mode, initialData, onClose }: {
         toast.success('Category created');
       }
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'}`);
     }
   };
 

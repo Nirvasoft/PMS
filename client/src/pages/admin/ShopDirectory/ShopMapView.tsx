@@ -3884,16 +3884,17 @@ export default function ShopMapView({
       clearGroupSelection();
       setDirty(false);
       setEditing(false);
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string | { message?: string }; errors?: Array<{ message?: string }> }; error?: string; status?: number | string };
       const detail =
-        e?.data?.errors?.[0]?.message ||
-        e?.data?.error?.message ||
-        e?.data?.message ||
-        (typeof e?.data?.error === 'string' ? e.data.error : '') ||
-        e?.error ||
+        _eObj.data?.errors?.[0]?.message ||
+        (typeof _eObj.data?.error === 'object' ? _eObj.data.error?.message : undefined) ||
+        _eObj.data?.message ||
+        (typeof _eObj.data?.error === 'string' ? _eObj.data.error : '') ||
+        _eObj.error ||
         '';
       console.error('saveFloorPlan failed', e);
-      toast.error(`Failed to save floor plan${e?.status ? ` (${e.status})` : ''}${detail ? `: ${detail}` : ''}`);
+      toast.error(`Failed to save floor plan${_eObj.status ? ` (${_eObj.status})` : ''}${detail ? `: ${detail}` : ''}`);
     }
   };
 

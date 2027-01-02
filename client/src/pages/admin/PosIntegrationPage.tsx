@@ -59,8 +59,9 @@ export default function PosIntegrationPage() {
       setIngestResult(res.data);
       setShowIngestModal(false);
       setIngestSubmitted(false);
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Ingest failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || 'Ingest failed');
     }
   };
 

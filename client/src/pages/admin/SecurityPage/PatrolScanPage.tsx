@@ -66,8 +66,9 @@ export default function PatrolScanPage() {
           { enableHighAccuracy: true }
         );
       }
-    } catch (err: any) {
-      const msg = err?.data?.errors?.[0]?.message || err?.message || 'Invalid QR code';
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+      const msg = _errObj.data?.errors?.[0]?.message || _errObj.message || 'Invalid QR code';
       toast.error(msg);
     } finally {
       setScanning(false);

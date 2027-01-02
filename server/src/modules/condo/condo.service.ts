@@ -422,8 +422,9 @@ class CondoService {
           data: { glJournalId: journal.id },
         });
       }
-    } catch (err: any) {
-      logger.error(`Fund GL posting failed for txn ${txn.id}: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error(`Fund GL posting failed for txn ${txn.id}: ${_errObj.message}`);
     }
   }
 

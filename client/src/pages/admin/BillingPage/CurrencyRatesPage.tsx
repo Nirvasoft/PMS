@@ -341,8 +341,9 @@ export default function CurrencyRatesPage() {
         await createCurrencyRate(payload).unwrap();
       }
       backToList();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || err?.data?.message || `Failed to ${editing ? 'update' : 'create'} currency rate`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || `Failed to ${editing ? 'update' : 'create'} currency rate`);
     }
   };
 
@@ -351,8 +352,9 @@ export default function CurrencyRatesPage() {
     try {
       await deleteCurrencyRate(r.id).unwrap();
       if (editing?.id === r.id) backToList();
-    } catch (e: any) {
-      const msg = e?.data?.errors?.[0]?.message || 'Failed to delete currency rate';
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      const msg = _eObj.data?.errors?.[0]?.message || 'Failed to delete currency rate';
       alertDialog(msg);
     }
   };

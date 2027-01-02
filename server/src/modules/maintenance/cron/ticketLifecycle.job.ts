@@ -90,8 +90,9 @@ async function sendRatingRequests() {
       });
 
       sent++;
-    } catch (err: any) {
-      logger.warn(`Rating request failed for ${ticket.ticketNumber}: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`Rating request failed for ${ticket.ticketNumber}: ${_errObj.message}`);
     }
   }
 
@@ -134,8 +135,9 @@ export function startTicketLifecycleJobs() {
     await withDistributedLock('cron:ticket_rating_requests', 10 * 60_000, async () => {
       try {
         await sendRatingRequests();
-      } catch (err: any) {
-        logger.error(`Rating request job failed: ${err.message}`);
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+        logger.error(`Rating request job failed: ${_errObj.message}`);
       }
     });
   });
@@ -146,8 +148,9 @@ export function startTicketLifecycleJobs() {
     await withDistributedLock('cron:ticket_auto_close', 10 * 60_000, async () => {
       try {
         await autoCloseStaleTickets();
-      } catch (err: any) {
-        logger.error(`Auto-close job failed: ${err.message}`);
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+        logger.error(`Auto-close job failed: ${_errObj.message}`);
       }
     });
   });

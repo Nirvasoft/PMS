@@ -200,8 +200,9 @@ export default function CamManagementPage() {
                   try {
                     const res = await generateCamBilling({ propertyId, month: genMonth, year }).unwrap();
                     toast.success(`Generated ${res.data.generated} billing records for ${res.data.pools} pools × ${res.data.units} units`);
-                  } catch (e: any) {
-                    toast.error(e?.data?.errors?.[0]?.message || 'Failed to generate');
+                  } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+                    toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to generate');
                   }
                   setGenLoading(false);
                 }}
@@ -262,8 +263,9 @@ export default function CamManagementPage() {
                   try {
                     const res = await runCamReconciliation({ propertyId, year }).unwrap();
                     toast.success(`Reconciliation complete: ${res.data.reconciliations} records, total variance: $${Number(res.data.totalVariance).toLocaleString()}`);
-                  } catch (e: any) {
-                    toast.error(e?.data?.errors?.[0]?.message || 'Failed to run reconciliation');
+                  } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+                    toast.error(_eObj.data?.errors?.[0]?.message || 'Failed to run reconciliation');
                   }
                   setReconLoading(false);
                 }}

@@ -142,8 +142,9 @@ export default function PortalResidents() {
         toast.success('Resident added');
       }
       resetForm();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to save resident');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to save resident');
     }
   };
 
@@ -152,8 +153,9 @@ export default function PortalResidents() {
     try {
       await removeResident(id).unwrap();
       toast.success('Resident removed');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to remove resident');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to remove resident');
     }
   };
 
@@ -167,8 +169,9 @@ export default function PortalResidents() {
       }).unwrap();
       toast.success(`Invitation sent to ${result.email} (expires in 72h)`);
       setInviteTarget(null);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to send invitation');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to send invitation');
     }
   };
 

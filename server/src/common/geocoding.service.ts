@@ -62,8 +62,9 @@ class GeocodingService {
 
       logger.debug(`Geocoded "${address}" → ${result.lat}, ${result.lng}`);
       return result;
-    } catch (err: any) {
-      logger.warn(`Geocoding failed for "${address}": ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`Geocoding failed for "${address}": ${_errObj.message}`);
       return null;
     }
   }

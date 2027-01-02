@@ -296,8 +296,9 @@ class IntegrationsService {
           organisationName: `Domain: ${auth.domain}`,
           responseTimeMs: elapsed,
         };
-      } catch (err: any) {
-        const errMsg = err.name === 'AbortError' ? 'Timeout (12s)' : err.message;
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { name?: string; message?: string };
+        const errMsg = _errObj.name === 'AbortError' ? 'Timeout (12s)' : _errObj.message;
         await prisma.integrationConfig.update({
           where: { id },
           data: { status: 'error', lastError: errMsg },
@@ -550,8 +551,9 @@ class IntegrationsService {
       logger.info(`Webhook delivered to ${url} — status ${response.status}`, { deliveryId });
       return updated;
 
-    } catch (err: any) {
-      const errorMsg = err.name === 'AbortError' ? 'Request timeout (30s)' : err.message;
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { name?: string; message?: string };
+      const errorMsg = _errObj.name === 'AbortError' ? 'Request timeout (30s)' : (_errObj.message || 'Unknown error');
       logger.warn(`Webhook delivery failed to ${url}: ${errorMsg}`, { deliveryId });
 
       // Compute next retry with exponential backoff: 10s, 30s, 90s, 270s, 810s
@@ -855,8 +857,9 @@ class IntegrationsService {
             return { codex, domain, repoRoot };
           }
         }
-      } catch (err: any) {
-        logger.warn(`V6 ERP reftoken fallback to acctoken: ${err?.message || err}`);
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+        logger.warn(`V6 ERP reftoken fallback to acctoken: ${_errObj.message || err}`);
       }
     }
 
@@ -936,8 +939,9 @@ class IntegrationsService {
         expiresAt: now + 23 * 60 * 60 * 1000,
       });
       return { oid, webRoot };
-    } catch (err: any) {
-      logger.warn(`V6 ERP getV6WebToken warning: ${err?.message || err}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`V6 ERP getV6WebToken warning: ${_errObj.message || err}`);
       return null;
     }
   }
@@ -1050,8 +1054,9 @@ class IntegrationsService {
         }
       }
       return this.v6CurrencySyskeyCache.get(cacheKey) || null;
-    } catch (err: any) {
-      logger.warn(`V6 ERP ensureV6CurrencyOnWeb warning (${code}): ${err?.message || err}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`V6 ERP ensureV6CurrencyOnWeb warning (${code}): ${_errObj.message || err}`);
       return null;
     }
   }
@@ -1121,8 +1126,9 @@ class IntegrationsService {
         body: JSON.stringify(bp),
         signal: AbortSignal.timeout(12000),
       });
-    } catch (err: any) {
-      logger.warn(`V6 ERP syncV6CustomerCurrency warning (${sk} -> ${code}): ${err?.message || err}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`V6 ERP syncV6CustomerCurrency warning (${sk} -> ${code}): ${_errObj.message || err}`);
     }
   }
 
@@ -1175,8 +1181,9 @@ class IntegrationsService {
           break;
         }
       }
-    } catch (err: any) {
-      logger.warn(`V6 ERP fetchV6ChargesByCode warning: ${err?.message || err}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`V6 ERP fetchV6ChargesByCode warning: ${_errObj.message || err}`);
     }
 
     return map;
@@ -1273,8 +1280,9 @@ class IntegrationsService {
         const errBody = await saveResp.text().catch(() => '');
         logger.warn(`V6 ERP syncV6InvoiceDetailCodes saveInvoice HTTP ${saveResp.status} (${sk}): ${errBody.slice(0, 200)}`);
       }
-    } catch (err: any) {
-      logger.warn(`V6 ERP syncV6InvoiceDetailCodes warning (${sk}): ${err?.message || err}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`V6 ERP syncV6InvoiceDetailCodes warning (${sk}): ${_errObj.message || err}`);
     }
 
     return chargesByCode;
@@ -1903,8 +1911,9 @@ class IntegrationsService {
           });
           logger.warn(`V6 ERP: Invoice ${inv.invoiceNumber} rejected — ${errDetail}`);
         }
-      } catch (err: any) {
-        const errMsg = err.name === 'AbortError' ? 'Request timeout (30s)' : err.message;
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { name?: string; message?: string };
+        const errMsg = _errObj.name === 'AbortError' ? 'Request timeout (30s)' : _errObj.message;
         results.push({
           invoiceId: inv.id,
           invoiceNumber: inv.invoiceNumber,
@@ -2253,12 +2262,13 @@ class IntegrationsService {
             error: `V6 error: ${errDetail}`,
           });
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
         results.push({
           receiptId: rct.id,
           receiptNumber: rct.receiptNumber,
           status: 'failed',
-          error: err?.message || String(err),
+          error: _errObj.message || String(err),
         });
       }
     }
@@ -2332,9 +2342,10 @@ class IntegrationsService {
         effectivePropertyId || undefined,
         config,
       );
-    } catch (invErr: any) {
-      logger.warn(`V6 ERP invoice push warning: ${invErr.message}`);
-      errors.push({ error: `Invoice push warning: ${invErr.message}` });
+    } catch (invErr: unknown) {
+      const _invErrObj = (invErr ?? {}) as { message?: string };
+      logger.warn(`V6 ERP invoice push warning: ${_invErrObj.message}`);
+      errors.push({ error: `Invoice push warning: ${_invErrObj.message}` });
     }
 
     if (invoiceRes.results) {
@@ -2352,9 +2363,10 @@ class IntegrationsService {
         effectivePropertyId || undefined,
         config,
       );
-    } catch (rctErr: any) {
-      logger.warn(`V6 ERP receipt push warning: ${rctErr.message}`);
-      errors.push({ error: `Receipt push warning: ${rctErr.message}` });
+    } catch (rctErr: unknown) {
+      const _rctErrObj = (rctErr ?? {}) as { message?: string };
+      logger.warn(`V6 ERP receipt push warning: ${_rctErrObj.message}`);
+      errors.push({ error: `Receipt push warning: ${_rctErrObj.message}` });
     }
 
     if (receiptRes.results) {

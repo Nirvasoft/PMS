@@ -78,8 +78,9 @@ export default function PurchaseRequisitionsPage() {
     try {
       await submitPr(id).unwrap();
       toast.success('PR submitted for approval');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || err?.data?.message || 'Failed to submit');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Failed to submit');
     }
   };
 
@@ -88,8 +89,9 @@ export default function PurchaseRequisitionsPage() {
       await approvePr(id).unwrap();
       toast.success('PR approved');
       setDetailPr(null);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || err?.data?.message || 'Failed to approve');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Failed to approve');
     }
   };
 
@@ -98,8 +100,9 @@ export default function PurchaseRequisitionsPage() {
       await rejectPr(id).unwrap();
       toast.success('PR rejected');
       setDetailPr(null);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || err?.data?.message || 'Failed to reject');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Failed to reject');
     }
   };
 

@@ -2,6 +2,8 @@ import { Router, Request, Response } from 'express';
 import { asyncHandler } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { authService } from './services/auth.service';
+import { authSettingsService, DEFAULT_PASSWORD_POLICY } from './services/authSettings.service';
+import { ssoRouter } from './routes/sso.routes';
 import { mfaService } from './services/mfa.service';
 import { deviceService } from './services/device.service';
 import { tokenService } from './services/token.service';
@@ -53,33 +55,14 @@ function getContext(req: Request): RequestContext {
 
 // Company info for login page — returns count and auto-fills if single company
 authRouter.get('/company/info', asyncHandler(async (_req: Request, res: Response) => {
-  const companies = await prisma.company.findMany({
-    where: { isActive: true },
-    select: { code: true, name: true, logoUrl: true },
-    orderBy: { name: 'asc' },
-  });
-  res.json({
-    success: true,
-    data: {
-      count: companies.length,
-      // If single company, auto-fill for the user
-      singleCompany: companies.length === 1 ? companies[0] : null,
-    },
-  });
+  const data = await authSettingsService.getPublicCompanyInfo();
+  res.json({ success: true, data });
 }));
 
 // Validate company code (pre-login check, public)
 authRouter.get('/company/validate', asyncHandler(async (req: Request, res: Response) => {
-  const { code } = req.query;
-  if (!code || typeof code !== 'string') {
-    res.json({ success: true, data: null });
-    return;
-  }
-  const company = await prisma.company.findUnique({
-    where: { code: code.toUpperCase().trim() },
-    select: { name: true, logoUrl: true },
-  });
-  res.json({ success: true, data: company ? { name: company.name, logoUrl: company.logoUrl } : null });
+  const data = await authSettingsService.validateCompanyCode(req.query.code);
+  res.json({ success: true, data });
 }));
 
 authRouter.post('/login', loginRateLimiter, validateRequest(loginSchema), asyncHandler(async (req: Request, res: Response) => {
@@ -1431,454 +1414,72 @@ authRouter.post('/locked-accounts/:id/unlock', adminOnly, validateRequest(uuidPa
 
 // ─── Password Policy ──────────────────────────
 
-const DEFAULT_PASSWORD_POLICY = {
-  minLength: 8,
-  requireUppercase: true,
-  requireLowercase: true,
-  requireNumber: true,
-  requireSpecial: true,
-  maxAgeDays: 90,
-  historyCount: 5,
-  maxFailedAttempts: 5,
-  lockoutDurationMins: 30,
-  sessionTimeoutMins: 480,
-  maxConcurrentDevices: 0,
-  mfaRequired: false,
-};
-
 // Read-only requirements for any authenticated user (used by Change Password checklist & read-only Password Policy view)
 authRouter.get('/password-policy/requirements', asyncHandler(async (req: Request, res: Response) => {
-  const policy = await prisma.passwordPolicy.findUnique({
-    where: { companyId: req.user!.companyId },
-  });
-  res.json({
-    success: true,
-    data: policy
-      ? {
-          minLength: policy.minLength,
-          requireUppercase: policy.requireUppercase,
-          requireLowercase: policy.requireLowercase,
-          requireNumber: policy.requireNumber,
-          requireSpecial: policy.requireSpecial,
-          maxAgeDays: policy.maxAgeDays ?? 0,
-          historyCount: policy.historyCount,
-          maxFailedAttempts: policy.maxFailedAttempts,
-          lockoutDurationMins: policy.lockoutDurationMins,
-          sessionTimeoutMins: policy.sessionTimeoutMins,
-          maxConcurrentDevices: policy.maxConcurrentDevices,
-          mfaRequired: policy.mfaRequired,
-        }
-      : {
-          minLength: DEFAULT_PASSWORD_POLICY.minLength,
-          requireUppercase: DEFAULT_PASSWORD_POLICY.requireUppercase,
-          requireLowercase: DEFAULT_PASSWORD_POLICY.requireLowercase,
-          requireNumber: DEFAULT_PASSWORD_POLICY.requireNumber,
-          requireSpecial: DEFAULT_PASSWORD_POLICY.requireSpecial,
-          maxAgeDays: DEFAULT_PASSWORD_POLICY.maxAgeDays,
-          historyCount: DEFAULT_PASSWORD_POLICY.historyCount,
-          maxFailedAttempts: DEFAULT_PASSWORD_POLICY.maxFailedAttempts,
-          lockoutDurationMins: DEFAULT_PASSWORD_POLICY.lockoutDurationMins,
-          sessionTimeoutMins: DEFAULT_PASSWORD_POLICY.sessionTimeoutMins,
-          maxConcurrentDevices: DEFAULT_PASSWORD_POLICY.maxConcurrentDevices,
-          mfaRequired: DEFAULT_PASSWORD_POLICY.mfaRequired,
-        },
-  });
+  const data = await authSettingsService.getPasswordPolicyRequirements(req.user!.companyId);
+  res.json({ success: true, data });
 }));
 
 authRouter.get('/password-policy', adminOnly, asyncHandler(async (req: Request, res: Response) => {
-  const policy = await prisma.passwordPolicy.findUnique({
-    where: { companyId: req.user!.companyId },
-  });
-  res.json({ success: true, data: policy ?? DEFAULT_PASSWORD_POLICY });
+  const data = await authSettingsService.getPasswordPolicy(req.user!.companyId);
+  res.json({ success: true, data });
 }));
 
 authRouter.put('/password-policy', adminOnly, validateRequest(updatePasswordPolicySchema), asyncHandler(async (req: Request, res: Response) => {
-  const b = req.body as Record<string, unknown>;
-  const data: Record<string, unknown> = {};
-  if (typeof b.minLength === 'number') data.minLength = b.minLength;
-  if (typeof b.requireUppercase === 'boolean') data.requireUppercase = b.requireUppercase;
-  if (typeof b.requireLowercase === 'boolean') data.requireLowercase = b.requireLowercase;
-  if (typeof b.requireNumber === 'boolean') data.requireNumber = b.requireNumber;
-  else if (typeof b.requireNumbers === 'boolean') data.requireNumber = b.requireNumbers;
-  if (typeof b.requireSpecial === 'boolean') data.requireSpecial = b.requireSpecial;
-  else if (typeof b.requireSpecialChars === 'boolean') data.requireSpecial = b.requireSpecialChars;
-  if (typeof b.maxAgeDays === 'number') data.maxAgeDays = b.maxAgeDays;
-  if (typeof b.historyCount === 'number') data.historyCount = b.historyCount;
-  else if (typeof b.preventReuse === 'number') data.historyCount = b.preventReuse;
-  if (typeof b.maxFailedAttempts === 'number') data.maxFailedAttempts = b.maxFailedAttempts;
-  else if (typeof b.maxLoginAttempts === 'number') data.maxFailedAttempts = b.maxLoginAttempts;
-  else if (typeof b.lockoutThreshold === 'number') data.maxFailedAttempts = b.lockoutThreshold;
-  if (typeof b.lockoutDurationMins === 'number') data.lockoutDurationMins = b.lockoutDurationMins;
-  else if (typeof b.lockoutDurationMinutes === 'number') data.lockoutDurationMins = b.lockoutDurationMinutes;
-  if (typeof b.sessionTimeoutMins === 'number') data.sessionTimeoutMins = b.sessionTimeoutMins;
-  if (typeof b.maxConcurrentDevices === 'number') data.maxConcurrentDevices = b.maxConcurrentDevices;
-  if (typeof b.mfaRequired === 'boolean') data.mfaRequired = b.mfaRequired;
-
-  const policy = await prisma.passwordPolicy.upsert({
-    where: { companyId: req.user!.companyId },
-    create: { companyId: req.user!.companyId, ...data },
-    update: data,
-  });
-
-  // Immediately enforce maxConcurrentDevices across all active non-Super Admin users
-  let enforcedCount = 0;
-  if (typeof data.maxConcurrentDevices === 'number' && data.maxConcurrentDevices > 0) {
-    const kickedUsers = await deviceService.enforceCompanyConcurrentDeviceLimit(
-      req.user!.companyId,
-      data.maxConcurrentDevices,
-    );
-    enforcedCount = kickedUsers.reduce((sum, u) => sum + u.revokedDeviceCount, 0);
-
-    for (const kicked of kickedUsers) {
-      await forceLogoutDeviceSockets(kicked.userId, {
-        fingerprints: kicked.revokedFingerprints,
-        sessionIds: kicked.revokedSessionIds,
-        message: `You were signed out because your administrator set the maximum active devices limit to ${data.maxConcurrentDevices}.`,
-      });
-      emitToUser(kicked.userId, 'devices:updated', { action: 'limit_enforced' });
-      await auditService.log({
-        userId: kicked.userId,
-        companyId: req.user!.companyId,
-        eventType: AuthEventType.DEVICE_REVOKED,
-        status: 'success',
-        context: getContext(req),
-        metadata: {
-          reason: 'max_concurrent_devices_enforced',
-          maxConcurrentDevices: data.maxConcurrentDevices,
-          revokedDeviceCount: kicked.revokedDeviceCount,
-          revokedBy: req.user!.sub,
-        },
-      });
-    }
-  }
-
-  emitToCompany(req.user!.companyId, 'security:updated', {
-    tags: enforcedCount > 0 ? ['PasswordPolicy', 'Me', 'Devices', 'AuditLogs'] : ['PasswordPolicy', 'Me'],
-  });
-  res.json({ success: true, data: policy, meta: { enforcedRevokedDevices: enforcedCount } });
+  const { policy, enforcedRevokedDevices } = await authSettingsService.updatePasswordPolicy(
+    req.user!.companyId,
+    req.user!.sub,
+    req.body as Record<string, unknown>,
+    getContext(req),
+  );
+  res.json({ success: true, data: policy, meta: { enforcedRevokedDevices } });
 }));
 
 // ─── Security Alert Preferences (Super Admin Only) ──
 
-const SECURITY_ALERT_CODES = [
-  { key: 'newDeviceLogin', code: 'security_new_device_login' },
-  { key: 'loginFailed', code: 'security_login_failed' },
-  { key: 'accountLockout', code: 'security_account_locked' },
-  { key: 'passwordChanged', code: 'security_password_changed' },
-  { key: 'ipBlocked', code: 'security_ip_blocked' },
-] as const;
-
 authRouter.get('/security-alerts', superAdminOnly, asyncHandler(async (req: Request, res: Response) => {
-  const prefs = await prisma.notificationPreference.findMany({
-    where: {
-      userId: req.user!.sub,
-      templateCode: { in: SECURITY_ALERT_CODES.map((c) => c.code) },
-    },
-  });
-  const byCode = new Map(prefs.map((p) => [p.templateCode, p]));
-  const result = {
-    newDeviceLogin: {
-      inApp: byCode.get('security_new_device_login')?.inAppEnabled ?? true,
-      email: byCode.get('security_new_device_login')?.emailEnabled ?? true,
-    },
-    loginFailed: {
-      inApp: byCode.get('security_login_failed')?.inAppEnabled ?? true,
-      email: byCode.get('security_login_failed')?.emailEnabled ?? true,
-    },
-    accountLockout: {
-      inApp: byCode.get('security_account_locked')?.inAppEnabled ?? true,
-      email: byCode.get('security_account_locked')?.emailEnabled ?? true,
-    },
-    passwordChanged: {
-      inApp: byCode.get('security_password_changed')?.inAppEnabled ?? true,
-      email: byCode.get('security_password_changed')?.emailEnabled ?? true,
-    },
-    ipBlocked: {
-      inApp: byCode.get('security_ip_blocked')?.inAppEnabled ?? true,
-      email: byCode.get('security_ip_blocked')?.emailEnabled ?? true,
-    },
-  };
-  res.json({ success: true, data: result });
+  const data = await authSettingsService.getSecurityAlerts(req.user!.sub);
+  res.json({ success: true, data });
 }));
 
 authRouter.put('/security-alerts', superAdminOnly, validateRequest(updateSecurityAlertsSchema), asyncHandler(async (req: Request, res: Response) => {
-  const body = req.body as Record<string, { inApp: boolean; email: boolean } | undefined>;
-  await Promise.all(
-    SECURITY_ALERT_CODES.map(async ({ key, code }) => {
-      const item = body[key];
-      if (!item) return;
-      await prisma.notificationPreference.upsert({
-        where: { userId_templateCode: { userId: req.user!.sub, templateCode: code } },
-        create: {
-          userId: req.user!.sub,
-          templateCode: code,
-          inAppEnabled: item.inApp,
-          emailEnabled: item.email,
-        },
-        update: {
-          inAppEnabled: item.inApp,
-          emailEnabled: item.email,
-        },
-      });
-    }),
+  const data = await authSettingsService.updateSecurityAlerts(
+    req.user!.sub,
+    req.body as Record<string, { inApp: boolean; email: boolean } | undefined>,
   );
-  emitToUser(req.user!.sub, 'security:updated', { tags: ['SecurityAlerts'] });
-  res.json({ success: true, data: body });
+  res.json({ success: true, data });
 }));
 
 // ─── Current User (Me) ────────────────────────
 
 authRouter.get('/me', asyncHandler(async (req: Request, res: Response) => {
-  const [user, passwordPolicy] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: req.user!.sub },
-      select: {
-        id: true, email: true, companyId: true, emailVerified: true,
-        isActive: true, mfaEnabled: true, mfaBackupCodes: true, lastLoginAt: true,
-        mustChangePassword: true, createdAt: true,
-        profile: true,
-        company: { select: { id: true, code: true, name: true } },
-      },
-    }),
-    prisma.passwordPolicy.findUnique({
-      where: { companyId: req.user!.companyId },
-      select: { mfaRequired: true, sessionTimeoutMins: true },
-    }),
-  ]);
-  if (!user) { res.status(404).json({ success: false }); return; }
-  const { mfaBackupCodes, ...safeUser } = user;
-  const profile = safeUser.profile
-    ? { ...safeUser.profile, address: safeUser.profile.notes ?? '' }
-    : null;
-  res.json({
-    success: true,
-    data: {
-      ...safeUser,
-      mfaBackupCodesCount: mfaBackupCodes.length,
-      mfaRequired: passwordPolicy?.mfaRequired ?? false,
-      sessionTimeoutMins: passwordPolicy?.sessionTimeoutMins ?? 480,
-      profile,
-      roles: req.user!.roles,
-    },
-  });
+  const data = await authSettingsService.getCurrentUserProfile(
+    req.user!.sub,
+    req.user!.companyId,
+    req.user!.roles,
+  );
+  if (!data) { res.status(404).json({ success: false }); return; }
+  res.json({ success: true, data });
 }));
 
 // ─── Email Verification ────────────────────────
 
 authRouter.post('/send-verification', authSensitiveRateLimiter, asyncHandler(async (req: Request, res: Response) => {
-  const userId = req.user!.sub;
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) { res.status(404).json({ success: false }); return; }
-  if (user.emailVerified) { res.json({ success: true, data: { message: 'Email already verified' } }); return; }
-
-  const crypto = await import('crypto');
-  const token = crypto.randomBytes(32).toString('hex');
-  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-
-  // Invalidate old tokens
-  await prisma.emailVerificationToken.deleteMany({ where: { userId } });
-  await prisma.emailVerificationToken.create({
-    data: { userId, tokenHash, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-  });
-
-  // Never leak raw verification URLs in API responses or production logs
-  logger.info(`Email verification requested for user ${user.id}`);
-
-  res.json({ success: true, data: { message: 'Verification email sent' } });
+  const result = await authSettingsService.sendEmailVerification(req.user!.sub);
+  if (!result.found) { res.status(404).json({ success: false }); return; }
+  res.json({ success: true, data: { message: result.message } });
 }));
 
 authRouter.post('/verify-email', authSensitiveRateLimiter, validateRequest(verifyEmailSchema), asyncHandler(async (req: Request, res: Response) => {
-  const { token } = req.body;
-  if (!token) { res.status(400).json({ success: false, errors: [{ message: 'Token required' }] }); return; }
-
-  const crypto = await import('crypto');
-  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  const record = await prisma.emailVerificationToken.findFirst({
-    where: { tokenHash, usedAt: null },
-    include: { user: true },
-  });
-
-  if (!record) { res.status(400).json({ success: false, errors: [{ message: 'Invalid or expired token' }] }); return; }
-  if (record.expiresAt < new Date()) { res.status(400).json({ success: false, errors: [{ message: 'Token expired' }] }); return; }
-
-  await prisma.user.update({ where: { id: record.userId }, data: { emailVerified: true } });
-  await prisma.emailVerificationToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
-
-  res.json({ success: true, data: { message: 'Email verified successfully' } });
+  const result = await authSettingsService.verifyEmailToken(req.body.token);
+  if (!result.ok) {
+    res.status(400).json({ success: false, errors: [{ message: result.message }] });
+    return;
+  }
+  res.json({ success: true, data: { message: result.message } });
 }));
 
 // ═══════════════════════════════════════════════════
-// SSO — SINGLE SIGN-ON (FUTURE-READY)
+// SSO — SINGLE SIGN-ON (delegated to sso.routes.ts)
 // ═══════════════════════════════════════════════════
-
-import { ssoService } from './services/sso.service';
-
-/**
- * GET /auth/sso/providers?companyCode=ACME
- * Public — Returns enabled SSO providers for the login page.
- * Only returns name, provider type, and company ID — no secrets.
- */
-authRouter.get('/sso/providers', asyncHandler(async (req: Request, res: Response) => {
-  const { companyCode } = req.query;
-  if (!companyCode) {
-    res.json({ success: true, data: [] });
-    return;
-  }
-
-  const company = await prisma.company.findFirst({
-    where: { code: companyCode as string },
-    select: { id: true },
-  });
-
-  if (!company) {
-    res.json({ success: true, data: [] });
-    return;
-  }
-
-  const configs = await prisma.ssoConfig.findMany({
-    where: { companyId: company.id, isEnabled: true },
-    select: { id: true, name: true, provider: true, protocol: true },
-    orderBy: { isDefault: 'desc' },
-  });
-
-  res.json({ success: true, data: configs.map(c => ({ ...c, companyId: company.id })) });
-}));
-
-/**
- * GET /auth/sso/initiate?provider=azure_ad
- * Public — Generates the IdP authorization URL and redirects the browser.
- */
-authRouter.get('/sso/initiate', asyncHandler(async (req: Request, res: Response) => {
-  const { provider, companyId } = req.query;
-  if (!provider || !companyId) {
-    res.status(400).json({ success: false, errors: [{ message: 'provider and companyId are required' }] });
-    return;
-  }
-
-  const redirectUri = `${process.env['BACKEND_URL'] || 'http://localhost:4000'}/api/v1/auth/sso/callback`;
-
-  const result = await ssoService.initiateLogin(
-    companyId as string,
-    provider as string,
-    redirectUri,
-  );
-
-  // Bind state -> (companyId, provider, redirectUri) server-side in Redis (10 min TTL, single-use)
-  // so multi-tenant SSO callback can never misroute to another company's IdP config.
-  await redis.set(
-    `sso_state:${result.state}`,
-    JSON.stringify({ companyId: String(companyId), provider: String(provider), redirectUri }),
-    'EX',
-    600,
-  );
-
-  // Store state in a short-lived cookie for CSRF validation on callback
-  res.cookie('sso_state', result.state, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 10 * 60 * 1000, // 10 minutes
-    path: '/api/v1/auth/sso',
-  });
-
-  res.json({ success: true, data: { authorizationUrl: result.authorizationUrl } });
-}));
-
-/**
- * GET /auth/sso/callback?code=...&state=...
- * Public — Called by the IdP after user authenticates.
- */
-authRouter.get('/sso/callback', asyncHandler(async (req: Request, res: Response) => {
-  const { code, state, error, error_description } = req.query;
-
-  if (error) {
-    const frontendUrl = process.env['FRONTEND_URL'] || 'http://localhost:5173';
-    res.redirect(`${frontendUrl}/login?sso_error=${encodeURIComponent(error_description as string || error as string)}`);
-    return;
-  }
-
-  if (!code || !state || typeof state !== 'string') {
-    res.status(400).json({ success: false, errors: [{ message: 'Missing code or state parameter' }] });
-    return;
-  }
-
-  // Validate CSRF state cookie AND consume server-side bound SSO state (single-use)
-  const savedState = req.cookies?.sso_state;
-  res.clearCookie('sso_state', { path: '/api/v1/auth/sso' });
-
-  const stateRedisKey = `sso_state:${state}`;
-  const boundRaw = await redis.get(stateRedisKey);
-  await redis.del(stateRedisKey).catch(() => {});
-
-  if (!savedState || savedState !== state || !boundRaw) {
-    res.status(400).json({ success: false, errors: [{ message: 'Invalid or expired SSO state — possible CSRF attack' }] });
-    return;
-  }
-
-  let bound: { companyId: string; provider: string; redirectUri: string };
-  try {
-    bound = JSON.parse(boundRaw);
-  } catch {
-    res.status(400).json({ success: false, errors: [{ message: 'Corrupted SSO state' }] });
-    return;
-  }
-
-  if (!bound.companyId || !bound.provider) {
-    res.status(400).json({ success: false, errors: [{ message: 'Invalid SSO state binding' }] });
-    return;
-  }
-
-  const result = await ssoService.handleCallback(
-    bound.companyId,
-    bound.provider,
-    code as string,
-    state,
-    bound.redirectUri || `${process.env['BACKEND_URL'] || 'http://localhost:4000'}/api/v1/auth/sso/callback`,
-    getContext(req),
-  );
-
-  // Set refresh token cookie
-  res.cookie('refreshToken', result.tokens.refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: 24 * 60 * 60 * 1000,
-    path: '/api/v1/auth',
-  });
-
-  // Redirect to frontend with access token in URL fragment (SPA pattern)
-  const frontendUrl = process.env['FRONTEND_URL'] || 'http://localhost:5173';
-  res.redirect(`${frontendUrl}/sso/complete#token=${result.tokens.accessToken}&new=${result.isNewUser}`);
-}));
-
-// ─── SSO Admin Config CRUD ─────────────────────
-
-authRouter.get('/sso/configs', adminOnly, asyncHandler(async (req: Request, res: Response) => {
-  const configs = await ssoService.getConfigs(req.user!.companyId);
-  res.json({ success: true, data: configs });
-}));
-
-authRouter.get('/sso/configs/:id', adminOnly, asyncHandler(async (req: Request, res: Response) => {
-  const config = await ssoService.getConfig(String(req.params.id) as string, req.user!.companyId);
-  res.json({ success: true, data: config });
-}));
-
-authRouter.post('/sso/configs', adminOnly, validateRequest(createSsoConfigSchema), asyncHandler(async (req: Request, res: Response) => {
-  const config = await ssoService.createConfig(req.user!.companyId, req.body);
-  res.status(201).json({ success: true, data: config });
-}));
-
-authRouter.put('/sso/configs/:id', adminOnly, validateRequest(updateSsoConfigSchema), asyncHandler(async (req: Request, res: Response) => {
-  const config = await ssoService.updateConfig(String(req.params.id) as string, req.user!.companyId, req.body);
-  res.json({ success: true, data: config });
-}));
-
-authRouter.delete('/sso/configs/:id', adminOnly, validateRequest(uuidParamSchema), asyncHandler(async (req: Request, res: Response) => {
-  await ssoService.deleteConfig(String(req.params.id) as string, req.user!.companyId);
-  res.status(204).send();
-}));
-
-authRouter.patch('/sso/configs/:id/toggle', adminOnly, validateRequest(toggleSsoConfigSchema), asyncHandler(async (req: Request, res: Response) => {
-  const config = await ssoService.toggleConfig(String(req.params.id) as string, req.user!.companyId, req.body.enabled);
-  res.json({ success: true, data: config });
-}));
+authRouter.use('/sso', ssoRouter);

@@ -426,8 +426,9 @@ export class WorkflowEngine {
                 }) : undefined,
               });
               resultMessage = `Webhook ${method} ${url} → ${response.status}`;
-            } catch (err: any) {
-              resultMessage = `Webhook failed: ${err.message}`;
+            } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+              resultMessage = `Webhook failed: ${_errObj.message}`;
               logger.error(`Script webhook failed for instance ${instanceId}:`, err);
             }
           }
@@ -437,8 +438,9 @@ export class WorkflowEngine {
         default:
           resultMessage = `Unknown script action: ${scriptAction}`;
       }
-    } catch (err: any) {
-      resultMessage = `Script error: ${err.message}`;
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      resultMessage = `Script error: ${_errObj.message}`;
       logger.error(`Script node ${node.id} error for instance ${instanceId}:`, err);
     }
 

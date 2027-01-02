@@ -61,8 +61,9 @@ export default function PortalKyc() {
       toast.success('Document submitted for review');
       setUploadModal(null);
       setDocIdInput('');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to submit document');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to submit document');
     }
   };
 

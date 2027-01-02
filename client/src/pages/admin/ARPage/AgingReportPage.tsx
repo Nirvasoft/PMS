@@ -153,8 +153,9 @@ export default function AgingReportPage() {
       a.click();
       a.remove();
       URL.revokeObjectURL(blobUrl);
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to export aging report CSV');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      toast.error(_errObj.message || 'Failed to export aging report CSV');
     } finally {
       setExportingCsv(false);
     }

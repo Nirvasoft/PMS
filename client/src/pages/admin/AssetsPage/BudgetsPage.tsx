@@ -139,8 +139,9 @@ function SpreadsheetTab({ year }: { year: number }) {
         delete next[budgetId];
         return next;
       });
-    } catch (err: any) {
-      toast.error(err.data?.errors?.[0]?.message || 'Failed to save');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to save');
     }
   }, [editValue, budgets, getMonthly, updateBudget]);
 
@@ -211,7 +212,7 @@ function SpreadsheetTab({ year }: { year: number }) {
       await updateBudget({ id: budgetId, data: { annualAmount: annual, monthlyAmounts } }).unwrap();
       setDirty(prev => { const next = { ...prev }; delete next[budgetId]; return next; });
       toast.success('Distributed evenly');
-    } catch (err: any) { toast.error('Failed'); }
+    } catch (err: unknown) { toast.error('Failed'); }
   }, [budgets, getAnnual, updateBudget]);
 
   // Copy first month to all
@@ -232,16 +233,18 @@ function SpreadsheetTab({ year }: { year: number }) {
       await updateBudget({ id: budgetId, data: { annualAmount: newAnnual, monthlyAmounts } }).unwrap();
       setDirty(prev => { const next = { ...prev }; delete next[budgetId]; return next; });
       toast.success('Copied to all months');
-    } catch (err: any) { toast.error('Failed'); }
+    } catch (err: unknown) { toast.error('Failed'); }
   }, [budgets, getMonthly, updateBudget]);
 
   const handleApprove = async (id: string) => {
     if (!(await confirmDialog('Approve this budget?'))) return;
-    try { await approveBudget(id).unwrap(); toast.success('Approved'); } catch (err: any) { toast.error(err.data?.errors?.[0]?.message || 'Error'); }
+    try { await approveBudget(id).unwrap(); toast.success('Approved'); } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; toast.error(_errObj.data?.errors?.[0]?.message || 'Error'); }
   };
   const handleDelete = async (id: string) => {
     if (!(await confirmDialog('Delete this budget line?', { danger: true, confirmText: 'Delete' }))) return;
-    try { await deleteBudget(id).unwrap(); toast.success('Deleted'); } catch (err: any) { toast.error(err.data?.errors?.[0]?.message || 'Error'); }
+    try { await deleteBudget(id).unwrap(); toast.success('Deleted'); } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; toast.error(_errObj.data?.errors?.[0]?.message || 'Error'); }
   };
 
   // Grand totals
@@ -793,8 +796,9 @@ function CreateBudgetModal({ year, onClose }: { year: number; onClose: () => voi
       }).unwrap();
       toast.success('Budget created');
       onClose();
-    } catch (err: any) {
-      toast.error(err.data?.errors?.[0]?.message || err.data?.message || 'Error');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Error');
     }
   };
 

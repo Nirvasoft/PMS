@@ -1,10 +1,10 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
-import { randomUUID } from 'crypto';
 import multer from 'multer';
 import { asyncHandler, propertyAccessGuard } from '../../middleware';
 import { requirePermission } from '../auth/guards/roleGuard';
 import { AppError } from '../../common/errors';
 import { generalImportService } from './generalImport.service';
+import { importJobStore } from './importJobStore.service';
 
 const p = (req: Request, key: string) => {
   const val = req.params[key] as string;
@@ -15,27 +15,6 @@ const p = (req: Request, key: string) => {
   return val;
 };
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
-
-interface ImportJob {
-  id: string;
-  companyId: string;
-  status: 'running' | 'completed' | 'failed';
-  result?: unknown;
-  error?: { message: string; code?: string };
-  createdAt: number;
-}
-
-const JOB_TTL_MS = 30 * 60 * 1000;
-const importJobs = new Map<string, ImportJob>();
-
-function pruneExpiredJobs() {
-  const cutoff = Date.now() - JOB_TTL_MS;
-  for (const [id, job] of importJobs.entries()) {
-    if (job.createdAt < cutoff) {
-      importJobs.delete(id);
-    }
-  }
-}
 
 // Each import type is gated by the permission of the entity it writes.
 const PERMISSIONS: Record<string, { read: string | string[]; create: string | string[] }> = {
@@ -75,14 +54,10 @@ generalImportRouter.get('/:type/sample', gate('read'), asyncHandler(async (req, 
 }));
 
 generalImportRouter.get('/:type/jobs/:jobId', gate('read'), asyncHandler(async (req, res) => {
-  pruneExpiredJobs();
   const jobId = p(req, 'jobId');
-  const job = importJobs.get(jobId);
-  if (!job || job.companyId !== req.user!.companyId) {
+  const job = await importJobStore.getAndConsumeIfFinished(jobId, req.user!.companyId);
+  if (!job) {
     throw AppError.notFound('Import job not found');
-  }
-  if (job.status === 'completed' || job.status === 'failed') {
-    importJobs.delete(jobId);
   }
   res.json({
     success: true,
@@ -103,25 +78,18 @@ generalImportRouter.post('/:type/preview', gate('read'), upload.single('file'), 
   const fileBuffer = req.file.buffer;
 
   if (req.query.async === '1') {
-    pruneExpiredJobs();
-    const jobId = randomUUID();
-    const job: ImportJob = { id: jobId, companyId, status: 'running', createdAt: Date.now() };
-    importJobs.set(jobId, job);
+    const job = await importJobStore.create(companyId);
 
     setImmediate(async () => {
       try {
-        job.result = await generalImportService.preview(importType, propertyId, companyId, fileBuffer);
-        job.status = 'completed';
+        const result = await generalImportService.preview(importType, propertyId, companyId, fileBuffer);
+        await importJobStore.complete(job.id, companyId, result);
       } catch (err) {
-        job.status = 'failed';
-        job.error = {
-          message: (err as Error)?.message || 'Failed to preview file',
-          code: (err as { code?: string })?.code,
-        };
+        await importJobStore.fail(job.id, companyId, err);
       }
     });
 
-    res.status(202).json({ success: true, data: { jobId, status: 'running' } });
+    res.status(202).json({ success: true, data: { jobId: job.id, status: 'running' } });
     return;
   }
 
@@ -138,25 +106,18 @@ generalImportRouter.post('/:type/import', gate('create'), upload.single('file'),
   const fileBuffer = req.file.buffer;
 
   if (req.query.async === '1') {
-    pruneExpiredJobs();
-    const jobId = randomUUID();
-    const job: ImportJob = { id: jobId, companyId, status: 'running', createdAt: Date.now() };
-    importJobs.set(jobId, job);
+    const job = await importJobStore.create(companyId);
 
     setImmediate(async () => {
       try {
-        job.result = await generalImportService.import(importType, propertyId, companyId, userId, fileBuffer);
-        job.status = 'completed';
+        const result = await generalImportService.import(importType, propertyId, companyId, userId, fileBuffer);
+        await importJobStore.complete(job.id, companyId, result);
       } catch (err) {
-        job.status = 'failed';
-        job.error = {
-          message: (err as Error)?.message || 'Failed to import file',
-          code: (err as { code?: string })?.code,
-        };
+        await importJobStore.fail(job.id, companyId, err);
       }
     });
 
-    res.status(202).json({ success: true, data: { jobId, status: 'running' } });
+    res.status(202).json({ success: true, data: { jobId: job.id, status: 'running' } });
     return;
   }
 

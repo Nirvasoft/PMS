@@ -61,8 +61,9 @@ export default function ApiKeysPage() {
       setCreateSubmitted(false);
       setCreateForm({ name: '', scopes: [], rateLimitRpm: 100, expiresAt: '' });
       toast.success('API key generated successfully');
-    } catch (err: any) {
-      toast.error(err?.data?.message || err?.message || 'Failed to create API key');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+      toast.error(_errObj.data?.message || _errObj.message || 'Failed to create API key');
     }
   };
 
@@ -148,8 +149,9 @@ export default function ApiKeysPage() {
                                   try {
                                     await revokeApiKey(ak.id).unwrap();
                                     toast.success('API key revoked');
-                                  } catch (err: any) {
-                                    toast.error(err?.data?.message || err?.message || 'Failed to revoke API key');
+                                  } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+                                    toast.error(_errObj.data?.message || _errObj.message || 'Failed to revoke API key');
                                   }
                                 }
                               }}
@@ -165,8 +167,9 @@ export default function ApiKeysPage() {
                                 try {
                                   await deleteApiKey(ak.id).unwrap();
                                   toast.success('API key deleted');
-                                } catch (err: any) {
-                                  toast.error(err?.data?.message || err?.message || 'Failed to delete API key');
+                                } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; message?: string };
+                                  toast.error(_errObj.data?.message || _errObj.message || 'Failed to delete API key');
                                 }
                               }
                             }}

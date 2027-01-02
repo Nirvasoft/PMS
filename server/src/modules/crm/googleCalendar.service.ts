@@ -170,8 +170,9 @@ export class GoogleCalendarService {
       const data = await response.json() as { id: string };
       logger.info(`Google Calendar event created: ${data.id}`);
       return data.id;
-    } catch (err: any) {
-      logger.error('Google Calendar create event error:', err.message);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error('Google Calendar create event error:', _errObj.message);
       return null;
     }
   }
@@ -220,8 +221,9 @@ export class GoogleCalendarService {
 
       logger.info(`Google Calendar event updated: ${calendarEventId}`);
       return true;
-    } catch (err: any) {
-      logger.error('Google Calendar update event error:', err.message);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error('Google Calendar update event error:', _errObj.message);
       return false;
     }
   }
@@ -249,8 +251,9 @@ export class GoogleCalendarService {
 
       logger.info(`Google Calendar event deleted: ${calendarEventId}`);
       return true;
-    } catch (err: any) {
-      logger.error('Google Calendar delete event error:', err.message);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error('Google Calendar delete event error:', _errObj.message);
       return false;
     }
   }
@@ -332,8 +335,9 @@ export class GoogleCalendarService {
       });
 
       return data.access_token;
-    } catch (err: any) {
-      logger.error('Google token refresh error:', err.message);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error('Google token refresh error:', _errObj.message);
       return null;
     }
   }

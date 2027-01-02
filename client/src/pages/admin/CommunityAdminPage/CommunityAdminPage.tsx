@@ -483,8 +483,9 @@ function AnnouncementsTab({
       setShowForm(false);
       setEditingId(null);
       setSubmitted(false);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to save announcement');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to save announcement');
     }
   };
 
@@ -1068,8 +1069,9 @@ function PollsTab({
       toast.success('Poll created & tenants notified');
       setShowForm(false);
       setSubmitted(false);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to create poll');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to create poll');
     }
   };
 
@@ -1575,8 +1577,9 @@ function ComplaintsTab({
       setRespondingItem(null);
       setResponseText('');
       setRespondSubmitted(false);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to respond');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to respond');
     }
   };
 
@@ -1939,8 +1942,9 @@ function MoveRequestsTab({
       setActionModal(null);
       setActionNote('');
       setActionSubmitted(false);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || `Failed to ${actionModal.mode}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || `Failed to ${actionModal.mode}`);
     }
   };
 

@@ -191,7 +191,7 @@ export default function DataMaintenancePage() {
         setPurgeError(null);
         refetch();
       }, 400);
-    } catch (err: any) {
+    } catch (err: unknown) {
       window.clearInterval(timer);
       setPurgeProgress(0);
       const message = extractErrorMessage(err, 'Failed to purge transactions');

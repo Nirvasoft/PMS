@@ -254,8 +254,9 @@ class AssetsService {
         if (journal) {
           logger.info(`Depreciation GL journal posted: ${journal.journalNumber}`);
         }
-      } catch (err: any) {
-        logger.warn(`GL auto-post for depreciation failed: ${err.message}`);
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+        logger.warn(`GL auto-post for depreciation failed: ${_errObj.message}`);
       }
     }
 

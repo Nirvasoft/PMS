@@ -182,8 +182,9 @@ export const LeaseFormTemplateModal: React.FC<LeaseFormTemplateModalProps> = ({
       await saveTemplate({ propertyId: propertyId || null, html }).unwrap();
       toast.success('Lease Form Template saved successfully.');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to save template.');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to save template.');
     }
   };
 
@@ -196,8 +197,9 @@ export const LeaseFormTemplateModal: React.FC<LeaseFormTemplateModalProps> = ({
       setFontSizePx(12.5);
       setEditorReadyKey((k) => k + 1);
       toast.success('Template reset to default.');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to reset template.');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to reset template.');
     }
   };
 

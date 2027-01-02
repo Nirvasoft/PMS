@@ -114,8 +114,9 @@ export class ExpensesService {
           },
         ],
       });
-    } catch (err: any) {
-      logger.warn(`GL auto-post for expense ${id} failed: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`GL auto-post for expense ${id} failed: ${_errObj.message}`);
     }
     }
 

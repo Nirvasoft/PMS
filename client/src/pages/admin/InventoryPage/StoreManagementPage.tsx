@@ -83,8 +83,9 @@ export default function StoreManagementPage() {
       }).unwrap();
       toast.success('Store created successfully');
       setShowCreate(false);
-    } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to create store');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.message || 'Failed to create store');
     }
   };
 
@@ -108,8 +109,9 @@ export default function StoreManagementPage() {
       }).unwrap();
       toast.success('Store updated');
       setEditStore(null);
-    } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to update store');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.message || 'Failed to update store');
     }
   };
 

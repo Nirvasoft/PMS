@@ -131,8 +131,9 @@ export default function PortalVisitors() {
       }).unwrap();
       toast.success('Visitor registered — QR pass created');
       closeForm();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to register visitor');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to register visitor');
     }
   };
 
@@ -158,8 +159,9 @@ export default function PortalVisitors() {
       try {
         await navigator.share({ title: 'Visitor QR Pass', text, url });
         return;
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return;
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { name?: string };
+        if (_errObj.name === 'AbortError') return;
       }
     }
     copyQrLink(token);

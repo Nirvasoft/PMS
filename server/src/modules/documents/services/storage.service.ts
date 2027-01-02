@@ -142,8 +142,9 @@ export class StorageService {
     await fs.mkdir(dir, { recursive: true });
     try {
       await fs.rename(tempFilePath, targetPath);
-    } catch (err: any) {
-      if (err?.code === 'EXDEV') {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { code?: string };
+      if (_errObj.code === 'EXDEV') {
         await fs.copyFile(tempFilePath, targetPath);
         await fs.unlink(tempFilePath).catch(() => {});
       } else {

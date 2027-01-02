@@ -103,8 +103,9 @@ export default function JournalEntriesPage() {
     try {
       await postJE(id).unwrap();
       if (viewingEntry?.id === id) setViewingEntry(null);
-    } catch (err: any) {
-      alertDialog(err.data?.errors?.[0]?.message || 'Error posting');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || 'Error posting');
     }
   };
   const handleReverse = async (id: string) => {
@@ -112,8 +113,9 @@ export default function JournalEntriesPage() {
     try {
       await reverseJE(id).unwrap();
       if (viewingEntry?.id === id) setViewingEntry(null);
-    } catch (err: any) {
-      alertDialog(err.data?.errors?.[0]?.message || 'Error reversing');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || 'Error reversing');
     }
   };
 
@@ -522,8 +524,9 @@ function CreateJournalModal({ onClose, propertyId }: { onClose: () => void; prop
         }),
       }).unwrap();
       onClose();
-    } catch (err: any) {
-      alertDialog(err.data?.errors?.[0]?.message || err.data?.message || 'Error creating journal entry');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Error creating journal entry');
     }
   };
 

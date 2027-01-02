@@ -67,7 +67,8 @@ export default function PmScheduleDetailPage() {
     try { await resumeSchedule(id!).unwrap(); toast.success('Resumed'); } catch { toast.error('Failed'); }
   };
   const handleGenerate = async () => {
-    try { await generateWo(id!).unwrap(); toast.success('Work order generated!'); } catch (e: any) { toast.error(e?.data?.errors?.[0]?.message || 'Failed'); }
+    try { await generateWo(id!).unwrap(); toast.success('Work order generated!'); } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; toast.error(_eObj.data?.errors?.[0]?.message || 'Failed'); }
   };
 
   return (
@@ -350,8 +351,9 @@ function CompletePmWoModal({ woId, checklistTemplate, onClose }: {
       }).unwrap();
       toast.success('Work order completed!');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to complete');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to complete');
     }
   };
 
@@ -466,8 +468,9 @@ function SkipPmWoModal({ woId, onClose }: { woId: string; onClose: () => void })
       await skipPmWo({ id: woId, reason: reason || undefined }).unwrap();
       toast.success('Work order skipped');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to skip');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to skip');
     }
   };
 
@@ -568,8 +571,9 @@ function EditScheduleModal({ schedule, categories, properties, onClose }: {
       }).unwrap();
       toast.success('Schedule updated');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to update');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to update');
     }
   };
 

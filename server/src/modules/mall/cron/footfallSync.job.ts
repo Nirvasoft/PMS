@@ -50,8 +50,9 @@ export function startFootfallSyncJob() {
 
             totalSynced++;
           }
-        } catch (err: any) {
-          logger.error(`Footfall sync error for company ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Footfall sync error for company ${company.code}: ${_errObj.message}`);
         }
       }
 

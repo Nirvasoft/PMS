@@ -77,24 +77,27 @@ export default function LeaseDetailPage() {
 
   const handleSubmit = async () => {
     try { await submit(id!).unwrap(); toast.success('Submitted for approval'); }
-    catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Submit failed');
-      if (e?.status === 409) refetch();
+    catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; status?: number | string };
+      toast.error(_eObj.data?.errors?.[0]?.message || _eObj.data?.message || 'Submit failed');
+      if (_eObj.status === 409) refetch();
     }
   };
   const handleActivate = async () => {
     try { await activate(id!).unwrap(); toast.success('Lease activated'); }
-    catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Activation failed');
-      if (e?.status === 409) refetch();
+    catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; status?: number | string };
+      toast.error(_eObj.data?.errors?.[0]?.message || _eObj.data?.message || 'Activation failed');
+      if (_eObj.status === 409) refetch();
     }
   };
   const handleCancel = async () => {
     if (!(await confirmDialog('Cancel this lease?', { danger: true, confirmText: 'Cancel Lease' }))) return;
     try { await cancel({ id: id! }).unwrap(); toast.success('Lease cancelled'); }
-    catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Cancel failed');
-      if (e?.status === 409) refetch();
+    catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> }; status?: number | string };
+      toast.error(_eObj.data?.errors?.[0]?.message || _eObj.data?.message || 'Cancel failed');
+      if (_eObj.status === 409) refetch();
     }
   };
 
@@ -433,8 +436,9 @@ function EditDraftModal({ lease, onClose }: { lease: import('../../../store/api/
       }).unwrap();
       toast.success('Draft updated');
       onClose();
-    } catch (e: any) {
-      toast.error(e?.data?.errors?.[0]?.message || e?.data?.message || 'Update failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_eObj.data?.errors?.[0]?.message || _eObj.data?.message || 'Update failed');
     }
   };
 

@@ -250,8 +250,9 @@ function TechProfileModal({ techs: _techs, onClose }: { techs: any[]; onClose: (
       }).unwrap();
       toast.success('Profile updated');
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Update failed');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Update failed');
     }
   };
 

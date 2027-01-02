@@ -246,8 +246,9 @@ export class ApInvoicesService {
         propertyId: invoice.propertyId || undefined,
         lines: glLines,
       });
-    } catch (err: any) {
-      logger.warn(`GL auto-post for AP invoice ${invoice.apInvoiceNumber} failed: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`GL auto-post for AP invoice ${invoice.apInvoiceNumber} failed: ${_errObj.message}`);
     }
     }
 

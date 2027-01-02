@@ -193,7 +193,8 @@ function TransferModal({ assetId, onClose }: { assetId: string; onClose: () => v
     try {
       await transferAsset({ id: assetId, data: form }).unwrap();
       onClose();
-    } catch (err: any) { alertDialog(err.data?.errors?.[0]?.message || 'Error'); }
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; alertDialog(_errObj.data?.errors?.[0]?.message || 'Error'); }
   };
 
   return (
@@ -240,7 +241,8 @@ function DisposeModal({ assetId, onClose }: { assetId: string; onClose: () => vo
     try {
       await disposeAsset({ id: assetId, data: form }).unwrap();
       onClose();
-    } catch (err: any) { alertDialog(err.data?.errors?.[0]?.message || 'Error'); }
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; alertDialog(_errObj.data?.errors?.[0]?.message || 'Error'); }
   };
 
   return (

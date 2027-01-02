@@ -69,8 +69,9 @@ export default function TaxConfigPage() {
       setShowForm(false);
       setHasAttemptedSubmit(false);
       setForm({ taxName: '', taxRate: '0.09', appliesTo: [], effectiveFrom: new Date().toISOString().split('T')[0], effectiveTo: '' });
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || 'Failed to create tax config');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || 'Failed to create tax config');
     }
   };
 

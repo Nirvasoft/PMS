@@ -199,8 +199,9 @@ export default function PaymentMethodSetupPage() {
         toast.success('Payment method created');
       }
       closeForm();
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || err?.data?.message || `Failed to ${editing ? 'update' : 'create'} payment method`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || `Failed to ${editing ? 'update' : 'create'} payment method`);
     }
   };
 
@@ -213,8 +214,9 @@ export default function PaymentMethodSetupPage() {
     try {
       await deletePaymentMethod(pm.id).unwrap();
       toast.success('Payment method deleted');
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || err?.data?.message || 'Failed to delete payment method');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Failed to delete payment method');
     }
   };
 

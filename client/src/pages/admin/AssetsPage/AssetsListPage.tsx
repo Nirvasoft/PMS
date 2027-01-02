@@ -38,8 +38,9 @@ export default function AssetsListPage() {
     try {
       const result = await runDep().unwrap();
       alertDialog(`Depreciation complete: ${result.data.assetsProcessed} assets, total ${fmtAmt(result.data.totalDepreciation)} for ${result.data.periodName}`);
-    } catch (err: any) {
-      alertDialog(err.data?.errors?.[0]?.message || err.data?.message || 'Error running depreciation');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Error running depreciation');
     }
   };
 
@@ -172,8 +173,9 @@ function CreateAssetModal({ onClose }: { onClose: () => void }) {
     try {
       await createAsset(form).unwrap();
       onClose();
-    } catch (err: any) {
-      alertDialog(err.data?.errors?.[0]?.message || err.data?.message || 'Error');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Error');
     }
   };
 

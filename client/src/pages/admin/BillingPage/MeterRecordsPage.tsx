@@ -89,8 +89,9 @@ export default function MeterRecordsPage() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(objectUrl);
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to export meter records');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      toast.error(_errObj.message || 'Failed to export meter records');
     } finally {
       setExporting(false);
     }
@@ -118,8 +119,9 @@ export default function MeterRecordsPage() {
       const result = await previewRecords({ propertyId, formData, floorNumber: parsedFloorNumber }).unwrap();
       setPreviewRows(result.data);
       setPendingFile(file);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to read the Excel file');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to read the Excel file');
     }
   };
 
@@ -174,8 +176,9 @@ export default function MeterRecordsPage() {
       }
       setPreviewRows(null);
       setPendingFile(null);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to import meter records');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to import meter records');
     }
   };
 

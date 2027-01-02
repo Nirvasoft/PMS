@@ -69,8 +69,9 @@ async function notifyCompanyAdmins(
       }),
     );
     return admins.length;
-  } catch (err: any) {
-    logger.warn(`Cron admin notification failed for company ${companyId}: ${err.message}`);
+  } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+    logger.warn(`Cron admin notification failed for company ${companyId}: ${_errObj.message}`);
     return 0;
   }
 }
@@ -115,8 +116,9 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
           for (const errMsg of result.errors) {
             logger.error(`Billing error (${company.code}): ${errMsg}`);
           }
-        } catch (err: any) {
-          logger.error(`Billing failed for ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Billing failed for ${company.code}: ${_errObj.message}`);
         }
       }
       return `Generated ${totalGenerated} invoices across ${companies.length} companies`;
@@ -137,8 +139,9 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
       for (const company of companies) {
         try {
           await penaltyService.checkAndApplyPenalties(company.id);
-        } catch (err: any) {
-          logger.error(`Penalty check failed for ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Penalty check failed for ${company.code}: ${_errObj.message}`);
         }
       }
       return `Penalty check processed across ${companies.length} companies`;
@@ -159,8 +162,9 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
       for (const company of companies) {
         try {
           await invoicesService.transitionOverdue(company.id);
-        } catch (err: any) {
-          logger.error(`Overdue transition failed for ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Overdue transition failed for ${company.code}: ${_errObj.message}`);
         }
       }
       return `Overdue status transition completed for ${companies.length} companies`;
@@ -213,8 +217,9 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
             ]);
             totalApplied++;
           }
-        } catch (err: any) {
-          logger.error(`Escalation failed for ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Escalation failed for ${company.code}: ${_errObj.message}`);
         }
       }
       return `Applied ${totalApplied} rent escalation schedules`;
@@ -272,8 +277,9 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
               entityType: 'lease_renewal',
             });
           }
-        } catch (err: any) {
-          logger.error(`Lease renewal check failed for ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Lease renewal check failed for ${company.code}: ${_errObj.message}`);
         }
       }
       return `Renewal alert scan completed. Detected ${totalAlerts} upcoming milestones and sent ${totalNotifications} admin notifications`;
@@ -308,9 +314,10 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
         try {
           await pmService.generateWorkOrder(sched.id, sched.company_id);
           created++;
-        } catch (err: any) {
-          if (!err?.message?.includes('already exists')) {
-            logger.warn(`PM WO generation error: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          if (!_errObj.message?.includes('already exists')) {
+            logger.warn(`PM WO generation error: ${_errObj.message}`);
           }
         }
       }
@@ -402,8 +409,9 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
             const res = await mallService.generateCamBillings(company.id, mp.propertyId, month, year);
             total += res.generated;
           }
-        } catch (err: any) {
-          logger.error(`CAM billing failed for ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`CAM billing failed for ${company.code}: ${_errObj.message}`);
         }
       }
       return `Generated ${total} CAM billing records for month ${month}/${year}`;
@@ -439,8 +447,9 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
               entityType: 'mall_gto_reminder',
             });
           }
-        } catch (err: any) {
-          logger.error(`GTO reminder failed for ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`GTO reminder failed for ${company.code}: ${_errObj.message}`);
         }
       }
       return `Scanned GTO submissions. Found ${count} retail leases and sent ${sentCount} admin notifications`;
@@ -569,8 +578,9 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
             ]);
             totalExpired++;
           }
-        } catch (err: any) {
-          logger.error(`Parking pass expiry error for company ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Parking pass expiry error for company ${company.code}: ${_errObj.message}`);
         }
       }
       return `Expired ${totalExpired} parking allocations and freed slots`;
@@ -601,8 +611,9 @@ export const SYSTEM_CRON_REGISTRY: CronJobDefinition[] = [
             },
           });
           totalDeleted += res.count;
-        } catch (err: any) {
-          logger.error(`Auth audit log cleanup error for company ${company.code}: ${err.message}`);
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+          logger.error(`Auth audit log cleanup error for company ${company.code}: ${_errObj.message}`);
         }
       }
       // Also prune orphaned logs (e.g. failed logins for unknown emails with null companyId)
@@ -695,8 +706,9 @@ class CronManagerService {
 
       this.initialized = true;
       logger.info(`✅ Business Cron Manager initialized. Active scheduled jobs: ${this.activeTasks.size}`);
-    } catch (err: any) {
-      logger.warn(`Cron Manager DB sync skipped (${err.message}) — scheduling default business jobs in memory`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`Cron Manager DB sync skipped (${_errObj.message}) — scheduling default business jobs in memory`);
       for (const def of SYSTEM_CRON_REGISTRY) {
         this.scheduleTask(def, def.defaultCron, def.defaultTimezone || 'Asia/Yangon');
       }
@@ -709,8 +721,9 @@ class CronManagerService {
     for (const [key, task] of this.activeTasks.entries()) {
       try {
         task.stop();
-      } catch (err: any) {
-        logger.warn(`Failed to stop cron task [${key}]: ${err.message}`);
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+        logger.warn(`Failed to stop cron task [${key}]: ${_errObj.message}`);
       }
     }
     this.activeTasks.clear();
@@ -745,8 +758,9 @@ class CronManagerService {
 
       this.activeTasks.set(def.key, task);
       return true;
-    } catch (err: any) {
-      logger.error(`Failed to schedule cron task ${def.key}: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error(`Failed to schedule cron task ${def.key}: ${_errObj.message}`);
       return false;
     }
   }
@@ -820,15 +834,17 @@ class CronManagerService {
                 ),
               ]);
             }
-          } catch (logErr: any) {
-            logger.warn(`Could not persist cron job success log for ${jobKey}: ${logErr.message}`);
+          } catch (logErr: unknown) {
+      const _logErrObj = (logErr ?? {}) as { message?: string };
+            logger.warn(`Could not persist cron job success log for ${jobKey}: ${_logErrObj.message}`);
           }
 
           return { success: true, message, durationMs };
-        } catch (err: any) {
+        } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
           const finishedAt = new Date();
           const durationMs = finishedAt.getTime() - startTime;
-          const errorMessage = err?.message || String(err);
+          const errorMessage = _errObj.message || String(err);
           logger.error(`❌ Cron job [${jobKey}] failed after ${durationMs}ms:`, err);
 
           try {
@@ -1027,8 +1043,9 @@ class CronManagerService {
         );
         configMap = new Map(rows.map((r) => [r.jobKey, r]));
       }
-    } catch (err: any) {
-      logger.warn(`Could not read cronJobConfig from DB: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`Could not read cronJobConfig from DB: ${_errObj.message}`);
     }
 
     return SYSTEM_CRON_REGISTRY.map((def) => {

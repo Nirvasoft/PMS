@@ -117,8 +117,9 @@ export default function MallEventsPage() {
   const handleInvoiceBooth = async (boothId: string) => {
     try {
       await invoiceBooth({ boothId }).unwrap();
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Failed to generate invoice');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || 'Failed to generate invoice');
     }
   };
 

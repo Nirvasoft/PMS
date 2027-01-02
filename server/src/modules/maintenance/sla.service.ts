@@ -309,8 +309,9 @@ export class SlaService {
         entityType: 'maintenance_ticket',
         entityId: ticketId,
       });
-    } catch (err: any) {
-      logger.warn(`SLA breach notification failed for ${ticketNumber}: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`SLA breach notification failed for ${ticketNumber}: ${_errObj.message}`);
     }
   }
 
@@ -443,8 +444,9 @@ export class SlaService {
         entityType: 'maintenance_ticket',
         entityId: ticketId,
       });
-    } catch (err: any) {
-      logger.warn(`SLA warning notification failed for ${ticketNumber}: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`SLA warning notification failed for ${ticketNumber}: ${_errObj.message}`);
     }
   }
 }

@@ -556,8 +556,9 @@ export default function CreateInvoicePage() {
         toast.success(`Invoice ${result.data.invoiceNumber} saved as draft.`);
         navigate(`/admin/billing/invoices/${result.data.id}`);
       }
-    } catch (err: any) {
-      alertDialog(err?.data?.errors?.[0]?.message || (isEditMode ? 'Failed to update draft invoice' : 'Failed to save draft invoice'));
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_errObj.data?.errors?.[0]?.message || (isEditMode ? 'Failed to update draft invoice' : 'Failed to save draft invoice'));
     }
   };
 

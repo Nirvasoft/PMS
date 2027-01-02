@@ -6264,6 +6264,7 @@ model PaymentVoucher {
   glPosted         Boolean   @default(false) @map("gl_posted")
   glJournalId      String?   @map("gl_journal_id") @db.Uuid
   notes            String?   @db.Text
+  linesJson        Json?     @map("lines_json")
   createdBy        String    @map("created_by") @db.Uuid
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
 

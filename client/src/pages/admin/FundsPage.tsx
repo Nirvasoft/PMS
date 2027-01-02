@@ -77,8 +77,9 @@ export default function FundsPage() {
   const handleApprove = async (txnId: string) => {
     try {
       await approveTxn({ txnId }).unwrap();
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Approval failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || 'Approval failed');
     }
   };
 
@@ -88,8 +89,9 @@ export default function FundsPage() {
       await rejectTxn({ txnId: showRejectModal, reason: rejectReason }).unwrap();
       setShowRejectModal(null);
       setRejectReason('');
-    } catch (e: any) {
-      alertDialog(e?.data?.errors?.[0]?.message || 'Rejection failed');
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      alertDialog(_eObj.data?.errors?.[0]?.message || 'Rejection failed');
     }
   };
 

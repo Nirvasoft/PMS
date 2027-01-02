@@ -122,10 +122,11 @@ export default function DataBackupPage() {
         setBackupNotes('');
         setBackupProgress(0);
       }, 350);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       window.clearInterval(timer);
       setBackupProgress(0);
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to create backup');
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to create backup');
     }
   };
 
@@ -145,8 +146,9 @@ export default function DataBackupPage() {
       }).unwrap();
       toast.success(schedEnabled ? 'Auto backup schedule saved' : 'Auto backup disabled');
       setShowScheduleModal(false);
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to save schedule');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to save schedule');
     }
   };
 
@@ -182,8 +184,9 @@ export default function DataBackupPage() {
     try {
       await deleteBackup(item.id).unwrap();
       toast.success('Backup deleted');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to delete backup');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to delete backup');
     }
   };
 
@@ -213,10 +216,11 @@ export default function DataBackupPage() {
         setRestoreConfirmInput('');
         setRestoreProgress(0);
       }, 400);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       window.clearInterval(timer);
       setRestoreProgress(0);
-      toast.error(err?.data?.errors?.[0]?.message || 'Restore failed');
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Restore failed');
     }
   };
 
@@ -253,10 +257,11 @@ export default function DataBackupPage() {
         setUploadRestoreConfirm('');
         setUploadRestoreProgress(0);
       }, 400);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       window.clearInterval(timer);
       setUploadRestoreProgress(0);
-      toast.error(err?.data?.errors?.[0]?.message || 'Restore from file failed');
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Restore from file failed');
     }
   };
 

@@ -352,8 +352,9 @@ export default function PaymentVouchersPage() {
       setForm({ voucherDate: format(new Date(), 'yyyy-MM-dd'), paymentMethod: defaultPaymentMethodCode, vendorName: '', vendorBankName: '', vendorBankAcc: '', amount: '', currency: 'USD', notes: '' });
       setAllocations([]);
       setLines([{ chargeTypeId: '', description: '', quantity: 1, unitPrice: 0, taxRate: 0, glAccountCode: '' }]);
-    } catch (err: any) {
-      toast.error(err?.data?.error?.message || err?.data?.message || (editingVoucher ? 'Failed to update payment voucher' : 'Failed to create payment voucher'));
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: { message?: string }; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.error?.message || _errObj.data?.message || (editingVoucher ? 'Failed to update payment voucher' : 'Failed to create payment voucher'));
     }
   };
 

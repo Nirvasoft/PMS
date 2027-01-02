@@ -265,8 +265,9 @@ export class ChargeTypesService {
         },
         include: chargeTypeInclude,
       });
-    } catch (err: any) {
-      if (err?.code === 'P2002') {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { code?: string };
+      if (_errObj.code === 'P2002') {
         const retry = await prisma.chargeType.findFirst({
           where: {
             companyId,

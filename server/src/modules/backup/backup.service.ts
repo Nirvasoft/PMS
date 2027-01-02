@@ -340,11 +340,12 @@ class DataBackupService {
         notes,
         createdAt: new Date().toISOString(),
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
       if (fs.existsSync(outPath)) {
         try { fs.unlinkSync(outPath); } catch { /* ignore */ }
       }
-      const errMsg = String(err?.message || 'Backup failed').slice(0, 1000);
+      const errMsg = String(_errObj.message || 'Backup failed').slice(0, 1000);
       await prisma.$executeRaw`
         INSERT INTO "data_backup_jobs" (
           "id", "company_id", "filename", "format", "engine",

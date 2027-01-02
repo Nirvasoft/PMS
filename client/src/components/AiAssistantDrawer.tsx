@@ -177,9 +177,10 @@ export default function AiAssistantButton() {
         actions: res.data.actions,
       };
       setMessages((prev) => [...prev, aiMsg]);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       const errMsg =
-        err?.data?.errors?.[0]?.message ||
+        _errObj.data?.errors?.[0]?.message ||
         (lang === 'my'
           ? 'AI နှင့် ချိတ်ဆက်မှု ခေတ္တအဆင်မပြေပါ။ ခဏနေမှ ပြန်လည်မေးမြန်းပေးပါ။'
           : 'Could not reach the AI assistant right now. Please try again in a moment.');

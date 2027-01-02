@@ -138,7 +138,8 @@ export default function TenantCreditsPage() {
       setShowCreate(false);
       setHasAttemptedCreate(false);
       setForm({ tenantId: '', amount: '', currency: 'USD', sourceType: 'adjustment', description: '' });
-    } catch (err: any) { toast.error(err?.data?.errors?.[0]?.message || 'Failed to create credit'); }
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to create credit'); }
   };
 
   const isApplyInvoiceInvalid = !applyInvoiceId;
@@ -159,7 +160,8 @@ export default function TenantCreditsPage() {
       setHasAttemptedApply(false);
       setApplyInvoiceId('');
       setApplyAmount('');
-    } catch (err: any) { toast.error(err?.data?.errors?.[0]?.message || 'Failed to apply credit'); }
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to apply credit'); }
   };
 
   const totalCount = meta ? meta.total : filtered.length;

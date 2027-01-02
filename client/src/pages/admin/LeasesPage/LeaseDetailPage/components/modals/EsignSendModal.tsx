@@ -17,7 +17,8 @@ export function EsignSendModal({ leaseId, tenantEmail, tenantName, onClose }: { 
       await send({ id: leaseId, recipients: valid }).unwrap();
       toast.success('Signing requests sent');
       onClose();
-    } catch (e: any) { toast.error(e?.data?.errors?.[0]?.message || 'Failed'); }
+    } catch (e: unknown) {
+      const _eObj = (e ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; toast.error(_eObj.data?.errors?.[0]?.message || 'Failed'); }
   };
 
   return (

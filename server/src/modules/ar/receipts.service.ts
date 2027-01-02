@@ -403,8 +403,9 @@ export class ReceiptsService {
           });
         }
       }
-    } catch (err: any) {
-      logger.warn(`GL auto-post for receipt ${receiptNumber} failed: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.warn(`GL auto-post for receipt ${receiptNumber} failed: ${_errObj.message}`);
     }
     }
 
@@ -581,8 +582,9 @@ export class ReceiptsService {
         await glService.reverseJournalEntry(je.id, companyId, userId);
         logger.info(`Reversed GL journal ${je.journalNumber} for reversed receipt ${receipt.receiptNumber}`);
       }
-    } catch (err: any) {
-      logger.error(`Failed to reverse GL journal for reversed receipt ${receipt.receiptNumber}: ${err.message}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+      logger.error(`Failed to reverse GL journal for reversed receipt ${receipt.receiptNumber}: ${_errObj.message}`);
     }
 
     logger.info(`Reversed receipt ${receipt.receiptNumber}: ${reason}`);

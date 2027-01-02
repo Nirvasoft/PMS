@@ -52,8 +52,9 @@ export default function SlaConfigPage() {
     try {
       await deleteConfig(config.id).unwrap();
       toast.success('SLA config deleted');
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || 'Failed to delete');
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || 'Failed to delete');
     } finally {
       setDeletingId(null);
     }
@@ -256,8 +257,9 @@ function SlaConfigModal({ mode, initialData, categories, onClose }: {
         toast.success('SLA config created');
       }
       onClose();
-    } catch (err: any) {
-      toast.error(err?.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'}`);
+    } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
+      toast.error(_errObj.data?.errors?.[0]?.message || `Failed to ${isEdit ? 'update' : 'create'}`);
     }
   };
 

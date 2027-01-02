@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
@@ -6,36 +7,12 @@ import { glService } from '../gl/gl.service';
 import { isAccountingIntegrationActive } from '../integrations/v6Status.helper';
 
 export class PaymentVouchersService {
-  private schemaReady = false;
-
+  /**
+   * `property_id` and `lines_json` on `payment_vouchers` are declared in `schema.prisma`
+   * and managed via Prisma migrations (no runtime request-path DDL).
+   */
   private async ensurePaymentVouchersPropertyColumn() {
-    if (this.schemaReady) return;
-    try {
-      await prisma.$executeRawUnsafe(
-        `ALTER TABLE payment_vouchers ADD COLUMN IF NOT EXISTS property_id UUID REFERENCES properties(id) ON DELETE SET NULL;`,
-      );
-      await prisma.$executeRawUnsafe(
-        `ALTER TABLE payment_vouchers ADD COLUMN IF NOT EXISTS lines_json JSONB;`,
-      );
-      await prisma.$executeRawUnsafe(
-        `CREATE INDEX IF NOT EXISTS payment_vouchers_property_id_idx ON payment_vouchers(property_id);`,
-      );
-      // Backfill legacy payment vouchers from their allocated AP invoice property_id
-      await prisma.$executeRawUnsafe(`
-        UPDATE payment_vouchers pv
-        SET property_id = sub.property_id
-        FROM (
-          SELECT DISTINCT ON (pa.voucher_id) pa.voucher_id, ai.property_id
-          FROM pv_allocations pa
-          JOIN ap_invoices ai ON ai.id = pa.ap_invoice_id
-          WHERE ai.property_id IS NOT NULL
-        ) sub
-        WHERE pv.id = sub.voucher_id AND pv.property_id IS NULL;
-      `);
-      this.schemaReady = true;
-    } catch (err: any) {
-      logger.warn(`ensurePaymentVouchersPropertyColumn warning: ${err.message}`);
-    }
+    return;
   }
 
   private async resolveEffectivePropertyId(companyId: string, propertyId?: string): Promise<string | undefined> {
@@ -190,6 +167,10 @@ export class PaymentVouchersService {
         totalAmount,
         currency: dto.currency as string,
         notes: (dto.notes as string) || null,
+        linesJson:
+          isCash && computedCashLines.length > 0
+            ? (computedCashLines as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
         status: 'pending',
         createdBy: userId,
         ...(allocations.length > 0 && {
@@ -212,13 +193,7 @@ export class PaymentVouchersService {
       },
     });
 
-    if (isCash && computedCashLines.length > 0) {
-      await prisma.$executeRawUnsafe(
-        `UPDATE payment_vouchers SET lines_json = $1::jsonb WHERE id = $2::uuid`,
-        JSON.stringify(computedCashLines),
-        voucher.id,
-      );
-    }
+    // Cash lines are persisted atomically on create via `linesJson`.
 
     // ── Cash Voucher GL Auto-Post: Dr Charges' GL Accounts (or 5000) / Cr Payment Method GL Account ──
     const accountingActive = await isAccountingIntegrationActive(companyId, resolvedPropertyId);
@@ -307,8 +282,9 @@ export class PaymentVouchersService {
             data: { glPosted: true, glJournalId: (journal as any).id },
           });
         }
-      } catch (err: any) {
-        logger.warn(`GL auto-post for Cash Voucher ${voucher.voucherNumber} failed: ${err.message}`);
+      } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { message?: string };
+        logger.warn(`GL auto-post for Cash Voucher ${voucher.voucherNumber} failed: ${_errObj.message}`);
       }
     }
 
@@ -439,6 +415,10 @@ export class PaymentVouchersService {
         totalAmount,
         currency: dto.currency as string,
         notes: (dto.notes as string) || null,
+        linesJson:
+          isCash && computedCashLines.length > 0
+            ? (computedCashLines as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
         allocations: {
           deleteMany: {},
           ...(allocations.length > 0 && {
@@ -461,11 +441,7 @@ export class PaymentVouchersService {
       },
     });
 
-    await prisma.$executeRawUnsafe(
-      `UPDATE payment_vouchers SET lines_json = $1::jsonb WHERE id = $2::uuid`,
-      isCash && computedCashLines.length > 0 ? JSON.stringify(computedCashLines) : null,
-      id,
-    );
+    // Cash lines are updated atomically via `linesJson`.
 
     logger.info(`Updated payment voucher ${updated.voucherNumber} for ${totalAmount} ${dto.currency}`);
     return {
@@ -509,26 +485,8 @@ export class PaymentVouchersService {
       prisma.paymentVoucher.count({ where }),
     ]);
 
-    const linesMap = new Map<string, any[]>();
-    if (rawList.length > 0) {
-      try {
-        const ids = rawList.map((v) => v.id);
-        const rows = await prisma.$queryRawUnsafe<Array<{ id: string; lines_json: any }>>(
-          `SELECT id::text as id, lines_json FROM payment_vouchers WHERE id = ANY($1::uuid[])`,
-          ids,
-        );
-        for (const r of rows) {
-          if (Array.isArray(r.lines_json)) {
-            linesMap.set(r.id, r.lines_json);
-          }
-        }
-      } catch {
-        // Fallback if lines_json query fails
-      }
-    }
-
     const data = rawList.map((v) => {
-      const savedLines = linesMap.get(v.id) || [];
+      const savedLines = Array.isArray(v.linesJson) ? (v.linesJson as unknown[]) : [];
       const isCash = savedLines.length > 0 || (v.allocations.length === 0 && !v.vendorName);
       return {
         ...v,

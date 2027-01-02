@@ -41,15 +41,18 @@ export default function FiscalPeriodsPage() {
   const pagedPeriods = filtered.slice((page - 1) * limit, page * limit);
 
   const handleGenerate = async () => {
-    try { await generateFY(year).unwrap(); } catch (err: any) { alertDialog(err.data?.errors?.[0]?.message || 'Error'); }
+    try { await generateFY(year).unwrap(); } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; alertDialog(_errObj.data?.errors?.[0]?.message || 'Error'); }
   };
   const handleClose = async (id: string) => {
     if (!(await confirmDialog('Close this fiscal period? Draft JEs must be posted first.'))) return;
-    try { await closePeriod(id).unwrap(); } catch (err: any) { alertDialog(err.data?.errors?.[0]?.message || err.data?.message || 'Error'); }
+    try { await closePeriod(id).unwrap(); } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; alertDialog(_errObj.data?.errors?.[0]?.message || _errObj.data?.message || 'Error'); }
   };
   const handleReopen = async (id: string) => {
     if (!(await confirmDialog('Reopen this closed period?'))) return;
-    try { await reopenPeriod(id).unwrap(); } catch (err: any) { alertDialog(err.data?.errors?.[0]?.message || 'Error'); }
+    try { await reopenPeriod(id).unwrap(); } catch (err: unknown) {
+      const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } }; alertDialog(_errObj.data?.errors?.[0]?.message || 'Error'); }
   };
 
   return (
