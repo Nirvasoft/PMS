@@ -11,6 +11,7 @@ import TableScrollWrapper from '../../../components/TableScrollWrapper';
 import '../GLPage/GLPage.css';
 
 import { formatCompactAmount as fmtAmt } from '../../../utils/formatCurrency';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 const CATEGORIES = ['building', 'machinery', 'furniture', 'vehicle', 'it_equipment', 'other'];
@@ -160,7 +161,7 @@ function CreateAssetModal({ onClose }: { onClose: () => void }) {
   const alertDialog = useAlertDialog();
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [form, setForm] = useState({
-    name: '', category: 'machinery', acquisitionDate: new Date().toISOString().split('T')[0],
+    name: '', category: 'machinery', acquisitionDate: formatLocalIsoDate(),
     acquisitionCost: 0, usefulLifeYears: 10, residualValue: 0,
     depreciationMethod: 'straight_line', currentLocation: '', serialNumber: '',
     description: '',

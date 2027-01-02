@@ -15,9 +15,10 @@ import {
 } from 'lucide-react';
 import '../BillingPage/BillingPage.css';
 import './PortalAnalyticsPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 function formatDateInput(d: Date) {
-  return d.toISOString().split('T')[0];
+  return formatLocalIsoDate(d);
 }
 
 export default function PortalAnalyticsPage() {

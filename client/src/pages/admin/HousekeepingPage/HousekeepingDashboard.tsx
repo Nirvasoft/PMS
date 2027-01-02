@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const STATUS_STYLE: Record<string, { color: string; bg: string; label: string }> = {
   pending: { color: '#6b7280', bg: 'rgba(107,114,128,0.12)', label: 'Pending' },
@@ -38,7 +39,7 @@ export default function HousekeepingDashboard() {
   const [propertyId] = useState<string | undefined>(undefined);
 
   const { data: statsResp, isLoading: statsLoading } = useGetHkStatsQuery({ propertyId });
-  const today = new Date().toISOString().split('T')[0];
+  const today = formatLocalIsoDate();
   const { data: tasksResp } = useGetHkTasksQuery({ date: today, limit: 50 });
   const { data: zonesResp } = useGetHkZonesQuery({ propertyId });
   const { data: schedulesResp } = useGetHkSchedulesQuery({ propertyId });

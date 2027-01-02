@@ -44,6 +44,7 @@ import { CachedUnitPhoto } from '../../../components/common/CachedUnitPhoto';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { formatCompactAmount } from '../../../utils/formatCurrency';
 import './UnitDetailDrawer.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const STATUS_COLORS: Record<string, string> = {
   available: '#2ecc71', occupied: '#2196F3', reserved: '#FF9800',
@@ -102,7 +103,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
   const [readingMeterId, setReadingMeterId] = useState<string | null>(null);
   const [readingValue, setReadingValue] = useState('');
   const [readingStartDate, setReadingStartDate] = useState('');
-  const [readingEndDate, setReadingEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [readingEndDate, setReadingEndDate] = useState(formatLocalIsoDate());
   const [readingFormErrors, setReadingFormErrors] = useState<Record<string, string>>({});
   const [addingCharge, setAddingCharge] = useState(false);
   const [chargeForm, setChargeForm] = useState<{
@@ -1510,7 +1511,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                                   setReadingFormErrors({});
                                   setReadingValue(m.lastReading != null ? String(m.lastReading) : '');
                                   setReadingStartDate(m.lastReadingStartDate ? m.lastReadingStartDate.split('T')[0] : '');
-                                  setReadingEndDate(m.lastReadingDate ? m.lastReadingDate.split('T')[0] : new Date().toISOString().split('T')[0]);
+                                  setReadingEndDate(m.lastReadingDate ? m.lastReadingDate.split('T')[0] : formatLocalIsoDate());
                                 }}>
                                 <Activity size={12} />
                               </button>
@@ -2366,7 +2367,7 @@ export function UnitDetailDrawer({ propertyId, unitId }: { propertyId: string; u
                       type="date"
                       value={estimatedCompletion}
                       onChange={(e) => setEstimatedCompletion(e.target.value)}
-                      min={new Date().toISOString().split('T')[0]}
+                      min={formatLocalIsoDate()}
                     />
                   </div>
                 )}

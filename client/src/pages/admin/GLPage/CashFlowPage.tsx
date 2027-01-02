@@ -6,12 +6,13 @@ import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import TableScrollWrapper from '../../../components/TableScrollWrapper';
 import { formatCompactAmount } from '../../../utils/formatCurrency';
 import './GLPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 export default function CashFlowPage() {
   const selectedPropertyId = useSelectedPropertyId();
   const year = new Date().getFullYear();
   const [fromDate, setFromDate] = useState(`${year}-01-01`);
-  const [toDate, setToDate] = useState(new Date().toISOString().split('T')[0]);
+  const [toDate, setToDate] = useState(formatLocalIsoDate());
   const { data: cf, isLoading } = useGetCashFlowQuery({
     fromDate,
     toDate,

@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { asyncHandler } from '../../middleware';
+import { AppError } from '../../common/errors';
 import { requirePermission } from '../auth/guards/roleGuard';
 import { validateRequest } from '../../middleware/validateRequest';
 import { glService } from './gl.service';
@@ -30,12 +31,12 @@ glRouter.get('/accounts', asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
-glRouter.post('/accounts', validateRequest(createAccountSchema), asyncHandler(async (req, res) => {
+glRouter.post('/accounts', requirePermission('finance-coa.write'), validateRequest(createAccountSchema), asyncHandler(async (req, res) => {
   const data = await glService.createAccount(req.user!.companyId, req.body);
   res.status(201).json({ success: true, data });
 }));
 
-glRouter.put('/accounts/:id', validateRequest(updateAccountSchema), asyncHandler(async (req, res) => {
+glRouter.put('/accounts/:id', requirePermission('finance-coa.write'), validateRequest(updateAccountSchema), asyncHandler(async (req, res) => {
   const data = await glService.updateAccount(p(req, 'id'), req.user!.companyId, req.body);
   res.json({ success: true, data });
 }));
@@ -137,24 +138,24 @@ glRouter.get('/fiscal-periods', asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
-glRouter.post('/fiscal-periods', validateRequest(createFiscalPeriodSchema), asyncHandler(async (req, res) => {
+glRouter.post('/fiscal-periods', requirePermission('finance-fiscal-periods.write'), validateRequest(createFiscalPeriodSchema), asyncHandler(async (req, res) => {
   const data = await glService.createFiscalPeriod(req.user!.companyId, req.body);
   res.status(201).json({ success: true, data });
 }));
 
-glRouter.post('/fiscal-periods/generate', asyncHandler(async (req, res) => {
+glRouter.post('/fiscal-periods/generate', requirePermission('finance-fiscal-periods.write'), asyncHandler(async (req, res) => {
   const year = parseInt(req.body.year);
-  if (!year || year < 2020 || year > 2099) throw new Error('Invalid year (2020-2099)');
+  if (!year || year < 2020 || year > 2099) throw AppError.validation('Invalid year (2020-2099)');
   const data = await glService.generateFiscalYear(req.user!.companyId, year);
   res.json({ success: true, data });
 }));
 
-glRouter.post('/fiscal-periods/:id/close', asyncHandler(async (req, res) => {
+glRouter.post('/fiscal-periods/:id/close', requirePermission('finance-fiscal-periods.write'), asyncHandler(async (req, res) => {
   const data = await glService.closeFiscalPeriod(p(req, 'id'), req.user!.companyId, req.user!.sub);
   res.json({ success: true, data });
 }));
 
-glRouter.post('/fiscal-periods/:id/reopen', asyncHandler(async (req, res) => {
+glRouter.post('/fiscal-periods/:id/reopen', requirePermission('finance-fiscal-periods.write'), asyncHandler(async (req, res) => {
   const data = await glService.reopenFiscalPeriod(p(req, 'id'), req.user!.companyId);
   res.json({ success: true, data });
 }));
@@ -173,17 +174,17 @@ glRouter.get('/journal-entries/:id', asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
-glRouter.post('/journal-entries', validateRequest(createJournalEntrySchema), asyncHandler(async (req, res) => {
+glRouter.post('/journal-entries', requirePermission('finance-journal.write'), validateRequest(createJournalEntrySchema), asyncHandler(async (req, res) => {
   const data = await glService.createJournalEntry(req.user!.companyId, req.user!.sub, req.body);
   res.status(201).json({ success: true, data });
 }));
 
-glRouter.post('/journal-entries/:id/post', asyncHandler(async (req, res) => {
+glRouter.post('/journal-entries/:id/post', requirePermission('finance-journal.write'), asyncHandler(async (req, res) => {
   const data = await glService.postJournalEntry(p(req, 'id'), req.user!.companyId, req.user!.sub);
   res.json({ success: true, data });
 }));
 
-glRouter.post('/journal-entries/:id/reverse', asyncHandler(async (req, res) => {
+glRouter.post('/journal-entries/:id/reverse', requirePermission('finance-journal.write'), asyncHandler(async (req, res) => {
   const data = await glService.reverseJournalEntry(p(req, 'id'), req.user!.companyId, req.user!.sub);
   res.json({ success: true, data });
 }));

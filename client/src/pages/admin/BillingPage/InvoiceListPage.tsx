@@ -40,6 +40,7 @@ import {
   formatFullAmount,
   formatCompactAmount as formatCompactAmountHelper,
 } from '../../../utils/formatCurrency';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const STATUS_OPTIONS = ['', 'draft', 'issued', 'sent', 'partially_paid', 'paid', 'overdue', 'void', 'disputed'];
 
@@ -1084,7 +1085,7 @@ function RunBillingModal({ activeProperty, onClose, onSubmit, isLoading }: {
   isLoading: boolean;
 }) {
   const confirmDialog = useConfirm();
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatLocalIsoDate();
   const propertyId = activeProperty;
   const [asOfDate, setAsOfDate] = useState(todayStr);
 

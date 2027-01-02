@@ -51,6 +51,7 @@ import {
   formatCompactAmount as formatCompactRent,
 } from '../../../utils/formatCurrency';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
+import { QRCode } from '../../../components/QRCode';
 import toast from 'react-hot-toast';
 import './TenantDetailPage.css';
 
@@ -716,11 +717,7 @@ function PortalAccessButton({ tenantId, tenantEmail }: { tenantId: string; tenan
                           justifyContent: 'center',
                         }}
                       >
-                        <img
-                          src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(activeInstallUrl)}`}
-                          alt="Tenant Portal App Install QR"
-                          style={{ width: '100%', height: '100%', display: 'block', borderRadius: 6 }}
-                        />
+                        <QRCode value={activeInstallUrl} size={160} style={{ width: '100%', height: '100%', display: 'block', borderRadius: 6 }} />
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: '0.84rem', fontWeight: 700, marginBottom: 3 }}>

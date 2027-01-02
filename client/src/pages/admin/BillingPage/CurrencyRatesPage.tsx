@@ -20,6 +20,7 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import { ISO_CURRENCY_LIST } from '../../../constants/currencies';
 import './BillingPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const formatRate = (rate: string) => {
   const n = Number(rate);
@@ -85,7 +86,7 @@ const emptyForm = {
   isBaseCurrency: false,
   operator: 'divide' as 'multiply' | 'divide',
   rate: '',
-  effectiveDate: new Date().toISOString().slice(0, 10),
+  effectiveDate: formatLocalIsoDate(),
   remarks: '',
 };
 

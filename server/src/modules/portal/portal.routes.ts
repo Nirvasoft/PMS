@@ -525,13 +525,13 @@ portalRouter.post('/session/start', asyncHandler(async (req, res) => {
 
 /** POST /portal/session/:id/heartbeat — Increment page count */
 portalRouter.post('/session/:id/heartbeat', asyncHandler(async (req, res) => {
-  await portalService.heartbeatSession(req.params.id as string);
+  await portalService.heartbeatSession(req.params.id as string, req.user!.companyId, req.user!.sub);
   res.json({ success: true });
 }));
 
 /** POST /portal/session/end — End session */
 portalRouter.post('/session/:id/end', asyncHandler(async (req, res) => {
-  await portalService.endSession(req.params.id as string);
+  await portalService.endSession(req.params.id as string, req.user!.companyId, req.user!.sub);
   res.json({ success: true });
 }));
 

@@ -1,6 +1,7 @@
 import { Router, Request } from 'express';
 import multer from 'multer';
 import { asyncHandler, propertyAccessGuard, getUserFloorScope } from '../../middleware';
+import { AppError } from '../../common/errors';
 import { requirePermission } from '../auth/guards/roleGuard';
 import { towersService, unitsService, metersService, unitChargesService } from './units.service';
 
@@ -61,19 +62,19 @@ towersRouter.delete('/:towerId', requirePermission('unit.delete'), asyncHandler(
 
 /** POST /properties/:propertyId/towers/:towerId/sections */
 towersRouter.post('/:towerId/sections', requirePermission('unit.create'), asyncHandler(async (req, res) => {
-  const data = await towersService.addSection(p(req, 'towerId'), req.body);
+  const data = await towersService.addSection(p(req, 'towerId'), p(req, 'propertyId'), req.body);
   res.status(201).json({ success: true, data });
 }));
 
 /** PUT /properties/:propertyId/towers/:towerId/sections/:sectionId */
 towersRouter.put('/:towerId/sections/:sectionId', requirePermission('unit.update'), asyncHandler(async (req, res) => {
-  const data = await towersService.updateSection(p(req, 'towerId'), p(req, 'sectionId'), req.body);
+  const data = await towersService.updateSection(p(req, 'towerId'), p(req, 'propertyId'), p(req, 'sectionId'), req.body);
   res.json({ success: true, data });
 }));
 
 /** DELETE /properties/:propertyId/towers/:towerId/sections/:sectionId */
 towersRouter.delete('/:towerId/sections/:sectionId', requirePermission('unit.delete'), asyncHandler(async (req, res) => {
-  await towersService.deleteSection(p(req, 'towerId'), p(req, 'sectionId'));
+  await towersService.deleteSection(p(req, 'towerId'), p(req, 'propertyId'), p(req, 'sectionId'));
   res.status(204).send();
 }));
 
@@ -205,7 +206,7 @@ unitsRouter.get('/:unitId/status-history', requirePermission('unit.read'), async
 
 /** POST /properties/:propertyId/units/:unitId/floor-plan */
 unitsRouter.post('/:unitId/floor-plan', requirePermission('unit.update', 'mall-shops.write'), upload.single('floorPlan'), asyncHandler(async (req, res) => {
-  if (!req.file) throw new Error('No file uploaded');
+  if (!req.file) throw AppError.badRequest('No file uploaded');
   const floorScope = await getUserFloorScope(req.user!.sub);
   const data = await unitsService.uploadFloorPlan(p(req, 'propertyId'), p(req, 'unitId'), req.file, floorScope);
   res.json({ success: true, data });
@@ -220,7 +221,7 @@ unitsRouter.delete('/:unitId/floor-plan', requirePermission('unit.update', 'mall
 
 /** PUT /properties/:propertyId/units/:unitId/amenities */
 unitsRouter.put('/:unitId/amenities', requirePermission('unit.update'), asyncHandler(async (req, res) => {
-  const data = await unitsService.setAmenities(p(req, 'unitId'), req.body.amenities || []);
+  const data = await unitsService.setAmenities(p(req, 'propertyId'), req.user!.companyId, p(req, 'unitId'), req.body.amenities || []);
   res.json({ success: true, data });
 }));
 
@@ -228,7 +229,7 @@ unitsRouter.put('/:unitId/amenities', requirePermission('unit.update'), asyncHan
 
 /** GET /properties/:propertyId/units/:unitId/meters */
 unitsRouter.get('/:unitId/meters', requirePermission('unit.read'), asyncHandler(async (req, res) => {
-  const data = await metersService.findAll(p(req, 'unitId'));
+  const data = await metersService.findAll(p(req, 'unitId'), p(req, 'propertyId'), req.user!.companyId);
   res.json({ success: true, data });
 }));
 
@@ -240,13 +241,13 @@ unitsRouter.post('/:unitId/meters', requirePermission('unit.update'), asyncHandl
 
 /** PUT /properties/:propertyId/units/:unitId/meters/:meterId */
 unitsRouter.put('/:unitId/meters/:meterId', requirePermission('unit.update'), asyncHandler(async (req, res) => {
-  const data = await metersService.update(p(req, 'meterId'), p(req, 'unitId'), req.body, req.user!.sub);
+  const data = await metersService.update(p(req, 'meterId'), p(req, 'unitId'), p(req, 'propertyId'), req.user!.companyId, req.body, req.user!.sub);
   res.json({ success: true, data });
 }));
 
 /** DELETE /properties/:propertyId/units/:unitId/meters/:meterId */
 unitsRouter.delete('/:unitId/meters/:meterId', requirePermission('unit.update'), asyncHandler(async (req, res) => {
-  await metersService.delete(p(req, 'meterId'), p(req, 'unitId'));
+  await metersService.delete(p(req, 'meterId'), p(req, 'unitId'), p(req, 'propertyId'), req.user!.companyId);
   res.status(204).send();
 }));
 
@@ -254,24 +255,24 @@ unitsRouter.delete('/:unitId/meters/:meterId', requirePermission('unit.update'),
 
 /** GET /properties/:propertyId/units/:unitId/charges */
 unitsRouter.get('/:unitId/charges', requirePermission('unit.read'), asyncHandler(async (req, res) => {
-  const data = await unitChargesService.findAll(p(req, 'unitId'));
+  const data = await unitChargesService.findAll(p(req, 'unitId'), p(req, 'propertyId'), req.user!.companyId);
   res.json({ success: true, data });
 }));
 
 /** POST /properties/:propertyId/units/:unitId/charges */
 unitsRouter.post('/:unitId/charges', requirePermission('unit.update'), asyncHandler(async (req, res) => {
-  const data = await unitChargesService.create(p(req, 'unitId'), req.body, req.user!.sub);
+  const data = await unitChargesService.create(p(req, 'unitId'), p(req, 'propertyId'), req.user!.companyId, req.body, req.user!.sub);
   res.status(201).json({ success: true, data });
 }));
 
 /** PUT /properties/:propertyId/units/:unitId/charges/:chargeId */
 unitsRouter.put('/:unitId/charges/:chargeId', requirePermission('unit.update'), asyncHandler(async (req, res) => {
-  const data = await unitChargesService.update(p(req, 'unitId'), p(req, 'chargeId'), req.body, req.user!.sub);
+  const data = await unitChargesService.update(p(req, 'unitId'), p(req, 'propertyId'), req.user!.companyId, p(req, 'chargeId'), req.body, req.user!.sub);
   res.json({ success: true, data });
 }));
 
 /** DELETE /properties/:propertyId/units/:unitId/charges/:chargeId */
 unitsRouter.delete('/:unitId/charges/:chargeId', requirePermission('unit.update'), asyncHandler(async (req, res) => {
-  await unitChargesService.delete(p(req, 'unitId'), p(req, 'chargeId'));
+  await unitChargesService.delete(p(req, 'unitId'), p(req, 'propertyId'), req.user!.companyId, p(req, 'chargeId'));
   res.status(204).send();
 }));

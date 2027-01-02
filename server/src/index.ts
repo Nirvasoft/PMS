@@ -358,8 +358,8 @@ async function bootstrap() {
   app.use('/api/v1/document-folders', requireFeature('documentVaultEnabled'), MODULE_GUARDS.documents, documentFoldersRouter);
 
   // Module 1.7 — Dashboard & Analytics
-  app.use('/api/v1/dashboard', dashboardRouter);
-  app.use('/api/v1/reports', reportsRouter);
+  app.use('/api/v1/dashboard', MODULE_GUARDS.dashboard, dashboardRouter);
+  app.use('/api/v1/reports', MODULE_GUARDS.reports, reportsRouter);
 
   // Module 2.5 — CRM & Leasing
   app.use('/api/v1/leads', requireFeature('crmEnabled'), MODULE_GUARDS.crmLeads, leadsRouter);
@@ -403,7 +403,7 @@ async function bootstrap() {
   app.use('/api/v1/ap', MODULE_GUARDS.apReports, apReportsRouter);
 
   // Module 3.4 — General Ledger
-  app.use('/api/v1/gl', glRouter);
+  app.use('/api/v1/gl', MODULE_GUARDS.gl, glRouter);
 
   // Module 3.5 — Budgets & Assets
   app.use('/api/v1/budgets', MODULE_GUARDS.budgets, budgetsRouter);
@@ -486,7 +486,7 @@ async function bootstrap() {
   app.use('/api/v1/admin/community', MODULE_GUARDS.adminCommunity, adminCommunityRouter);
 
   // Module 6.1 — Shopping Mall
-  app.use('/api/v1/mall', requireFeature('mallModuleEnabled'), mallRouter);
+  app.use('/api/v1/mall', requireFeature('mallModuleEnabled'), MODULE_GUARDS.mall, mallRouter);
   app.use('/api/v1/condo', requireFeature('condoModuleEnabled'), MODULE_GUARDS.condo, condoRouter);
   app.use('/api/v1/bi', MODULE_GUARDS.bi, biRouter);
 

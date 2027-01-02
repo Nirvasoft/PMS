@@ -9,6 +9,7 @@ import { TableScrollWrapper } from '../admin/BillingPage/components/TableScrollW
 import toast from 'react-hot-toast';
 import { Truck, X } from 'lucide-react';
 import '../admin/BillingPage/BillingPage.css';
+import { formatLocalIsoDate } from '../../utils/formatDate';
 
 const MOVE_FILTER_FIELDS: FilterFieldDef[] = [
   {
@@ -260,7 +261,7 @@ export default function PortalMoveRequests() {
                     <input
                       type="date"
                       value={form.requestedDate}
-                      min={new Date().toISOString().split('T')[0]}
+                      min={formatLocalIsoDate()}
                       onChange={(e) => setForm((f) => ({ ...f, requestedDate: e.target.value }))}
                     />
                     {submitted && !form.requestedDate && (

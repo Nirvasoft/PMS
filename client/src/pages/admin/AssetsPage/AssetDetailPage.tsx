@@ -12,6 +12,7 @@ import TableScrollWrapper from '../../../components/TableScrollWrapper';
 import '../GLPage/GLPage.css';
 
 import { formatCompactAmount as fmtAmt } from '../../../utils/formatCurrency';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 export default function AssetDetailPage() {
@@ -183,7 +184,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 function TransferModal({ assetId, onClose }: { assetId: string; onClose: () => void }) {
   const [transferAsset, { isLoading }] = useTransferAssetMutation();
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
-  const [form, setForm] = useState({ transferDate: new Date().toISOString().split('T')[0], reason: '' });
+  const [form, setForm] = useState({ transferDate: formatLocalIsoDate(), reason: '' });
   const alertDialog = useAlertDialog();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -231,7 +232,7 @@ function TransferModal({ assetId, onClose }: { assetId: string; onClose: () => v
 function DisposeModal({ assetId, onClose }: { assetId: string; onClose: () => void }) {
   const [disposeAsset, { isLoading }] = useDisposeAssetMutation();
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
-  const [form, setForm] = useState({ disposalDate: new Date().toISOString().split('T')[0], disposalAmount: 0 });
+  const [form, setForm] = useState({ disposalDate: formatLocalIsoDate(), disposalAmount: 0 });
   const alertDialog = useAlertDialog();
 
   const handleSubmit = async (e: React.FormEvent) => {

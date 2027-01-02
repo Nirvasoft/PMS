@@ -68,14 +68,18 @@ async function acquirePdfPageSlot(): Promise<void> {
     _activePdfPages++;
     return;
   }
+  // Ownership of the slot is transferred directly by releasePdfPageSlot() so no newcomer
+  // can sneak in between decrement and waiter microtask wakeup.
   await new Promise<void>((resolve) => _pageWaiters.push(resolve));
-  _activePdfPages++;
 }
 
 function releasePdfPageSlot(): void {
-  _activePdfPages = Math.max(0, _activePdfPages - 1);
   const next = _pageWaiters.shift();
-  if (next) next();
+  if (next) {
+    next();
+    return;
+  }
+  _activePdfPages = Math.max(0, _activePdfPages - 1);
 }
 
 /**

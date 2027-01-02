@@ -4,6 +4,7 @@ import { AppError } from '../../common/errors';
 import { logger } from '../../common/logger';
 import { ensurePropertySetupScope, resolveEffectivePropertyId } from '../../common/propertySetupScope';
 import { billingNotifications } from './billingNotifications.service';
+import { invalidateCacheByPrefix } from '../../common/redis';
 
 export class PenaltyService {
   async findConfigs(companyId: string, filters?: { propertyId?: string }) {
@@ -81,6 +82,16 @@ export class PenaltyService {
       },
     });
 
+    // Batch-preload tenants once instead of querying per invoice inside the loop (prevents N+1)
+    const tenantIds = Array.from(new Set(overdueInvoices.map((inv) => inv.tenantId)));
+    const tenants = tenantIds.length > 0
+      ? await prisma.tenant.findMany({
+          where: { id: { in: tenantIds }, companyId },
+          select: { id: true, firstName: true, lastName: true, companyName: true, tenantType: true },
+        })
+      : [];
+    const tenantMap = new Map(tenants.map((t) => [t.id, t]));
+
     for (const invoice of overdueInvoices) {
       const dueDate = new Date(invoice.dueDate);
       const graceDays = invoice.gracePeriodDays || 0;
@@ -139,13 +150,35 @@ export class PenaltyService {
         penaltyChargeTypes.find((ct) => ct.companyId === null);
       if (!penaltyChargeType) continue;
 
-      const previousPenalty = Number(invoice.penaltyAmount) || 0;
-      const penaltyDelta = penaltyAmount - previousPenalty;
+      // Lock the invoice row inside a transaction so concurrent receipt allocations cannot
+      // race with penalty application and get clobbered back to 'overdue'.
+      const openStatuses = new Set(['issued', 'sent', 'partially_paid', 'overdue']);
+      const wasUpdated = await prisma.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<Array<{
+          id: string;
+          status: string;
+          total_amount: Prisma.Decimal | number | string;
+          paid_amount: Prisma.Decimal | number | string;
+          penalty_amount: Prisma.Decimal | number | string | null;
+          penalty_applied_at: Date | null;
+        }>>`
+          SELECT id, status, total_amount, paid_amount, penalty_amount, penalty_applied_at
+          FROM invoices
+          WHERE id = ${invoice.id}::uuid AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+        const current = lockedRows[0];
+        if (!current || !openStatuses.has(current.status)) return false;
+        const outstanding = Number(current.total_amount) - Number(current.paid_amount);
+        if (outstanding <= 0.005) return false;
 
-      if (isFirstTime) {
-        // First time: create penalty line + update invoice
-        await prisma.$transaction([
-          prisma.invoiceLine.create({
+        const lockedFirstTime = !current.penalty_applied_at;
+        const previousPenalty = Number(current.penalty_amount) || 0;
+        const penaltyDelta = Math.round((penaltyAmount - previousPenalty) * 100) / 100;
+        if (!lockedFirstTime && penaltyDelta === 0) return false;
+
+        if (lockedFirstTime) {
+          await tx.invoiceLine.create({
             data: {
               invoiceId: invoice.id,
               chargeTypeId: penaltyChargeType.id,
@@ -158,45 +191,46 @@ export class PenaltyService {
               lineTotal: penaltyAmount,
               sortOrder: 99,
             },
-          }),
-          prisma.invoice.update({
+          });
+          await tx.invoice.update({
             where: { id: invoice.id },
             data: {
               penaltyAmount,
               penaltyAppliedAt: new Date(),
               totalAmount: { increment: penaltyAmount },
-              status: 'overdue',
+              // Preserve partially_paid status so partial payments are not masked as unpaid overdue
+              status: current.status === 'partially_paid' ? 'partially_paid' : 'overdue',
             },
-          }),
-        ]);
-      } else {
-        // Recalculation: update existing penalty line + adjust invoice total
-        const existingLine = await prisma.invoiceLine.findFirst({
+          });
+          return true;
+        }
+
+        const existingLine = await tx.invoiceLine.findFirst({
           where: { invoiceId: invoice.id, chargeTypeId: penaltyChargeType.id },
           orderBy: { sortOrder: 'desc' },
         });
+        if (!existingLine) return false;
 
-        if (existingLine) {
-          await prisma.$transaction([
-            prisma.invoiceLine.update({
-              where: { id: existingLine.id },
-              data: {
-                description: `Late payment penalty (${daysOverdue} days overdue)`,
-                unitPrice: penaltyAmount,
-                amount: penaltyAmount,
-                lineTotal: penaltyAmount,
-              },
-            }),
-            prisma.invoice.update({
-              where: { id: invoice.id },
-              data: {
-                penaltyAmount,
-                totalAmount: { increment: penaltyDelta },
-              },
-            }),
-          ]);
-        }
-      }
+        await tx.invoiceLine.update({
+          where: { id: existingLine.id },
+          data: {
+            description: `Late payment penalty (${daysOverdue} days overdue)`,
+            unitPrice: penaltyAmount,
+            amount: penaltyAmount,
+            lineTotal: penaltyAmount,
+          },
+        });
+        await tx.invoice.update({
+          where: { id: invoice.id },
+          data: {
+            penaltyAmount,
+            totalAmount: { increment: penaltyDelta },
+          },
+        });
+        return true;
+      });
+
+      if (!wasUpdated) continue;
 
       applied++;
       logger.info(`${isFirstTime ? 'Applied' : 'Recalculated'} penalty of ${penaltyAmount} to invoice ${invoice.invoiceNumber} (${daysOverdue} days overdue)`);
@@ -204,7 +238,7 @@ export class PenaltyService {
       // Send notification at milestone days: 1, 7, 14, 30 (or first time)
       const notifyDays = [1, 7, 14, 30];
       if (isFirstTime || notifyDays.includes(daysOverdue)) {
-        const tenant = await prisma.tenant.findUnique({ where: { id: invoice.tenantId }, select: { firstName: true, lastName: true, companyName: true, tenantType: true } });
+        const tenant = tenantMap.get(invoice.tenantId);
         const tenantName = tenant?.tenantType === 'company'
           ? tenant.companyName || ''
           : `${tenant?.firstName || ''} ${tenant?.lastName || ''}`.trim();
@@ -215,6 +249,7 @@ export class PenaltyService {
     }
 
     if (applied > 0) {
+      await invalidateCacheByPrefix(`invoices:${companyId}:`);
       logger.info(`Penalty check: applied/recalculated penalties on ${applied} invoices`);
     }
     return applied;

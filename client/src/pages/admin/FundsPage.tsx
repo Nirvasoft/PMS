@@ -11,6 +11,7 @@ import { Plus, Wallet, CheckCircle, XCircle, Clock, ShieldCheck } from 'lucide-r
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
 import { formatCompactAmount } from '../../utils/formatCurrency';
+import { formatLocalIsoDate } from '../../utils/formatDate';
 
 const FUND_TYPES = ['sinking_fund', 'management_fund', 'reserve_fund'];
 const TXN_TYPES = ['contribution', 'expenditure', 'interest', 'transfer'];
@@ -52,7 +53,7 @@ export default function FundsPage() {
   const [rejectTxn, { isLoading: isRejecting }] = useRejectFundTransactionMutation();
 
   const [fundForm, setFundForm] = useState({ fundType: 'sinking_fund', name: '', openingBalance: '0', currency: 'USD', fiscalYear: String(currentYear) });
-  const [txnForm, setTxnForm] = useState({ transactionType: 'contribution', amount: '', description: '', transactionDate: new Date().toISOString().slice(0, 10), notes: '' });
+  const [txnForm, setTxnForm] = useState({ transactionType: 'contribution', amount: '', description: '', transactionDate: formatLocalIsoDate(), notes: '' });
   const [showRejectModal, setShowRejectModal] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -71,7 +72,7 @@ export default function FundsPage() {
     await addTxn({ fundId: selectedFund, data: { ...txnForm, amount: Number(txnForm.amount) } });
     setShowAddTxn(false);
     setTxnSubmitted(false);
-    setTxnForm({ transactionType: 'contribution', amount: '', description: '', transactionDate: new Date().toISOString().slice(0, 10), notes: '' });
+    setTxnForm({ transactionType: 'contribution', amount: '', description: '', transactionDate: formatLocalIsoDate(), notes: '' });
   };
 
   const handleApprove = async (txnId: string) => {

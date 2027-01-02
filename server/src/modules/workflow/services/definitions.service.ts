@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
+import { stripServerKeys } from '../../../common/http/dtoSanitizer';
 
 // ─── Graph types ──────────────────────────────
 export interface GraphNode {
@@ -55,9 +56,9 @@ export class DefinitionsService {
     });
   }
 
-  async findById(id: string) {
-    const def = await prisma.workflowDefinition.findUnique({
-      where: { id },
+  async findById(id: string, companyId: string) {
+    const def = await prisma.workflowDefinition.findFirst({
+      where: { id, companyId },
       include: {
         creator: { include: { profile: { select: { firstName: true, lastName: true } } } },
         _count: { select: { instances: true } },
@@ -84,17 +85,18 @@ export class DefinitionsService {
     });
   }
 
-  async update(id: string, dto: Record<string, unknown>) {
-    const def = await prisma.workflowDefinition.findUnique({ where: { id } });
+  async update(id: string, dto: Record<string, unknown>, companyId: string) {
+    const def = await prisma.workflowDefinition.findFirst({ where: { id, companyId } });
     if (!def) throw AppError.notFound('Workflow definition');
     if (def.status !== 'draft') {
       throw AppError.conflict('Only draft definitions can be edited. Create a new version instead.');
     }
-    return prisma.workflowDefinition.update({ where: { id }, data: dto });
+    const safeData = stripServerKeys(dto, ['createdBy', 'status', 'publishedAt', 'version']);
+    return prisma.workflowDefinition.update({ where: { id: def.id }, data: safeData });
   }
 
-  async publish(id: string) {
-    const def = await prisma.workflowDefinition.findUnique({ where: { id } });
+  async publish(id: string, companyId: string) {
+    const def = await prisma.workflowDefinition.findFirst({ where: { id, companyId } });
     if (!def) throw AppError.notFound('Workflow definition');
     if (def.status === 'active') throw AppError.conflict('Already published');
 
@@ -109,28 +111,30 @@ export class DefinitionsService {
     });
 
     return prisma.workflowDefinition.update({
-      where: { id },
+      where: { id: def.id },
       data: { status: 'active', publishedAt: new Date() },
     });
   }
 
-  async deprecate(id: string) {
+  async deprecate(id: string, companyId: string) {
+    const def = await prisma.workflowDefinition.findFirst({ where: { id, companyId }, select: { id: true } });
+    if (!def) throw AppError.notFound('Workflow definition');
     return prisma.workflowDefinition.update({
-      where: { id },
+      where: { id: def.id },
       data: { status: 'deprecated' },
     });
   }
 
-  async delete(id: string) {
-    const def = await prisma.workflowDefinition.findUnique({
-      where: { id },
+  async delete(id: string, companyId: string) {
+    const def = await prisma.workflowDefinition.findFirst({
+      where: { id, companyId },
       include: { _count: { select: { instances: true } } },
     });
     if (!def) throw AppError.notFound('Workflow definition');
     if (def._count.instances > 0) {
       throw AppError.conflict('Cannot delete definition with existing instances');
     }
-    await prisma.workflowDefinition.delete({ where: { id } });
+    await prisma.workflowDefinition.delete({ where: { id: def.id } });
   }
 
   // ─── Graph Validation ─────────────────────

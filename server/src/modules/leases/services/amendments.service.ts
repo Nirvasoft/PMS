@@ -2,6 +2,8 @@ import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
 import { escalationService } from './escalation.service';
 
+const PENDING_AMENDMENT_STATUSES = ['pending_approval', 'pending'];
+
 export class AmendmentsService {
   async findAll(leaseId: string, companyId: string) {
     // Include deletedAt:null so soft-deleted leases are not treated as valid auth gates
@@ -55,19 +57,26 @@ export class AmendmentsService {
     const amendment = await prisma.leaseAmendment.findFirst({ where: { id: amendmentId, leaseId } });
     if (!amendment) throw AppError.notFound('Amendment');
 
-    // Guard: only pending amendments can be approved to prevent double-approval
-    if (amendment.status !== 'pending') {
-      throw new AppError(400, 'ALREADY_PROCESSED', 'Amendment has already been approved or rejected');
-    }
+    const alreadyProcessed = () =>
+      new AppError(400, 'ALREADY_PROCESSED', 'Amendment has already been approved or rejected');
+    // New amendments get the schema default 'pending_approval'; 'pending' is accepted for legacy rows.
+    if (!PENDING_AMENDMENT_STATUSES.includes(amendment.status)) throw alreadyProcessed();
 
     const updates: Record<string, unknown> = {};
     if (amendment.newRentAmount) updates.rentAmount = amendment.newRentAmount;
     if (amendment.newEndDate)    updates.endDate = amendment.newEndDate;
 
-    await prisma.$transaction([
-      prisma.leaseAmendment.update({ where: { id: amendmentId }, data: { status: 'approved', approvedBy, approvedAt: new Date() } }),
-      ...(Object.keys(updates).length ? [prisma.lease.update({ where: { id: leaseId }, data: updates })] : []),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      // Atomic guard against double-approval by concurrent requests
+      const claimed = await tx.leaseAmendment.updateMany({
+        where: { id: amendmentId, leaseId, status: { in: PENDING_AMENDMENT_STATUSES } },
+        data: { status: 'approved', approvedBy, approvedAt: new Date() },
+      });
+      if (claimed.count !== 1) throw alreadyProcessed();
+      if (Object.keys(updates).length) {
+        await tx.lease.update({ where: { id: leaseId }, data: updates });
+      }
+    });
 
     if (amendment.newRentAmount || amendment.newEndDate) {
       await escalationService.generateEscalationSchedule(leaseId);

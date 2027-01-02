@@ -5,6 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import multer from 'multer';
 import { asyncHandler } from '../../middleware';
+import { authSensitiveRateLimiter } from '../../middleware/authRateLimit';
 import { AppError } from '../../common/errors';
 import { documentsService, ALLOWED_DOCUMENT_MIMES } from './services/documents.service';
 import { foldersService } from './services/folders.service';
@@ -106,8 +107,8 @@ documentsRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
     tags: req.query.tags as string,
     status: req.query.status as string,
     search: req.query.search as string,
-    page: parseInt(req.query.page as string) || 1,
-    limit: parseInt(req.query.limit as string) || 20,
+    page: Math.max(1, parseInt(req.query.page as string, 10) || 1),
+    limit: Math.min(Math.max(parseInt(req.query.limit as string, 10) || 20, 1), 100),
     sort: req.query.sort as string,
     order: req.query.order as string,
   });
@@ -119,9 +120,9 @@ documentsRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
 documentsRouter.get('/expiring', asyncHandler(async (req: Request, res: Response) => {
   const result = await documentsService.getExpiringDocuments(
     req.user!.companyId,
-    parseInt(req.query.days as string) || 30,
-    parseInt(req.query.page as string) || 1,
-    parseInt(req.query.limit as string) || 20,
+    parseInt(req.query.days as string, 10) || 30,
+    Math.max(1, parseInt(req.query.page as string, 10) || 1),
+    Math.min(Math.max(parseInt(req.query.limit as string, 10) || 20, 1), 100),
   );
   res.json({ success: true, ...result });
 }));
@@ -206,8 +207,8 @@ documentsRouter.get('/:id/access-logs', asyncHandler(async (req: Request, res: R
   const result = await documentsService.getAccessLogs(
     req.params.id as string,
     req.user!.companyId,
-    parseInt(req.query.page as string) || 1,
-    parseInt(req.query.limit as string) || 20,
+    Math.max(1, parseInt(req.query.page as string, 10) || 1),
+    Math.min(Math.max(parseInt(req.query.limit as string, 10) || 20, 1), 100),
   );
   res.json({ success: true, ...result });
 }));
@@ -266,7 +267,7 @@ documentFoldersRouter.delete('/:id', asyncHandler(async (req: Request, res: Resp
 export const sharedDocumentsRouter = Router();
 
 /** POST /shared/documents/:token — Resolve a share link (with optional password) */
-sharedDocumentsRouter.post('/:token', asyncHandler(async (req: Request, res: Response) => {
+sharedDocumentsRouter.post('/:token', authSensitiveRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   const result = await documentsService.resolveShareLink(
     req.params.token as string,
     req.body.password,
@@ -275,7 +276,7 @@ sharedDocumentsRouter.post('/:token', asyncHandler(async (req: Request, res: Res
 }));
 
 /** GET /shared/documents/:token/download — Download shared document */
-sharedDocumentsRouter.get('/:token/download', asyncHandler(async (req: Request, res: Response) => {
+sharedDocumentsRouter.get('/:token/download', authSensitiveRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   const grant = typeof req.query.grant === 'string'
     ? req.query.grant
     : typeof req.headers['x-share-grant'] === 'string'

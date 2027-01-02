@@ -302,8 +302,8 @@ invoicesRouter.get('/', asyncHandler(async (req, res) => {
     includeTotals: req.query.includeTotals === 'true',
     sortBy: qStr(req.query.sortBy),
     sortOrder: rawOrder === 'desc' ? 'desc' : (rawOrder === 'asc' ? 'asc' : undefined),
-    page: parseInt(req.query.page as string) || 1,
-    limit: parseInt(req.query.limit as string) || 20,
+    page: Math.max(1, parseInt(req.query.page as string, 10) || 1),
+    limit: Math.min(Math.max(parseInt(req.query.limit as string, 10) || 20, 1), 2000),
     all: req.query.all === 'true',
   });
   res.json({ success: true, ...result });

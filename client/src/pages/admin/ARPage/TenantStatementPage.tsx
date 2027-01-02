@@ -37,18 +37,18 @@ export default function TenantStatementPage() {
 
   const handleDownloadPdf = async () => {
     if (!tenantId || !from || !to) return;
-    const printWin = window.open('', '_blank');
-    if (!printWin) {
-      toast.error('Please allow popups to open the statement PDF');
-      return;
-    }
     try {
       const html = await fetchStatementPdf({ tenantId, from, to }).unwrap();
-      printWin.document.open();
-      printWin.document.write(html);
-      printWin.document.close();
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(blob);
+      const printWin = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      if (!printWin) {
+        URL.revokeObjectURL(blobUrl);
+        toast.error('Please allow popups to open the statement PDF');
+        return;
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
     } catch {
-      printWin.close();
       toast.error('Failed to load tenant statement');
     }
   };

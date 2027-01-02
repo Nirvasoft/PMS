@@ -1,5 +1,6 @@
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
+import { stripServerKeys } from '../../../common/http/dtoSanitizer';
 
 export class DepartmentsService {
   /** Get departments as a nested tree */
@@ -65,25 +66,41 @@ export class DepartmentsService {
   async create(dto: {
     name: string; code?: string; parentId?: string; managerId?: string; sortOrder?: number;
   }, companyId: string) {
-    // Check depth if parent exists
-    if (dto.parentId) {
-      const depth = await this.getDepth(dto.parentId);
+    const clean = stripServerKeys(dto as Record<string, unknown>) as typeof dto;
+    // Check parent belongs to same company & enforce max depth
+    if (clean.parentId) {
+      const parent = await prisma.department.findFirst({ where: { id: clean.parentId, companyId }, select: { id: true } });
+      if (!parent) throw AppError.notFound('Parent department');
+      const depth = await this.getDepth(clean.parentId);
       if (depth >= 10) throw AppError.validation('Maximum department depth of 10 levels exceeded');
     }
 
     return prisma.department.create({
-      data: { companyId, ...dto },
+      data: { ...clean, companyId },
     });
   }
 
   /** Update department */
-  async update(deptId: string, dto: Record<string, unknown>) {
-    return prisma.department.update({ where: { id: deptId }, data: dto });
+  async update(deptId: string, dto: Record<string, unknown>, companyId: string) {
+    const existing = await prisma.department.findFirst({ where: { id: deptId, companyId }, select: { id: true } });
+    if (!existing) throw AppError.notFound('Department');
+    const clean = stripServerKeys(dto);
+    if (clean.parentId) {
+      const parent = await prisma.department.findFirst({ where: { id: String(clean.parentId), companyId }, select: { id: true } });
+      if (!parent) throw AppError.notFound('Parent department');
+    }
+    return prisma.department.update({ where: { id: existing.id }, data: clean });
   }
 
   /** Move department to new parent (with circular check) */
-  async move(deptId: string, newParentId: string | null) {
+  async move(deptId: string, newParentId: string | null, companyId: string) {
+    const existing = await prisma.department.findFirst({ where: { id: deptId, companyId }, select: { id: true } });
+    if (!existing) throw AppError.notFound('Department');
+
     if (newParentId) {
+      const parent = await prisma.department.findFirst({ where: { id: newParentId, companyId }, select: { id: true } });
+      if (!parent) throw AppError.notFound('Parent department');
+
       // Check for circular reference
       const isDescendant = await this.isDescendant(newParentId, deptId);
       if (isDescendant) throw AppError.validation('Cannot move department to its own descendant');
@@ -93,22 +110,22 @@ export class DepartmentsService {
     }
 
     return prisma.department.update({
-      where: { id: deptId },
+      where: { id: existing.id },
       data: { parentId: newParentId },
     });
   }
 
   /** Delete department (only if no children or users) */
-  async delete(deptId: string) {
-    const dept = await prisma.department.findUnique({
-      where: { id: deptId },
+  async delete(deptId: string, companyId: string) {
+    const dept = await prisma.department.findFirst({
+      where: { id: deptId, companyId },
       include: { _count: { select: { children: true, profiles: true } } },
     });
     if (!dept) throw AppError.notFound('Department');
     if (dept._count.children > 0) throw AppError.conflict('Cannot delete department with sub-departments');
     if (dept._count.profiles > 0) throw AppError.conflict('Cannot delete department with assigned users');
 
-    await prisma.department.delete({ where: { id: deptId } });
+    await prisma.department.delete({ where: { id: dept.id } });
   }
 
   // ─── Helpers ──────────────────────

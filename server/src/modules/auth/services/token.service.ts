@@ -126,7 +126,7 @@ export class TokenService {
    */
   verifyMfaToken(token: string): { sub: string; email: string; companyId: string; rememberMe: boolean } {
     try {
-      const payload = jwt.verify(token, config.jwt.mfaSecret) as jwt.JwtPayload & {
+      const payload = jwt.verify(token, config.jwt.mfaSecret, { algorithms: ['HS256'] }) as jwt.JwtPayload & {
         sub: string;
         email: string;
         companyId: string;
@@ -471,8 +471,12 @@ export class TokenService {
    */
   verifyAccessToken(token: string): JwtPayload {
     try {
-      return jwt.verify(token, config.jwt.secret) as JwtPayload;
+      const payload = jwt.verify(token, config.jwt.secret, { algorithms: ['HS256'] }) as JwtPayload & { type?: string };
+      // Pre-MFA challenge tokens must never be accepted as access tokens (even if secrets are shared).
+      if (payload.type === 'mfa') throw AppError.tokenInvalid();
+      return payload;
     } catch (err) {
+      if (err instanceof AppError) throw err;
       if ((err as jwt.JsonWebTokenError).name === 'TokenExpiredError') {
         throw AppError.tokenExpired();
       }

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const SCORE_COLORS = ['', '#ef4444', '#f59e0b', '#eab308', '#22c55e', '#10b981'];
 const SCORE_LABELS = ['', 'Poor', 'Below Avg', 'Average', 'Good', 'Excellent'];
@@ -62,7 +63,7 @@ export default function InspectionsPage() {
   // Create form state
   const [formProperty, setFormProperty] = useState('');
   const [formZone, setFormZone] = useState('');
-  const [formDate, setFormDate] = useState(new Date().toISOString().split('T')[0]);
+  const [formDate, setFormDate] = useState(formatLocalIsoDate());
   const [formOverall, setFormOverall] = useState(4);
   const [formChecklist, setFormChecklist] = useState(DEFAULT_CHECKLIST.map(c => ({ ...c })));
   const [formIssues, setFormIssues] = useState<string[]>([]);
@@ -72,7 +73,7 @@ export default function InspectionsPage() {
 
   const resetForm = () => {
     setFormProperty(''); setFormZone('');
-    setFormDate(new Date().toISOString().split('T')[0]);
+    setFormDate(formatLocalIsoDate());
     setFormOverall(4);
     setFormChecklist(DEFAULT_CHECKLIST.map(c => ({ ...c })));
     setFormIssues([]); setNewIssue(''); setFormAction(false);

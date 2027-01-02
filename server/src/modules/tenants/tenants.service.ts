@@ -606,7 +606,17 @@ export class KycService {
     const tenant = await prisma.tenant.findFirst({ where: { id: tenantId, companyId, deletedAt: null } });
     if (!tenant) throw AppError.notFound('Tenant');
 
-    const req = await prisma.kycRequirement.findUniqueOrThrow({ where: { id: parsedDto.requirementId } });
+    const req = await prisma.kycRequirement.findFirst({ where: { id: parsedDto.requirementId, companyId } });
+    if (!req) throw AppError.notFound('KYC Requirement');
+
+    const doc = await prisma.document.findFirst({
+      where: { id: parsedDto.documentId, companyId, status: { not: 'deleted' } },
+      select: { id: true, entityType: true, entityId: true },
+    });
+    if (!doc) throw AppError.notFound('Document');
+    if (doc.entityType === 'tenant' && doc.entityId && doc.entityId !== tenantId) {
+      throw AppError.forbidden('Document does not belong to this tenant');
+    }
 
     const existing = await prisma.tenantKycDocument.findFirst({ where: { tenantId, requirementId: parsedDto.requirementId } });
 
@@ -772,8 +782,10 @@ export class EmergencyContactsService {
     return prisma.tenantEmergencyContact.create({ data: { tenantId, ...parsedDto } });
   }
 
-  async update(tenantId: string, contactId: string, dto: Record<string, unknown>) {
+  async update(tenantId: string, contactId: string, companyId: string, dto: Record<string, unknown>) {
     const parsedDto = updateEmergencyContactSchema.parse(dto);
+    const tenant = await prisma.tenant.findFirst({ where: { id: tenantId, companyId }, select: { id: true } });
+    if (!tenant) throw AppError.notFound('Tenant');
     const contact = await prisma.tenantEmergencyContact.findFirst({ where: { id: contactId, tenantId } });
     if (!contact) throw AppError.notFound('Emergency Contact');
     if (parsedDto.isPrimary) {
@@ -782,7 +794,9 @@ export class EmergencyContactsService {
     return prisma.tenantEmergencyContact.update({ where: { id: contactId }, data: parsedDto });
   }
 
-  async delete(tenantId: string, contactId: string) {
+  async delete(tenantId: string, contactId: string, companyId: string) {
+    const tenant = await prisma.tenant.findFirst({ where: { id: tenantId, companyId }, select: { id: true } });
+    if (!tenant) throw AppError.notFound('Tenant');
     const contact = await prisma.tenantEmergencyContact.findFirst({ where: { id: contactId, tenantId } });
     if (!contact) throw AppError.notFound('Emergency Contact');
     await prisma.tenantEmergencyContact.delete({ where: { id: contactId } });

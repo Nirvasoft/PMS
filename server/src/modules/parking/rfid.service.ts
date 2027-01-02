@@ -21,7 +21,7 @@ export class RfidService {
     return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
   }
 
-  async processEvent(propertyId: string, dto: Record<string, unknown>) {
+  async processEvent(propertyId: string, companyId: string, dto: Record<string, unknown>) {
     const { rfidTagNo, eventType, gateId, eventAt } = dto as {
       rfidTagNo: string;
       eventType: 'entry' | 'exit';
@@ -31,9 +31,10 @@ export class RfidService {
 
     const eventTime = eventAt ? new Date(eventAt) : new Date();
 
-    // 1. Look up vehicle by RFID tag
+    // 1. Look up vehicle by RFID tag scoped to this company
     const vehicle = await prisma.tenantVehicle.findFirst({
       where: {
+        companyId,
         rfidTagNo,
         isActive: true,
       },

@@ -10,6 +10,7 @@ import { X, AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser';
 import { TenantBrowser, tenantToBrowserItem } from '../../../components/common/TenantBrowser';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const formatCurrency = (amount: number, _currency?: string) =>
   (Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -44,7 +45,7 @@ export default function CreateReceiptModal({ onClose }: Props) {
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
   const [amount, setAmount] = useState('');
-  const [receiptDate, setReceiptDate] = useState(new Date().toISOString().split('T')[0]);
+  const [receiptDate, setReceiptDate] = useState(formatLocalIsoDate());
   const [currency, setCurrency] = useState('');
   const [notes, setNotes] = useState('');
   const [allocations, setAllocations] = useState<Record<string, number>>({});

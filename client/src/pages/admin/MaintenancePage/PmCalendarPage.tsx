@@ -8,6 +8,7 @@ import { useSelectedPropertyFilter } from '../../../hooks/useSelectedPropertyId'
 import {
   Calendar, ChevronLeft, ChevronRight, ArrowLeft,
 } from 'lucide-react';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const PRIORITY_COLORS: Record<string, string> = {
   P1: '#ef4444', P2: '#f97316', P3: '#3b82f6', P4: '#94a3b8',
@@ -51,7 +52,7 @@ export default function PmCalendarPage() {
 
     for (let d = 1; d <= daysInMonth; d++) {
       const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const isToday = iso === today.toISOString().split('T')[0];
+      const isToday = iso === formatLocalIsoDate(today);
       days.push({ date: d, iso, isToday });
     }
 

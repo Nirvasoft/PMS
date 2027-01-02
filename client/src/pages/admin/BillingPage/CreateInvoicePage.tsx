@@ -26,6 +26,7 @@ import { ChargeTypeBrowser } from '../../../components/common/ChargeTypeBrowser'
 import { TenantBrowser, tenantToBrowserItem } from '../../../components/common/TenantBrowser';
 import toast from 'react-hot-toast';
 import './BillingPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 interface LineItem {
   chargeTypeId: string;
@@ -69,7 +70,7 @@ export default function CreateInvoicePage() {
     propertyId: '', tenantId: '', unitId: '', leaseId: '',
     departmentCenterId: '', costCenterId: '',
     billType: '' as InvoiceBillType | '',
-    invoiceDate: new Date().toISOString().split('T')[0],
+    invoiceDate: formatLocalIsoDate(),
     dueDate: '', secondRef: '', notes: '',
   });
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -370,7 +371,7 @@ export default function CreateInvoicePage() {
       departmentCenterId: existingDraft.departmentCenterId || existingDraft.departmentCenter?.id || '',
       costCenterId: existingDraft.costCenterId || existingDraft.costCenter?.id || '',
       billType: (existingDraft.billType as InvoiceBillType) || '',
-      invoiceDate: existingDraft.invoiceDate ? existingDraft.invoiceDate.split('T')[0] : new Date().toISOString().split('T')[0],
+      invoiceDate: existingDraft.invoiceDate ? existingDraft.invoiceDate.split('T')[0] : formatLocalIsoDate(),
       dueDate: existingDraft.dueDate ? existingDraft.dueDate.split('T')[0] : '',
       secondRef: existingDraft.secondRef || '',
       notes: existingDraft.notes || '',

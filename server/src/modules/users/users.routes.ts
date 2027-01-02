@@ -92,7 +92,7 @@ usersRouter.get('/:id', asyncHandler(async (req: Request, res: Response) => {
 usersRouter.post('/', requirePermission('users.create'), asyncHandler(async (req: Request, res: Response) => {
   if (!isCallerSuperAdmin(req) && Array.isArray(req.body.roleIds) && req.body.roleIds.length > 0) {
     const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
-    await rolesService.assertRolesAssignable(req.body.roleIds.map(String), callerScope);
+    await rolesService.assertRolesAssignable(req.body.roleIds.map(String), callerScope, req.user!.companyId);
   }
   const user = await usersService.create(req.body, req.user!.companyId);
   res.status(201).json({ success: true, data: { id: user.id, email: user.email } });
@@ -236,7 +236,7 @@ usersRouter.post('/:id/roles', requirePermission('users.manage-roles'), asyncHan
     }
     if (req.body.roleId) {
       const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
-      await rolesService.assertRolesAssignable([String(req.body.roleId)], callerScope);
+      await rolesService.assertRolesAssignable([String(req.body.roleId)], callerScope, req.user!.companyId);
     }
   }
   await usersService.assignRole(targetId, req.body, req.user!.sub, req.user!.companyId);
@@ -252,7 +252,7 @@ usersRouter.delete('/:id/roles/:roleId', requirePermission('users.manage-roles')
       throw AppError.forbidden('You cannot modify your own role assignments');
     }
     const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
-    await rolesService.assertRolesAssignable([roleId], callerScope);
+    await rolesService.assertRolesAssignable([roleId], callerScope, req.user!.companyId);
   }
   await usersService.removeRole(targetId, roleId, req.user!.companyId);
   res.status(204).send();
@@ -307,7 +307,7 @@ rolesRouter.get('/', requirePermission('roles.read'), asyncHandler(async (req: R
 
 rolesRouter.get('/:id', requirePermission('roles.read'), asyncHandler(async (req: Request, res: Response) => {
   const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
-  const data = await rolesService.findById(param(req, 'id'), callerScope);
+  const data = await rolesService.findById(param(req, 'id'), callerScope, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
@@ -319,13 +319,13 @@ rolesRouter.post('/', requirePermission('roles.create'), asyncHandler(async (req
 
 rolesRouter.put('/:id', requirePermission('roles.manage'), asyncHandler(async (req: Request, res: Response) => {
   const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
-  const data = await rolesService.update(param(req, 'id'), req.body, req.user!.sub, callerScope);
+  const data = await rolesService.update(param(req, 'id'), req.body, req.user!.sub, callerScope, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
 rolesRouter.delete('/:id', requirePermission('roles.manage'), asyncHandler(async (req: Request, res: Response) => {
   const callerScope = await rolesService.resolveCallerScope(req.user!.sub, isCallerSuperAdmin(req));
-  await rolesService.delete(param(req, 'id'), callerScope);
+  await rolesService.delete(param(req, 'id'), callerScope, req.user!.companyId);
   res.status(204).send();
 }));
 
@@ -379,17 +379,17 @@ departmentsRouter.post('/', requirePermission('departments.create'), asyncHandle
 }));
 
 departmentsRouter.put('/:id', requirePermission('departments.update'), asyncHandler(async (req: Request, res: Response) => {
-  const data = await departmentsService.update(param(req, 'id'), req.body);
+  const data = await departmentsService.update(param(req, 'id'), req.body, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
 departmentsRouter.post('/:id/move', requirePermission('departments.update'), asyncHandler(async (req: Request, res: Response) => {
-  const data = await departmentsService.move(param(req, 'id'), req.body.newParentId);
+  const data = await departmentsService.move(param(req, 'id'), req.body.newParentId, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
 departmentsRouter.delete('/:id', requirePermission('departments.delete'), asyncHandler(async (req: Request, res: Response) => {
-  await departmentsService.delete(param(req, 'id'));
+  await departmentsService.delete(param(req, 'id'), req.user!.companyId);
   res.status(204).send();
 }));
 
@@ -408,11 +408,11 @@ positionsRouter.post('/', requirePermission('positions.create'), asyncHandler(as
 }));
 
 positionsRouter.put('/:id', requirePermission('positions.update'), asyncHandler(async (req: Request, res: Response) => {
-  const data = await positionsService.update(param(req, 'id'), req.body);
+  const data = await positionsService.update(param(req, 'id'), req.body, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
 positionsRouter.delete('/:id', requirePermission('positions.delete'), asyncHandler(async (req: Request, res: Response) => {
-  await positionsService.delete(param(req, 'id'));
+  await positionsService.delete(param(req, 'id'), req.user!.companyId);
   res.status(204).send();
 }));

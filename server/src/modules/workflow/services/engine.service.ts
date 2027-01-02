@@ -20,9 +20,10 @@ export class WorkflowEngine {
     entityId: string,
     entitySnapshot: Record<string, unknown>,
     initiatedBy: string,
+    companyId?: string,
   ) {
     const def = await prisma.workflowDefinition.findFirst({
-      where: { id: definitionId, status: 'active' },
+      where: { id: definitionId, status: 'active', ...(companyId ? { companyId } : {}) },
     });
     if (!def) throw AppError.notFound('No active workflow definition found');
 
@@ -60,14 +61,15 @@ export class WorkflowEngine {
     decision: 'approved' | 'rejected',
     comments: string,
     completedBy: string,
+    companyId?: string,
   ) {
     const task = await prisma.workflowTask.findUnique({
       where: { id: taskId },
       include: { instance: { include: { definition: true } } },
     });
-    if (!task) throw AppError.notFound('Task');
+    if (!task || (companyId && task.instance.companyId !== companyId)) throw AppError.notFound('Task');
     if (task.status !== 'pending') throw AppError.validation('Task is not pending');
-    // Allow: assignee, delegatee, or pool tasks (null assignedTo)
+    // Allow: assignee, delegatee, or pool tasks (null assignedTo) within the same company
     const isAuthorized = !task.assignedTo || task.assignedTo === completedBy || task.delegatedTo === completedBy;
     if (!isAuthorized) {
       throw AppError.forbidden('Not authorized to complete this task');
@@ -114,18 +116,41 @@ export class WorkflowEngine {
     return this.getInstanceDetail(task.instanceId);
   }
 
-  /** Delegate a task to another user */
-  async delegateTask(taskId: string, delegateTo: string, reason: string, delegatedBy: string) {
+  /** Delegate a task to another user in the same company */
+  async delegateTask(
+    taskId: string,
+    delegateTo: string,
+    reason: string,
+    delegatedBy: string,
+    companyId?: string,
+    canManage = false,
+  ) {
     const task = await prisma.workflowTask.findUnique({
       where: { id: taskId },
       include: { instance: { select: { companyId: true } } },
     });
-    if (!task) throw AppError.notFound('Task');
+    if (!task || (companyId && task.instance.companyId !== companyId)) throw AppError.notFound('Task');
     if (task.status !== 'pending') throw AppError.validation('Task is not pending');
+
+    // Only the current assignee/delegatee or a workflow manager may delegate
+    const canDelegate =
+      canManage ||
+      task.assignedTo === delegatedBy ||
+      task.delegatedTo === delegatedBy;
+    if (!canDelegate) {
+      throw AppError.forbidden('Only the task assignee or a workflow manager may delegate this task');
+    }
+
+    // Ensure delegate target belongs to the same company
+    const targetUser = await prisma.user.findFirst({
+      where: { id: delegateTo, companyId: task.instance.companyId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!targetUser) throw AppError.notFound('Delegate user');
 
     await prisma.workflowTask.update({
       where: { id: taskId },
-      data: { delegatedTo: delegateTo, delegatedAt: new Date() },
+      data: { delegatedTo: targetUser.id, delegatedAt: new Date() },
     });
 
     await this.recordHistory(task.instanceId, taskId, task.nodeId, task.nodeId, 'delegated', delegatedBy, reason);
@@ -133,8 +158,10 @@ export class WorkflowEngine {
   }
 
   /** Cancel a running instance */
-  async cancelInstance(instanceId: string, reason: string, cancelledBy: string) {
-    const instance = await prisma.workflowInstance.findUnique({ where: { id: instanceId } });
+  async cancelInstance(instanceId: string, reason: string, cancelledBy: string, companyId?: string) {
+    const instance = await prisma.workflowInstance.findFirst({
+      where: { id: instanceId, ...(companyId ? { companyId } : {}) },
+    });
     if (!instance) throw AppError.notFound('Instance');
     if (instance.status !== 'running') throw AppError.validation('Instance is not running');
 
@@ -683,9 +710,9 @@ export class WorkflowEngine {
   }
 
   /** Get full instance with tasks and history */
-  async getInstanceDetail(instanceId: string) {
-    const instance = await prisma.workflowInstance.findUnique({
-      where: { id: instanceId },
+  async getInstanceDetail(instanceId: string, companyId?: string) {
+    const instance = await prisma.workflowInstance.findFirst({
+      where: { id: instanceId, ...(companyId ? { companyId } : {}) },
       include: {
         definition: { select: { name: true, entityType: true, graph: true } },
         initiator: { include: { profile: { select: { firstName: true, lastName: true } } } },

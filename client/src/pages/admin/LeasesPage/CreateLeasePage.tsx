@@ -28,8 +28,9 @@ import { FinancialsStep } from './CreateLeasePage/components/steps/FinancialsSte
 import { RentalAgreementStep } from './CreateLeasePage/components/steps/RentalAgreementStep';
 import { ClausesStep } from './CreateLeasePage/components/steps/ClausesStep';
 import { ReviewSubmitStep } from './CreateLeasePage/components/steps/ReviewSubmitStep';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
-const todayISO = () => new Date().toISOString().split('T')[0];
+const todayISO = () => formatLocalIsoDate();
 
 const INITIAL: FormState = {
   propertyId: '', propertyCode: '', floorNumber: '', unitId: '', unitCode: '', tenantId: '', tenantCode: '', templateId: '',

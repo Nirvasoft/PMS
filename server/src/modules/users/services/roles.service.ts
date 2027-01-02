@@ -42,16 +42,19 @@ export class RolesService {
     };
   }
 
-  /** Assert that a non-Super-Admin caller is allowed to assign/remove all specified roleIds */
-  async assertRolesAssignable(roleIds: string[], scope: RoleCallerScope): Promise<void> {
-    if (scope.isSuperAdmin) return;
-    const clean = roleIds.filter(Boolean);
+  /** Assert that a caller is allowed to assign/remove all specified roleIds within their company */
+  async assertRolesAssignable(roleIds: string[], scope: RoleCallerScope, companyId?: string): Promise<void> {
+    const clean = Array.from(new Set(roleIds.filter(Boolean)));
     if (clean.length === 0) return;
 
     const roles = await prisma.role.findMany({
-      where: { id: { in: clean } },
+      where: { id: { in: clean }, ...(companyId ? { companyId } : {}) },
       include: { rolePermissions: { include: { permission: { select: { code: true, isActive: true } } } } },
     });
+    if (companyId && roles.length !== clean.length) {
+      throw AppError.notFound('Role');
+    }
+    if (scope.isSuperAdmin) return;
 
     const callerPerms = scope.effectivePermissions ?? new Set<string>();
     for (const role of roles) {
@@ -140,9 +143,9 @@ export class RolesService {
   }
 
   /** Get single role with permissions and property/floor scope */
-  async findById(roleId: string, callerScope?: RoleCallerScope) {
-    const role = await prisma.role.findUnique({
-      where: { id: roleId },
+  async findById(roleId: string, callerScope: RoleCallerScope | undefined, companyId: string) {
+    const role = await prisma.role.findFirst({
+      where: { id: roleId, companyId },
       include: {
         rolePermissions: { include: { permission: true } },
         roleProperties: { include: { property: { select: { id: true, name: true } } } },
@@ -273,7 +276,7 @@ export class RolesService {
       return r;
     });
 
-    return this.findById(role.id, callerScope);
+    return this.findById(role.id, callerScope, companyId);
   }
 
   /** Update role name/description, permissions, and property/floor scope */
@@ -281,10 +284,11 @@ export class RolesService {
     roleId: string,
     dto: { name?: string; description?: string; permissionCodes?: string[]; propertyIds?: string[]; floorNumbers?: number[] },
     updatedBy: string,
-    callerScope?: RoleCallerScope,
+    callerScope: RoleCallerScope | undefined,
+    companyId: string,
   ) {
-    const role = await prisma.role.findUnique({
-      where: { id: roleId },
+    const role = await prisma.role.findFirst({
+      where: { id: roleId, companyId },
       include: { rolePermissions: { include: { permission: { select: { code: true, isActive: true } } } } },
     });
     if (!role) throw AppError.notFound('Role');
@@ -383,13 +387,13 @@ export class RolesService {
       await permissionResolver.invalidateCacheForRole(roleId);
     }
 
-    return this.findById(roleId, callerScope);
+    return this.findById(roleId, callerScope, companyId);
   }
 
   /** Delete a role (guard: not system, no active users, respects 3-tier ceiling) */
-  async delete(roleId: string, callerScope?: RoleCallerScope) {
-    const role = await prisma.role.findUnique({
-      where: { id: roleId },
+  async delete(roleId: string, callerScope: RoleCallerScope | undefined, companyId: string) {
+    const role = await prisma.role.findFirst({
+      where: { id: roleId, companyId },
       include: {
         _count: { select: { userRoles: true } },
         rolePermissions: { include: { permission: { select: { code: true, isActive: true } } } },

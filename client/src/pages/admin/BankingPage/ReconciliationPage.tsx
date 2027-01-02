@@ -13,6 +13,7 @@ import TableScrollWrapper from '../../../components/TableScrollWrapper';
 import '../GLPage/GLPage.css';
 
 import { formatCompactAmount as fmtAmt } from '../../../utils/formatCurrency';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 const STATUS_COLORS: Record<string, string> = {
@@ -202,7 +203,7 @@ function ImportStatementModal({ bankAccountId, onClose }: { bankAccountId: strin
     return rows.map(row => {
       const cols = row.split(',').map(c => c.trim().replace(/"/g, ''));
       return {
-        transactionDate: cols[0] || new Date().toISOString().split('T')[0],
+        transactionDate: cols[0] || formatLocalIsoDate(),
         description: cols[1] || '',
         reference: cols[2] || '',
         debitAmount: parseFloat(cols[3]) || 0,

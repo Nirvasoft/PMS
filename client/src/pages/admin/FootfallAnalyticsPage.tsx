@@ -34,6 +34,7 @@ import {
   Power,
   RefreshCw,
 } from 'lucide-react';
+import { formatLocalIsoDate } from '../../utils/formatDate';
 
 const TABS = [
   { label: 'Daily View', icon: <BarChart3 size={15} /> },
@@ -42,7 +43,7 @@ const TABS = [
   { label: 'Sensors', icon: <Radio size={15} /> },
 ];
 
-function formatDate(d: Date): string { return d.toISOString().split('T')[0]; }
+function formatDate(d: Date): string { return formatLocalIsoDate(d); }
 function formatNum(n: number): string { return n.toLocaleString(); }
 
 export default function FootfallAnalyticsPage() {

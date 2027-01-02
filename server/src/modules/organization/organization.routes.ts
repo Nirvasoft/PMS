@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { asyncHandler } from '../../middleware';
 import { AppError } from '../../common/errors';
-import { requirePermission } from '../auth/guards/roleGuard';
+import { requirePermission, requireStaffSession } from '../auth/guards/roleGuard';
 import { permissionResolver } from '../users/helpers/permission-resolver';
 import { companiesService } from './services/companies.service';
 import { branchesService } from './services/branches.service';
@@ -57,7 +57,7 @@ companyRouter.put('/settings', requirePermission('company.manage'), asyncHandler
 }));
 
 // Logo upload
-companyRouter.post('/logo', logoUpload.single('logo'), asyncHandler(async (req: Request, res: Response) => {
+companyRouter.post('/logo', requirePermission('company.manage'), logoUpload.single('logo'), asyncHandler(async (req: Request, res: Response) => {
   if (!req.file) { res.status(400).json({ success: false, errors: [{ message: 'No file uploaded' }] }); return; }
   const logoUrl = await saveUploadedFileToSpaces(req.file, 'logos');
   await prisma.company.update({ where: { id: req.user!.companyId }, data: { logoUrl } });
@@ -67,6 +67,7 @@ companyRouter.post('/logo', logoUpload.single('logo'), asyncHandler(async (req: 
 // ─── Branches ──────────────────────────────────
 
 export const branchesRouter = Router();
+branchesRouter.use(requireStaffSession());
 
 branchesRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
   const data = await branchesService.findAll(req.user!.companyId);
@@ -74,85 +75,87 @@ branchesRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
 }));
 
 branchesRouter.get('/:id', asyncHandler(async (req: Request, res: Response) => {
-  const data = await branchesService.findById(param(req, 'id'));
+  const data = await branchesService.findById(param(req, 'id'), req.user!.companyId);
   res.json({ success: true, data });
 }));
 
-branchesRouter.post('/', asyncHandler(async (req: Request, res: Response) => {
+branchesRouter.post('/', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
   const data = await branchesService.create(req.body, req.user!.companyId);
   res.status(201).json({ success: true, data });
 }));
 
-branchesRouter.put('/:id', asyncHandler(async (req: Request, res: Response) => {
-  const data = await branchesService.update(param(req, 'id'), req.body);
+branchesRouter.put('/:id', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
+  const data = await branchesService.update(param(req, 'id'), req.body, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
-branchesRouter.delete('/:id', asyncHandler(async (req: Request, res: Response) => {
-  await branchesService.delete(param(req, 'id'));
+branchesRouter.delete('/:id', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
+  await branchesService.delete(param(req, 'id'), req.user!.companyId);
   res.status(204).send();
 }));
 
 // ─── Regions ───────────────────────────────────
 
 export const regionsRouter = Router();
+regionsRouter.use(requireStaffSession());
 
 regionsRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
   const data = await regionsService.findAll(req.user!.companyId);
   res.json({ success: true, data });
 }));
 
-regionsRouter.post('/', asyncHandler(async (req: Request, res: Response) => {
+regionsRouter.post('/', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
   const data = await regionsService.create(req.body, req.user!.companyId);
   res.status(201).json({ success: true, data });
 }));
 
-regionsRouter.put('/:id', asyncHandler(async (req: Request, res: Response) => {
-  const data = await regionsService.update(param(req, 'id'), req.body);
+regionsRouter.put('/:id', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
+  const data = await regionsService.update(param(req, 'id'), req.body, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
-regionsRouter.delete('/:id', asyncHandler(async (req: Request, res: Response) => {
-  await regionsService.delete(param(req, 'id'));
+regionsRouter.delete('/:id', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
+  await regionsService.delete(param(req, 'id'), req.user!.companyId);
   res.status(204).send();
 }));
 
 regionsRouter.get('/:id/properties', asyncHandler(async (req: Request, res: Response) => {
-  const data = await regionsService.getProperties(param(req, 'id'));
+  const data = await regionsService.getProperties(param(req, 'id'), req.user!.companyId);
   res.json({ success: true, data });
 }));
 
-regionsRouter.post('/:id/properties', asyncHandler(async (req: Request, res: Response) => {
-  await regionsService.addProperty(param(req, 'id'), req.body.propertyId);
+regionsRouter.post('/:id/properties', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
+  await regionsService.addProperty(param(req, 'id'), req.body?.propertyId, req.user!.companyId);
   res.status(201).json({ success: true });
 }));
 
-regionsRouter.delete('/:id/properties/:propertyId', asyncHandler(async (req: Request, res: Response) => {
-  await regionsService.removeProperty(param(req, 'id'), param(req, 'propertyId'));
+regionsRouter.delete('/:id/properties/:propertyId', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
+  await regionsService.removeProperty(param(req, 'id'), param(req, 'propertyId'), req.user!.companyId);
   res.status(204).send();
 }));
 
 // ─── Business Units ────────────────────────────
 
 export const businessUnitsRouter = Router();
+businessUnitsRouter.use(requireStaffSession());
 
 businessUnitsRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
   const data = await businessUnitsService.findAll(req.user!.companyId);
   res.json({ success: true, data });
 }));
 
-businessUnitsRouter.post('/', asyncHandler(async (req: Request, res: Response) => {
+businessUnitsRouter.post('/', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
   const data = await businessUnitsService.create(req.body, req.user!.companyId);
   res.status(201).json({ success: true, data });
 }));
 
-businessUnitsRouter.put('/:id', asyncHandler(async (req: Request, res: Response) => {
-  const data = await businessUnitsService.update(param(req, 'id'), req.body);
+businessUnitsRouter.put('/:id', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
+  const data = await businessUnitsService.update(param(req, 'id'), req.body, req.user!.companyId);
   res.json({ success: true, data });
 }));
 
-businessUnitsRouter.delete('/:id', asyncHandler(async (req: Request, res: Response) => {
-  await businessUnitsService.delete(param(req, 'id'));
+businessUnitsRouter.delete('/:id', requirePermission('company.manage'), asyncHandler(async (req: Request, res: Response) => {
+  await businessUnitsService.delete(param(req, 'id'), req.user!.companyId);
   res.status(204).send();
 }));
 

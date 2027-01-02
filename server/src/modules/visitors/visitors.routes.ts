@@ -6,7 +6,7 @@ import {
   preRegisterVisitorSchema, scanQrSchema,
   walkinRequestSchema, walkinRespondSchema,
 } from './visitors.schema';
-import { requireModuleAccess } from '../auth/guards/roleGuard';
+import { requireModuleAccess, isSuperAdminRequest } from '../auth/guards/roleGuard';
 
 const securityVisitorGuard = requireModuleAccess({
   read: ['security-dashboard.read', 'security-access-events.read', 'security-incidents.read'],
@@ -51,9 +51,13 @@ visitorsRouter.post('/walkin', securityVisitorGuard, validateRequest(walkinReque
   res.status(202).json({ success: true, data });
 }));
 
-/** POST /visitors/walkin/respond — Host responds */
+/** POST /visitors/walkin/respond — Host (or authorized security staff) responds */
 visitorsRouter.post('/walkin/respond', validateRequest(walkinRespondSchema), asyncHandler(async (req, res) => {
-  const data = await visitorsService.respondToWalkIn(req.user!.companyId, req.user!.sub, req.body);
+  const perms = req.user!.permissions ?? [];
+  const isSecurityStaff =
+    isSuperAdminRequest(req) ||
+    ['security-dashboard.write', 'security-access-events.write', 'security-incidents.write'].some((code) => perms.includes(code));
+  const data = await visitorsService.respondToWalkIn(req.user!.companyId, req.user!.sub, req.body, isSecurityStaff);
   res.json({ success: true, data });
 }));
 

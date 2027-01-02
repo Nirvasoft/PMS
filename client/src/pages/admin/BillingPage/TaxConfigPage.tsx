@@ -9,6 +9,7 @@ import { useAlertDialog } from '../../../components/DialogProvider';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import './BillingPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 export default function TaxConfigPage() {
   const navigate = useNavigate();
@@ -30,7 +31,7 @@ export default function TaxConfigPage() {
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [form, setForm] = useState({
     taxName: '', taxRate: '0.09', appliesTo: [] as string[],
-    effectiveFrom: new Date().toISOString().split('T')[0],
+    effectiveFrom: formatLocalIsoDate(),
     effectiveTo: '',
   });
 
@@ -41,7 +42,7 @@ export default function TaxConfigPage() {
 
   const openCreate = () => {
     setHasAttemptedSubmit(false);
-    setForm({ taxName: '', taxRate: '0.09', appliesTo: [], effectiveFrom: new Date().toISOString().split('T')[0], effectiveTo: '' });
+    setForm({ taxName: '', taxRate: '0.09', appliesTo: [], effectiveFrom: formatLocalIsoDate(), effectiveTo: '' });
     setShowForm(true);
   };
 
@@ -68,7 +69,7 @@ export default function TaxConfigPage() {
       }).unwrap();
       setShowForm(false);
       setHasAttemptedSubmit(false);
-      setForm({ taxName: '', taxRate: '0.09', appliesTo: [], effectiveFrom: new Date().toISOString().split('T')[0], effectiveTo: '' });
+      setForm({ taxName: '', taxRate: '0.09', appliesTo: [], effectiveFrom: formatLocalIsoDate(), effectiveTo: '' });
     } catch (err: unknown) {
       const _errObj = (err ?? {}) as { data?: { message?: string; error?: string; errors?: Array<{ message?: string }> } };
       alertDialog(_errObj.data?.errors?.[0]?.message || 'Failed to create tax config');

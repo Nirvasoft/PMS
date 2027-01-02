@@ -10,6 +10,7 @@ import {
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import './MaintenancePage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const WO_COLORS: Record<string, string> = {
   pending: '#94a3b8',
@@ -69,12 +70,12 @@ export default function TechnicianSchedulePage() {
   const eventsByDay = useMemo(() => {
     const map = new Map<string, typeof scheduleEvents>();
     days.forEach((d) => {
-      const key = d.toISOString().split('T')[0];
+      const key = formatLocalIsoDate(d);
       map.set(key, []);
     });
     scheduleEvents.forEach((ev) => {
       if (!ev.start) return;
-      const key = ev.start.split('T')[0];
+      const key = formatLocalIsoDate(new Date(ev.start));
       const arr = map.get(key) || [];
       arr.push(ev);
       map.set(key, arr);
@@ -172,9 +173,9 @@ export default function TechnicianSchedulePage() {
               {/* Calendar grid */}
               <div className="calendar-grid">
                 {days.map((day) => {
-                  const key = day.toISOString().split('T')[0];
+                  const key = formatLocalIsoDate(day);
                   const events = eventsByDay.get(key) || [];
-                  const isToday = new Date().toISOString().split('T')[0] === key;
+                  const isToday = formatLocalIsoDate() === key;
 
                   return (
                     <div key={key} className={`calendar-day ${isToday ? 'today' : ''}`}>

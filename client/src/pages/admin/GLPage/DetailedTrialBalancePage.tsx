@@ -12,6 +12,7 @@ import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import { useGetMyPropertyScopeQuery } from '../../../store/api/propertiesApi';
 import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import './GLPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -92,7 +93,7 @@ export default function DetailedTrialBalancePage() {
   const [periodFrom, setPeriodFrom] = useState<string>('OPENING');
   const [periodTo, setPeriodTo] = useState<string>(String(now.getMonth() + 1));
   const [fromDate, setFromDate] = useState<string>(`${currentYear}-01-01`);
-  const [toDate, setToDate] = useState<string>(now.toISOString().split('T')[0]);
+  const [toDate, setToDate] = useState<string>(formatLocalIsoDate(now));
   const [category, setCategory] = useState<string>('');
   const [includeZero, setIncludeZero] = useState<boolean>(false);
   const [allAccounts, setAllAccounts] = useState<boolean>(true);
@@ -290,7 +291,7 @@ export default function DetailedTrialBalancePage() {
   }, [mode, fromDate, toDate, periodFrom, periodTo, periodOptions]);
   const defaultPeriodTo = String(now.getMonth() + 1);
   const defaultFromDate = `${currentYear}-01-01`;
-  const defaultToDate = now.toISOString().split('T')[0];
+  const defaultToDate = formatLocalIsoDate(now);
 
   const hasCustomFilters =
     mode !== 'period' ||

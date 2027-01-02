@@ -6,6 +6,7 @@ import { useSelectedPropertyId } from '../../../hooks/useSelectedPropertyId';
 import './GLPage.css';
 
 import { formatCompactAmount as fmtAmt } from '../../../utils/formatCurrency';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 // Simple CSS bar chart component (no external deps)
 function BarChart({ data, maxVal }: { data: Array<{ label: string; current: number; previous: number }>; maxVal: number }) {
@@ -49,7 +50,7 @@ export default function ProfitAndLossPage() {
   const selectedPropertyId = useSelectedPropertyId();
   const now = new Date();
   const [fromDate, setFromDate] = useState(`${now.getFullYear()}-01-01`);
-  const [toDate, setToDate] = useState(now.toISOString().split('T')[0]);
+  const [toDate, setToDate] = useState(formatLocalIsoDate(now));
   const [compareEnabled, setCompareEnabled] = useState(false);
   const prevYear = now.getFullYear() - 1;
   const [compareFromDate, setCompareFromDate] = useState(`${prevYear}-01-01`);

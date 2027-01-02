@@ -987,16 +987,16 @@ class PortalService {
     });
   }
 
-  async endSession(sessionId: string) {
+  async endSession(sessionId: string, companyId: string, userId: string) {
     return prisma.portalSession.updateMany({
-      where: { id: sessionId, endedAt: null },
+      where: { id: sessionId, companyId, userId, endedAt: null },
       data: { endedAt: new Date() },
     });
   }
 
-  async heartbeatSession(sessionId: string) {
+  async heartbeatSession(sessionId: string, companyId: string, userId: string) {
     return prisma.portalSession.updateMany({
-      where: { id: sessionId, endedAt: null },
+      where: { id: sessionId, companyId, userId, endedAt: null },
       data: { pagesVisited: { increment: 1 } },
     });
   }

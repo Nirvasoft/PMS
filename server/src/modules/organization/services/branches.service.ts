@@ -1,5 +1,6 @@
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
+import { stripServerKeys } from '../../../common/http/dtoSanitizer';
 
 export class BranchesService {
   async findAll(companyId: string) {
@@ -13,9 +14,9 @@ export class BranchesService {
     });
   }
 
-  async findById(branchId: string) {
-    const branch = await prisma.branch.findUnique({
-      where: { id: branchId },
+  async findById(branchId: string, companyId: string) {
+    const branch = await prisma.branch.findFirst({
+      where: { id: branchId, companyId },
       include: {
         manager: { include: { profile: { select: { firstName: true, lastName: true } } } },
         _count: { select: { properties: true, businessUnits: true } },
@@ -32,30 +33,32 @@ export class BranchesService {
     city?: string; state?: string; postalCode?: string; country?: string;
   }, companyId: string) {
     const cleanDto = Object.fromEntries(
-      Object.entries(dto).filter(([, v]) => v !== null && v !== undefined && v !== '')
+      Object.entries(stripServerKeys(dto as Record<string, unknown>)).filter(([, v]) => v !== null && v !== undefined && v !== '')
     ) as typeof dto;
     return prisma.branch.create({
       data: {
-        companyId,
         ...cleanDto,
+        companyId,
       },
     });
   }
 
-  async update(branchId: string, dto: Record<string, unknown>) {
-    return prisma.branch.update({ where: { id: branchId }, data: dto });
+  async update(branchId: string, dto: Record<string, unknown>, companyId: string) {
+    const existing = await prisma.branch.findFirst({ where: { id: branchId, companyId }, select: { id: true } });
+    if (!existing) throw AppError.notFound('Branch');
+    return prisma.branch.update({ where: { id: existing.id }, data: stripServerKeys(dto) });
   }
 
-  async delete(branchId: string) {
-    const branch = await prisma.branch.findUnique({
-      where: { id: branchId },
+  async delete(branchId: string, companyId: string) {
+    const branch = await prisma.branch.findFirst({
+      where: { id: branchId, companyId },
       include: { _count: { select: { properties: true } } },
     });
     if (!branch) throw AppError.notFound('Branch');
     if (branch._count.properties > 0) {
       throw AppError.conflict('Cannot delete branch with assigned properties. Reassign properties first.');
     }
-    await prisma.branch.delete({ where: { id: branchId } });
+    await prisma.branch.delete({ where: { id: branch.id } });
   }
 }
 

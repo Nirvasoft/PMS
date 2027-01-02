@@ -8,6 +8,7 @@ import { AddFilterBar, type FilterFieldDef } from '../../../components/common/Ad
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { formatUserAgent, formatIpAddress } from '../../../utils/userAgent';
 import { PAGE_SIZE, downloadFile, escapeCsvCell, type SecurityUserRef } from '../securityHelpers';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 /* ─── Tab 4: Authentication Audit Log ────────────────────────── */
 
@@ -155,7 +156,7 @@ export default function AuditLogSection() {
           ].join(',');
         }),
       ];
-      const dateStamp = new Date().toISOString().slice(0, 10);
+      const dateStamp = formatLocalIsoDate();
       downloadFile(`auth-audit-log-${dateStamp}.csv`, lines.join('\r\n'), 'text/csv;charset=utf-8');
       toast.success(`Exported ${rows.length} audit log${rows.length === 1 ? '' : 's'}`);
     } catch {

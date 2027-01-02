@@ -14,6 +14,7 @@ import { saveUnitPhotoBlob, deleteUnitPhotoBlob } from '../../common/unitPhotoSt
 import { rentalRateSetupService, normalizeUnitLevel } from '../properties/rentalRateSetup.service';
 import { resolveChargeCategoryMap, isCategoryMonthly } from '../billing/chargeCategory.helper';
 import { ensureScheduleTypeColumn, setScheduleTypeByIds } from '../billing/scheduleType.helper';
+import { stripServerKeys } from '../../common/http/dtoSanitizer';
 
 // ══════════════════════════════════════════════
 // SEED
@@ -89,13 +90,14 @@ export class TowersService {
 
   async create(propertyId: string, companyId: string, dto: Record<string, unknown>) {
     const { sections, ...towerData } = dto;
+    const safeTowerData = stripServerKeys(towerData, ['propertyId']);
     return prisma.tower.create({
       data: {
+        ...(safeTowerData as any),
         propertyId,
         companyId,
-        ...towerData as any,
         sections: sections
-          ? { create: (sections as any[]).map((s: any, i: number) => ({ ...s, sortOrder: i })) }
+          ? { create: (sections as any[]).map((s: any, i: number) => ({ ...stripServerKeys(s, ['towerId']), sortOrder: i })) }
           : undefined,
       },
       include: { sections: true },
@@ -105,7 +107,8 @@ export class TowersService {
   async update(towerId: string, propertyId: string, dto: Record<string, unknown>) {
     const tower = await prisma.tower.findFirst({ where: { id: towerId, propertyId } });
     if (!tower) throw AppError.notFound('Tower');
-    return prisma.tower.update({ where: { id: towerId }, data: dto as any, include: { sections: true } });
+    const safeData = stripServerKeys(dto, ['propertyId']);
+    return prisma.tower.update({ where: { id: tower.id }, data: safeData as any, include: { sections: true } });
   }
 
   async delete(towerId: string, propertyId: string) {
@@ -113,26 +116,34 @@ export class TowersService {
     if (!tower) throw AppError.notFound('Tower');
     const unitCount = await prisma.unit.count({ where: { towerId, deletedAt: null } });
     if (unitCount > 0) throw new AppError(409, 'TOWER_HAS_UNITS', `Cannot delete tower with ${unitCount} active units`);
-    return prisma.tower.delete({ where: { id: towerId } });
+    return prisma.tower.delete({ where: { id: tower.id } });
   }
 
   // Sections
-  async addSection(towerId: string, dto: Record<string, unknown>) {
-    return prisma.towerSection.create({ data: { towerId, ...dto as any } });
+  async addSection(towerId: string, propertyId: string, dto: Record<string, unknown>) {
+    const tower = await prisma.tower.findFirst({ where: { id: towerId, propertyId }, select: { id: true } });
+    if (!tower) throw AppError.notFound('Tower');
+    const safeData = stripServerKeys(dto, ['towerId']);
+    return prisma.towerSection.create({ data: { ...(safeData as any), towerId: tower.id } });
   }
 
-  async updateSection(towerId: string, sectionId: string, dto: Record<string, unknown>) {
-    const section = await prisma.towerSection.findFirst({ where: { id: sectionId, towerId } });
+  async updateSection(towerId: string, propertyId: string, sectionId: string, dto: Record<string, unknown>) {
+    const tower = await prisma.tower.findFirst({ where: { id: towerId, propertyId }, select: { id: true } });
+    if (!tower) throw AppError.notFound('Tower');
+    const section = await prisma.towerSection.findFirst({ where: { id: sectionId, towerId: tower.id } });
     if (!section) throw AppError.notFound('Section');
-    return prisma.towerSection.update({ where: { id: sectionId }, data: dto as any });
+    const safeData = stripServerKeys(dto, ['towerId']);
+    return prisma.towerSection.update({ where: { id: section.id }, data: safeData as any });
   }
 
-  async deleteSection(towerId: string, sectionId: string) {
-    const section = await prisma.towerSection.findFirst({ where: { id: sectionId, towerId } });
+  async deleteSection(towerId: string, propertyId: string, sectionId: string) {
+    const tower = await prisma.tower.findFirst({ where: { id: towerId, propertyId }, select: { id: true } });
+    if (!tower) throw AppError.notFound('Tower');
+    const section = await prisma.towerSection.findFirst({ where: { id: sectionId, towerId: tower.id } });
     if (!section) throw AppError.notFound('Section');
     // Unlink units from this section
-    await prisma.unit.updateMany({ where: { sectionId }, data: { sectionId: null } });
-    return prisma.towerSection.delete({ where: { id: sectionId } });
+    await prisma.unit.updateMany({ where: { sectionId: section.id }, data: { sectionId: null } });
+    return prisma.towerSection.delete({ where: { id: section.id } });
   }
 }
 
@@ -1018,14 +1029,16 @@ export class UnitsService {
   }
 
   // ── Amenities ──────────────────────────────
-  async setAmenities(unitId: string, amenities: string[]) {
-    await prisma.unitAmenity.deleteMany({ where: { unitId } });
+  async setAmenities(propertyId: string, companyId: string, unitId: string, amenities: string[]) {
+    const unit = await prisma.unit.findFirst({ where: { id: unitId, propertyId, companyId, deletedAt: null }, select: { id: true } });
+    if (!unit) throw AppError.notFound('Unit');
+    await prisma.unitAmenity.deleteMany({ where: { unitId: unit.id } });
     if (amenities.length > 0) {
       await prisma.unitAmenity.createMany({
-        data: amenities.map((a) => ({ unitId, amenity: a })),
+        data: amenities.map((a) => ({ unitId: unit.id, amenity: a })),
       });
     }
-    return prisma.unitAmenity.findMany({ where: { unitId } });
+    return prisma.unitAmenity.findMany({ where: { unitId: unit.id } });
   }
 
   // Unit types catalog
@@ -1038,8 +1051,10 @@ export class UnitsService {
 // METERS SERVICE
 // ══════════════════════════════════════════════
 export class MetersService {
-  async findAll(unitId: string) {
-    return prisma.utilityMeter.findMany({ where: { unitId, isActive: true }, orderBy: { createdAt: 'asc' } });
+  async findAll(unitId: string, propertyId: string, companyId: string) {
+    const unit = await prisma.unit.findFirst({ where: { id: unitId, propertyId, companyId, deletedAt: null }, select: { id: true } });
+    if (!unit) throw AppError.notFound('Unit');
+    return prisma.utilityMeter.findMany({ where: { unitId: unit.id, companyId, isActive: true }, orderBy: { createdAt: 'asc' } });
   }
 
   /** Coerce a date-only `installedAt` (e.g. "2026-08-27") into a full ISO-8601 DateTime Prisma accepts. */
@@ -1539,9 +1554,9 @@ export class MetersService {
     return saved;
   }
 
-  async update(meterId: string, unitId: string, dtoRaw: Record<string, unknown>, userId: string) {
-    const dto = this.normalizeMeterDto(dtoRaw);
-    const meter = await prisma.utilityMeter.findFirst({ where: { id: meterId, unitId } });
+  async update(meterId: string, unitId: string, propertyId: string, companyId: string, dtoRaw: Record<string, unknown>, userId: string) {
+    const dto = this.normalizeMeterDto(stripServerKeys(dtoRaw, ['unitId', 'propertyId']));
+    const meter = await prisma.utilityMeter.findFirst({ where: { id: meterId, unitId, propertyId, companyId } });
     if (!meter) throw AppError.notFound('Meter');
 
     const prevWasLighting = Boolean(
@@ -1661,8 +1676,8 @@ export class MetersService {
     return updated;
   }
 
-  async delete(meterId: string, unitId: string) {
-    const meter = await prisma.utilityMeter.findFirst({ where: { id: meterId, unitId } });
+  async delete(meterId: string, unitId: string, propertyId: string, companyId: string) {
+    const meter = await prisma.utilityMeter.findFirst({ where: { id: meterId, unitId, propertyId, companyId } });
     if (!meter) throw AppError.notFound('Meter');
     const wasLighting = Boolean(
       await this.resolveLightingMeterCharge(
@@ -1867,9 +1882,11 @@ export class UnitChargesService {
     }
   }
 
-  async findAll(unitId: string) {
+  async findAll(unitId: string, propertyId: string, companyId: string) {
+    const unit = await prisma.unit.findFirst({ where: { id: unitId, propertyId, companyId, deletedAt: null }, select: { id: true } });
+    if (!unit) throw AppError.notFound('Unit');
     return prisma.unitCharge.findMany({
-      where: { unitId },
+      where: { unitId: unit.id },
       include: { chargeType: { select: { id: true, code: true, name: true, category: true } } },
       orderBy: { createdAt: 'asc' },
     });
@@ -1877,6 +1894,8 @@ export class UnitChargesService {
 
   async create(
     unitId: string,
+    propertyId: string,
+    companyId: string,
     dto: {
       chargeTypeId: string;
       calculationType?: 'fixed' | 'per_sqft';
@@ -1886,8 +1905,14 @@ export class UnitChargesService {
     },
     userId: string,
   ) {
-    const chargeType = await prisma.chargeType.findUnique({
-      where: { id: dto.chargeTypeId },
+    const unit = await prisma.unit.findFirst({
+      where: { id: unitId, propertyId, companyId, deletedAt: null },
+      select: { id: true, companyId: true, propertyId: true, status: true, areaSqft: true },
+    });
+    if (!unit) throw new AppError(404, 'NOT_FOUND', 'Unit not found');
+
+    const chargeType = await prisma.chargeType.findFirst({
+      where: { id: dto.chargeTypeId, OR: [{ companyId }, { companyId: null }] },
       select: {
         id: true,
         code: true,
@@ -1899,12 +1924,6 @@ export class UnitChargesService {
       },
     });
     if (!chargeType) throw new AppError(404, 'NOT_FOUND', 'Charge type not found');
-
-    const unit = await prisma.unit.findUnique({
-      where: { id: unitId },
-      select: { id: true, companyId: true, propertyId: true, status: true, areaSqft: true },
-    });
-    if (!unit) throw new AppError(404, 'NOT_FOUND', 'Unit not found');
 
     const calcType = dto.calculationType === 'per_sqft' ? 'per_sqft' : 'fixed';
     const areaSqft = Number(unit.areaSqft || 0);
@@ -2096,16 +2115,24 @@ export class UnitChargesService {
 
   async update(
     unitId: string,
+    propertyId: string,
+    companyId: string,
     chargeId: string,
     dto: { chargeTypeId?: string; calculationType?: 'fixed' | 'per_sqft'; rate?: number | null; amount?: number; syncSchedules?: boolean },
     userId: string,
   ) {
-    const charge = await prisma.unitCharge.findFirst({ where: { id: chargeId, unitId } });
+    const unit = await prisma.unit.findFirst({
+      where: { id: unitId, propertyId, companyId, deletedAt: null },
+      select: { id: true, companyId: true, propertyId: true, areaSqft: true },
+    });
+    if (!unit) throw new AppError(404, 'NOT_FOUND', 'Unit not found');
+
+    const charge = await prisma.unitCharge.findFirst({ where: { id: chargeId, unitId: unit.id } });
     if (!charge) throw new AppError(404, 'NOT_FOUND', 'Unit charge not found');
 
     const effectiveChargeTypeId = dto.chargeTypeId ?? charge.chargeTypeId;
-    const chargeType = await prisma.chargeType.findUnique({
-      where: { id: effectiveChargeTypeId },
+    const chargeType = await prisma.chargeType.findFirst({
+      where: { id: effectiveChargeTypeId, OR: [{ companyId }, { companyId: null }] },
       select: {
         id: true,
         code: true,
@@ -2117,12 +2144,6 @@ export class UnitChargesService {
       },
     });
     if (!chargeType) throw new AppError(404, 'NOT_FOUND', 'Charge type not found');
-
-    const unit = await prisma.unit.findUnique({
-      where: { id: unitId },
-      select: { id: true, companyId: true, propertyId: true, areaSqft: true },
-    });
-    if (!unit) throw new AppError(404, 'NOT_FOUND', 'Unit not found');
     const areaSqft = Number(unit.areaSqft || 0);
 
     const effectiveCalcType = (dto.calculationType ?? charge.calculationType ?? 'fixed') === 'per_sqft' ? 'per_sqft' : 'fixed';
@@ -2207,8 +2228,10 @@ export class UnitChargesService {
     });
   }
 
-  async delete(unitId: string, chargeId: string) {
-    const charge = await prisma.unitCharge.findFirst({ where: { id: chargeId, unitId } });
+  async delete(unitId: string, propertyId: string, companyId: string, chargeId: string) {
+    const unit = await prisma.unit.findFirst({ where: { id: unitId, propertyId, companyId, deletedAt: null }, select: { id: true } });
+    if (!unit) throw new AppError(404, 'NOT_FOUND', 'Unit not found');
+    const charge = await prisma.unitCharge.findFirst({ where: { id: chargeId, unitId: unit.id } });
     if (!charge) throw new AppError(404, 'NOT_FOUND', 'Unit charge not found');
 
     await prisma.$transaction(async (tx) => {

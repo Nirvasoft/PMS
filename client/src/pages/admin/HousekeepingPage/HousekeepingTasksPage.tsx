@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const ZONE_TYPES = ['corridor', 'lobby', 'car_park', 'amenity', 'office', 'restroom', 'other'];
 const ZONE_ICONS: Record<string, string> = {
@@ -48,7 +49,7 @@ const STATUS_THEME: Record<string, { bg: string; color: string; icon: any }> = {
 
 export default function HousekeepingTasksPage() {
   const filterProperty = useSelectedPropertyFilter();
-  const today = new Date().toISOString().split('T')[0];
+  const today = formatLocalIsoDate();
   const [date, setDate] = useState(today);
   const [status, setStatus] = useState('');
   const [tab, setTab] = useState<'tasks' | 'schedules' | 'zones'>('tasks');

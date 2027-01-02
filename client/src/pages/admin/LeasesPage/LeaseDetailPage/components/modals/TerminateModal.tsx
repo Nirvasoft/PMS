@@ -7,11 +7,12 @@ import {
 } from '../../../../../../store/api/leasesApi';
 import { Modal } from './SharedModal';
 import { formatFullAmount } from '../../../../../../utils/formatCurrency';
+import { formatLocalIsoDate } from '../../../../../../utils/formatDate';
 
 export function TerminateModal({ leaseId, currency, onClose }: {
   leaseId: string; rentAmount?: number; endDate?: string; currency: string; onClose: () => void;
 }) {
-  const [terminationDate, setTermDate] = useState(new Date().toISOString().slice(0, 10));
+  const [terminationDate, setTermDate] = useState(formatLocalIsoDate());
   const [reason, setReason] = useState('');
   const [waivePenalty, setWaivePenalty] = useState(false);
   const [overrideAmount, setOverrideAmount] = useState('');

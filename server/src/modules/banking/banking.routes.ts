@@ -79,8 +79,8 @@ bankingRouter.get('/gateway-transactions', asyncHandler(async (req, res) => {
     tenantId: req.query.tenantId as string,
     from: req.query.from as string,
     to: req.query.to as string,
-    page: Number(req.query.page) || 1,
-    limit: Number(req.query.limit) || 20,
+    page: Math.max(1, Number(req.query.page) || 1),
+    limit: Math.min(Math.max(Number(req.query.limit) || 20, 1), 200),
   });
   res.json({ success: true, ...result });
 }));

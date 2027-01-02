@@ -13,6 +13,7 @@ import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../.
 import toast from 'react-hot-toast';
 import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import './ARPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 type AgingColKey = 'tenantName' | 'current' | 'days1to30' | 'days31to60' | 'days61to90' | 'over90' | 'total';
 const AGING_COLUMNS: TableColumnDef[] = [
@@ -148,7 +149,7 @@ export default function AgingReportPage() {
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = blobUrl;
-      a.download = `aging-report-${new Date().toISOString().split('T')[0]}.csv`;
+      a.download = `aging-report-${formatLocalIsoDate()}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();

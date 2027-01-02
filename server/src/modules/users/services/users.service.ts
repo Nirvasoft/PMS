@@ -339,10 +339,18 @@ export class UsersService {
         },
       });
 
-      // Assign roles
+      // Assign roles (verify every roleId belongs to this company)
       if (dto.roleIds?.length) {
+        const uniqueRoleIds = Array.from(new Set(dto.roleIds.filter(Boolean)));
+        const validRoles = await tx.role.findMany({
+          where: { id: { in: uniqueRoleIds }, companyId },
+          select: { id: true },
+        });
+        if (validRoles.length !== uniqueRoleIds.length) {
+          throw AppError.notFound('Role');
+        }
         await tx.userRole.createMany({
-          data: dto.roleIds.map((roleId) => ({ userId: user.id, roleId })),
+          data: uniqueRoleIds.map((roleId) => ({ userId: user.id, roleId })),
         });
       }
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.17.70 - 2027-01-02
+- Fixed Security: Enforce multi-tenant isolation, RBAC guards, locks, and timezone fixes
+
 ## v2.17.69 - 2027-01-02
 - Changed Arch: Complete E-3 DDL cleanup, E-2 service layer, E-1 monolith splits, and D-1 TS strictness
 

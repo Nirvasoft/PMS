@@ -15,6 +15,7 @@ import TableScrollWrapper from '../../../components/TableScrollWrapper';
 import './GLPage.css';
 
 import { formatCompactAmount as fmtAmt } from '../../../utils/formatCurrency';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 const JOURNAL_FILTER_FIELDS: FilterFieldDef[] = [
@@ -471,7 +472,7 @@ function CreateJournalModal({ onClose, propertyId }: { onClose: () => void; prop
   const [createJE, { isLoading }] = useCreateJournalEntryMutation();
   const alertDialog = useAlertDialog();
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
-  const [form, setForm] = useState({ entryDate: new Date().toISOString().split('T')[0], description: '' });
+  const [form, setForm] = useState({ entryDate: formatLocalIsoDate(), description: '' });
   const [lines, setLines] = useState([
     { accountId: '', accountCode: '', description: '', debit: 0, credit: 0 },
     { accountId: '', accountCode: '', description: '', debit: 0, credit: 0 },

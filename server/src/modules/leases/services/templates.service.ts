@@ -1,5 +1,6 @@
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
+import { stripServerKeys } from '../../../common/http/dtoSanitizer';
 
 const PRINT_FORM_TYPE = '__lease_form_print__';
 
@@ -97,7 +98,8 @@ export class TemplatesService {
   }
 
   async createTemplate(companyId: string, dto: Record<string, unknown>, createdBy: string) {
-    return prisma.leaseTemplate.create({ data: { companyId, createdBy, ...dto as any } });
+    const safeData = stripServerKeys(dto, ['createdBy']);
+    return prisma.leaseTemplate.create({ data: { ...(safeData as any), companyId, createdBy } });
   }
 
   async updateTemplate(id: string, companyId: string, dto: Record<string, unknown>) {

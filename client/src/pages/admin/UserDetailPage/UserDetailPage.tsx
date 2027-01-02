@@ -44,6 +44,7 @@ import { TableScrollWrapper } from '../../../components/TableScrollWrapper';
 import { formatUserAgent, formatIpAddress } from '../../../utils/userAgent';
 import { sortByMenuOrder, moduleLabel, moduleSection, moduleMenuTitle } from '../../../utils/permissionModules';
 import toast from 'react-hot-toast';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 type Tab = 'profile' | 'roles' | 'security' | 'activity';
 
@@ -744,7 +745,7 @@ function AddOverrideModal({
                   className="ud-ov-input"
                   value={expiresAt}
                   onChange={(e) => setExpiresAt(e.target.value)}
-                  min={new Date().toISOString().split('T')[0]}
+                  min={formatLocalIsoDate()}
                 />
                 <span className="ud-ov-hint">Leave empty for permanent override</span>
               </div>

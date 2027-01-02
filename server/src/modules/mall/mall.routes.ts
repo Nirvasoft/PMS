@@ -70,8 +70,8 @@ router.get('/shops', asyncHandler(async (req, res) => {
     tradeCategory: req.query.tradeCategory as string,
     shopZone: req.query.shopZone as string,
     isAnchor: req.query.isAnchor === 'true' ? true : req.query.isAnchor === 'false' ? false : undefined,
-    page: Number(req.query.page) || 1,
-    limit: Number(req.query.limit) || 50,
+    page: Math.max(1, Number(req.query.page) || 1),
+    limit: Math.min(Math.max(Number(req.query.limit) || 50, 1), 200),
   });
   res.json({ success: true, ...result });
 }));
@@ -153,8 +153,8 @@ router.get('/gto', asyncHandler(async (req, res) => {
     month: req.query.month ? Number(req.query.month) : undefined,
     year: req.query.year ? Number(req.query.year) : undefined,
     verified: req.query.verified === 'true' ? true : req.query.verified === 'false' ? false : undefined,
-    page: Number(req.query.page) || 1,
-    limit: Number(req.query.limit) || 50,
+    page: Math.max(1, Number(req.query.page) || 1),
+    limit: Math.min(Math.max(Number(req.query.limit) || 50, 1), 200),
   });
   res.json({ success: true, ...result });
 }));
@@ -247,8 +247,8 @@ router.get('/events', asyncHandler(async (req, res) => {
     status: req.query.status as string,
     from: req.query.from as string,
     to: req.query.to as string,
-    page: Number(req.query.page) || 1,
-    limit: Number(req.query.limit) || 20,
+    page: Math.max(1, Number(req.query.page) || 1),
+    limit: Math.min(Math.max(Number(req.query.limit) || 20, 1), 200),
   });
   res.json({ success: true, ...result });
 }));

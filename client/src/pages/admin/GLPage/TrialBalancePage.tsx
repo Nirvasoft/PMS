@@ -8,12 +8,13 @@ import { GlExportExcelButton } from './GlExportExcelButton';
 import './GLPage.css';
 
 import { formatCompactAmount as fmtAmt } from '../../../utils/formatCurrency';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 export default function TrialBalancePage() {
   const selectedPropertyId = useSelectedPropertyId();
   const now = new Date();
   const [fromDate, setFromDate] = useState(`${now.getFullYear()}-01-01`);
-  const [toDate, setToDate] = useState(now.toISOString().split('T')[0]);
+  const [toDate, setToDate] = useState(formatLocalIsoDate(now));
   const { data: tb, isLoading } = useGetTrialBalanceQuery({
     fromDate,
     toDate,

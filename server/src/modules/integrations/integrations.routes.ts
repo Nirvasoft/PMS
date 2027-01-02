@@ -74,7 +74,7 @@ integrationsRouter.post('/:id/sync', requireSuperAdmin(), asyncHandler(async (re
 integrationsRouter.get('/:id/sync-logs', requireSuperAdmin(), asyncHandler(async (req, res) => {
   const result = await integrationsService.getSyncLogs(
     String(req.params.id), getCompanyId(req),
-    Number(req.query.page) || 1, Number(req.query.limit) || 20
+    Math.max(1, Number(req.query.page) || 1), Math.min(Math.max(Number(req.query.limit) || 20, 1), 100)
   );
   res.json({ success: true, ...result });
 }));
@@ -137,7 +137,7 @@ developerRouter.post('/webhooks/:id/test', requireSuperAdmin(), asyncHandler(asy
 developerRouter.get('/webhooks/:id/deliveries', requireSuperAdmin(), asyncHandler(async (req, res) => {
   const result = await integrationsService.getDeliveries(
     String(req.params.id), getCompanyId(req),
-    Number(req.query.page) || 1, Number(req.query.limit) || 20
+    Math.max(1, Number(req.query.page) || 1), Math.min(Math.max(Number(req.query.limit) || 20, 1), 100)
   );
   res.json({ success: true, ...result });
 }));

@@ -1,6 +1,7 @@
 import { prisma } from '../../../common/database';
 import { AppError } from '../../../common/errors';
 import { logger } from '../../../common/logger';
+import { stripServerKeys } from '../../../common/http/dtoSanitizer';
 import Handlebars from 'handlebars';
 
 /**
@@ -61,14 +62,19 @@ export class TemplateService {
     bodyHtml?: string; bodyPush?: string; variables?: unknown[];
     isCritical?: boolean;
   }) {
-    return prisma.notificationTemplate.create({ data: data as Record<string, unknown> as never });
+    const { companyId, ...rest } = data;
+    const safe = stripServerKeys(rest as Record<string, unknown>);
+    return prisma.notificationTemplate.create({
+      data: { ...safe, ...(companyId !== undefined ? { companyId } : {}) } as never,
+    });
   }
 
-  /** Update a template */
-  async update(id: string, data: Record<string, unknown>) {
-    const template = await prisma.notificationTemplate.findUnique({ where: { id } });
+  /** Update a company-owned template (blocks cross-company and global system template edits) */
+  async update(id: string, companyId: string, data: Record<string, unknown>) {
+    const template = await prisma.notificationTemplate.findFirst({ where: { id, companyId } });
     if (!template) throw AppError.notFound('Template');
-    return prisma.notificationTemplate.update({ where: { id }, data: data as never });
+    const safe = stripServerKeys(data);
+    return prisma.notificationTemplate.update({ where: { id: template.id }, data: safe as never });
   }
 }
 

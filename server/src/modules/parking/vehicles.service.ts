@@ -1,5 +1,6 @@
 import { prisma } from '../../common/database';
 import { AppError } from '../../common/errors';
+import { stripServerKeys } from '../../common/http/dtoSanitizer';
 
 export class VehiclesService {
   async findAll(
@@ -125,16 +126,17 @@ export class VehiclesService {
     });
   }
 
-  async update(id: string, tenantId: string, dto: Record<string, unknown>) {
-    const vehicle = await prisma.tenantVehicle.findFirst({ where: { id, tenantId } });
+  async update(id: string, tenantId: string, companyId: string, dto: Record<string, unknown>) {
+    const vehicle = await prisma.tenantVehicle.findFirst({ where: { id, tenantId, companyId } });
     if (!vehicle) throw AppError.notFound('Vehicle');
-    return prisma.tenantVehicle.update({ where: { id }, data: dto as any });
+    const safeData = stripServerKeys(dto, ['tenantId']);
+    return prisma.tenantVehicle.update({ where: { id: vehicle.id }, data: safeData as any });
   }
 
-  async deactivate(id: string, tenantId: string) {
-    const vehicle = await prisma.tenantVehicle.findFirst({ where: { id, tenantId } });
+  async deactivate(id: string, tenantId: string, companyId: string) {
+    const vehicle = await prisma.tenantVehicle.findFirst({ where: { id, tenantId, companyId } });
     if (!vehicle) throw AppError.notFound('Vehicle');
-    return prisma.tenantVehicle.update({ where: { id }, data: { isActive: false } });
+    return prisma.tenantVehicle.update({ where: { id: vehicle.id }, data: { isActive: false } });
   }
 }
 

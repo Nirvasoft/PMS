@@ -70,8 +70,8 @@ export class PasswordService {
       throw new AppError(422, 'PASSWORD_POLICY_VIOLATION', errors.join('. '));
     }
 
-    // Password reuse check (checks current password + last N password history entries)
-    if (policy.historyCount > 0) {
+    // Password reuse check (checks current password + last N password history entries; skipped for new users)
+    if (userId && policy.historyCount > 0) {
       const [currentUser, history] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } }),
         prisma.passwordHistory.findMany({

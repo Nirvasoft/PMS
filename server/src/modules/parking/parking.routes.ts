@@ -1,5 +1,5 @@
 import { Router, Request } from 'express';
-import { asyncHandler, getUserPropertyScope } from '../../middleware';
+import { asyncHandler, getUserPropertyScope, propertyAccessGuard } from '../../middleware';
 import { validateRequest } from '../../middleware/validateRequest';
 import { zonesService } from './zones.service';
 import { slotsService } from './slots.service';
@@ -23,6 +23,7 @@ const p = (req: Request, key: string) => req.params[key] as string;
 // PARKING TYPES — /api/v1/properties/:propertyId/parking/types
 // ════════════════════════════════════════════════
 export const parkingTypesRouter = Router({ mergeParams: true });
+parkingTypesRouter.use(propertyAccessGuard);
 
 /** Parking-category Unit Types (Car Park / Bike Park / EV Bay) in use on this property, for the "Parking" dropdown. */
 parkingTypesRouter.get('/', asyncHandler(async (req, res) => {
@@ -34,6 +35,7 @@ parkingTypesRouter.get('/', asyncHandler(async (req, res) => {
 // ZONES — /api/v1/properties/:propertyId/parking/zones
 // ════════════════════════════════════════════════
 export const parkingZonesRouter = Router({ mergeParams: true });
+parkingZonesRouter.use(propertyAccessGuard);
 
 parkingZonesRouter.get('/', asyncHandler(async (req, res) => {
   const data = await zonesService.findAll(p(req, 'propertyId'), req.user!.companyId, {
@@ -62,6 +64,7 @@ parkingZonesRouter.delete('/:id', asyncHandler(async (req, res) => {
 // SLOTS — /api/v1/properties/:propertyId/parking/slots
 // ════════════════════════════════════════════════
 export const parkingSlotsRouter = Router({ mergeParams: true });
+parkingSlotsRouter.use(propertyAccessGuard);
 
 parkingSlotsRouter.get('/', asyncHandler(async (req, res) => {
   const rawOrder = req.query.sortOrder as string | undefined;
@@ -171,8 +174,10 @@ parkingAllocationsRouter.get('/', asyncHandler(async (req, res) => {
 }));
 
 parkingAllocationsRouter.post('/', validateRequest(createAllocationSchema), asyncHandler(async (req, res) => {
-  // propertyId from the slot lookup
-  const slot = await (await import('../../common/database')).prisma.parkingSlot.findUnique({ where: { id: req.body.slotId } });
+  // propertyId from the slot lookup (strictly scoped to caller's company)
+  const slot = await (await import('../../common/database')).prisma.parkingSlot.findFirst({
+    where: { id: req.body.slotId, companyId: req.user!.companyId },
+  });
   if (!slot) { res.status(404).json({ success: false, errors: [{ code: 'NOT_FOUND', message: 'Slot not found' }] }); return; }
 
   const data = await allocationsService.create(req.user!.companyId, slot.propertyId, req.body, req.user!.sub);
@@ -226,12 +231,12 @@ tenantVehiclesRouter.post('/', validateRequest(createVehicleSchema), asyncHandle
 }));
 
 tenantVehiclesRouter.put('/:id', validateRequest(updateVehicleSchema), asyncHandler(async (req, res) => {
-  const data = await vehiclesService.update(p(req, 'id'), p(req, 'tenantId'), req.body);
+  const data = await vehiclesService.update(p(req, 'id'), p(req, 'tenantId'), req.user!.companyId, req.body);
   res.json({ success: true, data });
 }));
 
 tenantVehiclesRouter.delete('/:id', asyncHandler(async (req, res) => {
-  await vehiclesService.deactivate(p(req, 'id'), p(req, 'tenantId'));
+  await vehiclesService.deactivate(p(req, 'id'), p(req, 'tenantId'), req.user!.companyId);
   res.status(204).send();
 }));
 
@@ -273,6 +278,7 @@ visitorPassesRouter.delete('/:id', asyncHandler(async (req, res) => {
 // RFID EVENTS — /api/v1/properties/:propertyId/parking/rfid/events
 // ════════════════════════════════════════════════
 export const parkingRfidRouter = Router({ mergeParams: true });
+parkingRfidRouter.use(propertyAccessGuard);
 
 parkingRfidRouter.get('/', asyncHandler(async (req, res) => {
   const result = await rfidService.findAll(p(req, 'propertyId'), {
@@ -284,7 +290,7 @@ parkingRfidRouter.get('/', asyncHandler(async (req, res) => {
 
 parkingRfidRouter.post('/', validateRequest(rfidEventSchema), asyncHandler(async (req, res) => {
   // This is often called by an internal gateway, but we still validate it.
-  const data = await rfidService.processEvent(p(req, 'propertyId'), req.body);
+  const data = await rfidService.processEvent(p(req, 'propertyId'), req.user!.companyId, req.body);
   res.status(data.data.authorized ? 200 : 403).json(data);
 }));
 

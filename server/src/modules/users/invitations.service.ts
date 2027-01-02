@@ -12,6 +12,16 @@ export const invitationsService = {
     const existing = await prisma.user.findFirst({ where: { email: data.email, companyId } });
     if (existing) throw AppError.conflict('A user with this email already exists in your company');
 
+    // Ensure roleId and departmentId belong to the caller's company
+    if (data.roleId) {
+      const role = await prisma.role.findFirst({ where: { id: data.roleId, companyId }, select: { id: true } });
+      if (!role) throw AppError.notFound('Role');
+    }
+    if (data.departmentId) {
+      const dept = await prisma.department.findFirst({ where: { id: data.departmentId, companyId }, select: { id: true } });
+      if (!dept) throw AppError.notFound('Department');
+    }
+
     // Remove any existing pending invite for this email+company
     await prisma.userInvitation.deleteMany({ where: { companyId, email: data.email } });
 
@@ -63,9 +73,10 @@ export const invitationsService = {
     if (invite.acceptedAt) throw AppError.conflict('This invitation has already been accepted');
     if (invite.expiresAt < new Date()) throw AppError.validation('This invitation has expired');
 
-    // Import bcrypt dynamically to avoid circular deps
-    const bcrypt = await import('bcryptjs');
-    const passwordHash = await bcrypt.default.hash(userData.password, 12);
+    // Enforce the company's password policy on invitation acceptance
+    const { passwordService } = await import('../auth/services/password.service');
+    await passwordService.validateNewPassword(userData.password, '', invite.companyId);
+    const passwordHash = await passwordService.hash(userData.password);
 
     const user = await prisma.user.create({
       data: {

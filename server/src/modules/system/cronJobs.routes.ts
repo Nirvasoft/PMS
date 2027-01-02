@@ -52,8 +52,8 @@ cronJobsRouter.post('/:jobKey/run-now', asyncHandler(async (req, res) => {
 // GET /api/v1/developer/cron-jobs/:jobKey/logs
 cronJobsRouter.get('/:jobKey/logs', asyncHandler(async (req, res) => {
   const jobKey = String(req.params.jobKey);
-  const page = parseInt(req.query.page as string, 10) || 1;
-  const limit = parseInt(req.query.limit as string, 10) || 20;
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(Math.max(parseInt(req.query.limit as string, 10) || 20, 1), 100);
 
   const result = await cronManager.getLogs(jobKey, limit, page);
   res.json({ success: true, ...result });

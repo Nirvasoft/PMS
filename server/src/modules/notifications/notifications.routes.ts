@@ -114,7 +114,7 @@ templatesRouter.post('/', asyncHandler(async (req: Request, res: Response) => {
 }));
 
 templatesRouter.put('/:id', asyncHandler(async (req: Request, res: Response) => {
-  const data = await templateService.update(param(req, 'id'), req.body);
+  const data = await templateService.update(param(req, 'id'), req.user!.companyId, req.body);
   res.json({ success: true, data });
 }));
 

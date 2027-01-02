@@ -9,6 +9,7 @@ import { currencyRatesService } from '../billing/currencyRates.service';
 import { validateContactChannels, legacyColumnsFromChannels } from './contactChannels';
 import { invalidateMallPublicCache } from '../mall/publicCache';
 import { isV6ErpActive } from '../integrations/v6Status.helper';
+import { stripServerKeys } from '../../common/http/dtoSanitizer';
 
 // ── Allowed status transitions ────────────────
 const STATUS_TRANSITIONS: Record<string, string[]> = {
@@ -218,13 +219,13 @@ export class PropertiesService {
       }
     }
 
-    // Strip undefined values so Prisma v6 strict mode doesn't reject them
+    // Strip undefined & server-controlled keys so request bodies can never override companyId/id/deletedAt
     const cleanDto = Object.fromEntries(
-      Object.entries(dto).filter(([, v]) => v !== undefined),
+      Object.entries(stripServerKeys(dto)).filter(([, v]) => v !== undefined),
     );
 
     const property = await prisma.property.create({
-      data: { companyId, ...cleanDto } as any,
+      data: { ...cleanDto, companyId } as any,
     });
 
     // Record initial status
@@ -326,7 +327,8 @@ export class PropertiesService {
       dto.settings = mergedSettings;
     }
 
-    const updated = await prisma.property.update({ where: { id: propertyId }, data: dto as any });
+    const safeUpdate = stripServerKeys(dto);
+    const updated = await prisma.property.update({ where: { id: propertyId }, data: safeUpdate as any });
 
     // If the property currency changed, keep Currency Setup in sync.
     if (dto.currency && typeof dto.currency === 'string' && dto.currency !== existing.currency) {
@@ -461,8 +463,9 @@ export class PropertiesService {
   }
 
   async addFacility(propertyId: string, dto: Record<string, unknown>) {
+    const safeData = stripServerKeys(dto, ['propertyId']);
     return prisma.propertyFacility.create({
-      data: { propertyId, ...(dto as any) },
+      data: { ...(safeData as any), propertyId },
       include: { facilityType: true },
     });
   }
@@ -470,7 +473,8 @@ export class PropertiesService {
   async updateFacility(propertyId: string, facilityId: string, dto: Record<string, unknown>) {
     const fac = await prisma.propertyFacility.findFirst({ where: { id: facilityId, propertyId } });
     if (!fac) throw AppError.notFound('Facility');
-    return prisma.propertyFacility.update({ where: { id: facilityId }, data: dto as any, include: { facilityType: true } });
+    const safeData = stripServerKeys(dto, ['propertyId']);
+    return prisma.propertyFacility.update({ where: { id: fac.id }, data: safeData as any, include: { facilityType: true } });
   }
 
   async removeFacility(propertyId: string, facilityId: string) {
@@ -603,9 +607,11 @@ export class PropertiesService {
   }
 
   async setCoverPhoto(propertyId: string, photoId: string) {
+    const existing = await prisma.propertyPhoto.findFirst({ where: { id: photoId, propertyId } });
+    if (!existing) throw AppError.notFound('Photo');
     await prisma.propertyPhoto.updateMany({ where: { propertyId }, data: { isCover: false } });
     const photo = await prisma.propertyPhoto.update({
-      where: { id: photoId },
+      where: { id: existing.id },
       data: { isCover: true },
     });
     await prisma.property.update({ where: { id: propertyId }, data: { coverImageUrl: photo.url } });

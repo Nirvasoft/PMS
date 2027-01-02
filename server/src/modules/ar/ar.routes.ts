@@ -155,8 +155,8 @@ creditsRouter.get('/', asyncHandler(async (req, res) => {
   const result = await tenantCreditsService.findAll(req.user!.companyId, {
     tenantId: req.query.tenantId as string,
     sourceType: req.query.sourceType as string,
-    page: Number(req.query.page) || 1,
-    limit: Number(req.query.limit) || 20,
+    page: Math.max(1, Number(req.query.page) || 1),
+    limit: Math.min(Math.max(Number(req.query.limit) || 20, 1), 100),
   });
   res.json({ success: true, ...result });
 }));

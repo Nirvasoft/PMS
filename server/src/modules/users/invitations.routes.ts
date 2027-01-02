@@ -3,6 +3,7 @@ import { asyncHandler } from '../../middleware';
 import { invitationsService } from './invitations.service';
 import { rolesService } from './services/roles.service';
 import { requireInteractiveUser, requirePermission } from '../auth/guards/roleGuard';
+import { authSensitiveRateLimiter } from '../../middleware/authRateLimit';
 
 export const invitationsRouter = Router();
 
@@ -26,7 +27,7 @@ invitationsRouter.post('/', requireInteractiveUser(), requirePermission('users.i
   }
   if (!isCallerSuperAdmin(req) && roleId) {
     const callerScope = await rolesService.resolveCallerScope(req.user!.sub, false);
-    await rolesService.assertRolesAssignable([String(roleId)], callerScope);
+    await rolesService.assertRolesAssignable([String(roleId)], callerScope, req.user!.companyId);
   }
   const result = await invitationsService.sendInvite(req.user!.companyId, req.user!.sub, { email, roleId, departmentId, message });
   res.status(201).json({ success: true, data: { id: result.invite.id, email, inviteUrl: result.inviteUrl, expiresAt: result.invite.expiresAt } });
@@ -39,7 +40,7 @@ invitationsRouter.delete('/:id', requireInteractiveUser(), requirePermission('us
 }));
 
 // Accept invite (public — no auth required)
-invitationsRouter.post('/accept', asyncHandler(async (req: Request, res: Response) => {
+invitationsRouter.post('/accept', authSensitiveRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   const { token, firstName, lastName, password } = req.body;
   if (!token || !firstName || !lastName || !password) {
     res.status(400).json({ success: false, errors: [{ code: 'VALIDATION', message: 'token, firstName, lastName, password required' }] });

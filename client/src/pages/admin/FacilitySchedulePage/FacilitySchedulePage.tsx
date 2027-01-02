@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PermissionGuard } from '../../../components/guards/PermissionGuard';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const SCHEDULE_FILTER_FIELDS: FilterFieldDef[] = [
   {
@@ -35,8 +36,8 @@ function getWeekRange(date: Date) {
   const end = new Date(start);
   end.setDate(end.getDate() + 6);
   return {
-    startDate: start.toISOString().split('T')[0],
-    endDate: end.toISOString().split('T')[0],
+    startDate: formatLocalIsoDate(start),
+    endDate: formatLocalIsoDate(end),
   };
 }
 
@@ -208,7 +209,7 @@ export default function FacilitySchedulePage() {
         <div className="facility-schedule-grid">
           {weekDays.map((day) => {
             const dayBookings = grouped[day] || [];
-            const isToday = day === new Date().toISOString().split('T')[0];
+            const isToday = day === formatLocalIsoDate();
             return (
               <div key={day} className={`facility-schedule-day ${isToday ? 'facility-schedule-today' : ''}`}>
                 <div className="facility-schedule-day-header">

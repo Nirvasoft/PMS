@@ -14,6 +14,7 @@ import { PermissionGuard } from '../../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from './components/TableScrollWrapper';
 import { formatFullAmount } from '../../../utils/formatCurrency';
 import './BillingPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 export default function MeterRecordsPage() {
   const navigate = useNavigate();
@@ -28,7 +29,7 @@ export default function MeterRecordsPage() {
   const [importRecords, { isLoading: importing }] = useImportMeterRecordsMutation();
   const [exporting, setExporting] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
-  const [billingDate, setBillingDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [billingDate, setBillingDate] = useState(() => formatLocalIsoDate());
   const [selectedFloor, setSelectedFloor] = useState('');
   const [previewRows, setPreviewRows] = useState<MeterRecordPreviewRow[] | null>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);

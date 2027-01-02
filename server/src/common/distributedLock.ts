@@ -14,7 +14,6 @@ import type Redis from 'ioredis';
 import { prisma } from './database';
 import { redis, isRedisEnabled } from './redis';
 import { logger } from './logger';
-import { config } from './config';
 
 const inProcessLocks = new Set<string>();
 let pgLockTableReady = false;
@@ -85,21 +84,22 @@ export async function acquireDistributedLock(
       if (res !== 'OK') {
         return null;
       }
-      const prefixedFullKey = `${config.redis.prefix || ''}${redisKey}`;
+      // NOTE: ioredis applies `keyPrefix` to EVAL KEYS as well, so pass the UNPREFIXED key here;
+      // pre-prefixing made renew/release target `pms:pms:dlock:*` and silently no-op.
       return {
         backend: 'redis',
         lockKey,
         ownerToken,
         renew: async (nextTtlMs: number) => {
           try {
-            await ioredis.eval(RENEW_REDIS_LOCK_LUA, 1, prefixedFullKey, ownerToken, String(nextTtlMs));
+            await ioredis.eval(RENEW_REDIS_LOCK_LUA, 1, redisKey, ownerToken, String(nextTtlMs));
           } catch {
             // Non-fatal
           }
         },
         release: async () => {
           try {
-            await ioredis.eval(RELEASE_REDIS_LOCK_LUA, 1, prefixedFullKey, ownerToken);
+            await ioredis.eval(RELEASE_REDIS_LOCK_LUA, 1, redisKey, ownerToken);
           } catch (err) {
             logger.warn(`Failed to release Redis distributed lock [${lockKey}]: ${(err as Error).message}`);
           }

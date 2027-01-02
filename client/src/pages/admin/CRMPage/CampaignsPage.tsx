@@ -23,6 +23,7 @@ import { TableSkeleton } from '../../../components/common/SkeletonLoaders';
 import { useTableSettings, TableSettingsButton, type TableColumnDef } from '../../../components/common/TableSettings';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import './CRMPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const CAMPAIGN_COLUMNS: TableColumnDef[] = [
   { key: 'name',        label: 'Campaign',    required: true },
@@ -463,7 +464,7 @@ function CampaignFormModal({ campaign, activePropertyId, onClose }: {
     name: campaign?.name || '',
     channel: campaign?.channel || 'email',
     budget: campaign?.budget ? Number(campaign.budget).toString() : '',
-    startDate: campaign?.startDate ? campaign.startDate.substring(0, 10) : new Date().toISOString().slice(0, 10),
+    startDate: campaign?.startDate ? campaign.startDate.substring(0, 10) : formatLocalIsoDate(),
     endDate: campaign?.endDate ? campaign.endDate.substring(0, 10) : '',
     status: campaign?.status || 'active',
   });

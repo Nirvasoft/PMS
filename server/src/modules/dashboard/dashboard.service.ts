@@ -115,8 +115,18 @@ export class DashboardService {
     dateRange?: string;
     userId?: string;
     refresh?: boolean;
+    /** null = Super Admin (bypass); array = enforce widget requiredPermissions when non-empty */
+    userPermissions?: string[] | null;
   }) {
     const widgetDef = WIDGET_DEF_MAP.get(code);
+    if (
+      widgetDef &&
+      widgetDef.requiredPermissions.length > 0 &&
+      Array.isArray(query.userPermissions) &&
+      !widgetDef.requiredPermissions.some((p) => query.userPermissions!.includes(p))
+    ) {
+      throw AppError.forbidden(`Missing required permission for widget "${code}"`);
+    }
 
     // Parse date range & cache key first so warm cache hits avoid unnecessary DB lookups
     const [dateFrom, dateTo] = (query.dateRange || '').split(',');

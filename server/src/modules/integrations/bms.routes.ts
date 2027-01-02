@@ -61,7 +61,7 @@ bmsRouter.get('/devices/:id/readings', asyncHandler(async (req: Request, res: Re
     pointName: req.query.pointName as string,
     from: req.query.from as string,
     to: req.query.to as string,
-    limit: req.query.limit as string,
+    limit: req.query.limit ? String(Math.min(Math.max(parseInt(req.query.limit as string, 10) || 50, 1), 200)) : undefined,
   });
   res.json({ success: true, data });
 }));

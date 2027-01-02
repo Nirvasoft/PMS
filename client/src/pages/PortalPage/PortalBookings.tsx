@@ -22,6 +22,7 @@ import {
   Dumbbell,
 } from 'lucide-react';
 import '../admin/BillingPage/BillingPage.css';
+import { formatLocalIsoDate } from '../../utils/formatDate';
 
 function mapBookingStatusClass(status: string): string {
   switch (status) {
@@ -40,7 +41,7 @@ export default function PortalBookings() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<'facilities' | 'my_bookings'>('facilities');
   const [selectedFacility, setSelectedFacility] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(formatLocalIsoDate());
   const [selectedSlot, setSelectedSlot] = useState<{ start: string; end: string } | null>(null);
   const [showBookingForm, setShowBookingForm] = useState(false);
   const [cancelModal, setCancelModal] = useState<string | null>(null);
@@ -221,7 +222,7 @@ export default function PortalBookings() {
                     <input
                       type="date"
                       value={selectedDate}
-                      min={new Date().toISOString().split('T')[0]}
+                      min={formatLocalIsoDate()}
                       onChange={(e) => {
                         setSelectedDate(e.target.value);
                         setSelectedSlot(null);

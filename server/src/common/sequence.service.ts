@@ -465,14 +465,10 @@ class SequenceService {
     const isAll = !locationId || locationId === 'all';
     const targetKey = isAll ? sequenceKey : (sequenceKey.includes(':') ? sequenceKey : `${sequenceKey}:${locationId}`);
 
+    // Only the targeted counter: resetting a location-scoped sequence must NOT also reset the
+    // company-wide counter (that produced duplicate document numbers / P2002 on receipts & invoices).
     await prisma.companySequence.updateMany({
-      where: {
-        companyId,
-        OR: [
-          { sequenceKey: targetKey },
-          { sequenceKey },
-        ],
-      },
+      where: { companyId, sequenceKey: targetKey },
       data: { currentVal: BigInt(Math.max(0, value)) },
     });
   }

@@ -1,5 +1,8 @@
 import { Router, Request, Response } from 'express';
-import { asyncHandler } from '../../middleware';
+import { asyncHandler, getUserPropertyScope } from '../../middleware';
+import { AppError } from '../../common/errors';
+import { isUuid, parsePagination } from '../../common/http/requestHelpers';
+import { isSuperAdminRequest } from '../auth/guards/roleGuard';
 import { dashboardService } from './dashboard.service';
 
 // ═══════════════════════════════════════════════════
@@ -8,7 +11,22 @@ import { dashboardService } from './dashboard.service';
 
 function cleanPropertyId(val?: unknown): string | undefined {
   if (typeof val !== 'string') return undefined;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val) ? val : undefined;
+  return isUuid(val) ? val : undefined;
+}
+
+/** Intersect requested propertyId with a property-scoped user's allowed properties. */
+async function resolveScopedPropertyId(req: Request, rawPropertyId?: unknown): Promise<string | undefined> {
+  const requested = cleanPropertyId(rawPropertyId);
+  if (isSuperAdminRequest(req)) return requested;
+  const scope = await getUserPropertyScope(req.user!.sub);
+  if (scope === null) return requested;
+  if (scope.length === 0) throw AppError.forbidden('You do not have access to any property.');
+  if (requested) {
+    if (!scope.includes(requested)) throw AppError.forbidden('You do not have access to this property.');
+    return requested;
+  }
+  // Narrow company-wide query to the user's scoped property so restricted staff cannot pull other properties
+  return scope[0];
 }
 
 export const dashboardRouter = Router();
@@ -21,14 +39,16 @@ dashboardRouter.get('/widgets', asyncHandler(async (req: Request, res: Response)
 
 /** GET /dashboard/widget-data/:code — Get data for a specific widget */
 dashboardRouter.get('/widget-data/:code', asyncHandler(async (req: Request, res: Response) => {
+  const scopedPropertyId = await resolveScopedPropertyId(req, req.query.propertyId);
   const data = await dashboardService.getWidgetData(
     req.params.code as string,
     req.user!.companyId,
     {
-      propertyId: cleanPropertyId(req.query.propertyId),
+      propertyId: scopedPropertyId,
       dateRange: req.query.dateRange as string,
       userId: req.user!.sub,
       refresh: req.query.refresh === 'true',
+      userPermissions: isSuperAdminRequest(req) ? null : (req.user!.permissions ?? []),
     },
   );
   res.json({ success: true, data });
@@ -70,10 +90,11 @@ export const reportsRouter = Router();
 
 /** GET /reports — List saved reports */
 reportsRouter.get('/', asyncHandler(async (req: Request, res: Response) => {
+  const { page, limit } = parsePagination(req.query as Record<string, unknown>, { defaultLimit: 20, maxLimit: 100 });
   const result = await dashboardService.listReports(req.user!.companyId, {
     reportType: req.query.reportType as string,
-    page: parseInt(req.query.page as string) || 1,
-    limit: parseInt(req.query.limit as string) || 20,
+    page,
+    limit,
   });
   res.json({ success: true, ...result });
 }));
@@ -104,9 +125,10 @@ reportsRouter.post('/:type/export', asyncHandler(async (req: Request, res: Respo
   const format = (req.body.format || 'xlsx') as string;
   const parameters = (req.body.parameters || {}) as Record<string, string>;
 
+  const scopedPropertyId = await resolveScopedPropertyId(req, parameters.propertyId);
   const exportParams = {
     companyId: req.user!.companyId,
-    propertyId: cleanPropertyId(parameters.propertyId),
+    propertyId: scopedPropertyId,
     dateFrom: parameters.dateFrom || parameters.dateRange?.split(',')[0],
     dateTo: parameters.dateTo || parameters.dateRange?.split(',')[1],
     userId: req.user!.sub,

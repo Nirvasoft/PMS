@@ -14,6 +14,7 @@ import {
   Wrench, BarChart3, PieChart, Users, CheckCircle, AlertCircle,
   Share2, Calendar, RefreshCw, Layers, Activity,
 } from 'lucide-react';
+import { formatLocalIsoDate } from '../../utils/formatDate';
 
 // ─── Constants ────────────────────────────────────────────
 const REPORT_TYPES = [
@@ -554,8 +555,8 @@ function CreateReportModal({ onClose }: { onClose: () => void }) {
     config: {
       propertyId: '',
       dateRange: 'ytd',
-      fromDate: new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0],
-      toDate: new Date().toISOString().split('T')[0],
+      fromDate: formatLocalIsoDate(new Date(new Date().getFullYear(), 0, 1)),
+      toDate: formatLocalIsoDate(),
     },
   });
 

@@ -293,6 +293,41 @@ export const MODULE_GUARDS = {
     write: ['community-admin.write'],
   }),
 
+  // ── General Ledger (GL) ──
+  gl: requireModuleAccess({
+    read: [
+      'finance-coa.read', 'finance-journal.read', 'finance-fiscal-periods.read',
+      'finance-trial-balance.read', 'finance-detailed-trial.read', 'finance-pnl.read',
+      'finance-balance-sheet.read', 'finance-cash-flow.read',
+      'finance-departments.read', 'finance-cost-centers.read', 'finance-payment-methods.read',
+      'billing-invoices.read', 'ar-receipts.read', 'ap-invoices.read', 'ap-vouchers.read',
+      'finance-budgets.read', 'finance-banking.read', 'dashboard.view',
+    ],
+    write: [
+      'finance-coa.write', 'finance-journal.write', 'finance-fiscal-periods.write',
+      'finance-departments.create', 'finance-departments.update', 'finance-departments.delete',
+      'finance-cost-centers.create', 'finance-cost-centers.update', 'finance-cost-centers.delete',
+      'finance-payment-methods.create', 'finance-payment-methods.update', 'finance-payment-methods.delete',
+    ],
+  }),
+
+  // ── Shopping Mall ──
+  mall: requireModuleAccess({
+    read: [
+      'mall-dashboard.read', 'mall-shops.read', 'mall-gto.read', 'mall-cam.read',
+      'mall-events.read', 'mall-footfall.read', 'mall-pos.read',
+      'properties.read', 'unit.read', 'leases.read',
+    ],
+    write: [
+      'mall-dashboard.write', 'mall-shops.write', 'mall-gto.write', 'mall-cam.write',
+      'mall-events.write', 'mall-footfall.write', 'mall-pos.write',
+    ],
+  }),
+
+  // ── Dashboard & Saved Reports ──
+  dashboard: requireStaffSession(),
+  reports: requireStaffSession(),
+
   // ── Condo & BI ──
   condo: requireModuleAccess({
     read: ['condo-meters.read', 'condo-funds.read', 'condo-meetings.read', 'condo-bylaws.read'],

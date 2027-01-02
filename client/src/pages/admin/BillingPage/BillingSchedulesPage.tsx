@@ -35,6 +35,7 @@ import {
   formatCompactAmount as formatCompactAmountHelper,
 } from '../../../utils/formatCurrency';
 import './BillingPage.css';
+import { formatLocalIsoDate } from '../../../utils/formatDate';
 
 const formatAmount = (amount: string | number) =>
   formatFullAmount(amount, { minDecimals: 2, maxDecimals: 2 });
@@ -87,7 +88,7 @@ const emptyForm: ScheduleForm = {
   departmentCenterId: '', costCenterId: '',
   isTemporary: false,
   amount: 0, quantity: 1, currency: 'USD', billingCycle: 'monthly', billingDay: 1,
-  paymentDueDays: 14, startDate: new Date().toISOString().split('T')[0], endDate: '', description: '',
+  paymentDueDays: 14, startDate: formatLocalIsoDate(), endDate: '', description: '',
 };
 
 export default function BillingSchedulesPage() {

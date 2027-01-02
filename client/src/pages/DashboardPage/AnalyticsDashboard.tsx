@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useMemo, useEffect, type ReactNode } fro
 import { ResponsiveGridLayout as RGLResponsive } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
+import { formatLocalIsoDate } from '../../utils/formatDate';
 
 const ResponsiveGridLayout = RGLResponsive as any;
 
@@ -122,20 +123,20 @@ function useChartTheme() {
 // ═══════════════════════════════════════════════════
 function getDateRange(preset: DatePresetKey): { from: string; to: string } {
   const now = new Date();
-  const to = now.toISOString().split('T')[0];
+  const to = formatLocalIsoDate(now);
   switch (preset) {
     case 'today': return { from: to, to };
-    case 'mtd': return { from: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0], to };
+    case 'mtd': return { from: formatLocalIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to };
     case 'qtd': {
       const qMonth = Math.floor(now.getMonth() / 3) * 3;
-      return { from: new Date(now.getFullYear(), qMonth, 1).toISOString().split('T')[0], to };
+      return { from: formatLocalIsoDate(new Date(now.getFullYear(), qMonth, 1)), to };
     }
     case 'ytd': return { from: `${now.getFullYear()}-01-01`, to };
     case 'last30': {
       const d = new Date(now); d.setDate(d.getDate() - 30);
-      return { from: d.toISOString().split('T')[0], to };
+      return { from: formatLocalIsoDate(d), to };
     }
-    default: return { from: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0], to };
+    default: return { from: formatLocalIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to };
   }
 }
 

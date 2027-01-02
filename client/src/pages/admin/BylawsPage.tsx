@@ -10,6 +10,7 @@ import { useSelectedPropertyId } from '../../hooks/useSelectedPropertyId';
 import { Plus, Gavel, Edit, MessageCircle, Shield } from 'lucide-react';
 import { PermissionGuard } from '../../components/guards/PermissionGuard';
 import { TableScrollWrapper } from '../../components/TableScrollWrapper';
+import { formatLocalIsoDate } from '../../utils/formatDate';
 
 const CATEGORIES = ['noise', 'pets', 'parking', 'renovation', 'common_area'];
 const SEVERITIES = ['warning', 'minor', 'major'];
@@ -46,7 +47,7 @@ export default function BylawsPage() {
   const [resolveViolation] = useResolveViolationMutation();
   const [appealViolation] = useAppealViolationMutation();
 
-  const [bylawForm, setBylawForm] = useState({ bylawNo: '', title: '', content: '', category: 'noise', effectiveDate: new Date().toISOString().slice(0, 10) });
+  const [bylawForm, setBylawForm] = useState({ bylawNo: '', title: '', content: '', category: 'noise', effectiveDate: formatLocalIsoDate() });
   const [violationForm, setViolationForm] = useState({ bylawId: '', unitId: '', description: '', severity: 'warning' });
   const [fineForm, setFineForm] = useState({ fineAmount: '', notes: '' });
   const [appealNotes, setAppealNotes] = useState('');
@@ -58,7 +59,7 @@ export default function BylawsPage() {
     await createBylaw({ propertyId, ...bylawForm });
     setShowCreateBylaw(false);
     setBylawSubmitted(false);
-    setBylawForm({ bylawNo: '', title: '', content: '', category: 'noise', effectiveDate: new Date().toISOString().slice(0, 10) });
+    setBylawForm({ bylawNo: '', title: '', content: '', category: 'noise', effectiveDate: formatLocalIsoDate() });
   };
 
   const handleCreateViolation = async () => {

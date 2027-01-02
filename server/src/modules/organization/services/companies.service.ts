@@ -14,6 +14,11 @@ function sanitizeCompanySettings<T extends { settings?: unknown }>(company: T): 
   return { ...company, settings: settingsObj };
 }
 
+/** Settings keys that encode plan limits (e.g. maxProperties) or the subscription plan itself. */
+function isPlanControlledSettingKey(key: string): boolean {
+  return key === 'subscriptionPlan' || /^max[A-Z]/.test(key);
+}
+
 export class CompaniesService {
   /** Get company by ID with subsidiary tree */
   async findById(companyId: string) {
@@ -42,12 +47,15 @@ export class CompaniesService {
   /** Update company details */
   async update(companyId: string, dto: Record<string, unknown>) {
     // Prevent updating sensitive fields directly
-    const { id, code, createdAt, deletedAt, settings: _settings, ...data } = dto as Record<string, unknown> & {
+    // isActive / parentId are platform-controlled (suspension, group hierarchy) and must not be self-service.
+    const { id, code, createdAt, deletedAt, settings: _settings, isActive: _isActive, parentId: _parentId, ...data } = dto as Record<string, unknown> & {
       id?: string;
       code?: string;
       createdAt?: string;
       deletedAt?: string;
       settings?: unknown;
+      isActive?: unknown;
+      parentId?: unknown;
     };
     const updated = await prisma.company.update({ where: { id: companyId }, data });
     return sanitizeCompanySettings(updated);
@@ -87,7 +95,11 @@ export class CompaniesService {
     if (!company) throw AppError.notFound('Company');
 
     // Protect aiConfig from being overwritten through generic feature flag updates
-    const { aiConfig: _ignoredAiConfig, ...safeIncoming } = settings;
+    const { aiConfig: _ignoredAiConfig, ...incoming } = settings;
+    // Plan-limit / subscription keys are platform-controlled (set at provisioning) and must not be self-service.
+    const safeIncoming = Object.fromEntries(
+      Object.entries(incoming).filter(([k]) => !isPlanControlledSettingKey(k)),
+    );
     const merged = { ...(company.settings as Record<string, unknown>), ...safeIncoming };
     const updated = await prisma.company.update({
       where: { id: companyId },

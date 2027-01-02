@@ -368,5 +368,6 @@ export const {
   useGetPublicFloorPlanQuery,
   useCreatePublicEnquiryMutation,
   useGetMallQrCodeQuery,
+  useLazyGetMallQrCodeQuery,
 } = mallApi;
 

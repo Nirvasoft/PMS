@@ -63,6 +63,7 @@ model Company {
   rentalRateHistories   RentalRateSetupHistory[]
   currencyRates         CurrencyRate[]
   currencyRateHistories CurrencyRateHistory[]
+  chargeRateUpdateHistories ChargeRateUpdateHistory[]
 
   // Relations â€” Workflow (Module 1.4)
   workflowDefinitions WorkflowDefinition[]
@@ -356,6 +357,7 @@ model User {
   unitChargeChanges  UnitChargeHistory[]   @relation("UnitChargeChanger")
   meterRateChanges    MeterSetupHistory[]      @relation("MeterRateChanger")
   currencyRateChanges CurrencyRateHistory[]    @relation("CurrencyRateChanger")
+  chargeRateUpdateChanges ChargeRateUpdateHistory[] @relation("ChargeRateUpdateChanger")
   rentalRateChanges   RentalRateSetupHistory[] @relation("RentalRateChanger")
 
   // Relations â€” Tenants (Module 2.3)
@@ -1024,6 +1026,7 @@ model Property {
   roleProperties RoleProperty[]
   currencyRates         CurrencyRate[]
   currencyRateHistories CurrencyRateHistory[]
+  chargeRateUpdateHistories ChargeRateUpdateHistory[]
 
   // Relations â€” Tenants (Module 2.3)
   blacklistScoped TenantBlacklistLog[]
@@ -2930,6 +2933,7 @@ model ChargeType {
   unitCharges       UnitCharge[]
   unitChargeHistory UnitChargeHistory[]    @relation("ChargeHistoryNewType")
   meterSetups       MeterSetup[]
+  rateUpdateHistories ChargeRateUpdateHistory[]
 
   @@unique([code, companyId, propertyId], name: "uq_charge_type_code_company")
   @@index([category])
@@ -6407,3 +6411,129 @@ model DistributedLock {
   @@map("distributed_locks")
 }
 
+
+// ─────────────────────────────────────────────────────────────
+// Tables previously created ONLY via request-path raw DDL (ensure*Table()).
+// Declared here so `prisma db push` (Dockerfile CMD) no longer treats them as
+// unknown tables and tries to DROP them. Column types, defaults, index and
+// constraint names mirror the live DDL exactly (verified with `prisma db pull`).
+// Services still access these tables via raw SQL; behaviour is unchanged.
+// ─────────────────────────────────────────────────────────────
+
+model ChargeRateUpdateHistory {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  propertyId      String   @map("property_id") @db.Uuid
+  chargeTypeId    String?  @map("charge_type_id") @db.Uuid
+  chargeTypeCode  String   @map("charge_type_code") @db.VarChar(50)
+  chargeTypeName  String   @map("charge_type_name") @db.VarChar(150)
+  floorNumber     Int?     @map("floor_number") @db.SmallInt
+  floorLabel      String?  @map("floor_label") @db.VarChar(50)
+  updateType      String   @map("update_type") @db.VarChar(30)
+  calculationType String   @map("calculation_type") @db.VarChar(20)
+  rateValue       Decimal  @map("rate_value") @db.Decimal(15, 2)
+  unitsUpdated    Int      @default(0) @map("units_updated")
+  schedulesSynced Int      @default(0) @map("schedules_synced")
+  syncSchedules   Boolean  @default(false) @map("sync_schedules")
+  remarks         String?  @db.VarChar(255)
+  changedBy       String?  @map("changed_by") @db.Uuid
+  changedAt       DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  company       Company     @relation(fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  property      Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  chargeType    ChargeType? @relation(fields: [chargeTypeId], references: [id], onUpdate: NoAction)
+  changedByUser User?       @relation("ChargeRateUpdateChanger", fields: [changedBy], references: [id], onUpdate: NoAction)
+
+  @@index([propertyId, changedAt(sort: Desc)], map: "charge_rate_update_history_changed_at_idx")
+  @@index([companyId])
+  @@index([propertyId])
+  @@map("charge_rate_update_history")
+}
+
+model DataBackupJob {
+  id           String   @id @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  filename     String   @db.VarChar(255)
+  format       String   @default("sql.gz") @db.VarChar(20)
+  engine       String   @default("pg_dump") @db.VarChar(30)
+  sizeBytes    BigInt   @default(0) @map("size_bytes")
+  tableCount   Int      @default(0) @map("table_count")
+  rowCount     BigInt   @default(0) @map("row_count")
+  triggerType  String   @default("manual") @map("trigger_type") @db.VarChar(20)
+  status       String   @default("completed") @db.VarChar(20)
+  errorMessage String?  @map("error_message")
+  notes        String?
+  createdBy    String?  @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, createdAt(sort: Desc)], map: "data_backup_jobs_company_created_idx")
+  @@map("data_backup_jobs")
+}
+
+model DataBackupSchedule {
+  id             String    @id @db.Uuid
+  companyId      String    @unique(map: "data_backup_schedule_company_key") @map("company_id") @db.Uuid
+  enabled        Boolean   @default(false)
+  frequency      String    @default("daily") @db.VarChar(20)
+  runHour        Int       @default(2) @map("run_hour") @db.SmallInt
+  runMinute      Int       @default(0) @map("run_minute") @db.SmallInt
+  dayOfWeek      Int       @default(0) @map("day_of_week") @db.SmallInt
+  retentionCount Int       @default(7) @map("retention_count") @db.SmallInt
+  lastRunAt      DateTime? @map("last_run_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("data_backup_schedule")
+}
+
+model PortalAppActivity {
+  id                 String    @id @db.Uuid
+  companyId          String    @map("company_id") @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  tenantId           String?   @map("tenant_id") @db.Uuid
+  residentId         String?   @map("resident_id") @db.Uuid
+  isInstalled        Boolean   @default(false) @map("is_installed")
+  platform           String    @default("web") @db.VarChar(30)
+  userAgent          String?   @map("user_agent") @db.VarChar(500)
+  lastSeenAt         DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  totalActiveSeconds Int       @default(0) @map("total_active_seconds")
+  sessionCount       Int       @default(1) @map("session_count")
+  installedAt        DateTime? @map("installed_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([companyId, userId], map: "portal_app_activity_company_user_key")
+  @@index([companyId, lastSeenAt(sort: Desc)], map: "portal_app_activity_company_seen_idx")
+  @@map("portal_app_activity")
+}
+
+model PortalPaymentProof {
+  id            String    @id @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  invoiceId     String    @map("invoice_id") @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  paymentMethod String    @map("payment_method") @db.VarChar(40)
+  amount        Decimal   @db.Decimal(15, 2)
+  referenceNo   String?   @map("reference_no") @db.VarChar(100)
+  notes         String?
+  slipUrl       String    @map("slip_url")
+  status        String    @default("pending") @db.VarChar(20)
+  reviewedBy    String?   @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote    String?   @map("review_note")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, status, createdAt(sort: Desc)], map: "portal_payment_proofs_company_status_idx")
+  @@index([tenantId, createdAt(sort: Desc)], map: "portal_payment_proofs_tenant_idx")
+  @@map("portal_payment_proofs")
+}
+
+model UnitPhotoBlob {
+  unitId     String   @id @map("unit_id")
+  propertyId String   @map("property_id")
+  filename   String   @db.VarChar(255)
+  mimeType   String   @map("mime_type") @db.VarChar(100)
+  data       Bytes
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("unit_photo_blobs")
+}

@@ -181,9 +181,15 @@ export class ApInvoicesService {
     if (!invoice) throw AppError.notFound('AP Invoice');
     if (invoice.status !== 'pending') throw AppError.validation('Only pending AP invoices can be approved');
 
-    const updated = await prisma.apInvoice.update({
-      where: { id },
+    // Atomic status transition: concurrent approvals must not both pass and double-post the GL.
+    const claimed = await prisma.apInvoice.updateMany({
+      where: { id, companyId, status: 'pending' },
       data: { status: 'approved', approvedBy: userId, approvedAt: new Date() },
+    });
+    if (claimed.count !== 1) throw AppError.validation('Only pending AP invoices can be approved');
+
+    const updated = await prisma.apInvoice.findUniqueOrThrow({
+      where: { id },
       include: {
         lines: { include: { chargeType: true }, orderBy: { sortOrder: 'asc' } },
         property: { select: { id: true, name: true } },

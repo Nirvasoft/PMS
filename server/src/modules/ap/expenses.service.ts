@@ -79,9 +79,15 @@ export class ExpensesService {
     if (!expense) throw AppError.notFound('Expense');
     if (expense.status !== 'pending') throw AppError.validation('Only pending expenses can be approved');
 
-    const updated = await prisma.expense.update({
-      where: { id },
+    // Atomic status transition: concurrent approvals must not both pass and double-post the GL.
+    const claimed = await prisma.expense.updateMany({
+      where: { id, companyId, status: 'pending' },
       data: { status: 'approved', approvedBy: userId, approvedAt: new Date() },
+    });
+    if (claimed.count !== 1) throw AppError.validation('Only pending expenses can be approved');
+
+    const updated = await prisma.expense.findUniqueOrThrow({
+      where: { id },
       include: {
         submitter: { select: { id: true, email: true, profile: { select: { firstName: true, lastName: true } } } },
       },

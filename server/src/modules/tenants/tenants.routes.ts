@@ -142,13 +142,13 @@ tenantsRouter.post('/:id/emergency-contacts', asyncHandler(async (req, res) => {
 
 /** PUT /tenants/:id/emergency-contacts/:contactId */
 tenantsRouter.put('/:id/emergency-contacts/:contactId', asyncHandler(async (req, res) => {
-  const data = await emergencyContactsService.update(p(req, 'id'), p(req, 'contactId'), req.body);
+  const data = await emergencyContactsService.update(p(req, 'id'), p(req, 'contactId'), req.user!.companyId, req.body);
   res.json({ success: true, data });
 }));
 
 /** DELETE /tenants/:id/emergency-contacts/:contactId */
 tenantsRouter.delete('/:id/emergency-contacts/:contactId', asyncHandler(async (req, res) => {
-  await emergencyContactsService.delete(p(req, 'id'), p(req, 'contactId'));
+  await emergencyContactsService.delete(p(req, 'id'), p(req, 'contactId'), req.user!.companyId);
   res.status(204).send();
 }));
 

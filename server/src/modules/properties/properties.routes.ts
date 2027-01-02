@@ -61,7 +61,8 @@ propertiesRouter.get('/nearby', requirePermission('properties.read'), asyncHandl
   }
   const radiusKm = req.query.radiusKm ? parseFloat(req.query.radiusKm as string) : undefined;
   const excludePropertyId = req.query.excludePropertyId as string | undefined;
-  const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
+  const rawLimit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+  const limit = rawLimit && Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : undefined;
   const data = await propertiesService.findNearby(req.user!.companyId, {
     lat, lng, radiusKm, excludePropertyId, limit,
   });

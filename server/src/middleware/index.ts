@@ -167,6 +167,8 @@ export function requestContextMiddleware(req: Request, _res: Response, next: Nex
  * Global error handler — converts AppError to structured JSON response
  */
 export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
+  if (res.headersSent) return;
+
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
       success: false,
@@ -202,6 +204,27 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
     return;
   }
 
+  // Body-parser & Express HTTP client errors (e.g., malformed JSON 400, payload too large 413)
+  const httpStatus = (err as any).statusCode ?? (err as any).status;
+  if (typeof httpStatus === 'number' && httpStatus >= 400 && httpStatus < 500) {
+    const code = httpStatus === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST';
+    res.status(httpStatus).json({
+      success: false,
+      errors: [{ code, message: err.message || 'Invalid request' }],
+    });
+    return;
+  }
+
+  // Prisma client validation errors (missing required field / bad type)
+  if (err.name === 'PrismaClientValidationError') {
+    logger.warn('Prisma validation error', { method: req.method, path: req.originalUrl, message: err.message });
+    res.status(400).json({
+      success: false,
+      errors: [{ code: 'VALIDATION_ERROR', message: 'Invalid request parameters or payload' }],
+    });
+    return;
+  }
+
   // Prisma known request errors
   if ((err as any).code?.startsWith('P')) {
     const prismaCode = (err as any).code as string;
@@ -219,9 +242,21 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
         message = `Referenced record does not exist (foreign key constraint on ${meta?.field_name ?? 'unknown field'})`;
         statusCode = 400;
         break;
+      case 'P2023':
+        message = 'Invalid identifier format';
+        statusCode = 400;
+        break;
+      case 'P2024':
+        message = 'Database connection pool timed out; please retry';
+        statusCode = 503;
+        break;
       case 'P2025':
         message = (meta?.cause as string) ?? 'Record not found';
         statusCode = 404;
+        break;
+      case 'P2034':
+        message = 'Transaction conflict; please retry';
+        statusCode = 409;
         break;
       default:
         message = process.env.NODE_ENV === 'production'

@@ -11,6 +11,7 @@ import {
   ShoppingCart, Terminal, RefreshCw, Upload, ChevronDown, ChevronUp,
   CheckCircle, AlertTriangle, DollarSign, CreditCard, Globe, Banknote,
 } from 'lucide-react';
+import { formatLocalIsoDate } from '../../utils/formatDate';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -36,7 +37,7 @@ export default function PosIntegrationPage() {
   const [showIngestModal, setShowIngestModal] = useState(false);
   const [ingestSubmitted, setIngestSubmitted] = useState(false);
   const [ingestForm, setIngestForm] = useState({
-    unitId: '', posSystem: '', salesDate: now.toISOString().split('T')[0],
+    unitId: '', posSystem: '', salesDate: formatLocalIsoDate(now),
     cashSales: '', cardSales: '', onlineSales: '', otherSales: '',
   });
   const [ingestResult, setIngestResult] = useState<any>(null);
@@ -68,7 +69,7 @@ export default function PosIntegrationPage() {
   const openIngest = (shop?: any) => {
     setIngestForm({
       unitId: shop?.unitId || '', posSystem: shop?.posSystem || '',
-      salesDate: now.toISOString().split('T')[0],
+      salesDate: formatLocalIsoDate(now),
       cashSales: '', cardSales: '', onlineSales: '', otherSales: '',
     });
     setIngestResult(null);

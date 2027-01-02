@@ -75,9 +75,9 @@ export class NotificationService {
       return { queued: 0 };
     }
 
-    // Ensure every recipientId maps to an existing User.id (notification_logs_recipient_id_fkey)
+    // Ensure every recipientId maps to an existing User.id in the same company
     const existingUsers = await prisma.user.findMany({
-      where: { id: { in: recipientIds } },
+      where: { id: { in: recipientIds }, companyId },
       select: { id: true },
     });
     const validUserIds = new Set(existingUsers.map((u) => u.id));

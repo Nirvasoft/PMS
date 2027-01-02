@@ -251,7 +251,7 @@ class VisitorsService {
     approvalId: string;
     response: 'approved' | 'rejected';
     reason?: string;
-  }) {
+  }, isSecurityStaff = false) {
     const approval = await prisma.walkinApproval.findFirst({
       where: { id: data.approvalId, companyId },
       include: { visitor: true },
@@ -261,6 +261,21 @@ class VisitorsService {
     if (approval.response) throw AppError.validation('Already responded');
 
     const now = new Date();
+    if (approval.timeoutAt < now) {
+      throw AppError.validation('This walk-in approval request has expired');
+    }
+
+    // Only a resident of the visited unit (or authorized security staff) may approve/reject
+    if (!isSecurityStaff) {
+      const resident = await prisma.resident.findFirst({
+        where: { companyId, userId, isActive: true, unitId: approval.visitor.hostUnitId },
+        select: { id: true },
+      });
+      if (!resident) {
+        throw AppError.forbidden('Only a resident of the host unit may respond to this walk-in request');
+      }
+    }
+
     const isApproved = data.response === 'approved';
 
     await prisma.$transaction([
